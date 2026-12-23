@@ -13,8 +13,6 @@ export interface DescribedContext {
   client: ModelClient; session: Session; brief: string; budget: Budget;
   /** First versions made, and looks at the best of them. */
   drafts: number; looks: number;
-  /** The first program is held against its own plan before it is built, in words alone. */
-  recheck?: boolean;
   /** It is to move (the words of the brief say so). */
   moving: boolean;
   /** A change the user asked for, to the scene that stands. */
@@ -55,8 +53,6 @@ const LIKE: Record<string, string> = { animals: 'bodies|body|animal|creatures?|m
 const PART: Record<string, string> = { things: 'MADE THINGS', animals: 'ANIMALS', people: 'PEOPLE', nature: 'LAND AND PLANTS', places: 'ROOMS AND BUILDINGS', vehicles: 'VEHICLES AND BOATS' }, FAMILIES = [...new Set(COOKBOOK.map(c => c.family))].sort((a, b) => Object.keys(PART).indexOf(a) - Object.keys(PART).indexOf(b));
 const SHELF = FAMILIES.map(f => `${PART[f] ?? f.toUpperCase()}\n${[...new Set(COOKBOOK.filter(c => c.family === f).map(c => c.group))].map(g => `${g}: ${COOKBOOK.filter(c => c.family === f && c.group === g).map(c => c.name).join(', ')}`).join('\n')}`).join('\n'), NEAREST = 6;
 const EDITS = `Reply with nothing but edits, one \`\`\`edit block for each place: the line that changes as it stands in the program, copied exactly, then a line =====, then what takes its place. One or two lines a block, in which something changes: never copy lines that stay as they are, and never the program. A new call goes in behind a line that is repeated. Two lines that read the same are told apart by the line before them.`;
-
-const RECHECK = `Before it is built, hold the program against your plan, point by point. KNOWN BY and CLOSE UP: which of these has no call and no member that makes it? MEASURES: which number does not agree with them, or cannot be right beside the others? HAPPENING and THINGS: what is missing, stands where it cannot be seen, floats, or touches nothing that holds it? Say in a few words each what is wrong, then put it right. ${EDITS}`;
 
 /** The program in a reply: its longest fenced block, or the reply itself when it is nothing but a program. */
 export function programIn(reply: string): string | null {
@@ -117,8 +113,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
       if (page) { talk.push({ role: 'user', parts: [text(`${newly()}Now answer with the whole program in one \`\`\`js block.`)] }); continue; }
       if (!code) { talk.push({ role: 'user', parts: [text('There is no program in that. Answer with the whole program in one ```js block.')] }); continue; }
-      let whole = code; if (!k && c.recheck && !over()) { c.log({ event: 'before', code }); talk.push({ role: 'user', parts: [text(RECHECK)] }); const more = await reply('recheck', system, talk); if (more === null) return null; talk.push({ role: 'assistant', text: more, calls: [] }); whole = programIn(more) ?? applyEdits(code, more).code; }
-      const r = await run(whole); if (r.ran) return { st: r.st, talk };
+      const r = await run(code); if (r.ran) return { st: r.st, talk };
       talk.push({ role: 'user', parts: [text(`${newly()}It does not run.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
     return null;
