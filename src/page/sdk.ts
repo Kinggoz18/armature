@@ -25,7 +25,7 @@ import { densePlaces, Near, outline, sightOf } from './dense.ts';
 import { makeGeo, provenance, levelsOf, manifoldUsed, PartLOD, READY, lighter, type Geo, type FinishOptions } from './geo/index.ts';
 import { TIER_LIMITS, type Tier } from '../shared/tiers.ts';
 import { restamp, options, oneOf } from './geo/check.ts';
-import { mended, brief, nearest, asPoint, hued, itself } from './mend.ts';
+import { mended, quiet as hushed, brief, nearest, asPoint, hued, itself } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import type { Develop } from './darkroom.ts';
 import { isVapour, vapour, type SmokeSpec } from './vapour.ts';
@@ -2265,6 +2265,16 @@ export class Kit {
   private besideWay(o: THREE.Object3D): number {
     const w = o.userData.armatureWay as THREE.Vector3[] | undefined; if (!w || w.length < 16) return 0; const mid = (i: number) => { const p = new THREE.Vector3(); for (let k = 0; k < 8; k++) p.addScaledVector(w[8 * i + k], 1 / 8); return p; }, d = mid(1).sub(mid(0)); if (Math.hypot(d.x, d.z) < 1e-4) return 0;
     const a = typeof o.userData.armatureHeads === 'number' ? o.userData.armatureHeads as number : THREE.MathUtils.radToDeg(Math.atan2(d.x, d.z)), s = Math.abs(a) < 50 ? 50 : Math.abs(a) > 118 ? 118 : 0; return s ? Math.round(a > 0 ? a - s : a + s) : 0;
+  }
+  /** The picture as it would be from other places round the same subject, each worked out as the photograph itself was and none kept: which side tells most is guessed before there is anything to see, and seen at a glance after.
+   * Degrees round from where it stands now, and whether from higher up. Nothing where the camera was not looked for (in a room, in a lane, over a land). */
+  views(turns: { round: number; high?: boolean }[]): { side: number; high: boolean; camera: THREE.PerspectiveCamera }[] {
+    const spec = this.shots[0], now = spec?.solved; if (!spec?.photo || !now || !spec.subject || this.brought || spec.camera !== this.arm.cameras.values().next().value?.camera || spec.camera.userData.armatureWithin) return []; const norm = (v: number): number => ((v % 360) + 540) % 360 - 180, out: { side: number; high: boolean; camera: THREE.PerspectiveCamera }[] = [{ side: Math.round(norm(now.az)), high: false, camera: spec.camera }];
+    for (const { round, high } of turns) {
+      const camera = spec.camera.clone(), one: ShotSpec = { ...spec, camera, solved: undefined, from: { side: norm(now.az + round) }, photo: { ...spec.photo, ...(high ? { view: 'high' as const } : {}) } };
+      try { const r = hushed(() => solveShot(this.arm, this.meter, one, this.shotTerms(spec), 60)), side = Math.round(norm(r.az)); if (r.problems.length || out.some(o => o.high === !!high && Math.abs(norm(o.side - side)) < 14)) continue; camera.updateMatrixWorld(true); out.push({ side, high: !!high, camera }); } catch { /* from there it cannot be taken */ }
+    }
+    return out;
   }
   photographed(): THREE.Object3D[] { return this.photoOf.length ? this.photoOf : this.described(); }
   /** Asked for a machine and the counter it stands on, a picture shows the machine: what is much larger and lies under the others is where they are, not what the picture is of. */

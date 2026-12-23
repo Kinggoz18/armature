@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyEdits, marksOf, programIn, trouble, soundly } from '../src/host/described.ts';
+import { applyEdits, marksOf, programIn, trouble, seenFrom, soundly } from '../src/host/described.ts';
 import { lacking, remedies, stem } from '../src/shared/remedy.ts';
 import { createHost, type Host } from '../src/host/tools.ts';
 import { keenEyes, makeClient, parseModel } from '../src/host/models.ts';
@@ -38,14 +38,14 @@ after(async () => { await host.stop(); rmSync(work, { recursive: true, force: tr
 type Body = { messages: { role: string; content: unknown }[]; tools?: unknown[] };
 const said = (b: Body) => b.messages.map(m => (typeof m.content === 'string' ? m.content : (m.content as { type: string; text?: string }[] ?? []).map(p => p.text ?? `<${p.type}>`).join('\n'))).join('\n');
 /** A stand-in behind an OpenAI-style endpoint; it judges two pictures as `better` says and gives one the mark `marks` says, asks for the pages `needs` names, and answers everything else in the order given. */
-function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'PAGES: nature\nLOOK UP: none', marks: (n: number) => number = () => 5, model = 'm', fault = 'Middle: it is too small.') {
-  const asked: string[] = [], judged: string[] = [], planned: string[] = [], eyed: string[] = []; let k = 0;
+function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'PAGES: nature\nLOOK UP: none', marks: (n: number) => number = () => 5, model = 'm', fault = 'Middle: it is too small.', /** Which of the small views it takes: always the one shown first, or one and the same picture wherever it is shown. */ taken: 'first' | 'same' = 'first') {
+  const asked: string[] = [], judged: string[] = [], planned: string[] = [], eyed: string[] = [], views: string[][] = []; let k = 0;
   const fetcher = (async (_u: unknown, init?: RequestInit) => {
     const b = JSON.parse(String(init!.body)) as Body, t = said(b); assert.ok(!b.tools?.length, 'a described build has no tools'); let a: string;
-    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else if (/art director who asked for a picture/.test(t)) { eyed.push(t); const v = marks(eyed.length); a = `${/Of an earlier version of it you said/.test(t) ? 'RIGHT 1: yes\n\n1. Sky: it is plain.' : `1. ${fault}`}\n\nLIKENESS: ${v}\nTHERE: ${v}\n**SOUND:** ${v}/10\nPICTURE: ${v}`; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
+    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else if (/Which one do you take\?/.test(t)) { const shown = (b.messages.flatMap(m => (Array.isArray(m.content) ? m.content : [])) as { image_url?: { url: string } }[]).map(q => q.image_url?.url).filter((u): u is string => !!u); views.push(shown); a = `${taken === 'first' ? 'A' : 'ABCDEFGH'[views.length % 2 ? 1 : shown.indexOf(views.at(-2)![1])]}, it shows most.`; } else if (/art director who asked for a picture/.test(t)) { eyed.push(t); const v = marks(eyed.length); a = `${/Of an earlier version of it you said/.test(t) ? 'RIGHT 1: yes\n\n1. Sky: it is plain.' : `1. ${fault}`}\n\nLIKENESS: ${v}\nTHERE: ${v}\n**SOUND:** ${v}/10\nPICTURE: ${v}`; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
     return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: a }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
-  return { asked, judged, planned, eyed, client: makeClient(parseModel(`openai:${model}@http://127.0.0.1:9/v1`), { fetch: fetcher }) };
+  return { asked, judged, planned, eyed, views, client: makeClient(parseModel(`openai:${model}@http://127.0.0.1:9/v1`), { fetch: fetcher }) };
 }
 const scene = (colour: string, extra = '') => `import * as THREE from 'three';
 export default async function (arm) {
@@ -89,6 +89,13 @@ test('what somebody misses in the picture is looked up in the pages and the book
   const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333')), js(scene('#22aa33')), js(scene('#3333aa')), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), 'DONE'], () => 1, undefined, () => 3, 'little:4b', 'No bench beside it - the cube stands alone.');
   const r = await drive({ host, client: m.client, ...order, session: 'missing', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); const s = (await host.harness()).session('missing'); assert.match(s.program(s.standing()!), /#cc2222/, 'it is given no more than before, and what was missing is there');
   assert.match(m.asked[3], /says:\n1\. No bench beside it/); assert.match(m.asked[3], /For "No bench beside it":\n[\s\S]*seat\(/); assert.match(m.eyed[3], /Of an earlier version of it you said:\n1\. No bench beside it/); assert.ok(events.some(e => e.event === 'part' && Array.isArray(e.help)));
+});
+test('from which side the picture is taken is chosen among small views of what stands, and only when both answers say so', async () => {
+  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333'))], () => 1, undefined, () => 7, 'm', undefined, 'same'), r = await drive({ host, client: m.client, ...order, session: 'aside', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));
+  const seen = events.find(e => e.event === 'view') as { of: string[]; picks: number[] }; assert.ok(seen.of.length >= 4, seen.of.join(', ')); assert.deepEqual(seen.picks, [1, 1]); assert.equal(m.views.length, 2); assert.notDeepEqual(m.views[0], m.views[1]); assert.deepEqual([...m.views[0]].sort(), [...m.views[1]].sort());
+  const s = (await host.harness()).session('aside'), now = s.program(s.standing()!); assert.match(now, new RegExp(`side: ${seen.of[1]}\\b`)); const o = { pictured: await (await s.ensurePage()).call('pictured', 1.5) }; assert.match(o.pictured.lines[0], /cube \(what photo\(\) is of\)/);
+  // The member is put where the photograph's own members are, and nowhere else.
+  assert.equal(seenFrom("photo({ of: a, story: ['side: 3'], side: 20, height: 'eye' })", -40, true), "photo({ of: a, story: ['side: 3'], side: -40, height: 'high' })"); assert.equal(seenFrom("photo('hero', { of: [a, b] })", 15, false), "photo('hero', { side: 15, of: [a, b] })");
 });
 test('an edit that would break the program is left out, and the others are made', async () => {
   const was = scene('#aa3333'), e = await soundly(was, `${edit("{ color: '#aa3333' }", "{ color: '#cc2222' }")}\n${edit('  await solve();', '  await solve(;')}\n${edit('fill: 0.5', 'fill: 0.6')}`); assert.equal(e.done, 2); assert.match(e.code, /#cc2222/); assert.match(e.code, /fill: 0\.6/); assert.match(e.code, /await solve\(\);/); assert.equal(e.lost.length, 1);

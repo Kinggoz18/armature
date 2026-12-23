@@ -310,6 +310,12 @@ const api = {
     for (let y = 0; y < sh; y++) for (let x = 0; x < show; x++) { const i = y * show + x, v = 150 + (0.3 * big.rgba[4 * i] + 0.59 * big.rgba[4 * i + 1] + 0.11 * big.rgba[4 * i + 2]) * 0.41; let e = 0; if (x > 1 && y > 1 && x < show - 2 && y < sh - 2) e = Math.min(1, Math.max(0, Math.hypot(lum(i + 2) - lum(i - 2), lum(i + 2 * show) - lum(i - 2 * show)) / 70 - 0.25)); over.data.set([v + (225 - v) * e, v * (1 - e), v * (1 - e), 255], 4 * i); }
     const out = { camera: entry.name, render: b64(f.rgba), reference: b64(small), png: await pngDataUrl(big.rgba, big.width, big.height), shownReference: shownRef, ruled: await ruled(bigData, show, sh), ruledReference: await ruled(rgbaRef, show, sh), over: await ruled(over, show, sh) }; rgbaRef.close(); return out;
   },
+  /** Small pictures of the scene from other places round what the photograph is of (Kit.views), the first from where it is taken now. */
+  async views(turns: { round: number; high?: boolean }[], w: number, h: number): Promise<{ side: number; high: boolean; png: string }[]> {
+    const s = need(), kit = s.arm.usedKit(), l = kit?.views(turns) ?? [], out: { side: number; high: boolean; png: string }[] = []; if (!kit || l.length < 2) return [];
+    for (const v of l) { const c = v.camera, was = { aspect: c.aspect, fov: c.fov }; try { c.aspect = w / h; c.fov = lensAt(c, was.fov, w / h); c.updateProjectionMatrix(); const f = s.passes.develop(s.arm.scene, c, w, h, { samples: 4, ...kit.developing(c) }); out.push({ side: v.side, high: v.high, png: await pngDataUrl(f.rgba, f.width, f.height) }); } finally { c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); } }
+    return out;
+  },
   /** Measured facts about the live scene, from the named cameras (all registered cameras by default). */
   facts(cameras?: string[]): Facts {
     const s = need();
