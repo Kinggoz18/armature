@@ -166,9 +166,9 @@ To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 
     leaf: 'broad',   // broad needle palm bare
     crown: 'round',   // round oval spreading flat column cone weeping open
     height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: stem below the branches
-    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',   // furrowed smooth papery (white) plates ringed
-    season: 'summer',   // spring summer autumn winter; or color: '#5f8430'
-    leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', fruit: { color: '#c42a1e', size: 0.08, count: 60 }, snow: 0, moss: 0,   // oval round long lobed hand heart
+    trunk: 0.4, stems: 1, roots: 'stilts', bark: 'furrowed', barkColor: '#7a6754',   // roots: buttress surface aerial; bark: smooth papery plates ringed
+    season: 'summer',   // or color: '#5f8430'
+    leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', fruit: { color: '#c42a1e', size: 0.08 }, snow: 0, moss: 0,   // oval round long lobed hand heart
     where: 'behind', from: 12, to: 90, amount: 0.6,
   });
   plants('reeds', {
