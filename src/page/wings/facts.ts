@@ -25,9 +25,9 @@ function read(where: string, real: unknown, names: Record<string, string[]>, mos
 
 /** A size however it was meant: a share of the body, so many times what is usual (a neck 1.1 thick, a head 1.05 large), or metres out of a book. The reading nearest to what one of its size
  * and weight has is taken, and brought within reach of that: taken at their word, a head and a neck "1.1" were as long as the whole body, and the bird was a ball with a torn hole for a face. */
-export function meant(x: unknown, usual: number, unit: number | null, lo: number, hi: number): number | undefined {
+export function meant(x: unknown, usual: number, unit: number | null, lo: number, hi: number, /** Told when it is brought within reach. */ say?: (used: number) => void): number | undefined {
   if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) return undefined; const tries: [number, number][] = [[x, 0], [x * usual, x > 0.55 && x < 2 ? 0.1 : 0.6]]; if (unit !== null) tries.push([x / unit, 0.08]);
-  let best = x, off = Infinity; for (const [v, more] of tries) { const e = Math.abs(Math.log(v / usual)) + more; if (e < off) { off = e; best = v; } } return clamp(best, lo * usual, hi * usual);
+  let best = x, off = Infinity; for (const [v, more] of tries) { const e = Math.abs(Math.log(v / usual)) + more; if (e < off) { off = e; best = v; } } const used = clamp(best, lo * usual, hi * usual); if (Math.abs(used / best - 1) > 0.02) say?.(used); return used;
 }
 export interface BirdMeasures { /** Metres out of the book, as shares of the body: how deep the bill is at its root, and how long the toes are. */ billDeep?: number; toes?: number; /** How long its body is, from the breast to the root of the tail, in metres: everything else is a share of it. */ unit: number; deep: number; wide: number; head: number; neck: number; bill: number; tail: number; legs: number; thick: number; wing: number; /** From the bend to the tip when folded. */ fold: number; breadth: number; /** How tall it stands, where that was said and the length of its legs was not. */ height: number | null; /** No measure says how long its neck is: it goes with its legs, as it has to reach the ground, and the tail takes the `rest` of the length. */ loose: boolean; rest: number | null; weight: number }
 export interface BirdSaid { length?: number; height?: number; deep?: number; wide?: number; plump?: number; head?: number; flat: number; neck?: number; bill?: number; tail?: number; legs?: number; wing?: number; breadth?: number; feet: 'perching' | 'webbed' | 'wading' | 'talons' | 'running'; tip: 'pointed' | 'rounded' | 'fingered' | 'flipper'; fluff: number; /** How much of its tail counts in its length: about half of one that bends over. */ counts?: number }
@@ -60,8 +60,8 @@ export function birdMeasures(where: string, real: unknown, said: BirdSaid): Bird
 }
 
 /** The facts of something that swims. How heavy it is for its length says at once whether a number was in centimetres or in grams. */
-export function fishFacts(where: string, real: unknown, length?: number): { length?: number; weight?: number; depth?: number; span?: number } {
-  const f = read(where, real, { length: ['totallength', 'bodylength', 'long', 'size', 'forklength'], weight: ['mass', 'kg', 'bodymass'], depth: ['height', 'deep', 'bodydepth', 'tall'], span: ['discwidth', 'wingspan', 'width'] }, { long: 36, heavy: 2.2e5 }) as { length?: number; weight?: number; depth?: number; span?: number }; f.length ??= length;
+export function fishFacts(where: string, real: unknown, length?: number): { length?: number; weight?: number; depth?: number; span?: number; bill?: number } {
+  const f = read(where, real, { length: ['totallength', 'bodylength', 'long', 'size', 'forklength'], weight: ['mass', 'kg', 'bodymass'], depth: ['height', 'deep', 'bodydepth', 'tall'], bill: ['sword', 'beak', 'snout', 'rostrum'], span: ['discwidth', 'wingspan', 'width'] }, { long: 36, heavy: 2.2e5 }) as { length?: number; weight?: number; depth?: number; span?: number; bill?: number }; f.length ??= length;
   if (f.length !== undefined && f.weight !== undefined) {
     const stout = () => f.weight! / (12 * f.length! ** 3), put: string[] = [];
     if (stout() < 2e-3 && f.length > 1) { f.length /= 100; if (f.depth !== undefined && f.depth > f.length) f.depth /= 100; if (f.span !== undefined && f.span > 4 * f.length) f.span /= 100; put.push('centimetres'); }
@@ -69,5 +69,12 @@ export function fishFacts(where: string, real: unknown, length?: number): { leng
   }
   return f;
 }
-/** The facts of an insect: how long it is, and from tip to tip of its wings, in metres; millimetres are taken for what they are. */
-export function insectFacts(where: string, real: unknown): { length?: number; span?: number } { return read(where, real, { length: ['bodylength', 'long', 'size', 'body'], span: ['wingspan', 'wings', 'legspan'] }, { long: 0.6, heavy: 1, small: 0.001 }); }
+/** The facts of an insect: how long it is, and from tip to tip of its wings, in metres; millimetres are taken for what they are. The length decides which it is, and a span that no insect of that
+ * length has (0.95 for one 0.05 long) is a slip of the point: what it took for millimetres because of it was lost from sight. */
+export function insectFacts(where: string, real: unknown): { length?: number; span?: number; leg?: number; antenna?: number; horn?: number; jaw?: number; wing?: number } {
+  const g = real && typeof real === 'object' ? (real as Record<string, unknown>) : {}, low = Object.fromEntries(Object.entries(g).map(([k, v]) => [k.toLowerCase().replace(/[\s_-]/g, ''), v])), of = (...n: string[]) => { for (const k of n) { const a = amount(low[k]); if (a) return a; } return undefined; };
+  const l = of('length', 'bodylength', 'body', 'long', 'size'), w = of('span', 'wingspan', 'wings', 'legspan'); let mm = false; const own = (a: { v: number; named: boolean } | undefined, most: number) => { if (!a) return undefined; if (a.named || a.v <= most) return a.v; mm = true; return a.v / 1000; };
+  const length = own(l, 0.45); let span = w && (mm && !w.named ? w.v / (w.v > 0.45 ? 1000 : 1) : own(w, length === undefined ? 0.6 : 0.6)); if (mm) mended(`${where} real: taken as millimetres; it is in metres`);
+  if (span !== undefined && length !== undefined && (span > 11 * length || span < 0.7 * length)) { const was = span, to = [10, 100, 1000, 0.1].map(k => span! / k).find(v => v > 0.9 * length && v < 9 * length); span = to; mended(`${where} real.span: ${+was.toPrecision(3)} m cannot be with a length of ${+length.toPrecision(3)}; ${to === undefined ? 'it is left out' : `${+to.toPrecision(3)} is used`}`); }
+  const part = (...n: string[]) => { const a = of(...n); return a ? (a.named || !mm ? a.v : a.v / 1000) : undefined; }, out = { length, span, leg: part('leg', 'legs', 'leglength'), antenna: part('antenna', 'antennae', 'antennalength', 'feelers'), horn: part('horn', 'horns'), jaw: part('jaw', 'jaws', 'mandibles', 'mandible'), wing: part('wing', 'winglength', 'forewing') }; return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined)) as typeof out;
+}

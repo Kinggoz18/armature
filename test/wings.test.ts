@@ -171,3 +171,15 @@ test('what walks goes over what is really under its way, a step or a table as we
     const M = arm.sdk.motion, at = t => { M.renderAt ? M.renderAt(t) : M.apply(t); arm.scene.updateMatrixWorld(true); }, T = M.motions.map(m => m.duration); at(0); out.start = h.position.y; at(Math.max(...T) * 0.98); out.end = h.position.y; at(0.5 * Math.min(...T)); out.beetle = b.position.y;`);
   assert.equal(q.error, undefined); assert.ok(Math.abs(q.out.start) < 0.01 && Math.abs(q.out.end - 0.1) < 0.012, `the hen begins at ${q.out.start} and ends at ${q.out.end}`); assert.ok(Math.abs(q.out.beetle - 0.72) < 0.006, `the beetle is at ${q.out.beetle}`);
 });
+test('what an animal is to hold is in its bill, its mouth or its paws however that was said, and a bill is shut unless it holds or calls', async () => {
+  const q = await inPage(`const { body, photo } = arm.sdk, stick = (n, l) => part(n, geo.box(l, 0.006, 0.006), mat.pbr({ color: 0x8899aa })), mid = o => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3());
+    const eel = stick('eel', 0.07), p = bird('puffin', { real: { length: 0.29, span: 0.57, weight: 0.4, bill: 0.045 }, upright: 62 }), twig = stick('twig', 0.12), c = bird('crow', { at: [1, 0, 0], real: { length: 0.47, weight: 0.5 }, bill: { open: 0.4 }, hold: twig });
+    const nut = part('nut', geo.form([{ at: [0, 0, 0], size: [0.009, 0.011, 0.009] }]), mat.pbr({ color: 0xaa7744 })), s = body('squirrel', { at: [2, 0, 0], real: { body: 0.21, height: 0.1, tail: 0.18, weight: 0.32 }, pose: 'sit-up', mouth: 'open', hold: nut, tail: { shape: 'brush' } });
+    photo({ of: p, shows: ['puffin holds eel in its bill'] }); await arm.sdk.solve(); arm.sdk.settleDown(); const far = (o, at) => mid(o).distanceTo(new THREE.Vector3(...at)); out.eel = far(eel, p.places.mouth); out.twig = far(twig, c.places.mouth); out.nut = far(nut, s.places.hold); out.teeth = pieces(s).some(m => /teeth/.test(m.name)); out.wide = new THREE.Box3().setFromObject(eel).getSize(new THREE.Vector3()).toArray();`);
+  assert.equal(q.error, undefined); assert.ok(q.out.eel < 0.01 && q.out.twig < 0.012 && q.out.nut < 0.02, `eel ${q.out.eel}, twig ${q.out.twig}, nut ${q.out.nut}`); assert.equal(q.out.teeth, false);
+});
+test('every foot of what stands on a thing is on it: at the rim of a stump it is moved a step', async () => {
+  const q = await inPage(`const { body } = arm.sdk, stump = part('stump', geo.cylinder(0.16, 0.3), mat.pbr({ color: 0x775533 }), { at: [0, 0.15, 0] }), s = body('squirrel', { on: stump, at: [0.15, 0.3, 0], facing: 90, real: { body: 0.21, height: 0.1, tail: 0.18, weight: 0.32 }, pose: 'sit-up', tail: { shape: 'brush' } }); await arm.sdk.solve(); arm.sdk.settleDown();
+    out.feet = Object.entries(s.places).filter(([k]) => /-foot-/.test(k) && /^hind/.test(k)).map(([, p]) => [Math.hypot(p[0], p[2]), p[1]]);`);
+  assert.equal(q.error, undefined); assert.ok(q.out.feet.length === 2 && q.out.feet.every(([r, y]: [number, number]) => r < 0.165 && Math.abs(y - 0.3) < 0.02), JSON.stringify(q.out.feet));
+});
