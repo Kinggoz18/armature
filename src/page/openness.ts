@@ -23,6 +23,8 @@ if ( armOpenPx.z > 0.5 ) {
 	#endif
 }
 `;
+  // Inside a grid of probes (a room: places/roomlight.ts) what falls on a surface from all round is what was measured there, and not what one place in the middle saw.
+  chunks.lights_fragment_maps = chunks.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( geometryNormal );\n#if NUM_LIGHT_PROBE_GRIDS > 0\n if ( probeGrid >= 0 ) iblIrradiance = vec3( 0.0 );\n#endif\n');
   for (const k of LIT) Object.assign((THREE.ShaderLib as unknown as Record<string, { uniforms: Record<string, unknown> }>)[k].uniforms, { armOpen: { value: null }, armOpenPx: { value: new THREE.Vector3() } });
 }
 

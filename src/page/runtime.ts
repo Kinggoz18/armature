@@ -1,8 +1,9 @@
 // Page runtime: loads one program into a fresh scene and answers the host's calls.
 // Exposed as window.__armature; every return value is plain data.
 import * as THREE from 'three';
-import { onMend, mendedAgain } from './mend.ts';
+import { mended, onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
+import { LOOKS } from './darkroom.ts';
 import { pictured } from './pictured.ts';
 import './tone.ts';
 import { Arm, PROFILES } from './arm.ts';
@@ -33,7 +34,7 @@ export interface LoadResult {
 interface State { arm: Arm; passes: Passes; idOf: Map<THREE.Object3D, number>; byId: Map<number, { mesh: THREE.Object3D; instance: number }>; autoCamera: boolean; frozen: Frozen; last?: { facts: Facts; bodies: Body[] } }
 let state: State | null = null;
 import { cached, cacheStats, takeProduced } from './cache.ts';
-import { wrongNames } from './guard.ts';
+import { forgotten, wrongNames } from './guard.ts';
 import { inWorker } from './worker.ts';
 import { loadReference } from './reference.ts';
 import { prepareGeo } from './geo/index.ts';
@@ -137,6 +138,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
     const mod = await import(url) as { default?: (arm: Arm) => unknown };
     if (typeof mod.default !== 'function') throw new Error('the program must export a default function: export default async function (arm) { ... }');
     await mod.default(arm);
+    try { for (const f of forgotten(await (await fetch(url, { cache: 'no-store' })).text())) mended(f); } catch { /* said if it can be */ }
     if (opts.after) await runAfter(arm, opts.after);
   } catch (e) {
     const err = e as Error;
@@ -279,7 +281,7 @@ const api = {
   /** The first camera's picture at w by h, and a reference picture (PNG, base64) scaled to the same size, both as raw
    * RGBA for the host to compare. The browser reads the PNG, whatever kind it is. A tall frame widens the lens so
    * what a square frame shows across still fits, as an exported scene does in a tall window. */
-  async referenceFrame(reference: string, w: number, h: number, show: number, looks = 32) {
+  async referenceFrame(reference: string, w: number, h: number, show: number, looks = LOOKS) {
     const s = need(), entry = s.arm.cameras.values().next().value; if (!entry) throw new Error('no camera is registered');
     const c = entry.camera as THREE.PerspectiveCamera, was = { aspect: c.aspect, fov: c.fov };
     // Twice: small for the score, and `show` pixels wide for a model to look at beside the reference at the same size.

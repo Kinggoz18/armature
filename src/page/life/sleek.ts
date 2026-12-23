@@ -21,7 +21,7 @@ export function sleek(size: number, laid: boolean): THREE.MeshPhysicalMaterial {
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + 0.24 * (0.5 - fur), 0.3, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1) * faceDirection, h = furSize * 0.0011; vec3 g = sign(det) * (dFdx(fur) * h * r1 + dFdy(fur) * h * r2); normal = normalize(abs(det) * normal - g); }');
   };
-  m.customProgramCacheKey = () => 'armature-sleek'; return m;
+  m.customProgramCacheKey = () => 'armature-sleek'; m.userData.armatureLiving = `sleek ${size}`; return m;
 }
 
 const HIDE = `varying vec3 vFurP; uniform float furSize;
@@ -41,5 +41,5 @@ export function hide(size: number, scaled: boolean): THREE.MeshPhysicalMaterial 
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + 0.2 * fold, 0.2, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1) * faceDirection, h = -furSize * ${scaled ? 0.0022 : 0.0014}; vec3 g = sign(det) * (dFdx(fold) * h * r1 + dFdy(fold) * h * r2); normal = normalize(abs(det) * normal - g); }`);
   };
-  m.customProgramCacheKey = () => `armature-hide-${scaled}`; return m;
+  m.customProgramCacheKey = () => `armature-hide-${scaled}`; m.userData.armatureLiving = `hide ${size}`; return m;
 }

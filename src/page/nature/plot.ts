@@ -5,13 +5,13 @@ import { Heap, clamp, lerp, seeded, smooth, times, varied, GOLDEN, TAU, type RGB
 import { growPlant, type PlantKind } from './plants.ts';
 import { Frame, type Tree } from './trees.ts';
 import { depthOf, inBand, inPicture, inView, stand, type Spot, type Stage } from './place.ts';
-import { leafMaterial, plainMaterial, type Air } from './shade.ts';
+import { capMaterial, leafMaterial, plainMaterial, type Air } from './shade.ts';
 import { BRIGHT, type Cell } from './sprites.ts';
 import { pictures, type Dress, type Piece } from './grove.ts';
 import { leafOf } from './sprigs.ts';
 import { metre } from './bed.ts';
 
-export const plantSkin = (k: PlantKind, air: Air): THREE.MeshStandardMaterial => (k.solid ? plainMaterial({ color: 0xffffff, vertexColors: true, roughness: k.form === 'mushroom' ? 0.55 : 0.78, side: THREE.DoubleSide }, air, 'armature-flesh') : leafMaterial({ rough: k.form === 'pads' ? 0.36 : k.form === 'rosette' ? 0.5 : 0.62, through: k.form === 'rosette' ? 0.12 : 0.5, soft: 0.3 }, air));
+export const plantSkin = (k: PlantKind, air: Air): THREE.MeshStandardMaterial => (k.form === 'mushroom' ? capMaterial(air) : k.solid ? plainMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.78, side: THREE.DoubleSide }, air, 'armature-flesh') : leafMaterial({ rough: k.form === 'pads' ? 0.36 : k.form === 'rosette' ? 0.5 : 0.62, through: k.form === 'rosette' ? 0.12 : 0.5, soft: 0.3 }, air));
 /** Rows side by side, running away from the viewer a little aslant. */
 function rows(s: Stage, k: PlantKind, salt: number): Spot[] {
   const g = s.ground, e = s.eye, r = seeded(s.seed * 211 + salt), out: Spot[] = [], p = k.place, turn = 0.2, c = Math.cos(turn), q = Math.sin(turn), to = Math.max(p.to, p.to === clamp(((k.tall[0] + k.tall[1]) / 2) * 45 + 8, 10, 140) ? 190 : 0), each = Math.max(0.04, p.each === undefined ? 1 : Math.min(p.each, k.wide * 0.85)), n = Math.ceil(to / k.rows), at = depthOf(s); for (let i = -n; i <= n; i++) { const across = (i + 0.5) * k.rows; let b = -Math.min(to, 26); while (b < to) { const a = across * c + b * q, away = -across * q + b * c, [x, z] = g.place(a, away), d = Math.hypot(x - e.at[0], z - e.at[2]), long = clamp((d - 14) / 16, 1, 9), step = each * (long > 1 ? long : 1) * (0.94 + 0.12 * r()); b += step; const far = g.out(x, z), side = inBand(p.where, inPicture(s, x, z), at); if (far > to || !side || far < Math.max(p.from, s.clear * 0.7) || !inView(s, x, z, 7) || d < 0.6 + k.wide * 0.4 || s.onPath(x, z) > 0.1) continue; const y = g.height(x, z), w = g.water; if (w && w.kind !== 'flood' && w.edge(x, z) < 0.5) continue; if (s.things.over(x, z, 0.1) < Infinity || g.slope(x, z).up > 0.9) continue; if (s.room(x, z) < k.tall[0] * 0.55) continue; if (s.taken.gap(x, z, 0.1) < 0.05) continue; out.push({ x: x + (r() - 0.5) * 0.12 * k.wide, z: z + (r() - 0.5) * 0.12 * k.wide, y, d, seen: true, r: k.wide / 2, k: r(), big: long }); if (out.length > 9000) return out; } } return out;

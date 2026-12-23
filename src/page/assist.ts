@@ -9,12 +9,13 @@ import { CONTACT, measure, nearestOf, wayTo, type Body, type Facts } from './sen
 import { fitCamera, frameOn, type PartQuery } from './parts.ts';
 import { framed } from './views.ts';
 import { conflicts, exceptions } from './gates.ts';
-import { SCATTER, HORIZON, LAID, wholeOf } from './marks.ts';
+import { SCATTER, HORIZON, LAID, SOFT, wholeOf } from './marks.ts';
 import { heightOn } from './sdk.ts';
 import { provenance } from './geo/index.ts';
 import type { Grade } from './grade.ts';
 import { shift } from './replay.ts';
 import { batchStatic, unbatch } from './batch.ts';
+import { putDown, setApart } from './apart.ts';
 
 export interface Tone { /** The mean colour of what has next to none of its own (white, grey, steel), each beside their mean, and what share of the picture that is. */ grey?: { at: [number, number, number]; share: number }; /** Mean luminance, its spread, and the mean strength of colour, 0 to 1, of a picture's own things (a plain background left out). */ mean: number; spread: number; chroma: number }
 /** What was taken from the reference picture for a revision, with what it took the place of: a later change keeps it as long as the program still says what it said then. */
@@ -220,7 +221,9 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
     if (one.length) { for (const b of m.bodies) b.assembly = arm.together.get(b.mesh) ?? b.assembly; for (const f of m.facts.objects) { const b = m.bodies.find(x => x.id === f.id); if (b) f.assembly = b.assembly; } }
     const known = new Set(m.facts.objects.flatMap(o => [o.id, o.assembly]));
     const stand = () => { const up = ontoSlabs(arm, m.facts, m.bodies, known); moved.push(...up.moved); said('stood on the slab what was built from the ground under it', up.lines); if (up.moved.length) m = measure(arm, passes, idOf, byId, []); }; stand();
-    const out = clearTouches(arm, m.facts, m.bodies, known); moved.push(...out.moved); said('moved apart what was sunk a little', out.lines); if (out.moved.length) { m = measure(arm, passes, idOf, byId, []); stand(); }   // a slab let into the ground comes up, and takes under it what stood level with it
+    const eye = hero?.isPerspectiveCamera ? hero.getWorldPosition(new THREE.Vector3()) : null, aside = () => { const a = setApart(arm, m.facts, m.bodies, kit!.photographed(), kit!.within(), eye); moved.push(...a.moved); said('set apart what stood in each other', a.lines); if (a.moved.length) m = measure(arm, passes, idOf, byId, []); };
+    if (kit?.describes()) { aside(); const put = putDown(arm, m.facts, m.bodies); moved.push(...put.moved); said('put down what hung over something', put.lines); if (put.moved.length) m = measure(arm, passes, idOf, byId, []); }
+    const out = clearTouches(arm, m.facts, m.bodies, known); moved.push(...out.moved); said('moved apart what was sunk a little', out.lines); if (out.moved.length) { m = measure(arm, passes, idOf, byId, []); stand(); if (kit?.describes()) aside(); }   // what stood on a table goes up with it; a slab let into the ground comes up, and takes under it what stood level with it
     const gaps = closeGaps(arm, m.facts, m.bodies); moved.push(...gaps.moved); said('closed small gaps', gaps.lines); if (gaps.moved.length) m = measure(arm, passes, idOf, byId, []);
     // The thing asked for is large in its own picture, where there is no reference to say otherwise.
     if (!keep && hero?.isPerspectiveCamera && !taken.camera && !(o.parts?.length) && o.subject?.length) {
@@ -243,6 +246,11 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
     let n = drawn(); if (n > limit * 0.97) {
       const list: { m: THREE.Mesh; d: number }[] = []; arm.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || !SCATTER.has(m) || !m.castShadow) return; const at = m.geometry.getAttribute('position'), p = new THREE.Vector3(), ds: number[] = []; for (let i = 0; i < at.count; i += Math.max(1, Math.floor(at.count / 97))) ds.push(p.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld).distanceTo(eye)); list.push({ m, d: ds.sort((a, b) => a - b)[Math.floor(ds.length / 4)] ?? 0 }); });
       const names: string[] = []; for (const { m } of list.sort((a, b) => b.d - a.d)) { if (n <= limit * 0.97) break; m.castShadow = false; unshadowed.push(pathOf(m)); names.push(m.name); n = drawn(); }
+      // Then hair, and after it the small parts of what was described: the body under a mane throws its shadow, and nobody looks for that of a door handle.
+      if (n > limit * 0.97 && kit?.describes()) {
+        const rest: { m: THREE.Mesh; tris: number; soft: boolean; far: boolean }[] = [], view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(hero.projectionMatrix, hero.matrixWorldInverse)); arm.scene.traverse(o => { const m = o as THREE.Mesh, w = m.isMesh && m.castShadow && m.visible ? wholeOf(m) : null; if (!w || !m.geometry?.getAttribute('position')) return; const b = new THREE.Box3().setFromObject(m), size = b.getSize(new THREE.Vector3()).length(), whole = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3()).length(), soft = SOFT.has(m), far = !view.intersectsBox(b); if (soft || far || size < 0.3 * whole) rest.push({ m, tris: ((m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3) * ((m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1), soft, far }); });
+        for (const { m } of rest.sort((a, b) => Number(b.far) - Number(a.far) || Number(b.soft) - Number(a.soft) || b.tris - a.tris).slice(0, 60)) { if (n <= limit * 0.97) break; m.castShadow = false; unshadowed.push(pathOf(m)); names.push(m.name); n = drawn(); }
+      }
       if (names.length) lines.push(`${names.slice(0, 4).join(', ')}: no longer cast shadows, to keep the scene within ${limit.toLocaleString('en-US')} triangles drawn`);
     }
   }

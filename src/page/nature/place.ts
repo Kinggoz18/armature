@@ -1,5 +1,6 @@
 // Where things stand: in words as the viewer sees the place, or in metres. They keep off each other, off the path, out of the water unless they
 // belong there, clear of what the program stood there itself, and out of the line from the eye to it.
+import type { Kept } from './crag.ts';
 import { clamp, held, lerp, named, seeded, smooth, spots, TAU, type V2 } from './tools.ts';
 import type { Site } from './bed.ts';
 import type { Things, Taken } from './things.ts';
@@ -15,7 +16,7 @@ export interface Placing { spots: V2[]; line: V2[]; where: Where; from: number; 
 export function placing(w: string, o: PlaceSpec, d: { where: Where; from: number; to: number; each: number; most: number }): Placing {
   const line = o.along ? spots(`${w}.along`, o.along) : []; return { spots: o.at === undefined ? [] : spots(`${w}.at`, o.at), line: line.length > 1 ? line : [], where: named(`${w}.where`, o.where, WHERES, d.where, LIKE), from: held(`${w}.from`, o.from, 0, 2000, d.from), to: held(`${w}.to`, o.to, 0.3, 3000, Math.max(d.to, (o.from ?? 0) * 1.6)), count: o.count === undefined ? null : Math.round(held(`${w}.count`, o.count, 0, d.most, 20)), each: held(`${w}.each`, o.each, 0.01, 200, d.each) * Math.sqrt(0.6 / Math.max(0.06, held(`${w}.amount`, o.amount, 0, 1, 0.6))), amount: held(`${w}.amount`, o.amount, 0, 1, 0.6) };
 }
-export interface Stage extends Site { things: Things; taken: Taken; /** How far what the picture is of reaches from the middle, and how high. */ clear: number; tall: number }
+export interface Stage extends Site { /** Where beds of rock stand behind a fall. */ ledges: Kept[]; things: Things; taken: Taken; /** How far what the picture is of reaches from the middle, and how high. */ clear: number; tall: number }
 export interface Spot { x: number; z: number; y: number; /** How far from the eye, and whether it is seen. */ d: number; seen: boolean; r: number; k: number; /** How many it stands for, far off. */ big?: number }
 /** Whether a place is before the eye, with a little to spare. */
 export function inView(s: Site, x: number, z: number, spare = 0): boolean { const e = s.eye, dx = x - e.at[0], dz = z - e.at[2], f = dx * e.way[0] + dz * e.way[1], side = Math.abs(dx * e.way[1] - dz * e.way[0]); return f > -spare && side < Math.max(0, f) * e.wide * 1.05 + spare; }
@@ -39,7 +40,7 @@ export function stand(s: Stage, p: Placing, o: { salt: number; most: number; siz
   /** What may stand with its foot in the water stands on its shore when that is asked for, in it when that is, and anywhere on land besides. */
   const onEdge = (w: number): boolean => (p.where === 'water' ? w < 0.2 && w > -12 : p.where === 'shore' ? w > (g.kind === 'headland' ? -5 : -0.9) && w < 2.6 : w > -0.9);
   const fits = (x: number, z: number, q: { r: number; low: number; tall: number }): boolean => {
-    const y = g.height(x, z), far = g.out(x, z), d = Math.hypot(x - e.at[0], z - e.at[2]), ground = Math.min(q.r, 0.3); if (!o.free && far < s.clear + q.r * (q.low > s.tall ? 0.25 : 0.8)) return false; if (g.slope(x, z, Math.max(0.3, q.r * 0.3)).up > o.steep) return false;
+    const y = g.height(x, z), far = g.out(x, z), d = Math.hypot(x - e.at[0], z - e.at[2]), ground = Math.min(q.r, 0.3); if (!o.free && far < s.clear + q.r * (q.low > s.tall ? 0.25 : 0.8)) return false; if (g.slope(x, z, Math.max(0.3, q.r * 0.3)).up > o.steep || (s.walls && s.walls(x, z) > 0.42)) return false;
     // Its whole foot has ground under it: a ledge narrower than a rock holds none.
     const foot = q.low > 0 ? Math.min(q.r, 0.7) : q.r; if (foot > 0.25) for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (Math.abs(g.height(x + a * foot, z + b * foot) - y) > foot * Math.max(0.7, o.steep) + 0.12) return false;
     if (s.onPath(x, z) > 0.05 || (g.path && (g.path.line.near(x, z)?.d ?? 99) < g.path.half + Math.min(q.r * 0.4, 1.2))) return false; if (s.things.over(x, z, Math.min(q.r, 2)) < Infinity) return false;

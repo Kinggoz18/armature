@@ -22,6 +22,13 @@ export function layCrest(s: Stance, f: Flesh, k: Skull, c: Crest, D: Dress): voi
   else for (let n = 0; n < 90; n++) { const a = chance(n, 1) * 6.283, r = Math.sqrt(chance(n, 2)), x = Math.cos(a) * r * 0.62, z = Math.sin(a) * r * 0.62; one('soft', on(x, 0.86, z - 0.08), 90 + z * 80, x * 1.1, L * (0.8 + 0.35 * chance(n, 3)), 0.2 * S, 46); }
 }
 
+/** Stiff narrow feathers that lie forward over the root of the bill and its nostrils, as on a crow: they leave the skin and go straight on. */
+export function layBristles(s: Stance, f: Flesh, k: Skull, amount: number, bill: number, D: Dress): void {
+  const S = k.size, root = k.root.at.clone().applyMatrix4(s.head), ahead = new THREE.Vector3(0, 0, 1).applyQuaternion(s.face), droop = deg(k.root.droop), n = Math.round(26 + 34 * amount); for (let j = 0; j < n; j++) {
+    const b = lerp(-2.05, 2.05, (j + 0.6 * chance(j, 73)) / n), top = Math.cos(b), o = root.clone().addScaledVector(ahead, -(0.01 + 0.08 * chance(j, 75)) * S), d = new THREE.Vector3(Math.sin(b), top, 0).applyQuaternion(s.face), e = f.exit(o, d, 0.6 * S, -1); if (e <= 0) continue;
+    const long = (0.07 * S + 0.34 * bill * amount * (0.55 + 0.45 * Math.max(0, top))) * (0.72 + 0.45 * chance(j, 77)), up = d.clone(), way = ahead.clone().addScaledVector(d, -0.1 - 0.06 * chance(j, 81)).addScaledVector(new THREE.Vector3(0, 1, 0).applyQuaternion(s.face), Math.sin(droop) * 0.5).normalize(), p = o.addScaledVector(d, e + 0.002); up.addScaledVector(way, -up.dot(way)).normalize();
+    feather(D, { kind: 'hackle', ribs: stray('hackle', p, way, up, long, z => 12 * z), wide: 0.045 * S * (0.8 + 0.4 * chance(j, 79)), places: ['lores', 'face', 'head', 'upperparts'], i: 2400 + j, long, flip: j % 2 === 0, root: 0.8, dome: 0.12 }); }
+}
 /** A comb: a fleshy blade along the top of the head, cut into points. */
 export function combOf(s: Stance, f: Flesh, k: Skull, c: { height: number; points: number; color: string }, seed: number): THREE.BufferGeometry {
   const S = k.size, H = c.height * S, N = 64, V = 9, pos: number[] = [], col: number[] = [], idx: number[] = [], base = rgb(c.color), dir = (a: number) => new THREE.Vector3(0, Math.sin(a), Math.cos(a)).applyQuaternion(s.face), X = new THREE.Vector3(1, 0, 0).applyQuaternion(s.face);
