@@ -88,6 +88,7 @@ export interface Built { b: Bench; places: Record<string, V3>; lights: { at: V3;
 
 export function build(name: string, given: Say, seed: number, ground: Ground | null = null, deepest = 0, afar = false): Built {
   const b = new Bench(seed); b.fine = afar ? 0.02 : 0.0085; b.pace = pace(given.moves ?? given.moving ?? given.move ?? given.animate ?? given.wind); const rnd = b.rnd, B = read(name, given, null, null, rnd), all = bulks(B), out: Built = { b, places: {}, lights: [], size: [B.w, B.ys[B.ys.length - 1], B.d], door: null, glow: [], smoke: [], green: typeof given.green === 'number' ? given.green : 0.35 };
+  { const many = (k: Block): number => (k.win.kind === 'full' ? 0 : (k.win.across + k.win.back + 2 * k.win.sides) * k.hs.length) + k.kids.reduce((t, c) => t + many(c), 0); if (many(B) > 110) b.spare = true; }
   b.grime = (_x, y, _z, up) => { const f = Math.max(0, 1 - Math.max(0, y) / 1.1); return B.age * (0.75 * f * f + 0.10) * (up < -0.5 ? 0.5 : 1); };
   // On legs it all stands so much higher; something on legs on a roof has its feet on that roof.
   const up = B.legs?.up ?? 0, low = B.legs ? 0 : deepest, land = (x: number, z: number) => (ground ? ground(x, z) : 0), roofed = (k: Block, x: number, z: number) => Math.max(0, ...all.filter(q => q.block !== k && within(q, x, z, -Math.min(k.w, k.d) * 0.3)).map(q => q.top - 0.4 + (q.block.roof.kind === 'flat' ? 0.02 : 0)));
