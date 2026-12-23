@@ -41,7 +41,7 @@ const SYSTEM = 'You are an experienced 3D artist who builds finished, realistic 
 export const CRITIC = 'You are the art director who asked for a picture. You are exact, fair and hard to please, and you say only what you see.';
 /** The sentences of a request and of a plan that say what goes on: "Father's arms open, waiting to catch her." Long ones are left out: they tell of a mood, not of who does what. */
 export function happenings(brief: string, plan: string): string[] {
-  const tidy = (s: string): string => s.replace(/[*_`#]+/g, '').replace(/^\s*(?:[-•]|\(?\d+[.)])\s*/, '').replace(/\s+/g, ' ').trim(), cut = (s: string): string[] => s.split(/(?<=[.!?;])\s+|\n+/).map(tidy).map(l => l.replace(/[.!?;:,]+$/, '')).filter(l => { const n = l.split(' ').length; return n >= 3 && n <= 18 && !/[{}=]|=>/.test(l); });
+  const tidy = (s: string): string => s.replace(/[*_`#]+/g, '').replace(/^\s*(?:[-•]|\(?\d+[.)])\s*/, '').replace(/\s+/g, ' ').trim(), cut = (s: string): string[] => s.split(/(?<=[.!?;])\s+|\n+/).map(tidy).flatMap(l => (/^\W*(?:photo\W+)?shows?\b/i.test(l) && /['"“‘]/.test(l) ? [...l.matchAll(/['"“‘]([^'"“”‘’]{6,120})['"”’]/g)].map(m => m[1]) : [l])).map(l => l.replace(/[.!?;:,]+$/, '')).filter(l => { const n = l.split(' ').length; return n >= 3 && n <= 18 && !/[{}=:]|=>|\b(?:camera|photo|viewers?|fill|lens)\b/i.test(l); });
   const goes = /\bHAPPENING\b[^A-Za-z0-9]*([\s\S]*?)(?=\n\s*[*#]*\s*(?:THINGS|LIGHT|VIEW|CLOSE UP|MEASURES|KNOWN BY|BASE|CAMERA)\b|\n\s*```|\n\s*---|$)/.exec(plan)?.[1] ?? '';
   return [...cut(brief).slice(0, 4), ...cut(goes).slice(0, 6)];
 }

@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { LIVES } from './marks.ts';
 
-export type How = 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
+export type How = 'hangs' | 'lands' | 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
 export interface Meant { said: string; a: string; how: How; b: string }
 /** A whole thing; with `at`, the part of it that was named, by where it is. */
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
@@ -13,6 +13,7 @@ export interface Around { /** Water at a place, and the nearest to one. */ water
 
 const VERB = '(?:(?:is|are|be|stands?|standing|sits?|sitting|lies|lie|lying|rests?|resting|hangs?|hanging|leans?|leaning|floats?|floating|swims?|swimming|turns?|turning|perche[sd]|perched|parked|set|placed|kneels?|kneeling|walks?|walking|runs?|running|lands?|landing|wades?|wading|glides?|gliding|flies|flying|rises?|rising|grows?|growing|mounted|stacked)\\s+)*';
 const WAYS: [How, RegExp, boolean?][] = ([
+  ['hangs', '(?:hangs?|hanging|hung|suspended|dangles?|dangling|swings?|swinging) (?:(?:down|upside down|head down|high|low|freely|up)\\s+)*(?:from|under|underneath|below|beneath)'], ['lands', '(?:lands?|landing|descends?|descending|settles?|settling|touch(?:es|ing)? down|com(?:es|ing) down|hovers?|hovering|takes? off|taking off|lifts? off|lifting off|approach(?:es|ing)?) (?:(?:gently|slowly|just|low|down|softly)\\s+)*(?:on(?:to)?|upon|towards?|to|over|above|at|from)'],
   ['holds', '(?:held|carried) (?:by|in the (?:hands?|paws?|mouth|beak|claws?) of)|in the (?:hands?|paws?|mouth|beak|claws?) of', true], ['holds', '(?:holds?|holding|carries|carrying|lifts?|lifting|raises?|raising|grips?|gripping|plays?|playing|has in (?:hand|its paws|its mouth|its beak|her hands?|his hands?))'],
   ['front', 'in front of|before'], ['beside', '(?:to the )?(?:right|left) of'], ['on', '(?:on top of|upon|onto|on|rides?|riding|astride)'], ['in', '(?:inside|into|within|in|through)'], ['behind', 'behind'], ['under', '(?:underneath|beneath|under|below)'], ['over', '(?:above|over)'], ['against', 'against'],
   ['at', '(?:(?:works?|working|waits?|waiting|kneels?|busy) )?at'], ['beside', '(?:beside|next to|close to|alongside|near|by|around|round)'], ['faces', '(?:faces|facing|looks? at|looking at|looks? towards?|turned (?:to|towards?))']] as [How, string, boolean?][]).map(([h, r, back]) => [h, new RegExp(`\\s${VERB}${r}\\s`, 'i'), back]);
@@ -20,7 +21,7 @@ const WAYS: [How, RegExp, boolean?][] = ([
 /** One sentence taken apart, by the word that says how the two stand to each other. */
 export function meaning(said: string): Meant | null {
   const s = ` ${said.trim().replace(/[.;!]+$/, '')} `, hits = WAYS.map(([how, r, back]) => ({ how, back, m: r.exec(s) })).filter(h => h.m).sort((x, y) => x.m!.index - y.m!.index || y.m![0].length - x.m![0].length), h = hits[0]; if (!h?.m) return null;
-  const clean = (t: string) => t.trim().replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index)), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
+  const clean = (t: string) => t.trim().split(/\s*[,;:]\s*/)[0].replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index).replace(h.how === 'hangs' ? /^.*\bwith\b/i : /^$/, '')), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
 }
 /** What a sentence says of those in it who live, each with the rest of what is said: "father's arms open, waiting to catch her" says of the father "arms open, waiting to catch her". `alive` finds them by one word. */
 export function saidOf(said: string, alive: (word: string) => THREE.Object3D[]): { who: THREE.Object3D; rest: string }[] {
@@ -95,6 +96,9 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
     case 'beside': { const g = gap(A, B!), most = 0.4 + 0.6 * Math.max(long, S.x, S.y, S.z); return g < most ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'against': { const g = gap(A, B!); return g < 0.12 ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'front': case 'behind': { const e = w.eye, da = e ? Math.hypot(e.x - c.x, e.z - c.z) : -c.z, db = e ? Math.hypot(e.x - C.x, e.z - C.z) : -C.z; return (m.how === 'front' ? da < db : da > db) ? null : { say: `it is ${m.how === 'front' ? 'farther from' : 'nearer to'} the viewer than ${b.o.name}, at [${n2(c.x)}, ${n2(c.z)}] (x, z) with ${b.o.name} at [${n2(C.x)}, ${n2(C.z)}]` }; }
+    // Coming down on it or lifting off it: over it, and near it.
+    case 'lands': { const T = b.at && !/^(?:roof|top|deck|pad|helipad|platform)/i.test(m.b) ? b.at.y : tops(b.o, C.x, C.z)[0] ?? B!.max.y, over = c.x > B!.min.x && c.x < B!.max.x && c.z > B!.min.z && c.z < B!.max.z, up = A.min.y - T; return over && up > -0.02 && up < 1.6 * s.y ? null : { say: over ? `its lowest point is ${n2(up)} m over it` : `it is ${aside(c, B!)}`, move: new THREE.Vector3(over ? 0 : C.x - c.x, T + 0.16 * s.y - A.min.y, over ? 0 : C.z - c.z) }; }
+    case 'hangs': { const under = c.x > B!.min.x - 0.1 && c.x < B!.max.x + 0.1 && c.z > B!.min.z - 0.1 && c.z < B!.max.z + 0.1; return under && A.max.y < C.y + 0.5 * S.y && A.max.y > B!.min.y - 1.5 * Math.max(0.4, s.y) ? null : { say: under ? `its top is ${n2(B!.min.y - A.max.y)} m under it` : `it is ${aside(c, B!)}` }; }
     case 'under': case 'over': { const flat = gap(new THREE.Box3(new THREE.Vector3(A.min.x, 0, A.min.z), new THREE.Vector3(A.max.x, 0, A.max.z)), new THREE.Box3(new THREE.Vector3(B!.min.x, 0, B!.min.z), new THREE.Vector3(B!.max.x, 0, B!.max.z))), up = m.how === 'over' ? c.y > C.y : c.y < C.y, lift = m.how === 'over' && !b.at && long < 1.4 * Math.max(S.x, S.y, S.z) ? new THREE.Vector3(flat >= 0.05 ? C.x - c.x : 0, B!.max.y + Math.min(0.3, 0.05 + 0.35 * s.y) - A.min.y, flat >= 0.05 ? C.z - c.z : 0) : undefined; return flat < 0.3 && up ? null : { ...(lift ? { move: lift } : {}), say: flat >= 0.3 ? `it is ${aside(c, B!)}` : `it is ${m.how === 'over' ? 'lower' : 'higher'} than ${b.o.name}` }; }
   }
   return null;
