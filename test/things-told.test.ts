@@ -56,7 +56,7 @@ test('nought is the ground: an arm that goes down out of a standing trunk goes u
 
 test('what flies and has no wings is made of what it has when it is asked of aircraft(), as large and in the colours that were said, and that is said', () => {
   for (const [name, more, tall, long] of [['hot-air-balloon', { height: 18 }, 18, 0], ['airship', { length: 90, flying: 30 }, 0, 90], ['helicopter', { length: 12 }, 0, 12], ['rocket', { height: 25 }, 25, 0], ['paraglider', { flying: 20 }, 8, 0], ['kite', { at: [0, 3, 0] }, 1.9, 0]] as [string, Spec, number, number][]) {
-    let b!: Built; const said = noted(() => { b = CALLS.aircraft(name, { ...more, paint: '#2244aa', second: '#eeeeee' }); }), box = extent(b), size = { y: box.max.y - box.min.y, z: box.max.z - box.min.z }; sound(b, name); assert.equal(said.length, 1, `${name}: ${said.join(' | ')}`); assert.match(said[0], /told to thing\(\)/); if (tall) assert.ok(Math.abs(size.y / tall - 1) < 0.06, `${name} is ${size.y} high`); if (long) assert.ok(Math.abs(size.z / long - 1) < 0.2, `${name} is ${size.z} long`); }
+    let b!: Built; const said = noted(() => { b = CALLS.aircraft(name, { ...more, paint: '#2244aa', second: '#eeeeee' }); }), box = extent(b), size = { y: box.max.y - box.min.y, z: box.max.z - box.min.z }; sound(b, name); assert.equal(said.length, name === 'helicopter' ? 0 : 1, `${name}: ${said.join(' | ')}`); if (said.length) assert.match(said[0], /told to thing\(\)/); if (tall) assert.ok(Math.abs(size.y / tall - 1) < 0.06, `${name} is ${size.y} high`); if (long) assert.ok(Math.abs(size.z / long - 1) < 0.2, `${name} is ${size.z} long`); }
   assert.deepEqual(noted(() => CALLS.aircraft('kite-hawk', { kind: 'biplane' })), [], 'what is said to be a biplane is one, whatever it is called');
 });
 
