@@ -30,7 +30,8 @@ const gap = (a: THREE.Box3, b: THREE.Box3): number => Math.hypot(Math.max(0, a.m
 /** Where one stands from another, as the viewer would say it. */
 const aside = (a: THREE.Vector3, b: THREE.Box3): string => { const l: string[] = []; if (a.x < b.min.x) l.push(`${n2(b.min.x - a.x)} m left of it`); if (a.x > b.max.x) l.push(`${n2(a.x - b.max.x)} m right of it`); if (a.z > b.max.z) l.push(`${n2(a.z - b.max.z)} m in front of it`); if (a.z < b.min.z) l.push(`${n2(b.min.z - a.z)} m behind it`); return l.join(' and ') || 'over the same ground'; };
 /** The surfaces of a thing under a place, from the top down. */
-const tops = (o: THREE.Object3D, x: number, z: number): number[] => { const b = new THREE.Box3().setFromObject(o), r = new THREE.Raycaster(new THREE.Vector3(x, b.max.y + 1, z), new THREE.Vector3(0, -1, 0)); return r.intersectObject(o, true).filter(h => (h.object as THREE.Mesh).isMesh && h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.5).map(h => h.point.y); };
+/** How high what faces up on a thing is at a place, the highest first. */
+export const tops = (o: THREE.Object3D, x: number, z: number): number[] => { const b = new THREE.Box3().setFromObject(o), r = new THREE.Raycaster(new THREE.Vector3(x, b.max.y + 1, z), new THREE.Vector3(0, -1, 0)); return r.intersectObject(o, true).filter(h => (h.object as THREE.Mesh).isMesh && h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.5).map(h => h.point.y); };
 /** Where somebody touches what bears them, and how near that is to it: feet are on it, the hips of who sits are a hand over it. */
 const bears = (o: THREE.Object3D): [THREE.Vector3, number][] => Object.entries((o as { places?: Record<string, number[]> }).places ?? {}).filter(([k]) => /foot|toe|seat|rump|hips?$|pelvis|knee|paw|hoof|claw/.test(k)).map(([k, p]) => [new THREE.Vector3(...(p as [number, number, number])), /seat|rump|hip|pelvis/.test(k) ? 0.26 : 0.09]);
 

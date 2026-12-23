@@ -37,37 +37,38 @@ export const PAGES: Record<string, Page> = {
     pattern: { kind: 'spots', color: '#221a12', scale: 0.08, amount: 0.4 },   // stripes spots rosettes patches net mottle bands, or a list; scale: from one to the next, in heights; on: ['back'] only there; { kind: 'bands', on: 'tail' } rings a tail
   });
 Only where it has them: horns: { curve: 'out, then up', color } (up out back forward down round (a ram's) twisted branched (antlers) broad (a moose's); or on: 'nose'); tusks: { color }; mane: { kind: 'ruff', color } (hanging upright ruff (a lion's) fringe (over the eyes)); beard: { color }; udder: true; whiskers: true; nose: 'disc' (a pig's), 'skin' (none of leather), or { hold: 'up' } for one that hangs; frill: {} (of bone); armour: { kind: 'scutes', size: 0.1, color, rows: 5 } (scutes plates spines (a row down the back) quills (all over, a hedgehog's) shell); wings: { hold: 'raised', color } (of skin; spread raised folded).
-b.places.back, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z]. A statue or a toy: material: mat.pbr({...}), coat: 'bare'.` },
+b.places.back, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z]. made: 'bronze', 'oak', 'white marble' is a statue of it; 'painted wood', 'plush' keep its colours, a toy; stand: 'plinth', 'disc' or 'pole'.` },
 
-  people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. Say what you know of them; what you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+  people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
 AT WORK: what somebody does with a thing goes in doing, not in arms. Make the tool and what it is done to first:
   human('gardener', { at: [0, 0, 1], doing: { what: 'dig', with: spade, at: [0.6, 0, 0.8] } })
   human('cook', { at: [0, 0, 1], doing: { what: 'stir', with: spoon, at: pot } })
-what: push pull sweep rake dig chop hammer cut stir pour write paint sew knead wipe lift carry 'hold up' reach pick feed steer play drink, or the word for the job; with: what is in the hands (a tool, a cart to push, a crate to lift; none for bare hands; [violin, bow]); at: the thing, or the point [x, y, z], it is done to. Which end works, where both hands hold it, where to stand, how far to bend and where to look are found from the shapes: give no facing, arms, spine, legs, look or hold with it. The viewer sees the work from the side.
-TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle (breathes, looks about); true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground, for ever if it ends where it began; circle: 3 goes round. Leave out pose, arms and legs.
+what: push sweep dig chop hammer cut stir toss pour write paint sew knead wipe lift carry reach feed play drink, or the word for the job; with: what is in the hands (a tool, a cart to push; none for bare hands; [violin, bow]); at: the thing, or the point [x, y, z], it is done to. Where the hands hold it, where to stand and look are found from the shapes: give no facing, arms, spine, legs, look or hold with it.
+With nothing but themselves: doing: 'waves', 'thinks', 'ties her shoe', 'blows bubbles', 'claps', 'boxing', 'sleeping'; { what: 'holds the hand of', with: 'father' } for two hand in hand.
+ON SOMETHING made before: on: 'bench' (a chair, a step, a low wall, a bed) and they sit on it; on: 'bike' (a scooter, a sledge, an animal) and they ride it, hands and feet where they belong. On the ground: pose: 'cross-legged', 'lying'.
+TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
   const m = human('waiter', {
-    at: [0, 0, 0], facing: 20,          // 0 looks at the viewer, 90 to the right. at: 'armchair', a chair made before, with pose: 'sit' puts them in it, turned as it is
+    at: [0, 0, 0], facing: 20,          // 0 looks at the viewer, 90 to the right
     sex: 'female', age: 34, height: 1.68, weight: 61,   // 'girl' or 'boy' with its age is a child; build: 'athletic' (slim stocky frail)
     skin: 'light',                      // pale fair light medium olive tan brown dark deep, or a colour
-    hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3, curl: 0, volume: 0.5 },   // bald shaved cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back forward side up; tied: bun ponytail plait plaits pigtails; fringe: true; recede, grey: 0 to 1
-    beard: 'full',                      // stubble short full long goatee moustache
+    hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3 },   // bald cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back side; tied: bun ponytail plaits pigtails; fringe: true; grey: 0 to 1
+    beard: 'full',                      // stubble short full long goatee moustache; { length: 'very long', color: 'white' }
     wear: [
-      { kind: 'shirt', color: '#dfe3e6', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
+      { kind: 'shirt', color: 'light blue', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
       { kind: 'waistcoat', color: '#2a2c33' }, { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
     pose: 'stand',                      // stand walk run sit kneel crouch lean; arms and legs only to change it
-    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip thigh knee chest belly together pray elbow (arms folded) chin cheek head back pocket, or [x, y, z]; or reach: down forward out up back across; hand: relaxed fist flat point open
-    legs: { left: { raise: 'back', by: 40, bend: 20 } },
-    spine: { bend: 10, side: 0, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // + is forward, to the person's left, down
-    look: 'viewer',                     // or [x, y, z]
-    hold: { right: lantern },           // only held: right, left or both (a tray, an open book, a staff on the ground); { part: cup, to: 'mouth' } also 'eye' 'ear' 'chin'
-    expression: 'calm',                 // smile grin laughing stern angry effort sad surprised thoughtful singing
-    face: { jaw: 1, chin: 1, cheekbones: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } }, freckles: 0,   // 1 is usual
+    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip pocket thigh knee chest belly together pray elbow (arms folded) chin head back, or [x, y, z]; or reach: down forward out up across; hand: relaxed fist flat point
+    spine: { bend: 10, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // + is forward, to the person's left, down
+    look: 'viewer',
+    hold: { right: 'umbrella' },        // only held; a thing you made, or a word: walking-stick basket bucket briefcase handbag newspaper open-book letters tray microphone bouquet balloons ice-cream (both: for a tray, a book); { part: cup, to: 'mouth' }
+    expression: 'calm',                 // smile grin laughing stern angry sad surprised thoughtful
+    face: { jaw: 1, chin: 1, cheekbones: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } },   // 1 is usual
   });
-TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer blazer coat raincoat chef-jacket scrubs dress gown robe leotard overalls dungarees spacesuit (with its helmet, gloves, boots, pack) apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet barefoot socks; hat straw-hat cap flat-cap beanie toque hard-hat hood headscarf; glasses; belt braces tie bow-tie scarf shawl gloves; bag backpack.
-Any may have color, material (cotton wool tweed denim knit silk velvet leather canvas nylon), pattern (stripes hoops check tartan dots flowers), fit (tight close regular loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim.
-m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z].
-A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders, 'half' to the hips: the person is whole, the picture's edge cuts it.
+TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer suit coat cloak lab-coat chef-jacket scrubs uniform dress gown robe leotard tutu overalls spacesuit apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet socks; hat straw-hat cowboy-hat cap flat-cap peaked-cap beanie toque hard-hat helmet crown wizard-hat tricorn headscarf veil; glasses headphones; belt braces tie bow-tie scarf neckerchief shawl gloves badge stethoscope; bag backpack.
+Any may have color, material (cotton wool tweed denim knit silk leather nylon), pattern (stripes check tartan dots flowers lace), fit (tight loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim, bands (that shine), fur (its edge).
+m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z]. made: 'white marble', stand: 'plinth' is a statue.
+A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders.
 At most three people in a scene.` },
 
   birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours make it one.
@@ -259,8 +260,8 @@ KINDS: saloon estate hatchback coupe jeep taxi 'vintage car'; van minibus camper
 ALL OF THEM: length, width, height, clearance; paint; second (a colour below the waist) with split: { at: 0.5, side: 'above' }; trim: 'chrome'; roof: 'white'; interior: 'red leather'; wear and dirt 0 to 1; facing (0 looks at the viewer).
 FOR ITS WORK, in a word each:
   tows: 'caravan', or ['railway carriage', { kind: 'goods wagon', paint: 'grey' }]     coupled behind it one after the other, on the same rails
-  load: 'hay', or two of them: hay logs planks sacks crates containers barrels churns coal sand pumpkins apples bricks tyres luggage. It lies on the bed; a lorry with a load has one.
-  ladder: true or { raise: 30, material: 'oak' }; beacon: 'blue', 'amber' or 'blue bar'; sign: '24  CITY' (over the windscreen of a bus, in a lit box on a car); band: { colors: ['#111', '#fff'], style: 'checks', wide: 0.12 } along its sides (checks blocks plain); counter: { side: 'right', awning: ['red', 'white'] } to sell from; curtains: 'cream cotton'
+  load: 'hay', or two of them: hay logs planks sacks crates containers barrels churns coal sand pumpkins apples bricks tyres luggage. It lies on the bed (a lorry with a load has one), on the roof of a car.
+  ladder: true or { raise: 30, material: 'oak' }; beacon: 'blue', 'amber' or 'blue bar'; sign: '24  CITY' (over the windscreen of a bus, in a lit box on a car); band: { colors: ['#111', '#fff'], style: 'checks', wide: 0.12 } along its sides (checks blocks plain); counter: { side: 'right', awning: ['red', 'white'] } to sell from; curtains: 'cream cotton'; spare: 'back' ('bonnet', 'left') a wheel to change
   box: { from: 0.29, style: 'panels' } (panels planks ribs slats canvas shutters), or instead bed: { from: 0.29, sides: 0.5, tip: 35 }, tank: { material: 'steel' }, canopy: { from: 0.28, posts: 4 }
   tracks: { width: 0.5, height: 0.84 }, house: true (a cab that turns, swing: -25), arm: { boom: 4.5, stick: 2.4, raise: 47, bend: 98, tool: 'bucket' } (or tool: 'hook' with drop: 3, on a lorry too), blade: { height: 1.2 } or { style: 'bucket' }, forks: { lift: 0.5 }
 ON TWO WHEELS: frame diamond step cradle spine; bars drop flat swept; saddle racing sprung long; cranks: 'front' (pedals on the front wheel); basket: true; mudguards: true; engine single vee flat inline. ON RAILS: rails: true lays a track under it, false leaves that out; pole: true or 'pantograph'.
@@ -272,10 +273,10 @@ parts: [...] puts any part of thing() on it, on: 'body top', 'box left', 'bed to
   look.outdoor({ time: 'morning', ground: { kind: 'water' } });      // first: with water it floats at its depth; without any it stands on chocks
   const b = boat('trawler', { kind: 'trawler', hull: '#1f4e6e', stripe: 'white paint', gear: ['winch', 'net', 'boxes'] });
   photo({ of: b, side: 50, height: 8, fill: 0.85 });                 // facing: 0 has its bow towards the viewer
-KINDS: 'rowing boat' dinghy canoe punt gondola longship; yacht schooner 'sailing ship'; motorboat trawler tug ferry steamer narrowboat barge.
+KINDS: 'rowing boat' dinghy canoe punt gondola longship; yacht schooner 'sailing ship'; motorboat trawler tug ferry steamer 'paddle steamer' narrowboat barge.
 ALL OF THEM: length, beam, draft; hull (its colour or wood), below (under water), stripe, rail, inside, deck; planks true or false; name: 'ROSIE'; wear 0 to 1.
 HOW IT LIES: heel: 12 leans it over under sail, pitch: 3 lifts its bow, beached: true lays a small one on the sand on its side with its oars in it.
-ON IT: open: true with seats: 3 and oars: true or 16; cabin: { from: 0.42, to: 0.62, height: 0.6, width: 1.5, material: 'white paint', windows: 4 } or 'portholes', and a list of them stands one on the other; mast: { at: 0.36, height: 8 } or a list; sails: { style: 'gaff', material: 'tan canvas' } (gaff bermuda lug lateen square furled), jib: true; funnel: { at: 0.55, height: 3, band: 'red paint' } or a list; load: 'coal' (hay logs crates containers barrels sacks ...); gear: ['winch', 'net', 'boxes', 'gallows', 'boom']; fenders: 'tyres'; aerials: true; foam: 0 to 1.
+ON IT: open: true with seats: 3 and oars: true or 16; cabin: { from: 0.42, to: 0.62, height: 0.6, width: 1.5, material: 'white paint', windows: 4 } or 'portholes', and a list of them stands one on the other; mast: { at: 0.36, height: 8 } or a list; sails: { style: 'gaff', material: 'tan canvas' } (gaff bermuda lug lateen square furled), jib: true; funnel: { at: 0.55, height: 3, band: 'red paint' } or a list; load: 'coal' (hay logs crates containers barrels sacks ...); gear: ['winch', 'net', 'boxes', 'gallows', 'boom']; fenders: 'tyres'; paddles: 2 in a canoe, true for a wheel at each side of a steamer; aerials: true; foam: 0 to 1.
 A HULL OF ITS OWN: sheer: [1.1, 0.7, 0.85], its rail above the water at bow, middle and stern; bow raked plumb spoon clipper flat; stern transom double counter round flat; section round vee flat.
 parts: [...] fits any part of thing() to it, on: 'deck top' or 'cabin top'.
 AIRCRAFT: aircraft(id, { kind, ... }) makes whatever flies on wings. 0 is its nose and 1 its tail.
