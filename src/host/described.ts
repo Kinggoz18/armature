@@ -125,6 +125,15 @@ export function applyEdits(program: string, reply: string): { code: string; done
   }
   return { code, done, lost };
 }
+/** The sentences a program tells in its photo(), and the program without them. */
+const STORY = /,?\s*\bstory\s*:\s*\[((?:[^[\]'"`]|'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`)*)\]/;
+export const storyOf = (code: string): string[] => [...(STORY.exec(code)?.[1] ?? '').matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(q => q[2].replace(/\\(['"`])/g, '$1'));
+/** Edits to a program that was given sentences after it was written (telling): a line is found as its author knows it, without them, and they are there again afterwards. */
+export function edited(program: string, reply: string): { code: string; done: number; lost: string[] } {
+  let e = applyEdits(program, reply); const told = storyOf(program); if (!told.length) return e;
+  if (e.lost.length) { const b = applyEdits(program.replace(STORY, ' '), reply); if (b.lost.length < e.lost.length) e = b; }
+  return e.done && !storyOf(e.code).length ? { ...e, code: telling(e.code, told) } : e;
+}
 
 interface Standing { code: string; rev: number; png: string | null; /** Moments of what moves, in their order. */ moments?: { at: number; png: string }[]; /** The same, smaller: enough to tell which of two is better. */ small?: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
 /** What a check says, for a program that describes: it is offered no exception to write, only what would put it right. */
@@ -169,7 +178,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     let says: string[] = [], stands: Standing | null = null;
     for (let k = 0; k < 4; k++) {
       const said = k || opening === null ? await reply(k ? 'mend' : 'first', system, talk) : opening; if (said === null) return null; talk.push({ role: 'assistant', text: said, calls: [] });
-      const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
+      const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(edited(last, said)) : null), page = turned(said, code);
       if (page) { talk.push({ role: 'user', parts: [text(`${newly()}Now answer with the whole program in one \`\`\`js block.`)] }); continue; }
       if (!code) { talk.push({ role: 'user', parts: [text('There is no program in that. Answer with the whole program in one ```js block.')] }); continue; }
       if (!k) says = happenings(c.brief, said); const r = await run(telling(code, says));
@@ -234,7 +243,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     let changed: Standing | null = null;
     for (let k = 0; k < 4 && !changed; k++) {
       const said = await reply(k ? 'mend' : 'change', system, talk); if (said === null) return ended('gave-up'); talk.push({ role: 'assistant', text: said, calls: [] });
-      const base = k ? s.program(s.revisions().at(-1) ?? rev) : code, whole = programIn(said), e = whole ? null : applyEdits(base, said), next = whole ?? (e!.done && !e!.lost.length ? e!.code : null), page = turned(said, next);
+      const base = k ? s.program(s.revisions().at(-1) ?? rev) : code, whole = programIn(said), e = whole ? null : edited(base, said), next = whole ?? (e!.done && !e!.lost.length ? e!.code : null), page = turned(said, next);
       if (page) { talk.push({ role: 'user', parts: [text(`${newly()}${EDITS}`)] }); continue; }
       if (!next) { talk.push({ role: 'user', parts: [text(e?.lost.length ? `These lines are not in the program as you wrote them, or stand in more than one place: ${e.lost.map(l => `"${l}"`).join(', ')}. Copy them exactly from the program above, with the line before them, or send the whole program in one \`\`\`js block.` : `There is no edit and no program in that. ${EDITS}`)] }); continue; }
       const main = /\bphoto\(\s*\{[\s\S]*?\bof\s*:\s*\[?\s*['"`]?([A-Za-z][\w-]*)/.exec(next)?.[1] ?? null, r = await run(telling(next, wanted(c.change, main), true)); if (r.ran) changed = r.st; else talk.push({ role: 'user', parts: [text(`${newly()}It does not run now.\n${r.said}\n\nPut that right. ${EDITS}`)] });
@@ -263,7 +272,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     // Beyond the looks that were asked for only what the checks say is mended: a build does not end on a scene that fails them.
     const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if ((!c.sees || (!c.keen && !c.change)) && !trouble(now)) break;
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks });
-    const blind = !c.keen && !c.change, word = only || blind || !c.sees || !now.png || c.change ? null : await heard(now); if (over()) break; const faults = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null; if (word && !faults && !now.failing.length && !amiss(now.seen).length) break; if (word && c.looks <= 2 && (word.marks ?? 0) >= GOOD + 2 && !now.failing.length) break;   // looks at what was given this much made it no better
+    const blind = !c.keen && !c.change, word = only || blind || !c.sees || !now.png || c.change ? null : await heard(now); if (over()) break; const faults = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null; if (word && !faults && !now.failing.length && !amiss(now.seen).length) break; if (word && c.looks <= 2 && (word.marks ?? 0) >= GOOD + 2 && !now.failing.length && !(c.stands && k === 1)) break;   // looks at what was given this much made it no better
     const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\nThe program as it stands:\n\`\`\`js\n${now.code}\n\`\`\`\n\nReply with nothing but edits, one \`\`\`edit block each: the lines as they stand in it, copied exactly, then a line =====, then what takes their place. Do not write the program out again.`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${EDITS}`
       : faults ? `They asked for: ${c.brief}\n\nWhoever asked has looked at the picture, without knowing how it is made, and says:\n${faults}${where()}${other()}${wrong()}\n\nPut these right, the first ones first, in the words of the pages: change proportions, markings, parts, poses, places, light; make what is missing; let what is to happen be seen to happen. A fault that is none, or that no word of the pages can mend, is left. Everything else stays exactly as it is. ${EDITS}`
@@ -271,7 +280,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       : `They asked for: ${c.brief}\n\nLook at the picture as they will. What looks wrong in shape, size or colour? What is missing, bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${other()}${wrong()}\n\n${EDITS}`;
     const message: Message = { role: 'user', parts: [...(now.png && !only && !blind ? [text('This is the picture it makes:'), picture(now.png)] : []), text(newly() + ask)] }, said = await reply(only ? 'mend' : 'look', system, only ? [message] : [...talk, message]); if (said === null) break;
     if (/^\W*DONE\W*$/i.test(said.trim())) { if (!now.failing.length) break; continue; }
-    const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(newly())] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];
+    const whole = (w => (w ? telling(w, storyOf(now.code)) : null))(programIn(said)), e = whole ? null : edited(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(newly())] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];
     if (!code || squeeze(code) === squeeze(now.code)) { lost++; talk.push({ role: 'user', parts: [text('Nothing in the program was changed by that: the lines to be replaced have to be copied exactly. The program stands as it was.')] }, { role: 'assistant', text: 'Understood.', calls: [] }); continue; }
     const r = await run(code), keep = r.ran && (only ? r.st.failing.length < now.failing.length : r.st.failing.length < now.failing.length && !r.st.failing.length && c.change ? !(await better(r.st, now)) : await better(now, r.st, true));
     c.log({ event: 'review', revision: now.rev, against: r.st.rev, kept: keep ? r.st.rev : now.rev, wrong: [] });

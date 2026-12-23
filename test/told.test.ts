@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { absent, happenings, telling, wanted } from '../src/host/described.ts';
+import { absent, edited, happenings, storyOf, telling, wanted } from '../src/host/described.ts';
 import { falseOf, meaning, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
@@ -67,4 +67,13 @@ test('what a request names and nothing in the program is called is noticed; how 
   assert.deepEqual(absent('A black frying pan with two fried eggs and bacon.', "thing('pan', { parts: [] }); thing('egg-1', { parts: [] }); thing('bacon', { parts: [] });"), []);
   assert.deepEqual(absent('A jar full of chewed pencils on a six sided table under a wide red plain.', "thing('jar'); thing('pencil-1'); table('stand')"), []);
   assert.deepEqual(absent('A graduate throwing her cap in the air outside her college.', "human('graduate', {}); building('college', {})"), ['cap']);
+});
+
+test('an edit finds its line in a program that was given sentences since, and they are there again after it', () => {
+  const own = "export default async function (arm) {\n  const { thing, photo } = arm.sdk;\n  thing('jar', {});\n  photo({ of: 'jar', fill: 0.12 });\n}", told = telling(own, ["A jar on a sill, the maid's own"]), edit = (from: string, to: string) => '```edit\n' + from + '\n=====\n' + to + '\n```';
+  assert.deepEqual(storyOf(told), ["A jar on a sill, the maid's own"]); assert.deepEqual(storyOf(own), []);
+  const e = edited(told, edit("  photo({ of: 'jar', fill: 0.12 });", "  photo({ of: 'jar', fill: 0.5, side: 20 });")); assert.equal(e.done, 1); assert.deepEqual(e.lost, []); assert.match(e.code, /fill: 0\.5, side: 20/); assert.deepEqual(storyOf(e.code), ["A jar on a sill, the maid's own"]);
+  // One that writes sentences of its own keeps those, and a line that is nowhere is still nowhere.
+  assert.deepEqual(storyOf(edited(told, edit("  photo({ of: 'jar', fill: 0.12 });", "  photo({ of: 'jar', story: ['A jar of plums'] });")).code), ['A jar of plums']); assert.deepEqual(edited(told, edit('  lamp();', '  x();')).lost, ['lamp();']);
+  assert.match(edited(told, edit("thing('jar', {})", "thing('jar', { wear: 1 })")).code, /wear: 1[\s\S]*story: \['A jar on a sill/);
 });
