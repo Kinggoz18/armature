@@ -36,6 +36,8 @@ void main(){
 const van = (i: number, b: number): number => { let f = 1, r = 0; for (i++; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
 
 /** A picture on its way: another look at each call, until there is none left to take. */
+/** Which look at the picture this is, for whoever feels for something at a few places only and should feel elsewhere the next time. */
+export const TURN = { value: 0 };
 export interface Developing { look(): boolean; done(): number; light(plain?: THREE.Texture, much?: number): THREE.WebGLRenderTarget; gain(): number; end(): void }
 interface Swap { mesh: THREE.Mesh; own: THREE.Material | THREE.Material[]; plain: THREE.Material }
 export class Darkroom {
@@ -119,7 +121,7 @@ export class Darkroom {
     const back = (): void => {
       bare(false); if (indoors) unwalled(false); for (const q of lamps) { q.l.position.copy(q.at); q.l.updateMatrixWorld(true); (q.l as THREE.DirectionalLight).shadow.radius = q.blur; } for (const l of lods) l.autoUpdate = true;
       camera.matrixWorld.copy(was.world!); camera.matrixWorldInverse.copy(was.world!).invert(); camera.projectionMatrix.copy(was.P); camera.projectionMatrixInverse.copy(was.P).invert(); camera.matrixWorldAutoUpdate = was.own; scene.matrixWorldAutoUpdate = was.moves;
-      scene.background = was.back; scene.overrideMaterial = was.over; r.autoClear = was.auto; r.shadowMap.autoUpdate = was.shadows; r.setClearColor(was.clear, was.alpha); r.setRenderTarget(was.target); OPEN.map.value = null;
+      scene.background = was.back; scene.overrideMaterial = was.over; r.autoClear = was.auto; r.shadowMap.autoUpdate = was.shadows; r.setClearColor(was.clear, was.alpha); r.setRenderTarget(was.target); OPEN.map.value = null; TURN.value = 0;
     };
     /** Still while it is looked at: nothing is worked out again that has not moved, and the softness of a shadow comes from the light's size. */
     const held = (): void => { scene.matrixWorldAutoUpdate = false; camera.matrixWorldAutoUpdate = false; for (const l of lods) l.autoUpdate = false; for (const q of lamps) (q.l as THREE.DirectionalLight).shadow.radius = Math.min(q.blur, 1.4); };
@@ -129,7 +131,7 @@ export class Darkroom {
       // What a click has changed in between stays changed.
       for (const s of swaps) s.own = s.mesh.material; hidden.forEach((q, k) => { masks[k] = q.layers.mask; }); for (const q of lamps) q.at.copy(q.l.position);
       try {
-        held();
+        held(); TURN.value = i;
         // Where in the pixel, a bell and not a box; and where in the lens.
         const s = Math.sqrt(-2 * Math.log(1 - 0.985 * van(i, 2))) * 0.42, t = 2 * Math.PI * van(i, 3), q = lens ? (lens.aperture / 2) * Math.sqrt((((i * 0.618034) % 1) * N + 0.5) / N) : 0, a = i * 2.399963, ax = q * Math.cos(a), ay = q * Math.sin(a);
         camera.projectionMatrix.copy(was.P); if (lens) { P[8] -= (P[0] * ax) / lens.focus; P[9] -= (P[5] * ay) / lens.focus; } P[8] -= (2 * s * Math.cos(t)) / w; P[9] -= (2 * s * Math.sin(t)) / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
