@@ -17,7 +17,7 @@ export type Message =
 /** `usage.input` is the whole prompt. Of it, `cacheRead` tokens were served from the prompt cache and
  * `cacheWrite` were written to it; the rest was read at the full price. */
 export interface Turn { text: string; calls: ToolCall[]; stop: 'end' | 'tools' | 'length' | 'refusal' | 'other'; usage: { input: number; output: number; cacheRead?: number; cacheWrite?: number }; raw?: unknown }
-export interface ChatRequest { system: string; messages: Message[]; tools?: ToolDef[]; json?: { name: string; schema: Record<string, unknown> }; maxTokens?: number }
+export interface ChatRequest { system: string; messages: Message[]; tools?: ToolDef[]; json?: { name: string; schema: Record<string, unknown> }; maxTokens?: number; /** The answer is a program, or changes to one, written out in the reply. For whoever leads somebody through a build; no provider is told. */ writes?: boolean }
 export interface ModelClient {
   readonly spec: ModelSpec;
   /** True when tool results can carry images; otherwise the caller attaches them to a user turn. */

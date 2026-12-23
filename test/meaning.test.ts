@@ -1,6 +1,6 @@
 // What a description means where its words and its numbers say different things: sentences about the picture, names of things that are made later,
 // a scene that says nothing of its light, calls by another name. Each test runs a short program in the page and asserts what is measured there.
-import { test, before, after } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -8,13 +8,13 @@ import path from 'node:path';
 import { Harness } from '../src/host/harness.ts';
 import { meaning } from '../src/page/meant.ts';
 
-let h: Harness, work: string, n = 0;
-before(async () => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-meaning-')); h = await Harness.start({ workDir: work }); });
-after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true }); });
+let h: Harness, work = '', n = 0;
+const started = async (): Promise<Harness> => { if (!work) { work = mkdtempSync(path.join(os.tmpdir(), 'armature-meaning-')); h = await Harness.start({ workDir: work }); } return h; };
+after(async () => { if (work) { await h.stop(); rmSync(work, { recursive: true, force: true }); } });
 type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** Runs a program as a described build does, and hands back what the harness said and what the program left in `out` once it was solved. */
 async function built(body: string, after: string): Promise<{ said: string; out: Out }> {
-  const s = h.session(`meaning-${++n}`); s.assist = true; s.described = true;
+  const s = (await started()).session(`meaning-${++n}`); s.assist = true; s.described = true;
   const r = await s.run(`import * as THREE from 'three';\nexport default async function (arm) {\n  const kit = arm.sdk, { body, human, bird, fish, land, thing, table, room, look, photo, solve } = kit, out = {}, box = id => { arm.scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(arm.scene.getObjectByName(id)); };\n  ${body}\n  await solve();\n  ${after}\n  globalThis.__out = out;\n}`);
   assert.ok(r.facts, r.digest.slice(0, 1200)); const page = await s.ensurePage(); return { said: `${r.digest}\n${(await page.call('pictured', 1.2)).lines.join('\n')}`, out: (await page.page.evaluate(() => (globalThis as unknown as { __out?: Out }).__out)) ?? {} };
 }
@@ -24,7 +24,7 @@ test('a sentence about a picture is taken apart by the word that says how two th
   const of = (s: string) => { const m = meaning(s); return m && [m.a, m.how, m.b]; };
   assert.deepEqual(of('cup on table'), ['cup', 'on', 'table']); assert.deepEqual(of('the kite is held by a girl'), ['girl', 'holds', 'kite']); assert.deepEqual(of('girl holds the kite'), ['girl', 'holds', 'kite']); assert.deepEqual(of('boat floating in the water'), ['boat', 'in', 'water']);
   assert.deepEqual(of('dog lying in front of the fire'), ['dog', 'front', 'fire']); assert.deepEqual(of('owl looks at the viewer'), ['owl', 'faces', 'viewer']); assert.equal(of('a bright morning'), null);
-  assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']);
+  assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']); assert.deepEqual(of('potter sits at the wheel'), ['potter', 'at', 'wheel']); assert.deepEqual(of('clerk works at the counter'), ['clerk', 'at', 'counter']);
 });
 
 test('what a picture is to show is held against where things are: a cup that is to be on the table is put there, and what cannot be is said', async () => {
@@ -50,7 +50,7 @@ test('a describing call by another name is taken for the one it means; a name th
   const { said, out } = await built(`look.studio(); const { people, animal } = kit; people('chef', { sex: 'male' }); animal('cat', { length: 0.45, height: 0.25, at: [1, 0, 0] }); photo({ of: 'chef' });`, `out.high = box('chef').max.y;`); assert.ok(out.high > 1.5); assert.match(said, /people: the call is human\(\)/); assert.match(said, /animal: the call is body\(\)/);
   // The older call for somebody takes other words: in a described scene it is human() too.
   const p = await built(`look.studio(); const { person } = kit; person('gondolier', { height: 1.8, wear: ['hat'] }); photo({ of: 'gondolier' });`, `out.high = box('gondolier').max.y;`); assert.ok(p.out.high > 1.7); assert.match(p.said, /person\(\): somebody is described by human\(\)/);
-  const s = h.session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
+  const s = (await started()).session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
 });
 
 test('everything is drawn only as fine as the picture shows it', async () => {
@@ -58,7 +58,7 @@ test('everything is drawn only as fine as the picture shows it', async () => {
   const { said, out } = await built(`look.studio(); const spec = { parts: [{ part: 'vessel', width: 0.6, height: 0.9, profile: [[0.7, 0], [1, 0.3], [0.8, 0.7], [0.5, 0.9], [0.6, 1]] }, { part: 'handle', style: 'loop', on: 'vessel right', size: 0.3 }] }; thing('near', { ...spec }); thing('far', { ...spec, at: [3, 0, -40] }); photo({ of: 'near', side: 0 });`,
     `out.count = id => 0; const n = id => { let k = 0; arm.scene.getObjectByName(id).traverse(m => { if (m.isMesh) k += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return k; }; out.near = n('near'); out.far = n('far'); globalThis.__count = n; delete out.count;`);
   assert.equal(out.near, out.far, 'made alike'); void said;
-  const s = h.session(`meaning-${n}`), page = await s.ensurePage(), now = await page.page.evaluate(() => { const c = (globalThis as unknown as { __count(id: string): number }).__count; return { near: c('near'), far: c('far') }; }); assert.ok(now.far < 0.5 * now.near, `far ${now.far}, near ${now.near} of ${out.near}`); assert.ok(now.far > 40, 'and it is still there');
+  const s = (await started()).session(`meaning-${n}`), page = await s.ensurePage(), now = await page.page.evaluate(() => { const c = (globalThis as unknown as { __count(id: string): number }).__count; return { near: c('near'), far: c('far') }; }); assert.ok(now.far < 0.5 * now.near, `far ${now.far}, near ${now.near} of ${out.near}`); assert.ok(now.far > 40, 'and it is still there');
 });
 
 test('ground that is wet, by the street, the day or what the picture is to show, mirrors; dry ground does not', async () => {
@@ -70,7 +70,7 @@ test('ground that is wet, by the street, the day or what the picture is to show,
 
 test('on a land that falls away a thing stands on the land and not on the height it was given', async () => {
   const { out } = await built(`look.outdoor(); land({ relief: 'rolling', cover: 'sand', water: { kind: 'sea', side: 'front', from: 9 } }); thing('crate', { at: [0.5, 1.4, 1], parts: [{ part: 'case', size: [0.6, 0.5, 0.5], material: 'oak' }] }); photo({ of: 'crate' });`, ``); void out;
-  const s = h.session(`meaning-${n}`), rec = s.record(s.revisions().at(-1)!); assert.deepEqual(rec.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const page = await s.ensurePage(), f = await page.call('facts', []), o = f.objects.filter((x: { id: string }) => x.id.startsWith('crate')); assert.ok(o.some((x: { restsOn: string[] }) => x.restsOn.some(q => /land/.test(q))), `it rests on ${o.map((x: { restsOn: string[] }) => x.restsOn.join('+')).join(', ')}`); assert.ok(Math.min(...o.map((x: { min: number[] }) => x.min[1])) < 0.6);
+  const s = (await started()).session(`meaning-${n}`), rec = s.record(s.revisions().at(-1)!); assert.deepEqual(rec.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const page = await s.ensurePage(), f = await page.call('facts', []), o = f.objects.filter((x: { id: string }) => x.id.startsWith('crate')); assert.ok(o.some((x: { restsOn: string[] }) => x.restsOn.some(q => /land/.test(q))), `it rests on ${o.map((x: { restsOn: string[] }) => x.restsOn.join('+')).join(', ')}`); assert.ok(Math.min(...o.map((x: { min: number[] }) => x.min[1])) < 0.6);
 });
 
 test('the side of a thing that is to be seen is said as a word, and goes by the way it faces', async () => {
@@ -78,4 +78,10 @@ test('the side of a thing that is to be seen is said as a word, and goes by the 
   const a = await built(`${van(90)} photo({ of: 'van', side: 90, shows: ['van seen from its side'] });`, from); assert.ok(Math.min(off(a.out.angle, 0), off(a.out.angle, 180)) < 12, `turned by 90 it is seen from its side at ${a.out.angle}`);
   const b = await built(`${van(-30)} photo({ of: 'van', side: 'front' });`, from); assert.ok(off(b.out.angle, -30) < 12, `its front is at -30, the viewer at ${b.out.angle}`);
   const c = await built(`${van(0)} photo({ of: 'van', side: 'left' });`, from); assert.ok(off(c.out.angle, 90) < 12, `its left is at 90, the viewer at ${c.out.angle}`);
+});
+
+test('somebody who is to be at a thing and was put into the middle of it comes before it, with the stool they sit on', async () => {
+  const { said, out } = await built(`look.studio(); thing('wheel', { parts: [{ part: 'turned', id: 'post', width: 0.3, height: 0.7 }, { part: 'turned', id: 'head', on: 'post top', width: 0.6, height: 0.04 }] }); kit.seat('stool', { made: 'wood', height: 0.45, width: 0.4, depth: 0.4, back: { height: 0 }, arms: 0 }); human('potter', { at: [0, 0.45, 0], pose: 'sit', sex: 'female', height: 1.68 }); photo({ of: ['potter', 'wheel'], shows: ['potter sits at wheel'] });`,
+    `const p = box('potter').getCenter(new THREE.Vector3()), w = box('wheel'), s = box('stool').getCenter(new THREE.Vector3()), c = w.getCenter(new THREE.Vector3()); out.before = c.z - p.z; out.beside = Math.abs(c.x - p.x); out.stool = Math.hypot(s.x - p.x, s.z - p.z); out.gap = w.min.z - box('stool').max.z;`);
+  assert.match(said, /potter: to be at wheel, and potter is in the middle of it; potter is put before it, with stool/); assert.ok(out.before > 0.4 && out.before < 1.2, `the wheel is ${out.before} m before her`); assert.ok(out.beside < 0.15); assert.ok(out.stool < 0.3, `the stool is ${out.stool} m from her`);
 });

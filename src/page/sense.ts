@@ -125,10 +125,14 @@ export function shown(o: THREE.Object3D): boolean { for (let p: THREE.Object3D |
 const finiteMatrix = (m: THREE.Matrix4) => m.elements.every(Number.isFinite);
 
 /** One body per visible mesh, and per instance of an InstancedMesh. Skinned meshes are posed. */
+const trees = new WeakMap<THREE.BufferGeometry, { tree: MeshBVH; points: ArrayLike<number>; version: number; order: string; count: number }>();
+/** Building a tree puts a mesh's triangles into another order; another one built on it since would leave the first one wrong. A look at some of them tells. */
+const orderOf = (g: THREE.BufferGeometry): string => { const i = g.index; if (!i) return '-'; let s = `${i.count}`; const step = Math.max(1, Math.floor(i.count / 24)); for (let k = 0; k < i.count; k += step) s += `,${i.getX(k)}`; return s; };
 export function bodies(meshes: THREE.Mesh[]): Body[] {
   const out: Body[] = [];
   const bvhs = new Map<THREE.BufferGeometry, MeshBVH>();
-  const bvhOf = (g: THREE.BufferGeometry) => { let b = bvhs.get(g); if (!b) { b = new MeshBVH(g); g.boundsTree = b; bvhs.set(g, b); } return b; };
+  // A tree of bounds and a box are kept with the mesh they were made of, until its points or its place change: a scene is measured several times over.
+  const bvhOf = (g: THREE.BufferGeometry) => { let b = bvhs.get(g); if (!b) { const p = g.getAttribute('position') as THREE.BufferAttribute, had = trees.get(g); if (had && had.points === p.array && had.version === p.version && had.count === p.count && had.order === orderOf(g)) b = had.tree; else { b = new MeshBVH(g); trees.set(g, { tree: b, points: p.array, version: p.version, order: orderOf(g), count: p.count }); } g.boundsTree = b; bvhs.set(g, b); } return b; };
   for (const mesh of meshes) {
     if (!shown(mesh)) continue;
     let geometry = mesh.geometry;
@@ -325,7 +329,7 @@ function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching
         b.box.min.x <= a.box.max.x + 0.01 && b.box.max.x >= a.box.min.x - 0.01 && b.box.min.z <= a.box.max.z + 0.01 && b.box.max.z >= a.box.min.z - 0.01);
       let least = Infinity;
       if (stageGround && a.box.min.y >= -CONTACT) { least = a.box.min.y; if (a.box.min.y <= CONTACT && !restsOn.length) restsOn.push('ground'); }
-      const known = cands.map(b => pairs.get(key(a, b))).filter((d): d is number => d !== undefined); least = Math.min(least, ...known); if (!SCATTER.has(a.mesh) && ((all.length <= 80 && !mine) || !touching.get(a.id)?.size)) { const k = `${stamp.get(a)}<${cands.map(b => stamp.get(b)).join(',')}`, had = mem.gaps.get(k); if (had !== undefined) least = Math.min(least, had); else { const heavy = cands.filter(b => a.tris + b.tris > 12_000), light = cands.filter(b => a.tris + b.tris <= 12_000); mem.gaps.set(k, least = Math.min(nearestOf(a, light, least).distance, straightDown(a, heavy))); } }   // in a large scene, only for what touches nothing; a strewn copy was stood on its ground by the kit
+      const known = cands.map(b => pairs.get(key(a, b))).filter((d): d is number => d !== undefined); least = Math.min(least, ...known); if (!SCATTER.has(a.mesh) && ((all.length <= 80 && !mine) || !touching.get(a.id)?.size)) { const k = `${stamp.get(a)}<${cands.map(b => `${stamp.get(b)}:${fromTo(a, b)}`).join(',')}<${Number.isFinite(least) ? r4(least) : ''}`, had = mem.gaps.get(k); if (had !== undefined) least = Math.min(least, had); else { const heavy = cands.filter(b => a.tris + b.tris > 12_000), light = cands.filter(b => a.tris + b.tris <= 12_000); mem.gaps.set(k, least = Math.min(nearestOf(a, light, least).distance, straightDown(a, heavy))); } }   // in a large scene, only for what touches nothing; a strewn copy was stood on its ground by the kit
       gap = Number.isFinite(least) ? r4(least) : null;
       support = restsOn.length ? 'below' : leansOn.length ? 'side' : 'none';
     }
@@ -387,7 +391,10 @@ function between(a: Body, b: Body, one: boolean, many: boolean, had: number | un
 type Between = { contact?: number; into?: PairFact; near?: number } | null;
 const remembered = new WeakMap<Arm, { pairs: Map<string, Between>; gaps: Map<string, number> }>();
 const memory = (arm: Arm) => remembered.get(arm) ?? remembered.set(arm, { pairs: new Map(), gaps: new Map() }).get(arm)!;
-const stampOf = (b: Body): string => `${b.geometry.uuid}.${(b.geometry.getAttribute('position') as THREE.BufferAttribute | undefined)?.version ?? 0}/${b.matrix.elements.map(x => Math.fround(x)).join(',')}`;
+/** What a body is and how it is turned, without where it is. */
+const stampOf = (b: Body): string => `${b.geometry.uuid}.${(b.geometry.getAttribute('position') as THREE.BufferAttribute | undefined)?.version ?? 0}/${b.matrix.elements.slice(0, 12).map(x => Math.fround(x)).join(',')}`;
+/** Where one body is from another, to a thousandth of a millimetre: a scene that is set down on the ground as a whole is what it was. */
+const fromTo = (a: Body, b: Body): string => { const p = a.matrix.elements, q = b.matrix.elements, r = (k: number) => Math.round((q[k] - p[k]) * 1e6); return `${r(12)},${r(13)},${r(14)}`; };
 export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): { contacts: PairFact[]; penetrations: PairFact[] } {
   const sections = arm?.sections ?? [], part = new Map<Body, string>(); if (sections.length) for (const b of all) if (b.instance < 0) { const n = sections.find(s => b.id === s || b.id.startsWith(`${s}-`)); if (n) part.set(b, n); }
   const known = arm ? memory(arm).pairs : null, stamps = new Map<Body, string>(), stamp = (b: Body) => stamps.get(b) ?? stamps.set(b, `${b.id}@${stampOf(b)}`).get(b)!; if (known && known.size > 60_000) known.clear();
@@ -402,7 +409,7 @@ export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): {
     if (SOFT.has(a.mesh) || SOFT.has(b.mesh)) continue; const w0 = whole(a); if (w0 && w0 === whole(b)) continue;
     // Copies in a crowd (grass, leaves, gravel as one InstancedMesh) are not judged against each other.
     if (a.mesh === b.mesh && a.instance >= 0 && (a.mesh as THREE.InstancedMesh).count > CROWD) continue;
-    const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`, one = a.assembly === b.assembly || (part.has(a) && part.get(a) === part.get(b)), key = known ? `${stamp(a)}|${stamp(b)}|${one ? (a.assembly !== b.assembly || members.get(a.assembly)! > MANY ? 2 : 1) : 0}` : '';
+    const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`, one = a.assembly === b.assembly || (part.has(a) && part.get(a) === part.get(b)), key = known ? `${stamp(a)}|${stamp(b)}|${fromTo(a, b)}|${one ? (a.assembly !== b.assembly || members.get(a.assembly)! > MANY ? 2 : 1) : 0}` : '';
     let w = known?.get(key); if (w === undefined) { w = between(a, b, one, a.assembly !== b.assembly || members.get(a.assembly)! > MANY, pairs.get(k)); known?.set(key, w); }
     if (w?.near !== undefined && !pairs.has(k)) pairs.set(k, w.near); if (w?.contact !== undefined) contacts.push({ a: a.id, b: b.id, distance: w.contact }); if (w?.into) penetrations.push({ ...w.into });
   }

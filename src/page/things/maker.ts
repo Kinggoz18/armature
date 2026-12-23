@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mended, nearest, brief } from '../mend.ts';
+import type { Crank } from './moving.ts';
 import { colour, glass, glow, stuffs, type Stuff, type StuffSpec } from './stuff.ts';
 import { a3, clamp, facing, grid, moved, v, type Piece, type V2, type V3 } from './mesh.ts';
 
@@ -20,8 +21,9 @@ export interface Body { id: string; frame: THREE.Matrix4; box: THREE.Box3; P: nu
 /** Where a part sits: its own +Z stands out of the face, +Y runs up it. `w` and `h` are what there is of the face, in metres. */
 export interface Seat { m: THREE.Matrix4; w: number; h: number; on: Body | null; face: Face; /** Which of the body's own faces that is: the mouth of a barrel on its side is its top. */ own: Face; /** From the front skin to the back one, along the seat. */ deep: number }
 
+const MOST = 1.6e6;
 export class Maker {
-  readonly trays = new Map<string, Tray>(); readonly bodies = new Map<string, Body>(); readonly places: Record<string, V3> = {}; /** What has been heaped up in or on something. */ readonly heaps = new Map<string, { p: THREE.Vector3; r: number }[]>(); /** Wheels a belt can run on: the middle, the way of the axle, how far out the rim is. */ readonly rims = new Map<string, { c: THREE.Vector3; n: THREE.Vector3; r: number }>(); readonly pivots = new Map<string, THREE.Vector3>(); /** How the axle of what turns lies, where it is not square to the thing. */ readonly axles = new Map<string, THREE.Quaternion>();
+  readonly trays = new Map<string, Tray>(); readonly bodies = new Map<string, Body>(); readonly places: Record<string, V3> = {}; /** What was laid for each part, in the order they were made. */ readonly laid: { id: string; host: string | null; at: Map<string, [number, number]>; /** What was said of it. */ said?: Record<string, unknown> }[] = []; /** What has been heaped up in or on something. */ readonly heaps = new Map<string, { p: THREE.Vector3; r: number }[]>(); /** Wheels a belt can run on: the middle, the way of the axle, how far out the rim is. */ readonly rims = new Map<string, { c: THREE.Vector3; n: THREE.Vector3; r: number }>(); readonly pivots = new Map<string, THREE.Vector3>(); /** How the axle of what turns lies, where it is not square to the thing. */ readonly axles = new Map<string, THREE.Quaternion>();
   where: string; seed: number; /** About how big the whole thing is: what counts as an edge, and how fine a curve is, go by it. */ size: number; dirt?: { amount: number; to: number }; /** How worn everything is, where nothing else is said. */ wear?: number; /** How much of the room's light gets to what is being made: less than 1 inside a body. */ shade = 1;
   /** The first body made, which is what things are set on when nothing else is said. */ main: Body | null = null; /** Which way it pours, if it has a spout: from the front round towards +X, in radians. */ pours?: number;
   private group = ''; private last: Body | null = null; private n = 0; private stack: { body: Body | null; m: THREE.Matrix4 }[] = [];
@@ -34,14 +36,33 @@ export class Maker {
   glow(c: string, k: number): Stuff { const m = glow(colour(this.where, c, '#ffd9a0'), k); return { key: m.name, material: m, color: new THREE.Color(1, 1, 1), turned: false, glass: false, name: 'light' }; }
   own(name: string, material: THREE.Material): Stuff { return { key: `own|${name}|${material.uuid}`, material, color: new THREE.Color(1, 1, 1), turned: false, glass: false, name }; }
   /** What is laid down while this runs turns about `pivot` by itself (a wheel, a hand, a crank). */
-  apart<T>(name: string, pivot: V3, f: () => T, q?: THREE.Quaternion): T { const was = this.group; this.group = name; this.pivots.set(name, v(pivot)); if (q) this.axles.set(name, q.clone()); try { return f(); } finally { this.group = was; } }
+  apart<T>(name: string, pivot: V3, f: () => T, q?: THREE.Quaternion, /** About what it turns, as a way in the thing's own frame: out of the face it is on where nothing else is said. */ axis?: V3): T { if (this.led) return f(); const was = this.group; this.group = name; this.pivots.set(name, this.base ? v(pivot).applyMatrix4(this.base) : v(pivot)); this.axes.set(name, (axis ? v(axis) : this.outward?.clone() ?? new THREE.Vector3(0, 0, 1)).normalize()); this.opened.push(name); if (q) this.axles.set(name, q.clone()); try { return f(); } finally { this.group = was; } }
+  /** What is laid down while this runs goes with something that moves already, and does nothing by itself. */
+  goesWith<T>(name: string, f: () => T): T { const was = [this.group, this.led] as const; this.group = name; this.led = true; try { return f(); } finally { [this.group, this.led] = was; } }
+  private led = false; /** About what each part that is kept apart turns. */ readonly axes = new Map<string, THREE.Vector3>(); /** With which of them a body goes, for what is set on it later. */ readonly goes = new Map<string, string>(); /** Their names, in the order they came. */ readonly opened: string[] = []; /** The way out of the face that is being worked on. */ outward: THREE.Vector3 | null = null; /** What goes round with a wheel, on its crank. */ readonly cranks = new Map<string, Crank>();
+  /** What is laid down while this runs is described in a frame of its own: a cab beside the arm of a digger, turned with it. */
+  within<T>(frame: THREE.Matrix4, f: () => T): T { const was = this.base; this.base = was ? was.clone().multiply(frame) : frame; try { return f(); } finally { this.base = was; } }
+  private base: THREE.Matrix4 | null = null; /** How many points have been laid. */ private points = 0;
   /** What is laid down while this runs can carry other parts, under this name. */
-  carrier(id: string, frame: THREE.Matrix4, round: boolean, f: () => void): Body { const b: Body = { id, frame: frame.clone(), box: new THREE.Box3(), P: [], I: [], round }; this.stack.push({ body: b, m: frame }); try { f(); } finally { this.stack.pop(); } if (!b.P.length) { b.box.set(new THREE.Vector3(-0.01, 0, -0.01), new THREE.Vector3(0.01, 0.02, 0.01)); } else { const inv = frame.clone().invert(), p = new THREE.Vector3(); for (let i = 0; i < b.P.length; i += 3) b.box.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2]).applyMatrix4(inv)); } this.bodies.set(id, b); this.last = b; this.main ??= b; return b; }
+  carrier(id: string, frame0: THREE.Matrix4, round: boolean, f: () => void): Body { const frame = this.base ? this.base.clone().multiply(frame0) : frame0, b: Body = { id, frame: frame.clone(), box: new THREE.Box3(), P: [], I: [], round }; this.stack.push({ body: b, m: frame }); try { f(); } finally { this.stack.pop(); } if (!b.P.length) { b.box.set(new THREE.Vector3(-0.01, 0, -0.01), new THREE.Vector3(0.01, 0.02, 0.01)); } else { const inv = frame.clone().invert(), p = new THREE.Vector3(); for (let i = 0; i < b.P.length; i += 3) b.box.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2]).applyMatrix4(inv)); } this.bodies.set(id, b); this.last = b; this.main ??= b; return b; }
+  /** All of it made larger or smaller at once, the grain of its stuffs staying as it is in life. */
+  scale(k: number): void {
+    for (const t of this.trays.values()) { for (let i = 0; i < t.P.length; i++) t.P[i] *= k; for (let i = 0; i < t.S.length; i++) if (i % 4 < 3) t.S[i] *= k; } for (const p of this.pivots.values()) p.multiplyScalar(k); for (const p of Object.values(this.places)) for (const i of [0, 1, 2]) p[i] *= k;
+    for (const b of this.bodies.values()) { for (let i = 0; i < b.P.length; i++) b.P[i] *= k; const e = b.frame.elements; for (const i of [12, 13, 14]) e[i] *= k; for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[i] *= k; b.bvh = undefined; } this.size *= k;
+  }
+  /** The lowest point of all that has been laid so far. */
+  lowest(): number { let y = Infinity; for (const q of this.trays.values()) for (let i = 1; i < q.P.length; i += 3) if (q.P[i] < y) y = q.P[i]; return y; }
+  /** From where to where what has been laid so far reaches along z. */
+  reach(): V2 { let a = Infinity, b = -Infinity; for (const t of this.trays.values()) for (let i = 2; i < t.P.length; i += 3) { if (t.P[i] < a) a = t.P[i]; if (t.P[i] > b) b = t.P[i]; } return [a, b]; }
+  /** Which stretch of every tray was laid while this ran: what one part is made of. */
+  part(id: string, said: Record<string, unknown>, f: (on: (host: string | null) => void) => void): void { const was = new Map([...this.trays].map(([k, t]) => [k, t.I.length])), one = { id, host: null as string | null, at: new Map<string, [number, number]>(), said }; try { f(h => { one.host = h; }); } finally { for (const [k, t] of this.trays) { const a = was.get(k) ?? 0; if (t.I.length > a) one.at.set(k, [a, t.I.length]); } this.laid.push(one); } }
   /** Laid down, but nothing is ever set on it: a screw on a case is not the case. */
   loose(f: () => void): void { this.stack.push({ body: null, m: new THREE.Matrix4() }); try { f(); } finally { this.stack.pop(); } }
   /** One piece into the tray of its stuff. Wear is worked out here: how sharply the surface bends at each point is where it is rubbed and where dirt stays. */
   lay(p: Piece, s: Stuff, m?: THREE.Matrix4, tint?: THREE.Color, grain?: 'x' | 'y' | 'z'): void {
-    const key = `${this.group}|${s.key}`; let t = this.trays.get(key); if (!t) this.trays.set(key, (t = { stuff: s, P: [], N: [], U: [], S: [], C: [], I: [] })); const q = m ? moved(p, m) : p, o = t.P.length / 3, n = q.P.length / 3, bend = new Float32Array(n), c = tint ?? s.color, ref = this.size * 0.0065 + 0.0002, sum = new Float32Array(n);
+    const key = `${this.group}|${s.key}`; let t = this.trays.get(key); if (!t) this.trays.set(key, (t = { stuff: s, P: [], N: [], U: [], S: [], C: [], I: [] })); const q = this.base ? moved(p, m ? this.base.clone().multiply(m) : this.base) : m ? moved(p, m) : p, o = t.P.length / 3, n = q.P.length / 3, bend = new Float32Array(n), c = tint ?? s.color, ref = this.size * 0.0065 + 0.0002, sum = new Float32Array(n);
+    // A count or a spacing that is nonsense would go on laying until there is no memory left: no thing needs a tenth of this.
+    if ((this.points += n) > MOST) throw new Error('it would never come to an end'); for (let i = 0; i < q.P.length; i++) if (q.P[i] - q.P[i] !== 0) throw new Error('a size or a place is no number'); // said, and left out, by whoever asked for it
     if (!p.E) for (let i = 0; i < q.I.length; i += 3) for (let k = 0; k < 3; k++) { const a = q.I[i + k], b = q.I[i + ((k + 1) % 3)], dx = q.P[3 * b] - q.P[3 * a], dy = q.P[3 * b + 1] - q.P[3 * a + 1], dz = q.P[3 * b + 2] - q.P[3 * a + 2], l = dx * dx + dy * dy + dz * dz; if (l < 1e-16) continue; bend[a] -= (2 * (q.N[3 * a] * dx + q.N[3 * a + 1] * dy + q.N[3 * a + 2] * dz)) / l; bend[b] += (2 * (q.N[3 * b] * dx + q.N[3 * b + 1] * dy + q.N[3 * b + 2] * dz)) / l; sum[a]++; sum[b]++; }
     // What bends alike all over, a thin post or a wire, has no edges: only what is sharper than the most of a piece is rubbed bare.
     let mild = 0; if (!p.E && n > 8) { const some: number[] = []; for (let i = 0, step = Math.max(1, Math.floor(n / 90)); i < n; i += step) some.push(bend[i] / Math.max(1, sum[i])); some.sort((x, y) => x - y); mild = Math.max(0, some[Math.floor(some.length * 0.12)]); }
@@ -53,7 +74,7 @@ export class Maker {
   }
   /** All that was laid for one moving group laid again for another, turned by `turn` about the pivot: four wheels are made once. */
   again(from: string, to: string, pivot: V3, turn: THREE.Matrix4, q?: THREE.Quaternion): void {
-    const o = this.pivots.get(from)!, p = v(pivot), M = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z)), e = M.elements; this.pivots.set(to, p); if (q) this.axles.set(to, q.clone());
+    const o = this.pivots.get(from)!, p = v(pivot), M = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z)), e = M.elements; this.pivots.set(to, p); const ax = this.axes.get(from); if (ax) this.axes.set(to, ax.clone()); if (q) this.axles.set(to, q.clone());
     for (const [key, t] of [...this.trays]) { if (key.slice(0, key.indexOf('|')) !== from) continue; const P = new Array<number>(t.P.length), N = new Array<number>(t.N.length); for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { P[i + k] = e[k] * t.P[i] + e[4 + k] * t.P[i + 1] + e[8 + k] * t.P[i + 2] + e[12 + k]; N[i + k] = e[k] * t.N[i] + e[4 + k] * t.N[i + 1] + e[8 + k] * t.N[i + 2]; } this.trays.set(`${to}${key.slice(key.indexOf('|'))}`, { stuff: t.stuff, P, N, U: t.U, S: t.S, C: t.C, I: t.I }); }
   }
   /** The body meant by a name; the last one made when none is given. */

@@ -35,7 +35,7 @@ export function facing(p: V3 | THREE.Vector3, way: V3 | THREE.Vector3, up: V3 = 
 export const OUT = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
 
 /** The corners of a line rounded: each point may bring its own radius as a third number. Ends of an open line stay. */
-export function soft(line: (V2 | V3)[], r: number, closed = false, fine = 24): V2[] {
+export function soft(line: (V2 | V3)[], r: number, closed = false, fine = edges.full ? 24 : 34): V2[] {
   const n = line.length, out: V2[] = [];
   line.forEach((b, i) => {
     const own = b.length > 2 ? b[2]! : r; if ((!closed && (i === 0 || i === n - 1)) || own <= 0) { out.push([b[0], b[1]]); return; }
@@ -51,7 +51,7 @@ export function soft(line: (V2 | V3)[], r: number, closed = false, fine = 24): V
 export function flow(line: V2[], steps = 6): V2[] {
   if (line.length < 3) return line; const c = new THREE.CatmullRomCurve3(line.map(p => new THREE.Vector3(p[0], p[1], 0)), false, 'centripetal'); return c.getPoints((line.length - 1) * steps).map(p => [p.x, p.y] as V2);
 }
-export const rect = (w: number, h: number, r = 0): V2[] => soft([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], Math.min(r, Math.min(w, h) * 0.4999), true, r > Math.min(w, h) * 0.2 ? 10 : 22);
+export const rect = (w: number, h: number, r = 0): V2[] => soft([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], Math.min(r, Math.min(w, h) * 0.4999), true, edges.full ? (r > Math.min(w, h) * 0.2 ? 10 : 22) : r > Math.min(w, h) * 0.3 ? 24 : 45);
 export const circle = (r: number, n = 32, ry = r): V2[] => Array.from({ length: n }, (_, i) => [r * Math.cos((TAU * i) / n), ry * Math.sin((TAU * i) / n)] as V2);
 /** A toothed or fluted round: `n` teeth, `deep` deep, square 0 (waves) to 1 (blocks). */
 export function toothed(r: number, n: number, deep: number, square = 0.5): V2[] {
@@ -72,7 +72,7 @@ export function turn(line: V2[], n = 48, from = 0, to = TAU): Piece {
   return out;
 }
 /** A solid drum standing on y = 0, its edges broken. */
-export const drum = (r: number, h: number, edge: number, n = 32, top = r): Piece => turn(soft([[0, 0], [r, 0], [top, h], [0, h]], Math.min(edge, h * 0.49, Math.min(r, top) * 0.9)), n);
+export const drum = (r: number, h: number, edge: number, n = 32, top = r): Piece => turn(soft([[0, 0], [r, 0], [top, h], [0, h]], Math.min(edge, h * 0.49, Math.min(r, top) * 0.9), false, edges.full ? 24 : 60), n);
 /** A ball. */
 export const ball = (r: number, n = 20, squash = 1): Piece => turn(Array.from({ length: Math.max(4, n >> 1) + 1 }, (_, i, a: unknown[] = Array(Math.max(4, n >> 1) + 1)) => { const q = -Math.PI / 2 + (Math.PI * i) / (a.length - 1); return [Math.max(0, r * Math.cos(q)), r * squash * Math.sin(q)] as V2; }), n);
 /** A ring of round bar lying in XZ about +Y. */
@@ -83,13 +83,16 @@ export const dome = (r: number, h: number, n = 32, steps = 7): Piece => { const 
 const area = (l: V2[]) => { let s = 0; for (let i = 0; i < l.length; i++) { const a = l[i], b = l[(i + 1) % l.length]; s += a[0] * b[1] - b[0] * a[1]; } return s / 2; };
 const inward = (l: V2[]): V2[] => l.map((p, i) => { const a = l[(i + l.length - 1) % l.length], b = l[(i + 1) % l.length], x1 = p[0] - a[0], y1 = p[1] - a[1], x2 = b[0] - p[0], y2 = b[1] - p[1], l1 = Math.hypot(x1, y1) || 1e-9, l2 = Math.hypot(x2, y2) || 1e-9, nx = -(y1 / l1 + y2 / l2), ny = x1 / l1 + x2 / l2, q = Math.hypot(nx, ny) || 1e-9, m = Math.min(2.2, 2 / Math.max(0.2, q)); return [(nx / q) * m, (ny / q) * m]; });
 /** A plate cut to an outline in XY, its back at z = 0 and its front at `depth`, edges broken by `edge` in front and, with `both`, behind. */
+/** How much is made of an edge a millimetre wide. On a thing that fills the hand it is rounded in steps; on one as long as a room, which has thousands
+ * of them, one bevel shaded as if it were round does the same for a tenth of the triangles. */
+export const edges = { full: true };
 export function slab(outline: V2[], depth: number, edge = 0, o: { holes?: V2[][]; /** The back's edges too, by as much or by their own measure. */ both?: boolean | number; steps?: number; back?: boolean } = {}): Piece {
-  const out = none(), ring0 = area(outline) < 0 ? [...outline].reverse() : outline, holes = (o.holes ?? []).map(h => (area(h) > 0 ? [...h].reverse() : h)), e = Math.min(edge, depth * (o.both ? 0.49 : 0.98)), eb = o.both === true ? e : typeof o.both === 'number' ? Math.min(o.both, depth * 0.49) : 0, k = o.steps ?? 3;
+  const out = none(), ring0 = area(outline) < 0 ? [...outline].reverse() : outline, holes = (o.holes ?? []).map(h => (area(h) > 0 ? [...h].reverse() : h)), e = Math.min(edge, depth * (o.both ? 0.49 : 0.98)), eb = o.both === true ? e : typeof o.both === 'number' ? Math.min(o.both, depth * 0.49) : 0, k = edges.full ? o.steps ?? 3 : Math.min(o.steps ?? 1, 2), full = edges.full;
   // A long flat side has a place near each of its ends as well: what is worked out at an edge (how it is rubbed) then stays at the edge and does not run over the whole side.
-  const near = Math.max(e, eb, 1e-5) * 1.6, dense = (l: V2[]): V2[] => (e <= 0 || l.length > 90 ? l : l.flatMap((p, i) => { const q = l[(i + 1) % l.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]); return d > near * 5 ? [p, [mix(p[0], q[0], near / d), mix(p[1], q[1], near / d)] as V2, [mix(p[0], q[0], 1 - near / d), mix(p[1], q[1], 1 - near / d)] as V2] : [p]; }));
+  const near = Math.max(e, eb, 1e-5) * 1.6, dense = (l: V2[]): V2[] => (e <= 0 || !full || l.length > 90 ? l : l.flatMap((p, i) => { const q = l[(i + 1) % l.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]); return d > near * 5 ? [p, [mix(p[0], q[0], near / d), mix(p[1], q[1], near / d)] as V2, [mix(p[0], q[0], 1 - near / d), mix(p[1], q[1], 1 - near / d)] as V2] : [p]; }));
   const levels: [number, number, number, number][] = []; // how far in, how high, the normal outwards and up
   if (eb > 0) for (let i = 0; i <= k; i++) { const q = (Math.PI / 2) * (1 - i / k); levels.push([eb * (1 - Math.cos(q)), eb * (1 - Math.sin(q)), Math.cos(q), -Math.sin(q)]); } else levels.push([0, 0, 1, 0]);
-  if (e > 0 && depth - e - eb > near * 5) { if (eb > 0) levels.push([0, eb + near, 1, 0]); levels.push([0, depth - e - near, 1, 0]); }
+  if (e > 0 && full && depth - e - eb > near * 5) { if (eb > 0) levels.push([0, eb + near, 1, 0]); levels.push([0, depth - e - near, 1, 0]); }
   if (e > 0) for (let i = 0; i <= k; i++) { const q = (Math.PI / 2) * (i / k); levels.push([e * (1 - Math.cos(q)), depth - e + e * Math.sin(q), Math.cos(q), Math.sin(q)]); } else levels.push([0, depth, 1, 0]);
   const caps: V2[][] = [], first: V2[][] = [];
   for (const line of [dense(ring0), ...holes]) {
@@ -105,7 +108,7 @@ export function slab(outline: V2[], depth: number, edge = 0, o: { holes?: V2[][]
   return out;
 }
 /** A block with every edge and corner rounded, about its own middle. */
-export const block = (w: number, h: number, d: number, r: number): Piece => { const e = Math.min(r, w * 0.499, h * 0.499, d * 0.499); return moved(slab(rect(w, h, e), d, e, { both: true, steps: e > Math.min(w, h, d) * 0.15 ? 6 : 3 }), at(0, 0, -d / 2)); };
+export const block = (w: number, h: number, d: number, r: number): Piece => { const e = Math.min(r, w * 0.499, h * 0.499, d * 0.499); if (!edges.full && e < Math.min(w, h, d) * 0.3) return moved(slab([[-w / 2 + e, -h / 2], [w / 2 - e, -h / 2], [w / 2, -h / 2 + e], [w / 2, h / 2 - e], [w / 2 - e, h / 2], [-w / 2 + e, h / 2], [-w / 2, h / 2 - e], [-w / 2, -h / 2 + e]], d, e, { both: true, steps: 1 }), at(0, 0, -d / 2)); return moved(slab(rect(w, h, e), d, e, { both: true, steps: e > Math.min(w, h, d) * 0.15 ? 6 : 3 }), at(0, 0, -d / 2)); };
 
 /** A smooth way through points in space, evenly stepped. */
 export function way(pts: V3[], steps: number, closed = false): THREE.Vector3[] { const p = pts.map(v).filter((q, i, l) => !i || q.distanceTo(l[i - 1]) > 1e-7); if (p.length < 2) return [p[0], p[0].clone().add(new THREE.Vector3(0, 1e-4, 0))]; const c = p.length > 2 ? new THREE.CatmullRomCurve3(p, closed, 'centripetal') : new THREE.LineCurve3(p[0], p[1]); const l = c.getSpacedPoints(steps); if (closed) l.pop(); return l; }
@@ -157,12 +160,12 @@ export const coil = (r: number, h: number, turns: number, per = 18, r2 = r): V3[
 export function hang(a: V3, b: V3, slack: number, floor = -Infinity, n = 24): V3[] { const l = Math.hypot(b[0] - a[0], b[2] - a[2]), d = Math.hypot(l, b[1] - a[1]) * slack; return Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [mix(a[0], b[0], t), Math.max(floor, mix(a[1], b[1], t) - 4 * d * t * (1 - t)), mix(a[2], b[2], t)] as V3; }); }
 /** A cast or carved arm along a way: at each place as wide and as high as is said, round (square 0) or blocky (1) in section, its ends rounded over. With `wall` it is a pipe, open at both ends. */
 export function limb(path: V3[], sizes: V2[], o: { square?: number; up?: V3; round?: number; wall?: number; sides?: number; per?: number; /** Which ends one can look into, and how thick the wall is there. */ hollow?: [boolean, boolean]; lip?: number } = {}): Piece {
-  const n = Math.max(6, (path.length - 1) * (o.per ?? 9)), L = way(path, n), k = o.sides ?? 32, e = mix(1, 0.24, clamp(o.square ?? 0.3, 0, 1)), wide = (t: number, c: 0 | 1) => { const f = t * (sizes.length - 1), i = Math.min(sizes.length - 2, Math.floor(f)), u = f - i; if (sizes.length < 2) return sizes[0][c]; const p = sizes.map(s => s[c]), a = p[Math.max(0, i - 1)], b = p[i], d = p[i + 1], g = p[Math.min(p.length - 1, i + 2)], m1 = (d - a) / 2, m2 = (g - b) / 2, u2 = u * u, u3 = u2 * u; return Math.max(Math.min(b, d) * 0.92, Math.min(Math.max(b, d) * 1.08, (2 * u3 - 3 * u2 + 1) * b + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * d + (u3 - u2) * m2)); };
+  const n = Math.max(6, (path.length - 1) * (o.per ?? (edges.full ? 9 : 6))), L = way(path, n), k = o.sides ?? (edges.full ? 32 : 18), e = mix(1, 0.24, clamp(o.square ?? 0.3, 0, 1)), wide = (t: number, c: 0 | 1) => { const f = t * (sizes.length - 1), i = Math.min(sizes.length - 2, Math.floor(f)), u = f - i; if (sizes.length < 2) return sizes[0][c]; const p = sizes.map(s => s[c]), a = p[Math.max(0, i - 1)], b = p[i], d = p[i + 1], g = p[Math.min(p.length - 1, i + 2)], m1 = (d - a) / 2, m2 = (g - b) / 2, u2 = u * u, u3 = u2 * u; return Math.max(Math.min(b, d) * 0.92, Math.min(Math.max(b, d) * 1.08, (2 * u3 - 3 * u2 + 1) * b + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * d + (u3 - u2) * m2)); };
   const T = L.map((_, i) => L[Math.min(n, i + 1)].clone().sub(L[Math.max(0, i - 1)]).normalize()), up = o.up ? v(o.up) : Math.abs(T[0].y) > 0.85 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), B = up.clone(), rows: THREE.Vector3[][] = [], tips: [number, THREE.Vector3][] = [], ups = L.map((_, i) => B.addScaledVector(T[i], -B.dot(T[i])).normalize().clone());
   const row = (i: number, s: number, off: number) => { const p = L[i].clone().addScaledVector(T[i], off), X = ups[i].clone().cross(T[i]), w = (wide(i / n, 0) / 2) * s, h = (wide(i / n, 1) / 2) * s; rows.push(Array.from({ length: k }, (_, j) => { const q = (TAU * j) / k, c = Math.cos(q), d = Math.sin(q); return p.clone().addScaledVector(X, w * Math.sign(c) * Math.abs(c) ** e).addScaledVector(ups[i], h * Math.sign(d) * Math.abs(d) ** e); })); };
   // Open like a boot's top or a sleeve: over the lip and down the inside, to a floor no longer seen.
   const inside = (k: 0 | 1): void => { const e = k ? n : 0, s = k ? 1 : -1, half = (i: number) => Math.min(wide(i / n, 0), wide(i / n, 1)) / 2, t = Math.min(o.lip ?? half(e) * 0.12, half(e) * 0.5), in1 = (i: number) => 1 - t / Math.max(half(i), t * 1.6), list: (() => void)[] = [0.5, 1, Math.PI / 2, 2.1, 2.7].map(q => () => row(e, 1 - (t / half(e)) * (1 - Math.cos(q)) * 0.5, s * (t / 2) * Math.sin(q))), z = k ? Math.floor(n * 0.35) : Math.ceil(n * 0.65); for (let i = e; k ? i >= z : i <= z; i -= s) list.push(() => row(i, in1(i), 0)); if (k) { for (const f of list) f(); tips.push([rows.length - 1, T[z].clone()]); } else { tips.push([0, T[z].clone().negate()]); for (const f of list.reverse()) f(); } };
-  for (let i = 0; i <= n; i++) { const r = Math.min(wide(i / n, 0), wide(i / n, 1)) * 0.5 * (o.round ?? 0.5), ends = [1.555, 1.35, 1.05, 0.7, 0.35]; if (!i && o.hollow?.[0]) inside(0); else if (!i && !o.wall) { tips.push([rows.length, T[0].clone().negate()]); for (const q of ends) row(0, 1 - (r / (Math.min(wide(0, 0), wide(0, 1)) * 0.5)) * (1 - Math.cos(q)), -r * Math.sin(q)); } row(i, 1, 0); if (i === n && o.hollow?.[1]) inside(1); else if (i === n && !o.wall) { for (const q of [...ends].reverse()) row(n, 1 - (r / (Math.min(wide(1, 0), wide(1, 1)) * 0.5)) * (1 - Math.cos(q)), r * Math.sin(q)); tips.push([rows.length - 1, T[n].clone()]); } }
+  for (let i = 0; i <= n; i++) { const r = Math.min(wide(i / n, 0), wide(i / n, 1)) * 0.5 * (o.round ?? 0.5), ends = o.round === 0 ? [] : [1.555, 1.35, 1.05, 0.7, 0.35]; if (!i && o.hollow?.[0]) inside(0); else if (!i && !o.wall) { tips.push([rows.length, T[0].clone().negate()]); for (const q of ends) row(0, 1 - (r / (Math.min(wide(0, 0), wide(0, 1)) * 0.5)) * (1 - Math.cos(q)), -r * Math.sin(q)); } row(i, 1, 0); if (i === n && o.hollow?.[1]) inside(1); else if (i === n && !o.wall) { for (const q of [...ends].reverse()) row(n, 1 - (r / (Math.min(wide(1, 0), wide(1, 1)) * 0.5)) * (1 - Math.cos(q)), r * Math.sin(q)); tips.push([rows.length - 1, T[n].clone()]); } }
   const g = grid(rows, { loop: true, ...(o.wall ? { thick: o.wall } : {}) }); if (o.wall) return g;
   for (const [i, way0] of tips) { const b = g.P.length / 3, c = rows[i].reduce((s, p) => s.add(p), new THREE.Vector3()).divideScalar(k); for (const p of [c, ...rows[i]]) { g.P.push(p.x, p.y, p.z); g.N.push(way0.x, way0.y, way0.z); g.U.push(0, 0); } for (let j = 0; j < k; j++) { const x = b + 1 + j, y = b + 1 + ((j + 1) % k); if (i) g.I.push(b, x, y); else g.I.push(b, y, x); } } return g;
 }
