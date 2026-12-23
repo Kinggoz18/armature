@@ -280,7 +280,7 @@ test('what is painted lies flat on what is under it: a ring on a roof takes alon
 });
 
 test('stones stand in rows, each a little out of true, and a gate stands in the railings beside it', async () => {
-  const { out, error } = await inPage(`const m = monument('graves', { kind: 'mixed', rows: [3, 6] }), o = monument('needle', { kind: 'obelisk', height: 4, at: [12, 0] }), g = fence('cemetery gate', { points: [[-1.6, 12], [1.6, 12]], made: 'iron' }); out.m = box(m); out.o = box(o); out.g = box(g); out.t = triangles(m);`);
+  const { out, error } = await inPage(`const m = monument('graves', { kind: 'mixed', rows: [6, 3] }), o = monument('needle', { kind: 'obelisk', height: 4, at: [12, 0] }), g = fence('cemetery gate', { points: [[-1.6, 12], [1.6, 12]], made: 'iron' }); out.m = box(m); out.o = box(o); out.g = box(g); out.t = triangles(m);`);
   assert.equal(error, undefined); assert.ok(out.notes.length === 1 && /it is a gate/.test(out.notes[0]), out.notes.join('\n')); assert.ok(out.m[3] - out.m[0] > 6 && out.m[5] - out.m[2] > 3 && out.m[4] < 2.6, `${out.m}`); assert.ok(out.t < 60000, `${out.t} triangles`); assert.ok(Math.abs(out.o[4] - 4) < 0.5, `${out.o}`); assert.ok(out.g[3] - out.g[0] > 12, `railings to both sides of it: ${out.g}`);
 });
 
