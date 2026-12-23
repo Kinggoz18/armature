@@ -91,7 +91,7 @@ export class Bench {
 
   /** A flat outline (anticlockwise) cut out of a board: its face at z1, its back at z0, its rim between. Corners flatter than 40 degrees are drawn round. */
   slab(P: Paint, line: V2[], z0: number, z1: number, o: { holes?: V2[][]; back?: boolean; r?: number; tone?: number; rim?: Paint; grain?: number } = {}): void {
-    const b = this.bag(P.skin), R = this.bag((o.rim ?? P).skin), tone = this.toneOf(P, o.tone), U = this.rnd() * 5, r = Math.min(o.r ?? 0, (z1 - z0) * 0.45), side = (ring: V2[]) => {
+    const b = this.bag(P.skin), R = this.bag((o.rim ?? P).skin), tone = this.toneOf(P, o.tone), U = this.rnd() * 5, r = (o.r ?? 0) < this.fine ? 0 : Math.min(o.r ?? 0, (z1 - z0) * 0.45), side = (ring: V2[]) => {
       const n = ring.length, dir = ring.map((p, i) => { const q = ring[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]) || 1; return [(q[1] - p[1]) / l, -(q[0] - p[0]) / l] as V2; }); let run = 0;
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n, a = ring[i], c = ring[j], l = Math.hypot(c[0] - a[0], c[1] - a[1]); if (l < 1e-7) continue; const soft = (k: V2, e: V2): V2 => { if (k[0] * e[0] + k[1] * e[1] < 0.76) return e; const x = k[0] + e[0], y = k[1] + e[1], q = Math.hypot(x, y) || 1; return [x / q, y / q]; }, na = soft(dir[(i + n - 1) % n], dir[i]), nc = soft(dir[j], dir[i]), T = o.rim ?? P;

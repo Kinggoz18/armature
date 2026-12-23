@@ -2,7 +2,7 @@
 // of brick, stone or render with real holes in it, boards that lap, logs, shingles, a timber frame with render between, or glass.
 import * as THREE from 'three';
 import { mix, dim, paint, type Bench, type Paint, type V2, type V3 } from './bench.ts';
-import { clip, outline, riseOf, roomGlass, glazing, type Paints, type Top } from './openings.ts';
+import { clip, outline, riseOf, roomGlass, clearGlass, glazing, type Paints, type Top } from './openings.ts';
 
 export const WALLS = ['brick', 'stone', 'blocks', 'plaster', 'boards', 'battens', 'logs', 'shingles', 'timber', 'concrete', 'adobe', 'glass', 'metal', 'open'] as const;
 export type WallKind = (typeof WALLS)[number];
@@ -72,13 +72,13 @@ function framed(b: Bench, F: Face, T: Paint, rnd: () => number, braces: number):
   if (S.length > 1) { const top = S[S.length - 1].y1, tall = top - y1; if (tall > 0.8) { const lights = F.holes.filter(h => h.y > y1), high = Math.max(y1, ...lights.map(h => h.y + h.h + t / 2)); if (lights.length) for (const h of lights) { for (const s of [-1, 1]) put(h.x + s * (h.w / 2 + t / 2), y1, h.y + h.h + t / 2); bar(h.x - h.w / 2, h.x + h.w / 2, h.y - t / 2); } put((S[S.length - 1].l1 + S[S.length - 1].r1) / 2, high, top - 0.25); const y = Math.max(high, y1 + tall * 0.42), [l, r] = ends(F, y); bar(l + 0.05, r - 0.05, y); for (const q of [-0.55, -0.27, 0.27, 0.55]) { const x = q * (R - L) / 2, [a, c] = ends(F, y); if (lights.some(h => Math.abs(x - h.x) < h.w / 2 + t * 1.6)) continue; if (x > a + 0.1 && x < c - 0.1) put(x, y1, y - t / 2); else { let yy = y1; while (yy < y) { const [m, o] = ends(F, yy + 0.1); if (x < m + 0.12 || x > o - 0.12) break; yy += 0.05; } put(x, y1, yy); } } } }
 }
 /** Glass from floor to ceiling between slim posts, with the rooms behind it. */
-function glassy(b: Bench, F: Face, S: Paints, lit: number): void { const [s] = F.strips, W = s.r0 - s.l0, H = s.y1 - s.y0, n = Math.max(1, Math.round(W / 1.35)), e = W / n; for (let i = 0; i < n; i++) { const x = s.l0 + (i + 0.5) * e; if (F.holes.some(h => Math.abs(h.x - x) < (h.w + e) / 2 - 0.02)) continue; b.within({ x, y: s.y0 + 0.06 }, () => glazing(b, [[-e / 2, 0], [e / 2, 0], [e / 2, H - 0.12], [-e / 2, H - 0.12]], e, H - 0.12, -0.05, [1, 1], roomGlass(b.rnd() < lit), 0.006)); } for (let i = 0; i <= n; i++) { const x = s.l0 + i * e; if (F.holes.some(h => Math.abs(h.x - x) < h.w / 2 - 0.02)) continue; b.box(S.iron, x, (s.y0 + s.y1) / 2, -0.03, 0.055, H, 0.1, { r: 0.004, grain: 1 }); } for (const y of [s.y0 + 0.04, s.y1 - 0.04]) for (const q of spans(F, y - 0.01, y + 0.01)) b.box(S.iron, (q[0] + q[1]) / 2, y, -0.03, q[1] - q[0], 0.08, 0.1, { r: 0.004 }); }
+function glassy(b: Bench, F: Face, S: Paints, lit: number, clear: boolean): void { const [s] = F.strips, W = s.r0 - s.l0, H = s.y1 - s.y0, n = Math.max(1, Math.round(W / 1.35)), e = W / n; for (let i = 0; i < n; i++) { const x = s.l0 + (i + 0.5) * e; if (F.holes.some(h => Math.abs(h.x - x) < (h.w + e) / 2 - 0.02)) continue; b.within({ x, y: s.y0 + 0.06 }, () => (clear ? b.quad({ skin: clearGlass(), c: [1, 1, 1], vary: 0 }, [-e / 2, 0, -0.05], [e / 2, 0, -0.05], [e / 2, H - 0.12, -0.05], [-e / 2, H - 0.12, -0.05]) : glazing(b, [[-e / 2, 0], [e / 2, 0], [e / 2, H - 0.12], [-e / 2, H - 0.12]], e, H - 0.12, -0.05, [1, 1], roomGlass(b.rnd() < lit), 0.006))); } for (let i = 0; i <= n; i++) { const x = s.l0 + i * e; if (F.holes.some(h => Math.abs(h.x - x) < h.w / 2 - 0.02)) continue; b.box(S.iron, x, (s.y0 + s.y1) / 2, -0.03, 0.055, H, 0.1, { r: 0.004, grain: 1 }); } for (const y of [s.y0 + 0.04, s.y1 - 0.04]) for (const q of spans(F, y - 0.01, y + 0.01)) b.box(S.iron, (q[0] + q[1]) / 2, y, -0.03, q[1] - q[0], 0.08, 0.1, { r: 0.004 }); }
 
 /** One side, with what fills its holes. `index` tells the sides of a plan apart. */
-export function wall(b: Bench, F: Face, S: Paints, o: { index: number; lit: number; braces: number }): void {
+export function wall(b: Bench, F: Face, S: Paints, o: { index: number; lit: number; braces: number; /** Glass one sees through, for there is a room behind it. */ clear?: boolean }): void {
   const R = F.round, warp = R ? (q: Float64Array) => { const r = R(q[1]), a = q[0] / R(F.strips[0].y0), s = Math.sin(a), c = Math.cos(a), nx = q[3], nz = q[5]; q[0] = (r + q[2]) * s; q[2] = (r + q[2]) * c; q[3] = nx * c + nz * s; q[5] = nz * c - nx * s; } : null, P = F.paint;
   b.bent(warp, () => {
-    if (F.made === 'glass') { glassy(b, F, S, o.lit); return; } if (F.made === 'open') return;
+    if (F.made === 'glass') { glassy(b, F, S, o.lit, !!o.clear); return; } if (F.made === 'open') return;
     if (F.made === 'boards' && !R) { lapped(b, F, P, 0.15, [2.2, 4.4], 0.02, 0); } else if (F.made === 'shingles' && !R) lapped(b, F, { ...P, vary: 0.2 }, 0.16, [0.09, 0.19], 0.016, 0.004); else if (F.made === 'battens' && !R) upright(b, F, P, 0.29, true); else if (F.made === 'logs' && !R) logs(b, F, P, o.index % 2); else { skinned(b, F, P); if (F.made === 'timber' && !R) framed(b, F, S.timber, b.rnd, o.braces); return; }
     if (F.made !== 'logs') for (const h of F.holes) corners(b, h, { ...S.trim, c: dim(S.trim.c, 0.9) }, F, 0.012);
   });
