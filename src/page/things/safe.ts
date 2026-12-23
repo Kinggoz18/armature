@@ -14,7 +14,10 @@ function paths(x: unknown, at: Path = []): Path[] {
 }
 const told = (p: Path): string => p.map((k, i) => (typeof k === 'number' ? `[${k}]` : i ? `.${k}` : k)).join('');
 /** What a call was given, as a description: a word alone is what kind of thing it is, and nothing is nothing. */
-export const asSaid = (given: unknown, word = 'kind'): Spec => (typeof given === 'string' && given.trim() ? { [word]: given } : given && typeof given === 'object' && !Array.isArray(given) ? given as Spec : {});
+export const asSaid = (given: unknown, word = 'kind'): Spec => (typeof given === 'string' && given.trim() ? { [word]: given } : given && typeof given === 'object' && !Array.isArray(given) ? wanted(given as Spec) : {});
+/** { style: 'none' } is none of it, whatever else is said of it. */
+const NONE = /^(none|no|off|without|nothing)$/i, unwanted = (x: unknown): boolean => isObj(x) && [x.style, x.kind, x.type].some(k => typeof k === 'string' && NONE.test(k.trim()));
+const wanted = (s: Spec): Spec => (isObj(s) && Object.values(s).some(x => unwanted(x) || (Array.isArray(x) && x.some(unwanted))) ? Object.fromEntries(Object.entries(s).map(([k, x]) => [k, unwanted(x) ? 'none' : Array.isArray(x) ? x.filter(y => !unwanted(y)) : x])) : s);
 /** Makes it from what was said, or from as much of that as can be made. */
 export function safely<B>(where: string, given: Spec, make: (spec: Spec) => B, /** What is never at fault. */ sure: readonly string[] = ['kind', 'at', 'facing']): B {
   let first: unknown; reading.where = reading.key = ''; reading.part = null; try { return trying(() => make(given)); } catch (e) { first = e; }

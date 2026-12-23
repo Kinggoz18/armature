@@ -45,6 +45,11 @@ export class Maker {
   private base: THREE.Matrix4 | null = null; /** How many points have been laid. */ private points = 0;
   /** What is laid down while this runs can carry other parts, under this name. */
   carrier(id: string, frame0: THREE.Matrix4, round: boolean, f: () => void): Body { const frame = this.base ? this.base.clone().multiply(frame0) : frame0, b: Body = { id, frame: frame.clone(), box: new THREE.Box3(), P: [], I: [], round }; this.stack.push({ body: b, m: frame }); try { f(); } finally { this.stack.pop(); } if (!b.P.length) { b.box.set(new THREE.Vector3(-0.01, 0, -0.01), new THREE.Vector3(0.01, 0.02, 0.01)); } else { const inv = frame.clone().invert(), p = new THREE.Vector3(); for (let i = 0; i < b.P.length; i += 3) b.box.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2]).applyMatrix4(inv)); } this.bodies.set(id, b); this.last = b; this.main ??= b; return b; }
+  /** All of it made larger or smaller at once, the grain of its stuffs staying as it is in life. */
+  scale(k: number): void {
+    for (const t of this.trays.values()) { for (let i = 0; i < t.P.length; i++) t.P[i] *= k; for (let i = 0; i < t.S.length; i++) if (i % 4 < 3) t.S[i] *= k; } for (const p of this.pivots.values()) p.multiplyScalar(k); for (const p of Object.values(this.places)) for (const i of [0, 1, 2]) p[i] *= k;
+    for (const b of this.bodies.values()) { for (let i = 0; i < b.P.length; i++) b.P[i] *= k; const e = b.frame.elements; for (const i of [12, 13, 14]) e[i] *= k; for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[i] *= k; b.bvh = undefined; } this.size *= k;
+  }
   /** The lowest point of all that has been laid so far. */
   lowest(): number { let y = Infinity; for (const q of this.trays.values()) for (let i = 1; i < q.P.length; i += 3) if (q.P[i] < y) y = q.P[i]; return y; }
   /** From where to where what has been laid so far reaches along z. */

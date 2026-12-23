@@ -60,3 +60,15 @@ export function together(m: Maker, where: string, /** How the whole of it is lai
   }
   if (say && lines.length) mended(`${where}: ${lines.slice(0, 3).join('; ')}`); return go;
 }
+
+/** Held against what it measures in life, [wide, high, deep] as it stands: off alike in every direction it is brought to that size; off in one, the part that makes it so is named. */
+export function measured(m: Maker, where: string, real: unknown, L: THREE.Matrix4 | null): number {
+  const R = Array.isArray(real) ? real.filter((x): x is number => typeof x === 'number' && Number.isFinite(x) && x > 0) : []; if (R.length !== 3) { if (real !== undefined) mended(`${where} real: it is [wide, high, deep] in metres, as the whole thing is in life`); return 1; }
+  const all = new THREE.Box3(), own = new Map<string, THREE.Box3>(), p = new THREE.Vector3(); for (const t of m.trays.values()) for (let i = 0; i < t.P.length; i += 3) { p.set(t.P[i], t.P[i + 1], t.P[i + 2]); if (L) p.applyMatrix4(L); all.expandByPoint(p); } if (all.isEmpty()) return 1;
+  for (const [id, b] of m.bodies) { const q = new THREE.Box3(); for (let i = 0; i < b.P.length; i += 3) { p.set(b.P[i], b.P[i + 1], b.P[i + 2]); if (L) p.applyMatrix4(L); q.expandByPoint(p); } if (!q.isEmpty()) own.set(id, q); }
+  // Said in another order, wide, deep and high, it is still the same thing.
+  const s = all.getSize(new THREE.Vector3()).toArray(), off = (o: number[]): number => { const r = o.map((k, i) => Math.log(s[i] / R[k])); return Math.max(...r) - Math.min(...r); }, order = [[0, 1, 2], [0, 2, 1], [2, 1, 0]].reduce((a, b) => (off(b) < off(a) - 0.35 ? b : a)), r = order.map((k, i) => s[i] / R[k]), mean = Math.cbrt(r[0] * r[1] * r[2]);
+  if (Math.max(...r) / Math.min(...r) < 1.45) { if (mean > 0.87 && mean < 1.15) return 1; mended(`${where}: its parts add up to ${brief(s[0])} by ${brief(s[1])} by ${brief(s[2])} m and it is ${R.map(brief).join(' by ')} in life; the whole of it is made ${mean > 1 ? `${brief(mean)} times smaller` : `${brief(1 / mean)} times larger`}`); return 1 / mean; }
+  const mid = [...r].sort((a, b) => a - b)[1], AX = ['wide', 'high', 'deep']; for (const i of [0, 1, 2]) { const k = r[i] / mid; if (k > 0.7 && k < 1.4 && Math.abs(Math.log(r[i])) < 0.35) continue; if (Math.abs(Math.log(r[i])) < 0.35) continue; const want = R[order[i]], l = [...own].map(([id, b]) => ({ id, a: b.min.getComponent(i), b: b.max.getComponent(i) })), far = [...l].sort((x, y) => (y.b - y.a) - (x.b - x.a))[0], out = r[i] > 1 ? (far && far.b - far.a > 1.15 * want ? [`"${far.id}" alone is ${brief(far.b - far.a)}`] : [...l.filter(x => x.b >= all.max.getComponent(i) - 0.03 * s[i]).slice(0, 1), ...l.filter(x => x.a <= all.min.getComponent(i) + 0.03 * s[i]).slice(0, 1)].map(x => `"${x.id}"`)) : far ? [`its largest part, "${far.id}", is ${brief(far.b - far.a)}`] : []; mended(`${where}: it is ${brief(s[i])} m ${AX[i]} and ${brief(want)} in life${out.length ? `: ${r[i] > 1 && !/alone/.test(out[0]) ? `it reaches from ${[...new Set(out)].reverse().join(' to ')}` : out[0]}` : ''}`); }
+  return 1;
+}
