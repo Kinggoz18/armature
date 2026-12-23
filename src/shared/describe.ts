@@ -16,7 +16,7 @@ Colours are what things are by daylight; the hour and the light change them. Say
 
 export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
 export const PAGES: Record<string, Page> = {
-  animals: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature on legs. What you say makes it one. Leave out what is as on most.
+  animals: { about: 'animals and invented creatures on two or four legs, snakes, frogs, snails', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature on legs. What you say makes it one. Leave out what is as on most.
   const b = body('beast', {
     real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder (upright: to the top of its head), weight in kg; and what else shows: head neck ear tuft horn hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings).
     on: log,   // a branch(), rock, table made before; at: [x, y, z]
@@ -127,7 +127,7 @@ No backbone: body(id, { real: { body: 0.2, arm: 0.6 }, arms: { count: 8, curl: '
 Under water, in place of look.outdoor: look.underwater({ water: 'pond' }): pond lake river reef 'open sea'. It lays its own bed at y = 0 with stones, plants or corals and small fish, the surface and the light: no land(), rocks() or plants() of yours. To change it: color, clear (metres one sees), light: 0.7, beams, surface (its height: 1.6 a pond, 7 a reef), floor: 'none'. Put the fish between bed and surface, the camera level with it or a little below, two or three of its lengths away.
 Koi: snout 0.4, dorsal at 0.36 length 0.38, whiskers 4, scales 0.04, white with patches size 0.22. Clownfish: depth 0.4 of its length, snout 0.75, dorsal spiny at 0.27 length 0.56, tail rounded, white bars edged black. Shark: snout 0.12, mouth under, scales none, dorsal blade at 0.38 length 0.14 height 0.14, pectoral height 0.26, tail crescent height 0.36 upper 1.3. Dolphin: real bill, scales none, dorsal blade, tail fluke. Whale: mouth 0.75, eyes 0.25, fluke. Eel: scales none, ribbon fins, tail pointed. Ray: pectoral wing, tail whip.` },
 
-  insects: { about: 'insects, butterflies and spiders', calls: ['insect'], text: `INSECTS, spiders, crabs: insect(id, spec), not body(). Your numbers and colours make it one. Leave out what it does not have; put the camera close.
+  insects: { about: 'insects, butterflies, spiders, and all with a shell and jointed legs: crabs, lobsters, prawns, centipedes', calls: ['insect'], text: `INSECTS, spiders, crabs: insect(id, spec), not body(). Your numbers and colours make it one. Leave out what it does not have; put the camera close.
   const i = insect('insect', {
     real: { length: 0.03, span: 0.09 },   // FIRST its sizes in metres (12 mm is 0.012), as a book gives them: the front of the head to the end of the hind body, from wing tip to wing tip (a spider: across its legs); and leg antenna jaw horn where you know them. What follows is in shares of its length
     on: 'daisy',                      // what it stands on: a part, or flower('daisy', { form: 'rays', height: 0.3, size: 0.05 }), with leaves out of focus behind; at: [x, y, z] another place on it, or in the air
