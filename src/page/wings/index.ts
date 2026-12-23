@@ -2,5 +2,11 @@
 export { sizeBird, holdOn, aimHead, buildBird, type BirdSpec, type Ground, type Made, type Piece } from './bird.ts';
 export { groundUnder, liftOver, footing } from './perch.ts';
 export { buildFish, buildSchool, type FishSpec } from './fish.ts';
-export { makeSea, padsOf, coralsOf, type SeaOptions, type Bed } from './sea.ts';
+export { makeSea, padsOf, type SeaOptions, type Bed } from './sea.ts';
+export { coralsOf, coralSkin, littleFish } from './reef.ts';
+export { leavesBehind, SEASONS, type Season } from './leaves.ts';
 export { sizeInsect, type InsectSpec } from './insect.ts';
+export { BIRD_MOVES, BIRD_MOVE_LIKE, builtIn, inAir } from './flight.ts';
+export { INSECT_MOVES, INSECT_MOVE_LIKE, borne } from './crawl.ts';
+export { FISH_MOVES, FISH_MOVE_LIKE } from './swim.ts';
+export { kindOf, type Mover, type MoveSpec } from './going.ts';

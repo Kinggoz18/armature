@@ -52,6 +52,8 @@ export class Nature implements Stage {
   readonly lent: Lent; ground!: Ground; eye!: Eye; readonly seed: number; things = new Things(); taken = new Taken(); private readonly made = new Map<string, THREE.Mesh>(); private mesh: THREE.Mesh | null = null; private spec: LandSpec = {}; covers: [Cover, Cover | null] = [coverOf('land cover', undefined, 'grass'), null]; readonly air: Air = newAir(); private sun: SunLight | null = null; private grown = '';
   constructor(lent: Lent) { this.lent = lent; this.seed = lent.seed; }
   get landed(): boolean { return !!this.mesh; }
+  /** Whether nothing was said of a place: no land, and nothing that needs any; a branch comes from out of the picture. */
+  get placeless(): boolean { return !this.mesh && !this.ground && !this.noted.length && !this.stood.length; }
   /** What floats, told by whoever made it. Where the water lies is only known with the camera: then it comes to them, or they are brought to it. */
   readonly floats: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }[] = [];
   /** The water a boat can lie in: how high it stands, and where, if that was said in the world and not as a side of the picture. */
@@ -204,7 +206,8 @@ export class Nature implements Stage {
   private group(id: string, parts: THREE.Mesh[]): void { if (!parts.length) return; const g = this.groups.get(id); if (!g) this.groups.set(id, this.lent.assembly(id, parts)); else for (const p of parts) if (p.parent !== g) g.add(p); }
   /** What the program put here itself: whole assemblies, and parts that stand alone. */
   private others(): THREE.Object3D[] {
-    const mine = new Set<THREE.Object3D>([...this.made.values(), ...this.groups.values(), ...(this.mesh ? [this.mesh] : []), ...this.stood.map(q => q.group), ...this.climbers]), out: THREE.Object3D[] = []; for (const o of this.lent.scene.children) { if (mine.has(o) || (o as THREE.Light).isLight || HORIZON.has(o)) continue; let any = false; o.traverse(x => { if ((x as THREE.Mesh).isMesh && !isBackdropMesh(x) && !mine.has(x)) any = true; }); if (any) out.push(o); } return out;
+    const mine = new Set<THREE.Object3D>([...this.made.values(), ...this.groups.values(), ...(this.mesh ? [this.mesh] : []), ...this.stood.map(q => q.group), ...this.climbers]), out: THREE.Object3D[] = []; for (const o of this.lent.scene.children) { if (mine.has(o) || (o as THREE.Light).isLight || HORIZON.has(o) || o.userData.armatureAloft) continue;   // what hangs in the air or in the water asks nothing of the ground
+      let any = false; o.traverse(x => { if ((x as THREE.Mesh).isMesh && !isBackdropMesh(x) && !mine.has(x)) any = true; }); if (any) out.push(o); } return out;
   }
   /** Before anything is framed: what stands or grows needs land under it, and there is one ground, not two. */
   settle(): void {
