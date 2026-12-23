@@ -159,7 +159,7 @@ export function ridge(list: readonly Solid[], pts: V3[], r: number[], h: number[
 export interface Skin { pos: Float32Array; nor: Float32Array; /** How open each point is: 1 in the open, less in a hollow. */ open: Float32Array; index: Uint32Array }
 /** Places along an axis: stretches [from, to, step], joined in order. */
 export function rule(...parts: [number, number, number][]): Float64Array {
-  const out: number[] = [parts[0][0]]; for (const [a, b, s] of parts) { const n = Math.max(1, Math.round((b - a) / s)); for (let i = 1; i <= n; i++) out.push(a + ((b - a) * i) / n); } return Float64Array.from(out);
+  const out: number[] = [parts[0][0]]; for (const [, b, s] of parts) { const a = out[out.length - 1]; if (b - a < 0.3 * s) continue; /* on a small face one band may end where the next has begun */ const n = Math.max(1, Math.round((b - a) / s)); for (let i = 1; i <= n; i++) out.push(a + ((b - a) * i) / n); } return Float64Array.from(out);
 }
 const EDGES: [number, number][] = []; for (let a = 0; a < 8; a++) for (const b of [1, 2, 4]) if (!(a & b)) EDGES.push([a, a | b]);
 /** Not measured: further from the skin than anybody asks. */
