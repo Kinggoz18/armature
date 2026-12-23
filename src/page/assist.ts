@@ -50,10 +50,13 @@ const LUMA = [0.2126, 0.7152, 0.0722];
  * brought near black and near white, as a photograph is developed, and pale colours are strengthened more than strong ones. A dark picture is left dark. */
 export function levelsOf(rgba: ArrayLike<number>, use: (i: number) => boolean): Grade | null {
   const l: number[] = []; let c = 0; for (let i = 0; i < rgba.length / 4; i++) { if (!use(i)) continue; const r = rgba[4 * i] / 255, g = rgba[4 * i + 1] / 255, b = rgba[4 * i + 2] / 255; l.push(LUMA[0] * r + LUMA[1] * g + LUMA[2] * b); c += Math.max(r, g, b) - Math.min(r, g, b); }
-  if (l.length < 50) return null; l.sort((a, b) => a - b); const at = (q: number) => l[Math.min(l.length - 1, Math.floor(q * l.length))], lo = at(0.02), hi = at(0.985), mid = at(0.5), dull = c / l.length;
-  // Contrast turns about the middle grey, so a picture that lies below it would only go darker.
-  const down = 0.45 / Math.max(0.05, 0.5 - lo), up = 0.46 / Math.max(0.05, hi - 0.5), contrast = hi < 0.6 || mid < 0.24 ? 1.05 : Math.max(1.04, Math.min(1.24, Math.min(down, up * 1.05)));
-  return { saturation: +Math.max(1.04, Math.min(1.34, 1.38 - 1.1 * dull)).toFixed(2), contrast: +contrast.toFixed(2) };
+  if (l.length < 50) return null; l.sort((a, b) => a - b); const at = (q: number) => l[Math.min(l.length - 1, Math.floor(q * l.length))], lo = at(0.015), hi = at(0.99), mid = at(0.5), dull = c / l.length, strong = 1.38 - 1.1 * dull;
+  // A night stays a night: contrast turns about the middle grey, and a picture that lies below it would only go darker.
+  if (hi < 0.6 || mid < 0.2) return { saturation: +Math.max(1.04, Math.min(1.34, strong)).toFixed(2), contrast: 1.05 };
+  // The tone curve leaves white paper in the sun at four fifths of white, and haze lifts what is black: a picture out of the camera looks grey for it. What is darkest goes nearly to black and what is brightest nearly to
+  // white, as a photographer sets the two ends; mist keeps some of its grey. As colours are drawn apart by it too, less is added to them.
+  const black = Math.max(0, Math.min(0.16, lo - 0.025)), white = Math.max(0.8, Math.min(1, hi + 0.03)), wide = white - black, contrast = 1 + (2 * black) / wide, gain = +(1 / (contrast * wide)).toFixed(3);
+  return { saturation: +Math.max(1, Math.min(1.3, 1.12 * strong * wide)).toFixed(2), contrast: +contrast.toFixed(3), gain: [gain, gain, gain] };
 }
 export function toneOf(rgba: ArrayLike<number>, use: (i: number) => boolean): Tone | null {
   let n = 0, L = 0, L2 = 0, C = 0; const mid: [number, number, number] = [0, 0, 0]; let greys = 0; for (let i = 0; i < rgba.length / 4; i++) { if (!use(i)) continue; const r = rgba[4 * i] / 255, g = rgba[4 * i + 1] / 255, b = rgba[4 * i + 2] / 255, y = LUMA[0] * r + LUMA[1] * g + LUMA[2] * b; n++; const most = Math.max(r, g, b); if (most > 0.25 && (most - Math.min(r, g, b)) / most < 0.2) { greys++; mid[0] += r; mid[1] += g; mid[2] += b; } L += y; L2 += y * y; C += Math.hypot(r - y, g - y, b - y); }
