@@ -275,8 +275,8 @@ export class Kit {
     // Whatever describes a thing takes its colours as numbers too.
     const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing', 'smoke']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => {
       const l = a.map(x => hued(x)), make = (): unknown => { const q = l.map(x => this.real(x)); q[1] = this.called(q[1]); if (['thing', 'body', 'human', 'vehicle'].includes(n)) q[1] = this.upon(n, String(q[0]), q[1]); return f(...q); }, need = this.missing(n, l[1]);
-      if (need.length) { const shell = Object.assign(new THREE.Group(), { places: new Proxy({} as Record<string, number[]>, { get: (o, k) => (typeof k === 'string' ? [0, 1, 0] : Reflect.get(o, k)) }) }); shell.name = normalId(String(l[0])); this.waits.push({ shell, need, call: n, spec: l[1], make }); return shell; }
-      const made = make(); if (this.waits.length) this.wake(); return made;
+      if (need.length) { this.kinds.add(n); const shell = Object.assign(new THREE.Group(), { places: new Proxy({} as Record<string, number[]>, { get: (o, k) => (typeof k === 'string' ? [0, 1, 0] : Reflect.get(o, k)) }) }); shell.name = normalId(String(l[0])); this.waits.push({ shell, need, call: n, spec: l[1], make }); return shell; }
+      this.kinds.add(n); const made = make(); if (this.waits.length) this.wake(); return made;
     }; }
   }
 
@@ -696,7 +696,16 @@ export class Kit {
     const land = this.arm.scene.getObjectByName('land'); if (land && HORIZON.has(land)) { land.removeFromParent(); this.ids.delete('land'); } const m = leavesBehind({ time: day.time, azimuth: day.azimuth, season: when, own, seed: this.arm.seed, radius: Math.max(6, 14 * long) }); m.position.copy(mid); m.userData.armatureOutdoor = true; this.arm.scene.add(m); this.arm.backdrop(m); if (!season) this.arm.allow.floating(top, 'a branch that goes on out of the picture');
     mended(`nothing was said of the place: behind ${season?.flower ? alone ? 'a flower' : 'what sits on a flower' : 'what sits on a branch'} there are ${when} leaves ${({ golden: 'in evening light', overcast: 'under a grey sky', morning: 'in morning light', night: 'at night', dusk: 'at dusk' } as Record<string, string>)[day.time] ?? 'in daylight'}, far out of focus (land() and trees() say it your own way)`); return true;
   }
-  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) this.placed?.hills(q => { this.natureInstance!.hill(q); }); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
+  /** What was described, by the calls that did it. */
+  private readonly kinds = new Set<string>();
+  /** Somebody described a scene and said nothing of its light: it would be black. A made thing, somebody, a flower stand in a studio; what lives or stands out of doors has the
+   * day; a fish has its water. A room brings its own light. */
+  private lightIfNone(): void {
+    if (this.outdoor || this.lit || this.rigs.length || !this.arm.hands || !this.describes() || this.arm.scene.environment) return; let light = false; this.arm.scene.traverse(o => { light ||= !!(o as THREE.Light).isLight && (o as THREE.Light).intensity > 0; }); if (light) return;
+    const has = (...k: string[]) => k.some(n => this.kinds.has(n)), out = has('land', 'trees', 'rocks', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'body', 'bird', 'insect');
+    if (has('fish') && !out) this.look.underwater(); else if (out) this.look.outdoor(); else this.look.studio(); mended(`nothing was said of the light: ${has('fish') && !out ? 'look.underwater()' : out ? 'look.outdoor()' : 'look.studio()'} is used`);
+  }
+  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.lightIfNone(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) this.placed?.hills(q => { this.natureInstance!.hill(q); }); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
   /** What was put a step behind the wall of the room that everything else is in stands in the room, with its back to that wall. */
   private comeIn(): void {
     const room = this.within(); if (!room) return; const R = room.getSize(new THREE.Vector3()), box = new THREE.Box3();
