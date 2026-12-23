@@ -261,7 +261,8 @@ export class Nature implements Stage {
       if (this.hung.has(of) || rooted(of) || b.min.y > low.get(of)! + 0.08 + 0.03 * tall) continue;   // a shutter or a lamp of a house that stands on the ground itself
       const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), y = g.height(c.x, c.z), slack = Math.min(0.4 + 0.25 * tall, 0.02 + 1.5 * Math.max(tall, s.x, s.z)); if (Math.max(s.x, s.z) >= 80 || b.min.y >= y + slack || b.min.y <= y - slack - 0.6) continue;
       // What reaches below the ground it was made for is sunk in it, and no pit is dug; what floats has no ground brought up to it.
-      const at = b.min.y + Math.min(0.012, 0.012 * tall), wet = !!g.water && g.water.edge(c.x, c.z) < 0 && at < g.water.level + 0.05, told = this.asked.some(q => Math.hypot(q.x - c.x, q.z - c.z) < Math.max(s.x, s.z) * 0.5 + 0.6); if (wet && at > y + 0.4) continue;
+      // Under paving that is one thin sheet the ground stays a little lower than under a foot: seen from afar, two sheets a few millimetres apart flicker.
+      const at = b.min.y + Math.min(0.012, 0.012 * tall) - (tall < 0.02 && Math.min(s.x, s.z) > 1.5 ? 0.014 : 0), wet = !!g.water && g.water.edge(c.x, c.z) < 0 && at < g.water.level + 0.05, told = this.asked.some(q => Math.hypot(q.x - c.x, q.z - c.z) < Math.max(s.x, s.z) * 0.5 + 0.6) || this.hills.some(q => Math.hypot(q.x - c.x, q.z - c.z) < q.rx); if (wet && at > y + 0.4) continue;
       g.pads.push({ x: c.x, z: c.z, rx: s.x / 2, rz: s.z / 2, y: wet || at >= y ? at : Math.max(at, Math.min(told ? y : 0, y)), soft: clamp(0.5 * Math.max(s.x, s.z), 0.12, 6) });
     }
   }

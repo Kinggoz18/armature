@@ -182,7 +182,7 @@ export class Ground {
     for (const q of this.promised) { const d2 = (x - q.x) ** 2 + (z - q.z) ** 2; if (d2 > 900) continue; const k = smooth(3.5, 0.7, Math.sqrt(d2)); if (k > 0) y = lerp(y, q.y, k); }
     for (const q of this.pads) { let e = 0; if (q.round) { const d = Math.hypot(x - q.x, z - q.z); if (d > q.rx + 1.5 * q.soft) continue; e = Math.max(0, d - q.rx); e *= 1 - 0.3 * this.rough.at((x - q.x) / (0.7 * q.soft) + 3, (z - q.z) / (0.7 * q.soft)) * smooth(0, 0.3 * q.soft, e); } else e = Math.max(Math.abs(x - q.x) - q.rx, Math.abs(z - q.z) - q.rz, 0); const k = smooth(q.soft, 0, e); if (k > 0) y = lerp(y, q.y - 0.004, k); }
     // However the land was bent, the bank stays above the water beside it: else the water's own mesh is seen to end there.
-    if (w && w.kind !== 'flood' && w.kind !== 'puddles' && y < w.level + 0.012) { const d = w.edge(x, z); if (d > 0 && d < 3) y = w.level + 0.012; }
+    if (w && w.kind !== 'flood' && w.kind !== 'puddles' && y < w.level + 0.012) { const d = w.edge(x, z); if (d > 0 && d < 11) y = lerp(w.level + 0.012, y, smooth(1.8, 11, d)); }
     return y;
   }
   /** As high as the land may be at a place without coming into the line of sight. */

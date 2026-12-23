@@ -28,14 +28,16 @@ const HABITS: Habit[] = [
   [/\bwater ?tower\b/, () => ({ plan: 'round', width: 5, storeys: 1, height: 4, walls: 'boards', windows: 'none', door: 'none', roof: 'cone', legs: { height: 8, made: 'steel' } })],
   [/\bpagoda\b/, () => ({ width: 9, depth: 9, storeys: 5, height: 3, walls: 'framed', roof: { kind: 'pagoda', made: 'tiles' } })],
   [/\b(town ?hall|city ?hall|school|courthouse)\b/, () => ({ clock: true, windows: { across: 5 } })],
-  [/\b(warehouse|hangar)\b/, () => ({ storeys: 1, height: 6, walls: 'metal', roof: { kind: 'gable', made: 'metal', pitch: 14, gables: 'front' }, door: { made: 'metal', width: 4, height: 4 }, chimneys: 0 })],
+  [/\b(warehouse|hangar)\b/, () => ({ storeys: 1, height: 6, walls: 'metal', windows: { kind: 'steel', across: 0, sides: 4, size: [1.8, 1.4], sill: 3.4, gable: 'none' }, roof: { kind: 'gable', made: 'metal', pitch: 14, gables: 'front' }, door: { made: 'metal', width: 4, height: 4 }, chimneys: 0 })],
 ];
 const SHOP = /\b(shop|store|caf[eé]|bakery|bookshop|bookstore|florist|grocers?|butchers?|barbers?|pharmacy|tea ?room|restaurant|bistro|deli|pizzeria|boutique)\b/;
 
+/** What a name goes on with that makes it the name of something else: the gate of a castle is no castle, and Mill Lane has no wheel. */
+const OTHER = /^\s*(s )?(tower|gate|gatehouse|wall|walls|porch|wing|annexe?|turret|belfry|steeple|spire|shed|hut|cottage|cottages|stall|office|lodge|kiosk|shelter|platform|street|lane|road|row|square|terrace|quay|yard|bridge|end|view|side|hill|green|keeper|owner|worker|neighbou?r)\b/, called = (re: RegExp, name: string): string | null => { const m = re.exec(name); return m && !OTHER.test(name.slice(m.index + m[0].length)) ? m[0] : null; };
 /** The description of a building, with what its name says it has. `gave` names the members that were filled in. */
 export function namesake(id: string, given: Say, water: Side | null): { spec: Say; gave: string[]; by: string } {
   const name = id.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/[-_\d]+/g, ' ').toLowerCase().trim(), gave: string[] = [], none = { spec: given, gave, by: '' }; if (!name || given.ruin !== undefined && /castle|fort|keep/.test(name) && has(given.towers)) return none;
-  const hit = HABITS.find(([re]) => re.test(name)), habit = hit ? hit[1](given, water) : {}, by = hit ? hit[0].exec(name)![0] : ''; if (!hit && SHOP.test(name) && !has(given.shop) && !has(given.shopfront) && !has(given.storefront)) return { spec: { ...given, shop: { sign: title(name) } }, gave: ['shop'], by: SHOP.exec(name)![0] }; if (!hit) return none;
+  /* The last word says what it is: a barn's silo is a silo. */ const ends = (re: RegExp): number => { const m = re.exec(name); return m && called(re, name) !== null ? m.index + m[0].length : -1; }, hit = HABITS.filter(([re]) => ends(re) >= 0).sort((p, q) => ends(q[0]) - ends(p[0]))[0], habit = hit ? hit[1](given, water) : {}, by = hit ? called(hit[0], name)!.trim() : ''; if (!hit && called(SHOP, name) !== null && !has(given.shop) && !has(given.shopfront) && !has(given.storefront)) return { spec: { ...given, shop: { sign: title(name) } }, gave: ['shop'], by: SHOP.exec(name)![0] }; if (!hit) return none;
   const out: Say = { ...given }, SHUT = (k: string): boolean => given[k] === false || given[k] === 'none' || given[k] === 0; for (const [k, v] of Object.entries(habit)) {
     if (SHUT(k)) continue; if (!has(given[k])) { out[k] = v; gave.push(k); continue; }
     // A member something was said of keeps every word of it, and has the rest from its kind, unless it is another sort of thing altogether.
