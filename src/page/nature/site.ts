@@ -541,6 +541,8 @@ export class Nature implements Stage {
   private runs(list: readonly THREE.Mesh[]): number { let n = 0, x = 0, z = 0, xx = 0, zz = 0, xz = 0; const v = new THREE.Vector3(); for (const m of list) { const P = m.geometry.getAttribute('position'), e = Math.max(1, Math.floor(P.count / 2000)); m.updateWorldMatrix(true, false); for (let i = 0; i < P.count; i += e) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); n++; x += v.x; z += v.z; xx += v.x * v.x; zz += v.z * v.z; xz += v.x * v.z; } } if (!n) return 0; const a = xx / n - (x / n) ** 2, b = zz / n - (z / n) ** 2, c = xz / n - (x * z) / (n * n); return -0.5 * Math.atan2(2 * c, a - b); }
   /** The colours of leaves that have come down. */
   private fallen(): RGB[] { const c = this.covers[0]; return c?.kind === 'leaves' ? [...c.tints, [0.42, 0.2, 0.045], [0.5, 0.3, 0.06]] : ['#b5651d', '#c98a2b', '#8c4a1f', '#a83a1c', '#d0a53a'].map(q => lin(q)); }
+  /** Something comes down over the whole land, where the land itself was told of nothing that does. */
+  falls(given: unknown): boolean { if (!this.mesh) return false; if (!this.sky) this.sky = fallingOf(given); return true; }
   /** Everything that was said, made: once, when it is known where the camera is; again if that has changed. */
   grow(): void {
     if (this.season && !this.grown) this.covers = this.covers.map(c => (c ? seasoned(c, this.season!) : c)) as typeof this.covers;
