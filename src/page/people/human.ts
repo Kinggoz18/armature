@@ -21,7 +21,7 @@ import { rigOf, type Rigged } from './rig.ts';
 import { deedOf } from './self.ts';
 import { shapeOf } from './shape.ts';
 import { armour } from './armour.ts';
-import { atWrist, badge, bands, clasp, ermine, fur, reins, sporran, stethoscope, tutu } from './trims.ts';
+import { atWrist, badge, bands, clasp, ermine, fur, reins, sporran, stethoscope, trailing, tutu } from './trims.ts';
 import { hungBy, ownOf, planWork, putBack, type Attitude, type Own, type World } from './work.ts';
 import { footMap, footOf, moved, shaftAt, shoeOf, toeNails, SHOES, type Shoe } from './feet.ts';
 import { blend, geometryOf, matrixOf, metric, paintBody, paintHead, rgb, skinMaterial, times, toneOf, TONES, type RGB } from './paint.ts';
@@ -274,10 +274,14 @@ export function human(name: string, given: HumanSpec, kit: Lent): Made {
     const hf = hands[i], tip = hf.digits[1][hf.digits[1].length - 1], on = (v: V3, y: number): V3 => add3(v, [0, 1, 0], y); places[`finger-${s}`] = on(add3(a.wrist, by(a.hand, tip)), 0.0052 * h); places[`palm-${s}`] = add3(a.wrist, by(a.hand, [(i ? -1 : 1) * 0, -0.5 * size.hand, 0])); { const n = by(a.hand, i ? [1, 0, 0] : [-1, 0, 0]), up2 = Math.abs(n[1]) > 0.3 ? Math.sign(n[1]) : 1; places[`palm-${s}`] = add3(places[`palm-${s}`], n, up2 * 0.012 * h); } places[`wrist-${s}`] = on(a.wrist, size.rWrist); places[`shoulder-${s}`] = on(a.shoulder, 0.034 * h + pad.trunk); places[`hand-${s}`] = places[`${s}-hand`]; }); b.legs.forEach((l, i) => { const s = i ? 'left' : 'right'; places[`${s}-foot`] = [l.ankle[0], Math.max(0, l.ankle[1] - size.ankle), l.ankle[2]]; places[`${s}-knee`] = add3(l.knee, by(l.thigh, [0, 0, size.rKnee])); }); if (b.seat !== null) places.seat = [b.pelvis.at[0], b.seat, b.pelvis.at[2]]; places.lap = [(b.legs[0].knee[0] + b.legs[1].knee[0]) / 2, (b.legs[0].knee[1] + b.pelvis.at[1]) / 2 + size.rThigh, (b.legs[0].knee[2] + b.pelvis.at[2]) / 2];
   // Skis, blades or wheels under the boots.
   if (/^(skis|skates|rollers)$/.test(String(g.feet ?? ''))) pieces.push(...underfoot(g.feet as Underfoot, b.legs, size, u, g.feet === 'skis' ? '#d8b52e' : '#e8574c'));
+  // What runs on from the end of what they hold: a hose, down behind them and away over the ground.
+  if (g.trails && typeof g.trails === 'object' && !half) pieces.push(...trailing(g.trails as Parameters<typeof trailing>[0], h));
   // What the hands have in a feat is where that says, whatever its own nothing is; a ball in the air is where it flies.
   for (const q of (Array.isArray(g.carries) ? g.carries : []) as { thing: THREE.Object3D; at: V3; y?: V3; z?: V3; centre?: boolean; air?: boolean }[]) { const y = unit3(q.y ?? [0, 1, 0]), z0 = q.z ?? (Math.abs(y[2]) > 0.8 ? [0, 1, 0] as V3 : [0, 0, 1] as V3), z = unit3(add3(z0, y, -dot3(z0, y))), T3: Turn = [cross3(y, z), y, z]; let at = q.at.map(v => v * size.height) as V3; if (q.centre) { q.thing.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(q.thing).getCenter(new THREE.Vector3()).applyMatrix4(q.thing.matrixWorld.clone().invert()); at = add3(at, by(T3, [c.x / scale, c.y / scale, c.z / scale]), -1); } grips.push({ side: q.at[0] > 0 ? 'left' : 'right', thing: q.thing, at, turn: T3, ...(q.air ? { both: true } : {}) }); }
   // What lies in the lap goes where the thighs are.
   if (g.lap && typeof g.lap === 'object' && b.seat !== null) { const o = g.lap as THREE.Object3D, box = new THREE.Box3().setFromObject(o), low = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2).applyMatrix4(o.matrixWorld.clone().invert()), l = b.legs[0], at = add3(lerp3(l.hip, l.knee, 0.62), [0, 1, 0], size.rThigh + pad.legs - 0.004); grips.push({ side: 'left', thing: o, at: add3(at, [low.x / scale, low.y / scale, low.z / scale], -1), turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }); }
+  // Where what is held ends: the point of a wand, the mouth of a hose, the hair of a brush.
+  { const q = grips.find(k => (k.side === 'right' || k.both) && (k.thing as THREE.Object3D | null)?.isObject3D) ?? grips.find(k => (k.thing as THREE.Object3D | null)?.isObject3D); if (q) places['tool-tip'] = add3(q.at, by(q.turn, [0, lieOf(q.thing).tip / scale, 0])); }
   // ----- the skeleton, over the pieces as they will be used
   let rig: Rigged | null = null; if (going) {
     for (const p of pieces) p.geometry = tidy(p.geometry); const inHands = grips.map(q => ({ at: q.at, turn: q.turn, hand: q.side === 'left' ? 1 : 0, tool: !!(plan && doingNow?.tool && q.thing === plan.thing) || (across >= 0 && holds[across]?.thing === q.thing) })), sits2 = stance === 'sit' || stance === 'kneel' || stance === 'crouch';

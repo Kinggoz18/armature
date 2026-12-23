@@ -43,6 +43,8 @@ const ROLES: [RegExp, Role][] = [
   [/\bbox(er|ers|ing)\b|\bspar(s|ring)\b/, { doing: 'boxing', expression: 'stern', wear: () => [w('vest', '#e8e6df'), w('shorts', '#b3262b', { material: 'silk' }), w('boxing-gloves', '#b3262b'), w('boots', '#e8e6df', { height: 0.2 })] }],
   [/\bweight.?lift|\bbar.?bell|\bpower.?lift/, { pose: 'lifts a barbell', both: n(/bar.?bell|weights?/, 'barbell'), expression: 'effort', wear: () => [w('vest', '#b3262b', { fit: 'tight' }), w('shorts', '#1f2126'), w('boots', '#1f2126', { height: 0.12 }), w('belt', '#6b4426', { width: 0.09 })] }],
   [/\bdumb.?bells?\b/, { right: n(/dumb.?bell|weight/, 'dumbbell'), left: n(/dumb.?bell|weight/, 'dumbbell'), wear: () => [w('vest', '#4f8f97'), w('shorts', '#1f2126'), w('trainers', '#e9e7e0')] }],
+  [/\b(fl(y|ies|ying)|rid(e|es|ing)|soar\w*|astride)\b.*\bbroom|\bbroom(stick)?\b.*\b(fl(y|ies|ying)|rid(e|es|ing)|soar|astride)/, { pose: 'flies on a broom', both: n(/broom|besom/, 'broom') }],
+  [/\bhos(e|es|ing)\b|\bnozzle\b/, { pose: 'aims the hose', both: n(/hose|nozzle/, 'hose') }],
   // ----- with nothing but the body
   [/\bswim(s|mer|mers|ming)?\b|\bfront crawl|\bbreast.?stroke|\bback.?stroke/, { pose: 'swimming', strict: true, wear: woman => [woman ? w('swimsuit', '#24498a') : w('shorts', '#24498a', { length: 'thigh', fit: 'close', material: 'nylon' }), ...(woman ? [] : [w('vest', '#24498a', { fit: 'tight', material: 'nylon' })]), 'barefoot'] }],
   [/\bballerina|\bballet/, { pose: 'arabesque', strict: true, wear: woman => (woman ? [w('leotard', '#f1d9d6', { sleeves: 'none' }), w('tutu', '#f6e8e6'), 'tights', 'ballet'] : [w('leotard', '#3a4a6a', { sleeves: 'long' }), w('tights', '#d9d6cf'), 'ballet']) }],
