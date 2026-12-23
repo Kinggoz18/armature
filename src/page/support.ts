@@ -275,7 +275,7 @@ async function settleTest(arm: Arm, facts: Facts, bodies: Body[], byAsm: Map<str
     // rigid hull it would be a slab over everything between its copies, which is not what is there.
     if (members.some(m => SCATTER.has(m.mesh))) continue;
     // An animal in mid-stride or on its hind legs holds itself up. That it touches what bears it was measured above.
-    if (members.every(m => { const w = wholeOf(m.mesh); return !!w && LIVES.has(w); })) continue;
+    if (members.every(m => { const w = wholeOf(m.mesh); return !!w && (LIVES.has(w) || w.userData.armatureUpright === true); })) continue;
     const statics = staticsFor(fact, byId, members);
     const tris = statics.reduce((s, b) => s + b.tris, 0);
     if (tris > MAX_STATIC_TRIS) { notes.push(`supported: ${asm} was not settle-tested; its supports have ${tris} triangles (limit ${MAX_STATIC_TRIS}). Its gap to them was checked.`); continue; }
