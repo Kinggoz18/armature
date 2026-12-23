@@ -99,3 +99,10 @@ test('what somebody does something to is where a sentence says it is; who sits i
   assert.ok(Math.abs(out.bowl) < 0.03, `the bowl is ${out.bowl} m over the bench: ${said}`); assert.ok(out.potter < 0.05, `the potter stands ${out.potter} m up`); assert.ok(out.reader < 0.4, `the reader is ${out.reader} m from the chair`); assert.doesNotMatch(said, /NOT SO: "reader reads book/);
 });
 
+test('what is to be in something and is not goes in; a bird told of a perch inside a thing sits on that perch', async () => {
+  const { said, out } = await built(`const { bird } = arm.sdk; look.studio(); const frame = (id, x) => thing(id, { at: [x, 0, 0], parts: [{ part: 'case', id: 'floor', size: [0.6, 0.03, 0.6], material: 'pine' }, { part: 'frame', id: 'posts', bars: [[[-0.28, 0, -0.28], [-0.28, 0.8, -0.28]], [[0.28, 0, -0.28], [0.28, 0.8, -0.28]], [[-0.28, 0, 0.28], [-0.28, 0.8, 0.28]], [[0.28, 0, 0.28], [0.28, 0.8, 0.28]]], thick: 0.02 }, { part: 'tube', id: 'perch', path: [[-0.28, 0.45, 0], [0.28, 0.45, 0]], thick: 0.014, material: 'pine' }, { part: 'case', id: 'roof', at: [0, 0.8, 0], size: [0.62, 0.03, 0.62], material: 'pine' }] });
+    frame('aviary', 0); frame('hutch', 1.4); bird('finch', { on: 'perch', real: { length: 0.13 }, pose: 'perched' }); thing('ball', { at: [2.4, 0, 0.8], parts: [{ part: 'ball', width: 0.14, material: 'rubber' }] }); photo({ of: ['aviary', 'hutch'], shows: ['ball in hutch', 'finch on perch'] });`,
+    `const f = box('finch'), b = box('ball'), h = box('hutch'); out.finch = f.min.y; out.x = f.getCenter(new THREE.Vector3()).x; out.ball = [b.getCenter(new THREE.Vector3()).x - h.getCenter(new THREE.Vector3()).x, b.min.y];`);
+  assert.ok(out.finch > 0.36 && out.finch < 0.56, `the finch's feet are ${out.finch} m up: ${said}`); assert.ok(Math.abs(out.x) < 0.3); assert.match(said, /ball: it is to be in hutch/); assert.ok(Math.abs(out.ball[0]) < 0.1 && out.ball[1] < 0.1, `${out.ball}`);
+});
+
