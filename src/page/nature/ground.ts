@@ -54,6 +54,10 @@ export function rounded(p: V2[], each = 10): V2[] { if (p.length < 3) return p; 
 export class Ground {
   readonly kind: ReliefKind; readonly tall: number; readonly size: number; readonly side: Side; readonly clear: number; readonly from: number;
   readonly noise: Noise; readonly rough: Noise; readonly far: Far | null = null; water: Water | null = null; path: Path | null = null; pads: Pad[] = [];
+  /** From where the place is seen, once that is known: how high the eye is, how far before it the middle lies, half the picture's height as a slope, and how far what stands there reaches. Water is brought to where it can be seen as water. */
+  view: { high: number; deep: number; tan: number; clear: number } | null = null;
+  /** Lines from the eye to the water: the land keeps below them, so that a rise before it does not hide it. */
+  views: { eye: V3; to: V3; half: number }[] = [];
   /** Heights that were asked for before it was known from where the land is seen: it keeps to them. */
   promised: { x: number; z: number; y: number }[] = [];
   /** The eye and what it looks at: between them the land keeps below the line of sight. */
@@ -127,7 +131,7 @@ export class Ground {
     const p = this.path; if (p) { const q = p.line.near(x, z), e = q ? q.d / p.half : 9; if (q && e < 2.4) { const even = smooth(2.4, 0.9, e), bed = m > 0 ? this.relief(q.x, q.z) * smooth(this.clear, this.clear + soft, Math.hypot(q.x, q.z)) : 0; y = lerp(y, bed + lump * 0.5, even * 0.85) - 0.07 * Math.min(1, p.half) * smooth(1.25, 0.7, e); } }
     const w = this.water; if (w && w.kind !== 'flood') { const d = w.edge(x, z), bank = w.kind === 'sea' ? 14 : Math.min(4, 0.8 + w.half * 0.14); if (d < bank * 1.6) { const shore = w.level + (w.kind === 'sea' ? 0.055 * Math.max(0, d) : 0.05 * smooth(0, bank, d) * bank * 0.3); const isle = this.far?.kind === 'islands' && far > this.far.from * 0.8 ? this.away(x, z) : 0; y = isle > 1 ? w.level - 1 + isle : d <= 0 ? w.level - Math.min(w.deep, 0.02 - d * (w.kind === 'sea' ? 0.09 : 0.34)) * (0.86 + 0.2 * this.rough.at(x * 0.4, z * 0.4)) + 0.3 * lump : lerp(Math.min(y, shore + 0.02 + 0.4 * lump), y, smooth(0, bank * 1.6, d)); if (d > 0) y = Math.max(y, w.level + 0.012 + 0.02 * Math.min(1, d)); } }
     // Bent down under the line of sight, not cut off by it.
-    for (const q of this.sight) { const u = this.under(q, x, z), k = 0.05 + 0.05 * Math.hypot(x - q.to[0], z - q.to[2]); if (u < y + k) { const h = clamp(0.5 + (0.5 * (y - u)) / k); y = lerp(y, u, h) - k * h * (1 - h); } }
+    for (const q of this.views.length ? [...this.sight, ...this.views] : this.sight) { const u = this.under(q, x, z), k = 0.05 + 0.05 * Math.hypot(x - q.to[0], z - q.to[2]); if (u < y + k) { const h = clamp(0.5 + (0.5 * (y - u)) / k); y = lerp(y, u, h) - k * h * (1 - h); } }
     // Then up or down to meet what stands on it.
     for (const q of this.promised) { const d2 = (x - q.x) ** 2 + (z - q.z) ** 2; if (d2 > 900) continue; const k = smooth(3.5, 0.7, Math.sqrt(d2)); if (k > 0) y = lerp(y, q.y, k); }
     for (const q of this.pads) { const e = Math.max(Math.abs(x - q.x) - q.rx, Math.abs(z - q.z) - q.rz, 0), k = smooth(q.soft, 0, e); if (k > 0) y = lerp(y, q.y - 0.004, k); }
@@ -140,10 +144,15 @@ export class Ground {
   /** Rise over run, and which way is down. */
   slope(x: number, z: number, e = 0.25): { up: number; nx: number; nz: number } { const gx = (this.height(x + e, z) - this.height(x - e, z)) / (2 * e), gz = (this.height(x, z + e) - this.height(x, z - e)) / (2 * e); return { up: Math.hypot(gx, gz), nx: -gx, nz: -gz }; }
 
+  /** Where water begins, no further off than it can be seen as more than a line, or at the side of the picture and not beyond it. */
+  private brought(kind: WaterKind, side: Side, from: number, level: number, long: number): number {
+    const v = this.view; if (!v || (kind !== 'lake' && kind !== 'pond' && kind !== 'sea') || this.kind === 'edge' || this.kind === 'cliff') return from; const least = v.clear + 0.35, high = Math.max(0.2, v.high - level), share = (f: number) => (Math.atan(high / (v.deep + f)) - Math.atan(high / (v.deep + f + long))) / (2 * Math.atan(v.tan)); if (from <= least) return from;
+    if (side === 'behind') { let f = from; while (f > least && share(f) < 0.1) f *= 0.88; return Math.max(least, f); } if (side === 'left' || side === 'right') return Math.max(least, Math.min(from, v.deep * 1.9 * v.tan * 0.55)); return from;
+  }
   private makeWater(): void {
     const given = this.spec.water; this.water = null; if (!given) return; const o: WaterSpec = typeof given === 'string' ? { kind: given } : given === (true as never) ? {} : given, w = 'land water'; known(w, o, ['kind', 'side', 'from', 'wide', 'long', 'at', 'along', 'level', 'deep', 'color', 'clear', 'waves', 'height', 'ice']);
     const along = o.along ? spots(`${w}.along`, o.along) : [], kind = named(`${w}.kind`, o.kind, WATERS, along.length > 1 ? 'river' : 'lake', WATER_LIKE), flows = kind === 'river' || kind === 'stream' || kind === 'fall', side = named(`${w}.side`, o.side, SIDES, flows && kind !== 'fall' ? 'both' : 'behind', SIDE_LIKE), sea = kind === 'sea';
-    const wide = held(`${w}.wide`, o.wide, 0.2, 2000, { lake: 90, pond: 9, river: 9, stream: 1.6, sea: 2000, fall: 5, flood: 10, puddles: 1.4 }[kind]), from = held(`${w}.from`, o.from, 0, 400, sea ? 11 : kind === 'lake' ? 9 : kind === 'pond' ? 3.5 : kind === 'puddles' ? 1 : 0), long = held(`${w}.long`, o.long, 0.2, 2000, kind === 'pond' ? wide * 0.75 : wide * 0.7);
+    const wide = held(`${w}.wide`, o.wide, 0.2, 2000, { lake: 90, pond: 9, river: 9, stream: 1.6, sea: 2000, fall: 5, flood: 10, puddles: 1.4 }[kind]), from = this.brought(kind, side, held(`${w}.from`, o.from, 0, 400, sea ? 11 : kind === 'lake' ? 9 : kind === 'pond' ? 3.5 : kind === 'puddles' ? 1 : 0), held(`${w}.level`, o.level, -200, 100, sea ? -0.7 : -0.3), sea ? 1e5 : o.long ?? wide * 0.7), long = held(`${w}.long`, o.long, 0.2, 2000, kind === 'pond' ? wide * 0.75 : wide * 0.7);
     const level = held(`${w}.level`, o.level, -200, 100, this.kind === 'edge' && sea ? -this.tall * 0.94 : { lake: -0.4, pond: -0.2, river: -0.55, stream: -0.28, sea: -0.7, fall: -0.4, flood: 0, puddles: -0.035 }[kind]), deep = held(`${w}.deep`, o.deep, 0.02, 100, { lake: 3, pond: 0.8, river: 1.1, stream: 0.3, sea: 6, fall: 1.2, flood: 0.1, puddles: 0.07 }[kind]);
     const n = this.noise, half = wide / 2, at = o.at ? spots(`${w}.at`, o.at)[0] : undefined; this.head = null; let line: V2[] = along.length > 1 ? rounded(along) : [], edge: Water['edge'];
     if (kind === 'fall') { // The wall stands behind, a pool at its foot, and from the pool a stream runs forward and away past one side.
