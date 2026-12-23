@@ -3,7 +3,7 @@
 // kit knows how a wing folds, which way feathers run and how a foot closes on a branch. It knows no kind of bird.
 import * as THREE from 'three';
 import { asPoint, mended } from '../mend.ts';
-import { clamp, deg, inShares, lerp, light, none, reader, smooth, v3, type RGB, type V3 } from './words.ts';
+import { clamp, deg, inShares, lerp, light, none, reader, smooth, v3, type RGB, type V3, mixed } from './words.ts';
 import { stanceOf, postureOf, POSES, POSE_LIKE, HOLDS, ALOFT, type Hold, type Pose, type Shape, type Stance, type Stand } from './stance.ts';
 import { billOf, join, BILLS, BILL_LIKE, type Bill } from './bill.ts';
 import { eyesOf, skullOf, skullFlesh } from './face.ts';
@@ -54,7 +54,7 @@ export function readBird(name: string, g: BirdSpec): Read {
     head: { size, wide: hw, deep: hdp, flat, turn: r.num('head.turn', hd.turn, -180, 180, pose === 'sleeping' ? 165 : 0), nod: r.num('head.nod', hd.nod, -100, 90, P.nod), tilt: r.num('head.tilt', hd.tilt, -70, 70, 0) },
     bill: blen, legs: { length: ll, thick: lt }, tail: { hold: carried(r.num('tail.hold', tl.hold, -90, 120, tail0 === 'sickle' ? 56 : tail0 === 'train' && Number(tl.spread) > 90 ? 98 : P.tail - r0) + r0, r0, tail0, t => mended(`${what} ${t}`)) },
   };
-  const plan = shaded(planOf(what, r, base, g.paint, g.pattern, [['crest', g.crest && typeof g.crest === 'object' && g.crest.color ? r.color('crest.color', g.crest.color, base) : undefined]])), gl = none(g.gloss) ? undefined : g.gloss ?? (Array.isArray(g.pattern) ? g.pattern : [g.pattern]).find((p: { kind?: unknown } | undefined) => /gloss|irid|shee?n|shin/i.test(String(p?.kind))), go = gl && typeof gl === 'object' && !Array.isArray(gl) ? r.part<Record<string, unknown>>('gloss', gl, ['on', 'color', 'amount', 'kind', 'size']) : {}, list = (x: unknown) => (x === undefined || x === null ? [] : Array.isArray(x) ? x : [x]).map(q => placeOf(`${what} gloss`, String(q))).filter((q): q is Place => !!q), gon = Array.isArray(gl) || (typeof gl === 'string' && !/^#/.test(gl)) ? list(gl) : list(go.on);
+  const plan = shaded(planOf(what, r, base, g.paint, g.pattern, [['crest', g.crest && typeof g.crest === 'object' && g.crest.color ? r.color('crest.color', g.crest.color, base) : undefined]]), flat), gl = none(g.gloss) ? undefined : g.gloss ?? (Array.isArray(g.pattern) ? g.pattern : [g.pattern]).find((p: { kind?: unknown } | undefined) => /gloss|irid|shee?n|shin/i.test(String(p?.kind))), go = gl && typeof gl === 'object' && !Array.isArray(gl) ? r.part<Record<string, unknown>>('gloss', gl, ['on', 'color', 'amount', 'kind', 'size']) : {}, list = (x: unknown) => (x === undefined || x === null ? [] : Array.isArray(x) ? x : [x]).map(q => placeOf(`${what} gloss`, String(q))).filter((q): q is Place => !!q), gon = Array.isArray(gl) || (typeof gl === 'string' && !/^#/.test(gl)) ? list(gl) : list(go.on);
   const hold = r.word<Wing['hold']>('wings.hold', wg.hold, ['folded', 'half', 'spread', 'arched'] as never, aloft ? 'spread' : 'folded', { busking: 'arched' as never, ruffled: 'arched' as never, 'half-raised': 'arched' as never, puffed: 'arched' as never, closed: 'folded', shut: 'folded', open: 'spread', raised: 'spread', up: 'spread', out: 'spread', drying: 'spread', 'half-open': 'half', 'half-spread': 'half', drooped: 'half', down: 'folded' }), wl = known('wings.length', wg.length, 0.1, 7, m.wing);
   const bare = (Array.isArray(g.bare) ? g.bare : g.bare && typeof g.bare !== 'boolean' ? [g.bare] : []).map(q => placeOf(`${what} bare`, String(q))).filter((q): q is Place => !!q), cr = g.crest && !none(g.crest) ? S('crest', ['shape', 'length', 'raise', 'color'], { string: 'shape', number: 'length' }) : null, co = g.comb && !none(g.comb) ? S('comb', ['height', 'points', 'color'], { number: 'height', string: 'color' }) : null, wa = g.wattle && !none(g.wattle) ? S('wattle', ['length', 'color'], { number: 'length', string: 'color' }) : null;
   return {
@@ -128,9 +128,13 @@ export function buildBird(name: string, z: Sized, held: ((toPlace: THREE.Matrix4
   for (const p of pieces) { p.geometry.applyMatrix4(all); p.geometry.computeBoundingBox(); p.geometry.computeBoundingSphere(); } return { pieces, aloft: z.on === 'air', swims: z.on === 'water', places: Object.fromEntries(Object.entries(places).map(([n, p]) => [n, v3(p.clone().applyMatrix4(all))])) };
 }
 /** What nobody spoke of is still not all of one tone: a bird is a little paler below, and its long feathers a little darker. */
-function shaded(p: Plan): Plan {
+function shaded(p: Plan, flat: number): Plan {
   const b = 0.3 * p.base[0] + 0.59 * p.base[1] + 0.11 * p.base[2], has = (...k: Place[]) => k.some(q => p.paint.has(q)), add = (k: Place, c: RGB) => { p.paint.set(k, c); p.order.push(k); }, dark = 1 - 0.2 * (1 - smooth(0.6, 0.9, b)), pale = 0.2 * smooth(0.1, 0.35, b) * (1 - smooth(0.75, 0.95, b));
-  if (!has('flight', 'wings', 'primaries', 'secondaries', 'upperparts')) add('flight', p.base.map(v => v * dark) as RGB); if (!has('tail', 'upperparts')) add('tail', p.base.map(v => v * dark) as RGB); if (pale > 0.02 && !has('underparts', 'belly', 'breast', 'vent', 'flanks')) add('belly', p.base.map(v => v + (0.97 - v) * pale) as RGB); return p;
+  if (!has('flight', 'wings', 'primaries', 'secondaries', 'upperparts')) add('flight', p.base.map(v => v * dark) as RGB); if (!has('tail', 'upperparts')) add('tail', p.base.map(v => v * dark) as RGB); if (pale > 0.02 && !has('underparts', 'belly', 'breast', 'vent', 'flanks')) add('belly', p.base.map(v => v + (0.97 - v) * pale) as RGB);
+  // A round flat face is a face by its rim, darker than what is within; and the feathers on the legs go with those of the belly.
+  if (flat > 0.5 && !has('disc-rim')) { const c = p.paint.get('crown') ?? p.paint.get('upperparts') ?? p.base; add('disc-rim', mixed(c, [0.2, 0.12, 0.06], 0.34)); }
+  if (!has('thighs')) { const c = p.paint.get('vent') ?? p.paint.get('belly') ?? p.paint.get('underparts'); if (c && has('belly', 'underparts', 'vent')) { add('thighs', c); if (!has('vent')) add('vent', c); } }
+  return p;
 }
 const E0 = new THREE.Vector3(), E1 = new THREE.Vector3();
 const hex = (c: RGB): string => `#${c.map(v => Math.round(clamp(v) * 255).toString(16).padStart(2, '0')).join('')}`;
