@@ -28,10 +28,10 @@ export function inShares<T extends object>(what: string, g: T, head: unknown, le
 /** Sizes told in metres where shares of the body are meant. Each is held both ways against what is usual there, and the whole description together: who writes one length out of a book in metres
  * writes them all so. `unit`: how long the body is, in metres; `usual`: what each size is on most, by where it stands in the description. */
 export function inOwn<T extends object>(what: string, g: T, unit: number | undefined, usual: readonly (readonly [RegExp, number])[]): T {
-  if (!unit || !(unit > 0) || unit > 0.8 || !g || typeof g !== 'object') return g; const off = (v: number, u: number) => Math.min(2.2, Math.abs(Math.log(v / u))); let all = 0;
+  if (!unit || !(unit > 0) || unit > 0.8 || !g || typeof g !== 'object') return g; const off = (v: number, u: number) => Math.min(9, Math.log(v / u) ** 2 / 2); let all = 0;
   const walk = (o: unknown, path: string, f: (v: number, u: number, p: string) => number): unknown => (Array.isArray(o) ? o.map(q => walk(q, path, f)) : o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype ? Object.fromEntries(Object.entries(o).map(([k, v]) => { const p = path ? `${path}.${k}` : k; if (/^(real|at|on|move|hold|school)$/.test(p)) return [k, v]; const u = typeof v === 'number' && v > 0 ? usual.find(([re]) => re.test(p))?.[1] : undefined; return [k, u !== undefined ? f(v as number, u, p) : walk(v, p, f)]; })) : o);
   walk(g, '', (v, u) => { all += off(v, u) - off(v / unit, u); return v; });
-  const out = walk(g, '', (v, u, p) => { const e = off(v, u) - off(v / unit, u); if (e + 0.5 * Math.tanh(1.2 * (all - e)) <= 0.05) return v; return v / unit; }) as T; void what; return out;
+  const out = walk(g, '', (v, u, p) => { const e = off(v, u) - off(v / unit, u); /* the rest of the description weighs more the surer it is: a dragonfly's thin tail among nine shares is a share too */ if (e + 3 * Math.tanh(0.4 * (all - e)) <= 0.05) return v; return v / unit; }) as T; void what; return out;
 }
 /** A whole description by the names its members have here. One that is no member is taken as the nearest that was not given; `like` says of some words
  * which that is, 'legs.color' and 'real.span' what of a member it is, '' that it says nothing here. A colour under a name of its own (`breast`, `wingColor`) goes to that
