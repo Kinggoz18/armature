@@ -7,15 +7,15 @@ import { clamp, hump, mix, smooth, type Mesh, type Skin, type Turn, type V3 } fr
 import type { Bones } from './bones.ts';
 import type { Features } from './head.ts';
 
-export const TONES: Record<string, string> = { pale: '#ecc6b0', fair: '#e6b999', light: '#dcaa88', medium: '#cf9a76', olive: '#bd8d63', tan: '#a8764f', brown: '#83583f', dark: '#5e402f', deep: '#3e2a20' };
+export const TONES: Record<string, string> = { pale: '#f0d2c2', fair: '#eac2aa', light: '#e2b295', medium: '#d09d7a', olive: '#be9067', tan: '#aa7952', brown: '#83583f', dark: '#5e402f', deep: '#3e2a20' };
 export type RGB = [number, number, number];
 export const rgb = (c: THREE.ColorRepresentation): RGB => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
 export const blend = (a: RGB, b: RGB, t: number): RGB => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 export const times = (a: RGB, k: number | RGB): RGB => (typeof k === 'number' ? [a[0] * k, a[1] * k, a[2] * k] : [a[0] * k[0], a[1] * k[1], a[2] * k[2]]);
-export interface Tone { base: RGB; /** The same where blood shows through. */ warm: RGB; lip: RGB; /** 0 pale to 1 very dark. */ dark: number; hair: RGB; stubble: number; freckles: number; spots: number; flush: number; makeup: { lips?: RGB; eyes?: RGB; cheeks?: RGB } }
-export function toneOf(base: THREE.ColorRepresentation, o: { hair: THREE.ColorRepresentation; stubble: number; freckles: number; age: number; flush?: number; lips?: THREE.ColorRepresentation; makeup?: { lips?: string; eyes?: string; cheeks?: string } }): Tone {
+export interface Tone { base: RGB; /** The same where blood shows through. */ warm: RGB; lip: RGB; /** 0 pale to 1 very dark. */ dark: number; hair: RGB; brow: RGB; stubble: number; freckles: number; spots: number; flush: number; makeup: { lips?: RGB; eyes?: RGB; cheeks?: RGB } }
+export function toneOf(base: THREE.ColorRepresentation, o: { hair: THREE.ColorRepresentation; brow?: RGB; stubble: number; freckles: number; age: number; flush?: number; lips?: THREE.ColorRepresentation; makeup?: { lips?: string; eyes?: string; cheeks?: string } }): Tone {
   const b = rgb(base), lum = 0.2126 * b[0] + 0.7152 * b[1] + 0.0722 * b[2], dark = clamp(1 - Math.sqrt(lum) / 0.8, 0, 1), warm = times(b, [mix(1.05, 1.02, dark), mix(0.62, 0.86, smooth(0.1, 0.55, dark)), mix(0.56, 0.84, smooth(0.1, 0.55, dark))]), m = o.makeup ?? {};
-  return { base: b, warm, lip: o.lips ? rgb(o.lips) : blend(times(b, [mix(0.86, 0.8, dark), mix(0.44, 0.58, dark), mix(0.42, 0.6, dark)]), rgb('#a8483f'), mix(0.3, 0.12, dark)), dark, hair: rgb(o.hair), stubble: o.stubble, freckles: o.freckles, spots: smooth(48, 80, o.age), flush: o.flush ?? 1, makeup: { ...(m.lips ? { lips: rgb(m.lips) } : {}), ...(m.eyes ? { eyes: rgb(m.eyes) } : {}), ...(m.cheeks ? { cheeks: rgb(m.cheeks) } : {}) } };
+  return { base: b, warm, lip: o.lips ? rgb(o.lips) : blend(times(b, [mix(0.86, 0.8, dark), mix(0.44, 0.58, dark), mix(0.42, 0.6, dark)]), rgb('#a8483f'), mix(0.3, 0.12, dark)), dark, hair: rgb(o.hair), brow: o.brow ?? rgb(o.hair), stubble: o.stubble, freckles: o.freckles, spots: smooth(48, 80, o.age), flush: o.flush ?? 1, makeup: { ...(m.lips ? { lips: rgb(m.lips) } : {}), ...(m.eyes ? { eyes: rgb(m.eyes) } : {}), ...(m.cheeks ? { cheeks: rgb(m.cheeks) } : {}) } };
 }
 /** Darker in a hollow, and redder: light that gets out of a fold of skin has been through it. */
 const hollow = (c: RGB, open: number, depth = 1): RGB => { const o = clamp(open, 0.02, 1); return [c[0] * o ** (0.55 * depth), c[1] * o ** (0.95 * depth), c[2] * o ** (1.05 * depth)]; };
@@ -36,19 +36,19 @@ export function paintHead(s: Skin, F: Features, t: Tone, grown: (p: V3, n: V3) =
     const e = F.eyes[x > 0 ? 1 : 0], ex = x - e.at[0], a = (e.tilt * Math.PI) / 180, u = ex * Math.cos(a) + (y - e.mid) * Math.sin(a), v = -ex * Math.sin(a) + (y - e.mid) * Math.cos(a), ring = Math.sqrt((ex / (eh + 4)) ** 2 + ((v + 1) / 13) ** 2);
     if (ring < 1.6 && z > e.at[2]) {
       const k = smooth(1.5, 0.75, ring) * (0.55 + 0.45 * old); c = blend(c, times(t.base, [0.86, 0.68, 0.7]), k * (v < -2 ? 0.2 : 0.16)); const uu = clamp(u, -eh, eh), hi = v - e.upper(uu), lo = e.lower(uu) - v, over = Math.abs(u) - eh;
-      if (t.makeup.eyes && v > 0) c = blend(c, t.makeup.eyes, 0.62 * smooth(9.5, 3.5, hi) * smooth(3, -1, over)); if (over < 2.4) { const edge = smooth(2.4, 0, over); if (v > e.lower(uu) + 0.5) c = blend(c, blend(t.hair, [0.02, 0.012, 0.01], 0.55), (0.42 + 0.26 * f.woman) * edge * smooth(1.05, 0.1, Math.abs(hi + 0.15))); if (v < e.upper(uu) - 0.5) c = blend(c, blend(t.warm, wet, 0.35), 0.62 * edge * smooth(1.3, 0.2, Math.abs(lo))); }
+      if (t.makeup.eyes && v > 0) c = blend(c, t.makeup.eyes, 0.62 * smooth(9.5, 3.5, hi) * smooth(3, -1, over)); if (over < 2.4) { const edge = smooth(2.4, 0, over); if (v > e.lower(uu) + 0.5) c = blend(c, blend(t.hair, [0.02, 0.012, 0.01], 0.55), (0.5 + 0.4 * f.woman * (1 - 0.4 * old)) * edge * smooth(mix(1.1, 1.7, f.woman), 0.2, Math.abs(hi - 0.1))); if (v < e.upper(uu) - 0.5) c = blend(c, blend(t.warm, wet, 0.35), 0.62 * edge * smooth(1.3, 0.2, Math.abs(lo))); }
       const inner = Math.hypot(x - (e.at[0] - e.side * (eh - 2)), y - e.mid + 0.4, (z - e.at[2] - 4) * 0.6); c = blend(c, blend(t.warm, rgb('#c0605a'), 0.45), 0.8 * smooth(3.4, 1.6, inner));
     }
-    if (brow > 0 && z > 55 && y > 8 && y < 48) { let d2 = 1e9, at = 0; for (let k = 0; k < 8; k++) { const a = arcs[k], b = arcs[k + 1], ux = b[0] - a[0], uy = b[1] - a[1], h = clamp(((ax - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1), q = (ax - a[0] - ux * h) ** 2 + (y - a[1] - uy * h) ** 2; if (q < d2) { d2 = q; at = k + h; } } c = blend(c, t.hair, brow * (1 - 0.6 * smooth(4, 8, at)) * smooth(4.4 - 0.34 * at, 0.6, Math.sqrt(d2))); }
+    if (brow > 0 && z > 55 && y > 8 && y < 48) { let d2 = 1e9, at = 0; for (let k = 0; k < 8; k++) { const a = arcs[k], b = arcs[k + 1], ux = b[0] - a[0], uy = b[1] - a[1], h = clamp(((ax - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1), q = (ax - a[0] - ux * h) ** 2 + (y - a[1] - uy * h) ** 2; if (q < d2) { d2 = q; at = k + h; } } c = blend(c, t.brow, brow * (1 - 0.5 * smooth(4, 8, at)) * (0.6 + 0.4 * smooth(0, 1.6, at)) * smooth(4.2 - 0.32 * at, 0.8, Math.sqrt(d2))); }
     // Lips, by how near a place is to the flesh of either.
     if (Math.abs(y - m.y) < 26 && ax < m.half + 6 && z > 60) {
-      const du = F.lips.upper.d(x, y, z), dl = F.lips.lower.d(x, y, z), far = smooth(m.half + 1.5, m.half - 4, ax), k = smooth(0.95, 0.22, Math.min(du + 0.05, dl)) * far, lower = dl < du ? 1 : 0; let l = times(lipMine, 1 + 0.1 * lower + 0.09 * fine(x * 0.9, y * 0.16, 3)); if (t.dark > 0.45 && lower && !t.makeup.lips) l = blend(l, times(t.warm, [1.35, 1.1, 1.15]), 0.4); c = blend(c, l, k * (t.makeup.lips ? 0.94 : 0.78));
+      const du = F.lips.upper.d(x, y, z), dl = F.lips.lower.d(x, y, z), far = smooth(m.half + 1.8, m.half - 1.6, ax), k = smooth(0.95, 0.22, Math.min(du + 0.05, dl)) * far * smooth(-0.9, 0.5, y - m.end(clamp(x, -m.half, m.half))), lower = dl < du ? 1 : 0; let l = times(lipMine, 0.9 + 0.18 * lower + 0.09 * fine(x * 0.9, y * 0.16, 3)); if (t.dark > 0.45 && lower && !t.makeup.lips) l = blend(l, times(t.warm, [1.35, 1.1, 1.15]), 0.4); c = blend(c, l, k * (t.makeup.lips ? 0.94 : mix(0.46, 0.76, Math.max(f.woman, f.child)) * mix(1, 0.8, old)));
       // Inside an open mouth.
       if (m.open > 0.6 && ax < m.half * 0.98 && z < m.line(x)[2] - 3.4) { const q = m.line(x), lo2 = m.low(x), slack = 1.2 * smooth(1, 0.7, ax / m.half); if (y < q[1] + slack && y > lo2 - slack) { c = blend(c, times(wet, 0.42), smooth(q[2] - 3.4, q[2] - 6, z)); open *= 0.75; } }
     }
     // Nostrils go dark; a shaved chin, cropped hair and brows shade what is under them.
     c = times(c, 1 - 0.55 * hump(ax - F.paintAt.under[0] - 6.3, 3.6) * hump(y - F.paintAt.under[1] - 2.6, 3.2) * hump(z - F.paintAt.under[2] - 0.5, 6)); const b = beard(p); if (b > 0) { const cool = times(blend(c, t.hair, 0.45), [0.86, 0.93, 1.0]); c = blend(c, cool, b * (0.6 + 0.25 * dots(x * 1.6, y * 1.6, z * 1.6))); } const g = grown(p, n); if (g > 0) c = blend(c, times(t.hair, 0.8), g);
-    c = hollow(c, mix(1, open, 0.96), mix(1, 0.66, face)); col[i] = c[0]; col[i + 1] = c[1]; col[i + 2] = c[2];
+    c = hollow(c, mix(1, open, 0.96), mix(1, 0.52, face)); col[i] = c[0]; col[i + 1] = c[1]; col[i + 2] = c[2];
   }
   return col;
 }
@@ -72,6 +72,8 @@ export function metric(m: Mesh, size = 1): Mesh {
   const take = (a: Float32Array) => { const o = new Float32Array(from.length * 3); from.forEach((v, i) => { o[3 * i] = a[3 * v]; o[3 * i + 1] = a[3 * v + 1]; o[3 * i + 2] = a[3 * v + 2]; }); return o; }; return { pos: take(m.pos), nor: take(m.nor), col: take(m.col), uv: Float32Array.from(uv), index };
 }
 export function geometryOf(m: Mesh): THREE.BufferGeometry {
+  // Every triangle runs the way its points face: what is seen from both sides is lit by the side that is turned to the light.
+  const P = m.pos, N = m.nor, I = m.index; for (let t = 0; t < I.length; t += 3) { const a = 3 * I[t], b = 3 * I[t + 1], c = 3 * I[t + 2], ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2]; if ((uy * vz - uz * vy) * (N[a] + N[b] + N[c]) + (uz * vx - ux * vz) * (N[a + 1] + N[b + 1] + N[c + 1]) + (ux * vy - uy * vx) * (N[a + 2] + N[b + 2] + N[c + 2]) < 0) { const q = I[t + 1]; I[t + 1] = I[t + 2]; I[t + 2] = q; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); g.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3)); g.setAttribute('color', new THREE.BufferAttribute(m.col, 3)); g.setAttribute('uv', new THREE.BufferAttribute(m.uv ?? new Float32Array((m.pos.length / 3) * 2), 2)); g.setIndex(new THREE.BufferAttribute(m.index, 1)); return g;
 }
 export const matrixOf = (T: Turn, at: V3, f = 1): THREE.Matrix4 => new THREE.Matrix4().makeBasis(new THREE.Vector3(...T[0]), new THREE.Vector3(...T[1]), new THREE.Vector3(...T[2])).scale(new THREE.Vector3(f, f, f)).setPosition(...at);

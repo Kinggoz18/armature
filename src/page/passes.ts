@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { gradePixels, ungrade, type Grade } from './grade.ts';
 import { Creases } from './creases.ts';
 import { Output } from './output.ts';
+import { Darkroom, type Develop } from './darkroom.ts';
 
 export interface Frame { width: number; height: number; rgba: Uint8Array } // rows top-down
 
@@ -50,16 +51,24 @@ export class Passes {
     return hdr;
   }
 
-  beauty(scene: THREE.Scene, camera: THREE.Camera, w: number, h = w): Frame {
+  private room: Darkroom | null = null;
+  /** The picture that is handed over: many looks at the scene through a lens, by lights that have a size and a sky that things keep out (darkroom.ts). A look of our own `beauty` is one of them; the measures go by that one. */
+  develop(scene: THREE.Scene, camera: THREE.Camera, w: number, h: number, how: Develop): Frame {
+    if (how.samples < 2 || this.pipeline || !(camera as THREE.PerspectiveCamera).isPerspectiveCamera || !this.renderer.extensions.has('EXT_color_buffer_float') || !this.renderer.extensions.has('EXT_float_blend')) return this.beauty(scene, camera, w, h);
+    return this.beauty(scene, camera, w, h, how);
+  }
+
+  beauty(scene: THREE.Scene, camera: THREE.Camera, w: number, h = w, how?: Develop): Frame {
     // A plain background is shown in the colour it was given, as a browser shows an exported scene: put through the
     // exposure and the film curve with the rest, a yellow asked for came out olive.
     const plain = (scene.background as THREE.Color | null)?.isColor ? (scene.background as THREE.Color) : null, clear = this.renderer.getClearColor(new THREE.Color()), alpha = this.renderer.getClearAlpha();
     if (plain) { scene.background = null; scene.userData.armaturePlain = plain; this.renderer.setClearColor(0x000000, 0); }
-    let hdr: THREE.WebGLRenderTarget; try { hdr = this.renderBeauty(scene, camera, w, h); } finally { if (plain) { scene.background = plain; delete scene.userData.armaturePlain; this.renderer.setClearColor(clear, alpha); } }
+    let hdr: THREE.WebGLRenderTarget, gain = 1; try { if (how) { const made = (this.room ??= new Darkroom(this.renderer)).develop(scene, camera as THREE.PerspectiveCamera, w, h, how); hdr = made.light; gain = made.gain; } else hdr = this.renderBeauty(scene, camera, w, h); } finally { if (plain) { scene.background = plain; delete scene.userData.armaturePlain; this.renderer.setClearColor(clear, alpha); } }
     const ldr = this.target('ldr', w, h, { type: THREE.UnsignedByteType });
     // The plain colour goes in before the grade, as the colour that comes out of it as asked for: the order an exported page has (player.ts).
-    this.output.under(plain ? (this.grade ? ungrade(plain.getHex(THREE.SRGBColorSpace), this.grade) : plain.getHex(THREE.SRGBColorSpace)) : null, this.renderer); this.output.render(this.renderer, ldr, hdr, 0, false);
-    if (this.creases && !scene.overrideMaterial) (this.darken ??= new Creases(this.renderer)).draw(scene, camera as THREE.PerspectiveCamera, ldr, w, h, this.creases);
+    this.output.under(plain ? (this.grade ? ungrade(plain.getHex(THREE.SRGBColorSpace), this.grade) : plain.getHex(THREE.SRGBColorSpace)) : null, this.renderer, !!scene.background); const shutter = this.renderer.toneMappingExposure; this.renderer.toneMappingExposure = shutter * gain; try { this.output.render(this.renderer, ldr, hdr, 0, false); } finally { this.renderer.toneMappingExposure = shutter; }
+    // Where the sky's light was held off by what stands in its way, only the finest seams are left to be darkened.
+    if (this.creases && !scene.overrideMaterial) (this.darken ??= new Creases(this.renderer)).draw(scene, camera as THREE.PerspectiveCamera, ldr, w, h, this.creases * (how ? 0.35 : 1));
     this.renderer.setRenderTarget(null);
     const rgba = flipRows(readU8(this.renderer, ldr), w, h);
     if (this.grade) gradePixels(rgba, this.grade);

@@ -12,7 +12,7 @@ export function lightOf(level: number): number { let a = 1e-4, b = 12; for (let 
 
 const chain = ['LINEAR_TONE_MAPPING LinearToneMapping', 'REINHARD_TONE_MAPPING ReinhardToneMapping', 'CINEON_TONE_MAPPING CineonToneMapping', 'ACES_FILMIC_TONE_MAPPING ACESFilmicToneMapping', 'AGX_TONE_MAPPING AgXToneMapping', 'NEUTRAL_TONE_MAPPING NeutralToneMapping', 'CUSTOM_TONE_MAPPING CustomToneMapping'].map((l, i) => { const [d, f] = l.split(' '); return `#${i ? 'elif' : 'if'} defined( ${d} )\n c = ${f}( c );`; }).join('\n');
 const fragment = `precision highp float;
-uniform sampler2D tDiffuse; uniform vec3 armUnder, armPlain; uniform float armOn;
+uniform sampler2D tDiffuse; uniform vec3 armUnder, armPlain; uniform float armOn, armSolid;
 #include <tonemapping_pars_fragment>
 #include <colorspace_pars_fragment>
 varying vec2 vUv;
@@ -28,11 +28,12 @@ void main() {
  gl_FragColor = texture2D( tDiffuse, vUv ); float bare = armOn * ( 1.0 - clamp( gl_FragColor.a, 0.0, 1.0 ) );
  gl_FragColor.rgb = armShown( gl_FragColor.rgb + bare * armUnder );
  if ( bare > 0.0 ) gl_FragColor.rgb = clamp( gl_FragColor.rgb + bare * ( armPlain - armShown( armUnder ) ), 0.0, 1.0 );
- if ( armOn > 0.5 ) gl_FragColor.a = 1.0;
+ if ( armOn > 0.5 || armSolid > 0.5 ) gl_FragColor.a = 1.0;
 }`;
 export class Output extends OutputPass {
-  private readonly own = { armUnder: { value: new THREE.Vector3() }, armPlain: { value: new THREE.Vector3() }, armOn: { value: 0 } };
+  private readonly own = { armUnder: { value: new THREE.Vector3() }, armPlain: { value: new THREE.Vector3() }, armOn: { value: 0 }, armSolid: { value: 0 } };
   constructor() { super(); const m = (this as unknown as { material: THREE.RawShaderMaterial }).material; m.fragmentShader = fragment; Object.assign(m.uniforms, this.own); m.needsUpdate = true; }
-  /** The plain colour under the picture, as the screen is to show it (a hex number), or null for none. */
-  under(hex: number | null, r: THREE.WebGLRenderer): void { this.own.armOn.value = hex === null ? 0 : 1; if (hex === null) return; const c = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(x => x / 255), e = Math.max(1e-4, r.toneMappingExposure), film = r.toneMapping === THREE.AgXToneMapping; this.own.armPlain.value.set(c[0], c[1], c[2]); this.own.armUnder.value.set(...(c.map(x => (film ? lightOf(x) : x ** 2.2) / (r.toneMapping === THREE.NoToneMapping ? 1 : e)) as [number, number, number])); }
+  /** The plain colour under the picture, as the screen is to show it (a hex number), or null for none. `solid`: something is behind everything, so that nothing
+   * is clear, whatever the edge of a leaf left in the fourth channel: a page showed through there in specks. */
+  under(hex: number | null, r: THREE.WebGLRenderer, solid = false): void { this.own.armSolid.value = solid ? 1 : 0; this.own.armOn.value = hex === null ? 0 : 1; if (hex === null) return; const c = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map(x => x / 255), e = Math.max(1e-4, r.toneMappingExposure), film = r.toneMapping === THREE.AgXToneMapping; this.own.armPlain.value.set(c[0], c[1], c[2]); this.own.armUnder.value.set(...(c.map(x => (film ? lightOf(x) : x ** 2.2) / (r.toneMapping === THREE.NoToneMapping ? 1 : e)) as [number, number, number])); }
 }

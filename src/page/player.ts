@@ -15,11 +15,14 @@ import { at as placeAt, shift } from './replay.ts';
 import { batchStatic } from './batch.ts';
 import { ungrade } from './grade.ts';
 import { Creases } from './creases.ts';
+import { Darkroom, LOOKS, type Developing } from './darkroom.ts';
 
 export interface MountOptions { camera?: string; autoplay?: boolean; loop?: boolean; pixelRatio?: number;
   /** Let the viewer turn, zoom and move any camera freely, about the middle of the scene. The app's own view of a scene
    * asks for this (scene.html#explore); a delivered scene keeps each camera to the orbit its program declared, if any. */
-  explore?: boolean }
+  explore?: boolean;
+  /** false: show each frame as one look, and never the picture made of many (darkroom.ts). */
+  develop?: boolean }
 export interface Mounted {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; cameras: string[]; duration: number;
   /** Show the scene at time t (seconds). Stops playback. */
@@ -72,6 +75,9 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
     if (gain) { const id = `armature-balance-${Math.round(gain[0] * 1000)}-${Math.round(gain[2] * 1000)}`; if (!document.getElementById(id)) { const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), f = document.createElementNS(NS, 'filter'), m = document.createElementNS(NS, 'feColorMatrix'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute'; f.id = id; f.setAttribute('color-interpolation-filters', 'sRGB'); m.setAttribute('type', 'matrix'); m.setAttribute('values', `${gain[0]} 0 0 0 0 0 ${gain[1]} 0 0 0 0 0 ${gain[2]} 0 0 0 0 0 1 0`); f.append(m); svg.append(f); document.body.append(svg); } balance = `url(#${id}) `; }
     canvas.style.filter = `${balance}saturate(${frozen.grade.saturation}) contrast(${frozen.grade.contrast})`; const bg = arm.scene.background as THREE.Color | null; if (bg?.isColor) arm.scene.background = new THREE.Color().setHex(ungrade(bg.getHex(THREE.SRGBColorSpace), frozen.grade), THREE.SRGBColorSpace); }
   const creases = frozen.creases ? new Creases(renderer) : null, light = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Output() : null; let frameOf: THREE.WebGLRenderTarget | null = null; if (light) light.renderToScreen = true;
+  // While nothing moves, the scene is looked at again and again and the mean of it shown (darkroom.ts): within a second or two the page shows the picture that was judged.
+  const room = light && opts.develop !== false && renderer.extensions.has('EXT_color_buffer_float') && renderer.extensions.has('EXT_float_blend') ? new Darkroom(renderer) : null; let taking: Developing | null = null, stood = '', still = 0, tired = false, last = 0, open = 1;
+  const again = () => { taking?.end(); taking = null; still = 0; stood = ''; open = 1; };
   arm.scene.updateMatrixWorld(true);
   if (frozen.batch) batchStatic(arm);
 
@@ -138,7 +144,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
     // A camera the viewer turns goes along with what travels too: it and the point it turns about are moved by as much.
     if (controls) { const d = kit.motion.gone(c); if (d) { const by = d.clone().sub(gone ?? new THREE.Vector3()); c.position.add(by); controls.target.add(by); gone = d.clone(); } }
     controls?.update();
-    const seen = arm.cameras.get(active)!.camera, size = renderer.getDrawingBufferSize(new THREE.Vector2());
+    const seen = arm.cameras.get(active)!.camera, size = renderer.getDrawingBufferSize(new THREE.Vector2()); let dark = 0;
     // Drawn as the harness draws (passes.ts): the whole frame as light, then the exposure and the film curve once over all of it. Straight to the screen, three.js
     // leaves a painted sky out of them and lays the haze over what has been through them, and both came out brighter than in the picture that was judged.
     if (light) {
@@ -147,15 +153,24 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
       const plain = (arm.scene.background as THREE.Color | null)?.isColor ? arm.scene.background as THREE.Color : null, under = plain ? `#${plain.getHexString(THREE.SRGBColorSpace)}` : ''; if (canvas.style.backgroundColor !== under) canvas.style.backgroundColor = under;
       if (plain) { arm.scene.background = null; arm.scene.userData.armaturePlain = plain; }
       renderer.setClearColor(0x000000, plain ? 0 : 1);   // no background at all is black, as the harness has it, and not the page behind the canvas
-      try { renderer.setRenderTarget(frameOf); renderer.render(arm.scene, seen); } finally { renderer.setRenderTarget(null); if (plain) { arm.scene.background = plain; delete arm.scene.userData.armaturePlain; } }
-      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer); light.render(renderer, frameOf, frameOf, 0, false);
+      const p = seen as THREE.PerspectiveCamera; p.updateMatrixWorld(); const now = room && !tired && p.isPerspectiveCamera && !(hasMotion && playing) ? `${p.matrixWorld.elements.map(v => v.toFixed(5)).join()}|${p.projectionMatrix.elements.map(v => v.toFixed(5)).join()}|${size.x}x${size.y}|${hasMotion ? t : 0}` : '';
+      if (now !== stood || !now) { again(); stood = now; } else still++;
+      try {
+        if (!taking || taking.done() < 20) { renderer.setRenderTarget(frameOf); renderer.render(arm.scene, seen); }
+        if (still > 2) { taking ??= room!.begin(arm.scene, p, size.x, size.y, { samples: LOOKS, ...kit.developing(p) }); taking.look(); }
+      } finally { renderer.setRenderTarget(null); if (plain) { arm.scene.background = plain; delete arm.scene.userData.armaturePlain; } }
+      const much = taking ? THREE.MathUtils.smoothstep(taking.done(), 3, 20) : 0, shutter = renderer.toneMappingExposure, shows = much ? taking!.light(frameOf.texture, much) : frameOf; dark = much; if (much) { if ([4, 9, 16, 26, LOOKS].includes(taking!.done())) open = taking!.gain(); renderer.toneMappingExposure = shutter * open ** much; }
+      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer, !plain); try { light.render(renderer, frameOf, shows, 0, false); } finally { renderer.toneMappingExposure = shutter; }
     } else { renderer.setClearColor(0x000000, 1); renderer.render(arm.scene, seen); }
-    if (creases) { creases.draw(arm.scene, seen as THREE.PerspectiveCamera, null, size.x, size.y, frozen.creases!); }
+    if (creases) { creases.draw(arm.scene, seen as THREE.PerspectiveCamera, null, size.x, size.y, frozen.creases! * (1 - 0.65 * dark)); }
   };
+  /** Whether the camera and the window are as they were when the picture was finished. */
+  const resting = (): boolean => { controls?.update(); const p = arm.cameras.get(active)!.camera as THREE.PerspectiveCamera, size = renderer.getDrawingBufferSize(new THREE.Vector2()); p.updateMatrixWorld(); return `${p.matrixWorld.elements.map(v => v.toFixed(5)).join()}|${p.projectionMatrix.elements.map(v => v.toFixed(5)).join()}|${size.x}x${size.y}|${hasMotion ? at : 0}` === stood; };
   const frame = () => {
     if (disposed) return;
     if (playing) { at = (performance.now() - started) / 1000; if (at > ends) { started = performance.now(); at = 0; } if (ends < Infinity) { const o = at > ends - DIP ? (ends - at) / DIP : started > begun && at < DIP ? at / DIP : 1; if (canvas.style.opacity !== String(o)) canvas.style.opacity = String(o); } }
-    draw(at);
+    // Nothing more to see, and nothing moves: the picture stays as it is and the machine rests. One that takes long over a look goes without.
+    const t1 = performance.now(); if (taking && taking.done() > 2 && taking.done() < LOOKS && t1 - last > 600) { tired = true; again(); } last = t1; if (!(taking && taking.done() >= LOOKS && resting())) draw(at);
     raf = requestAnimationFrame(frame);
   };
 
@@ -166,7 +181,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
     const r = canvas.getBoundingClientRect();
     ray.setFromCamera(new THREE.Vector2(((ev.clientX - r.left) / r.width) * 2 - 1, -(((ev.clientY - r.top) / r.height) * 2 - 1)), arm.cameras.get(active)!.camera);
     const hit = ray.intersectObjects(arm.scene.children, true).find(h => h.object.visible);
-    for (let p: THREE.Object3D | null = hit?.object ?? null; p; p = p.parent) { const fn = kit.ledger.clicks.get(p); if (fn) { void fn({ object: hit!.object, point: hit!.point }); return; } }
+    for (let p: THREE.Object3D | null = hit?.object ?? null; p; p = p.parent) { const fn = kit.ledger.clicks.get(p); if (fn) { void Promise.resolve(fn({ object: hit!.object, point: hit!.point })).finally(again); return; } }
   };
   let down: [number, number] | null = null;
   canvas.addEventListener('pointerdown', e => { down = [e.clientX, e.clientY]; });
@@ -182,7 +197,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
     play() { if (!playing) { playing = true; started = performance.now() - at * 1000; } },
     pause() { playing = false; },
     setCamera: useCamera,
-    dispose() { disposed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); controls?.dispose(); frameOf?.dispose(); light?.dispose(); creases?.dispose(); renderer.dispose(); canvas.remove(); },
+    dispose() { disposed = true; cancelAnimationFrame(raf); window.removeEventListener('resize', onResize); window.removeEventListener('keydown', onKey); controls?.dispose(); frameOf?.dispose(); light?.dispose(); creases?.dispose(); again(); room?.dispose(); renderer.dispose(); canvas.remove(); },
   };
   useCamera(active);
   draw(0);

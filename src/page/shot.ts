@@ -5,7 +5,8 @@ import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, defaultSubject } from './meter.ts';
 import { minimizeBox, bisect, rng } from '../shared/optim.ts';
 import { bodies, inside, isBackdropMesh, normaliseId, type Body } from './sense.ts';
-import { COUNTRY, type Country } from './marks.ts';
+import { COUNTRY, GROWN, LAID, STREWN, type Country } from './marks.ts';
+import { mended } from './mend.ts';
 
 export type Framing = 'front' | 'three-quarter' | 'side' | 'back' | 'high' | 'low' | 'top';
 type Span = [number, number];
@@ -22,13 +23,19 @@ export const FRAMINGS: Record<Framing, { pref: { az: Span; el: Span }; hard: { a
   // Seen from above, the subject's front faces the bottom of the frame unless something is in the way.
   top: { pref: { az: [0, 0], el: [80, 88] }, hard: { az: [-180, 180], el: [65, 89] }, mirror: false },
 };
+/** The angles from which somebody standing before it sees a thing that is larger than they are: from the height of their eyes, or from a little higher before something wide, so that the ground it stands on is seen too. What stands on a rise says how far below its foot the land is. */
+function standing(base: (typeof FRAMINGS)[Framing], spec: ShotSpec, objs: THREE.Object3D[], land: boolean): (typeof FRAMINGS)[Framing] {
+  const box = new THREE.Box3(); for (const m of meshesUnder(objs)) box.expandByObject(m); if (box.isEmpty()) return base;
+  const s = box.getSize(new THREE.Vector3()), d = Math.max(s.y / 2, Math.hypot(s.x, s.z) * 0.42) / (Math.tan(deg(fovFor(spec.lens) / 2)) * spec.fill) + Math.min(s.x, s.z) / 2, eye = 1.75 + 0.11 * Math.max(0, Math.max(s.x, s.y, s.z) - 7) - 0.8 * Math.max(...objs.map(o => o.userData.armatureSeen as number)), el = THREE.MathUtils.radToDeg(Math.asin(Math.max(-0.4, Math.min(0.4, (eye - s.y / 2) / d))));
+  return { ...base, pref: { az: base.pref.az, el: [el - 0.3, el + 0.8] }, hard: { az: base.hard.az, el: [el - 0.8, el + (land ? 20 : 5)] } };
+}
 /** In a described land the eye is at about the height of what it looks at: from above there is no sky, no wood and no distance in the picture. */
 const LEVEL: Partial<Record<Framing, { pref: Span; hard: Span }>> = { front: { pref: [2, 7], hard: [-2, 24] }, 'three-quarter': { pref: [3, 9], hard: [0, 28] }, side: { pref: [2, 7], hard: [-2, 24] }, back: { pref: [3, 9], hard: [-2, 26] } };
 /** The framing's angles, or the ones the program asked for in their place. */
 function framingOf(spec: ShotSpec, land = false, objs: THREE.Object3D[] = []): (typeof FRAMINGS)[Framing] {
-  // A building is looked at from where people stand, not from above it as a cup is: what is made says so itself (degrees above its middle).
-  const seen = objs.length && objs.every(o => Array.isArray(o.userData.armatureSeen)) ? objs[0].userData.armatureSeen as Span : null, g = FRAMINGS[spec.framing], l = land ? LEVEL[spec.framing] : undefined;
-  const f = l ? { ...g, pref: { ...g.pref, el: l.pref }, hard: { ...g.hard, el: l.hard } } : seen && spec.framing !== 'high' && spec.framing !== 'low' && spec.framing !== 'top' ? { ...g, pref: { az: g.pref.az, el: seen }, hard: { az: g.hard.az, el: [Math.min(g.hard.el[0], seen[0] - 6), Math.max(20, seen[1] + 10)] as Span } } : g, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
+  // A building is looked at from where people stand, not from above it as a cup is.
+  const g = FRAMINGS[spec.framing], l = land ? LEVEL[spec.framing] : undefined, stood = objs.length > 0 && objs.every(o => typeof o.userData.armatureSeen === 'number') && !['high', 'low', 'top'].includes(spec.framing);
+  const f = stood ? standing(g, spec, objs, land) : l ? { ...g, pref: { ...g.pref, el: l.pref }, hard: { ...g.hard, el: l.hard } } : g, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
   const near = (v: number | undefined, d: number, was: Span): Span => (v === undefined ? was : [v - d, v + d]);
   return { pref: { az: near(a.side, 1, f.pref.az), el: near(a.height, 1, f.pref.el) }, hard: { az: near(a.side, 6, f.hard.az), el: near(a.height, 4, f.hard.el) }, mirror: a.side === undefined && f.mirror };
 }
@@ -48,9 +55,17 @@ export interface ShotSpec {
   from?: { side?: number; height?: number };
   /** A photograph (photo()): the viewer stands at +Z whichever way the subject faces; the camera is held where a photographer would
    * hold it for a thing of that size; the picture's own shape is what it fills; and what looks to one side has room before it. */
-  photo?: { view: View; shape: number; lead?: [number, number]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean; /** Nobody said how much of the picture it fills. */ open?: boolean; /** How far down the rock it stands on is seen, in metres. */ below?: number };
+  photo?: { view: View; shape: number; lead?: [number, number]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean; /** Nobody said how much of the picture it fills. */ open?: boolean; /** How far down the rock it stands on is seen, in metres. */ below?: number;
+    /** The picture's lower edge cuts its subject here: a head and shoulders, a half figure. */ crop?: Crop };
 }
 export type View = 'eye' | 'low' | 'high' | 'above' | number;
+/** The height a subject is cut at, and, for a head and shoulders, how far from its middle it is looked at: an arm held out is let go past the edge. */
+export interface Crop { y: number; about?: [number, number]; reach?: number }
+/** What of a subject is framed: all of it, or what is above the cut, which goes down to it. */
+function framed(points: THREE.Vector3[], crop?: Crop): THREE.Vector3[] {
+  if (!crop) return points; const { y, about, reach } = crop, up = points.filter(p => p.y >= y && (!about || !reach || Math.hypot(p.x - about[0], p.z - about[1]) < reach)); if (up.length < 8) return points;
+  const tall = Math.max(...up.map(p => p.y)) - y; return [...up, ...up.filter(p => p.y < y + 0.25 * tall).map(p => new THREE.Vector3(p.x, y, p.z))];
+}
 export type Axis = '+x' | '-x' | '+z' | '-z';
 export interface ShotResult {
   az: number; el: number; distance: number; fill: number; coverage: number; occlusion: number;
@@ -99,7 +114,7 @@ class Projector {
   readonly xs: Float64Array; readonly ys: Float64Array; readonly zs: Float64Array;
   constructor(points: THREE.Vector3[]) { this.xs = new Float64Array(points.map(p => p.x)); this.ys = new Float64Array(points.map(p => p.y)); this.zs = new Float64Array(points.map(p => p.z)); }
   /** Normalised device box of the points, or null when any point is behind the near plane. */
-  box(eye: THREE.Vector3, aim: THREE.Vector3, t: number, shape = 1) {
+  box(eye: THREE.Vector3, aim: THREE.Vector3, t: number, shape = 1, cropped = false) {
     const z = eye.clone().sub(aim).normalize(), x = new THREE.Vector3(0, 1, 0).cross(z);
     if (x.lengthSq() < 1e-12) x.set(1, 0, 0); x.normalize();
     const y = z.clone().cross(x);
@@ -110,7 +125,7 @@ class Projector {
       const u = (qx * x.x + qy * x.y + qz * x.z) / (depth * t * Math.max(1, shape)), v = ((qx * y.x + qy * y.y + qz * y.z) / (depth * t)) * Math.min(1, shape);
       if (u < minX) minX = u; if (u > maxX) maxX = u; if (v < minY) minY = v; if (v > maxY) maxY = v;
     }
-    return { fill: Math.max((maxX - minX) / 2, (maxY - minY) / 2), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, edge: Math.max(-minX, maxX, -minY, maxY), x, y };
+    return { fill: Math.max((maxX - minX) / 2, (maxY - minY) / 2), cx: (minX + maxX) / 2, cy: cropped ? minY + 1.01 : (minY + maxY) / 2, edge: Math.max(-minX, maxX, cropped ? 0 : -minY, maxY), x, y };
   }
 }
 
@@ -121,17 +136,17 @@ function direction(front: THREE.Vector3, az: number, el: number): THREE.Vector3 
 
 /** Place the camera along `dir` from the subject so that it fills `fill` of the frame, centred.
  * Distance by bisection on the projected points; aim moved to centre them (no renders). */
-function frame(P: Projector, centre: THREE.Vector3, radius: number, dir: THREE.Vector3, fill: number, t: number, shape = 1, lead: [number, number] = [0, 0]) {
+function frame(P: Projector, centre: THREE.Vector3, radius: number, dir: THREE.Vector3, fill: number, t: number, shape = 1, lead: [number, number] = [0, 0], cropped = false) {
   const aim = centre.clone(), eye = new THREE.Vector3();
   let d = radius / Math.max(0.05, Math.sin(Math.atan(t)));
   for (let k = 0; k < 3; k++) {
     // On the log of the distance: 26 halvings of a 1:20,000 range leave under 0.02% error.
-    d = Math.exp(bisect(ld => { const b = P.box(eye.copy(aim).addScaledVector(dir, Math.exp(ld)), aim, t, shape); return b ? b.fill : 1e9; }, fill, Math.log(radius * 0.02), Math.log(radius * 400 + 1), false, 26));
-    const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape), cx = b ? b.cx - lead[0] : 0, cy = b ? b.cy - lead[1] : 0;
+    d = Math.exp(bisect(ld => { const b = P.box(eye.copy(aim).addScaledVector(dir, Math.exp(ld)), aim, t, shape, cropped); return b ? b.fill : 1e9; }, fill, Math.log(radius * 0.02), Math.log(radius * 400 + 1), false, 26));
+    const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape, cropped), cx = b ? b.cx - lead[0] : 0, cy = b ? b.cy - (cropped ? 0 : lead[1]) : 0;
     if (!b || (Math.abs(cx) < 0.003 && Math.abs(cy) < 0.003)) break;
     aim.addScaledVector(b.x, cx * t * Math.max(1, shape) * d).addScaledVector(b.y, (cy * t * d) / Math.min(1, shape));
   }
-  const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape);
+  const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape, cropped);
   return { aim, eye: eye.clone(), d, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity };
 }
 
@@ -191,7 +206,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   if (!subject.size) throw new Error(`shot "${spec.name}": the subject has no visible mesh`);
   arm.scene.updateMatrixWorld(true);
   meter.refresh();
-  const points = silhouettePoints(subject, 1500), P = new Projector(points);
+  const points = framed(silhouettePoints(subject, spec.photo?.crop ? 6000 : 1500), spec.photo?.crop), P = new Projector(points);
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
   // What stands on a headland is seen with the rock it stands on: smaller than it would be by itself, in the upper part of the picture, from a little below. Said otherwise, it is as it was said.
@@ -213,7 +228,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     return { az: side * az, rawAz: az, el: F.hard.el[0] + x[1] * (F.hard.el[1] - F.hard.el[0]), s: 0.7 + 0.6 * x[2] };
   };
   const place = (az: number, el: number, s: number) => {
-    const f = frame(P, centre, radius, direction(front, az, el), spec.fill * s, t, ph?.shape, ph?.lead);
+    const f = frame(P, centre, radius, direction(front, az, el), spec.fill * s, t, ph?.shape, ph?.lead, !!ph?.crop);
     cam.position.copy(f.eye); cam.up.set(0, 1, 0); cam.lookAt(f.aim); cam.updateMatrixWorld(true);
     return f;
   };
@@ -243,6 +258,34 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     if (!best || r.best < best.f - 1e-12) best = { x: r.x, side, f: r.best };
   });
   const b = best!, u = unpack(b.x, b.side);
+  // A photograph is taken from where its subject is seen: with a wall or a trunk in the way the photographer walks round it, or holds the camera
+  // higher, by as little as will do.
+  if (ph) {
+    const eyes = solids.filter(q => !subject.has(q.mesh) && !COUNTRY.has(q.mesh) && !LAID.has(q.mesh) && !GROWN.has(q.mesh) && !STREWN.has(q.mesh)), faces = objs.length === 1 && typeof objs[0].userData.armatureFacing === 'number' ? objs[0].userData.armatureFacing as number : null;
+    /** The share of the picture that something much nearer than the subject stands in, floors left out. */
+    const barred = (f: { aim: THREE.Vector3; eye: THREE.Vector3; d: number }): number => {
+      const m = cam.matrixWorld, x = new THREE.Vector3().setFromMatrixColumn(m, 0), y = new THREE.Vector3().setFromMatrixColumn(m, 1), z = new THREE.Vector3().setFromMatrixColumn(m, 2).negate(), far = Math.max(0.4 * f.d, Math.min(0.75 * f.d, f.d - radius)), ray = new THREE.Ray(), dir = new THREE.Vector3(), inv = new THREE.Matrix4(), hit = new THREE.Vector3(), up = new THREE.Vector3(); let n = 0;
+      const about = eyes.filter(q => q.box.distanceToPoint(f.eye) < far); if (!about.length) return 0;
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 8; j++) {
+        dir.copy(z).addScaledVector(x, ((i + 0.5) / 6 - 1) * t * Math.max(1, ph.shape)).addScaledVector(y, (((j + 0.5) / 4 - 1) * t) / Math.min(1, ph.shape)).normalize(); ray.set(f.eye, dir);
+        for (const q of about) { if (!ray.intersectBox(q.box, hit) || hit.distanceTo(f.eye) > far) continue; inv.copy(q.matrix).invert(); const h = q.bvh.raycastFirst(ray.clone().applyMatrix4(inv), THREE.DoubleSide); if (!h) continue; hit.copy(h.point).applyMatrix4(q.matrix); if (hit.distanceTo(f.eye) > far) continue; if (h.face) { up.copy(h.face.normal).transformDirection(q.matrix); if (Math.abs(up.y) > 0.8 && hit.y < f.eye.y) continue; } n++; break; }
+      }
+      return n / 96;
+    };
+    // What else was described is to be seen with it: a street, a wood, a row of houses that lies behind the viewer is not in the picture.
+    const with0 = new Set<THREE.Object3D>(), mine = new Set(objs); arm.scene.traverse(o => { if (o.userData.armatureDescribed && !mine.has(o) && !objs.some(q => { for (let p: THREE.Object3D | null = q; p; p = p.parent) if (p === o) return true; return false; })) with0.add(o); });
+    const company = [...with0].filter(o => !o.parent || !with0.has(o.parent)).map(o => new THREE.Box3().setFromObject(o)).filter(q => !q.isEmpty() && !q.containsPoint(centre)).map(q => q.getCenter(new THREE.Vector3())), seenWith = (f: { eye: THREE.Vector3 }): number => {
+      if (company.length < 2) return 1; const m = cam.matrixWorld, x = new THREE.Vector3().setFromMatrixColumn(m, 0), y = new THREE.Vector3().setFromMatrixColumn(m, 1), z = new THREE.Vector3().setFromMatrixColumn(m, 2).negate(), v = new THREE.Vector3(); let n = 0;
+      for (const q of company) { v.copy(q).sub(f.eye); const deep = v.dot(z); if (deep > 0 && Math.abs(v.dot(x)) < 1.15 * deep * t * Math.max(1, ph.shape) && Math.abs(v.dot(y)) < (1.3 * deep * t) / Math.min(1, ph.shape)) n++; } return n / company.length;
+    };
+    // Whoever photographs a house stands on the ground: from high up it is a roof.
+    const steep = objs.every(o => Array.isArray(o.userData.armatureSeen)) || box.max.y - box.min.y > 4 ? 0.03 : 0.009;
+    const worth = (az: number, el: number): number => { const q = cost(az, az, el, u.s, SEARCH_PX), wrong = q.c.inside !== null || q.c.distance < room || (ground && q.f.eye.y < room), away = faces === null ? 0 : Math.abs(((az - faces + 540) % 360) - 180); return 2.2 * Math.max(0, q.v.occlusion - 0.04) + 1.8 * Math.max(0, barred(q.f) - 0.08) + (wrong ? 5 : 0) + 0.0035 * Math.abs(az - u.az) + steep * Math.max(0, el - u.el) + (away > 105 ? 0.3 : 0) + 1.1 * Math.max(0, 0.6 - seenWith(q.f)); };
+    const asked = worth(u.az, u.el); if (asked > 0.2) {
+      let at = { az: u.az, el: u.el }, least = asked; for (const up of [0, 8, 18, 30]) for (const round of [0, 12, -12, 25, -25, 40, -40, 58, -58, 80, -80, 110, -110, 150, -150, 180]) { if (!up && !round) continue; if (0.0035 * Math.abs(round) + steep * up >= least) continue; const w = worth(u.az + round, u.el + up); if (w < least - 0.03) { least = w; at = { az: u.az + round, el: u.el + up }; } }
+      if (at.az !== u.az || at.el !== u.el) { mended(`photo "${spec.name}": from side ${Math.round(u.az)} something stands before ${subjectLabel(objs)}, or what is round it lies behind the viewer; the camera has gone round to side ${Math.round(((at.az + 540) % 360) - 180)}${at.el > u.el ? `, ${Math.round(at.el)} degrees up` : ''}`); u.az = at.az; u.rawAz = at.az; u.el = at.el; }
+    }
+  }
   const fin = cost(u.az, u.rawAz, u.el, u.s, REPORT_PX); evaluations--;
   // Near and far: clear of the nearest surface, and past the farthest point of the scene.
   const sceneBox = new THREE.Box3(); for (const s of solids) sceneBox.union(s.box);
@@ -283,8 +326,8 @@ export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THRE
   const objs = subjectOf(arm, spec), subject = meshesUnder(objs); if (objs.length === 1 && COUNTRY.has(objs[0])) return { coverage: 1, occlusion: 0, fill: spec.fill, edge: 0.9, subject: subjectLabel(objs) };   // a land is looked over, not framed
   arm.scene.updateMatrixWorld(true); meter.refresh();
   const v = meter.view(camera, subject, px);
-  const P = new Projector(silhouettePoints(subject)), eye = camera.getWorldPosition(new THREE.Vector3());
+  const crop = spec.photo?.crop, P = new Projector(framed(silhouettePoints(subject, crop ? 6000 : undefined), crop)), eye = camera.getWorldPosition(new THREE.Vector3());
   const aim = eye.clone().add(camera.getWorldDirection(new THREE.Vector3()));
-  const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)), spec.photo?.shape);
+  const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)), spec.photo?.shape, !!crop);
   return { coverage: v.coverage, occlusion: v.occlusion, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity, subject: subjectLabel(objs) };
 }

@@ -12,7 +12,7 @@ interface Drawn { r: F; g: F; b: F; own: F | null; h: F }
 interface Kind {
   /** Metres one repeat covers, across and up, and the dots it is drawn with. */
   tile: [number, number]; px: [number, number];
-  rough: number; metal?: number; /** The colour between the pieces. */ joint?: string;
+  rough: number; metal?: number; /** The colour between the pieces. */ joint?: string; /** How dark and how light a joint may be against what it joins. */ seam?: [number, number];
   /** How much the tone wanders over metres, how much moss grows on what is grimy, how uneven its gloss is. */
   wander?: number; moss?: number; gloss?: number; relief?: number; double?: boolean; sheen?: number; coat?: number;
   draw?(w: number, h: number, rnd: Rnd): Drawn;
@@ -111,8 +111,8 @@ const inches = (n: number, l: number) => () => Array.from({ length: n }, () => l
 export const KINDS: Record<string, Kind> = {
   brick: { tile: [1.8, 1.8], px: [1024, 1024], rough: 0.92, joint: '#b9ad9a', wander: 0.16, moss: 0.35, draw: (w, h, r) => courses(w, h, [1.8, 1.8], r, { rows: 24, lay: inches(8, 1), joint: 0.011, round: 0.004, rag: 0.0016, deep: 5, vary: 0.3, hue: 0.16, grain: 0.09 }) },
   bond: { tile: [2.025, 2.1], px: [1024, 1024], rough: 0.92, joint: '#c4b8a4', wander: 0.14, moss: 0.35, draw: (w, h, r) => courses(w, h, [2.025, 2.1], r, { rows: 28, lay: row => Array.from({ length: 12 }, (_, i) => ((i + row) % 2 ? 0.1125 : 0.225)), joint: 0.01, round: 0.003, rag: 0.0013, deep: 4, vary: 0.28, hue: 0.15, grain: 0.09 }) },
-  stone: { tile: [2.6, 2.2], px: [1024, 1024], rough: 0.96, joint: '#a89f8f', wander: 0.2, moss: 0.7, draw: (w, h, r) => fitted(w, h, r, { nx: 9, ny: 13, joint: 0.085, deep: 9, dome: 9, vary: 0.34, hue: 0.12, grain: 0.1 }) },
-  blocks: { tile: [3.2, 2.4], px: [1024, 1024], rough: 0.94, joint: '#8f8778', wander: 0.18, moss: 0.5, draw: (w, h, r) => courses(w, h, [3.2, 2.4], r, { rows: 8, lay: uneven_(r, 3.2, 0.42, 0.78), joint: 0.007, round: 0.008, rag: 0.0012, deep: 4, vary: 0.16, hue: 0.07, grain: 0.07 }) },
+  stone: { tile: [2.6, 2.2], px: [1024, 1024], rough: 0.96, joint: '#a89f8f', seam: [0.55, 1.4], wander: 0.3, moss: 0.7, draw: (w, h, r) => fitted(w, h, r, { nx: 9, ny: 13, joint: 0.085, deep: 9, dome: 9, vary: 0.44, hue: 0.13, grain: 0.1 }) },
+  blocks: { tile: [3.2, 2.4], px: [1024, 1024], rough: 0.94, joint: '#8f8778', seam: [0.55, 1.3], wander: 0.18, moss: 0.5, draw: (w, h, r) => courses(w, h, [3.2, 2.4], r, { rows: 8, lay: uneven_(r, 3.2, 0.42, 0.78), joint: 0.007, round: 0.008, rag: 0.0012, deep: 4, vary: 0.16, hue: 0.07, grain: 0.07 }) },
   plaster: { tile: [2.6, 2.6], px: [512, 512], rough: 0.94, wander: 0.13, moss: 0.3, draw: (w, h, r) => uneven(w, h, r, { lumps: 9, tone: 0.055, height: 1.6, fine: 0.018, cracks: 5 }) },
   dressed: { tile: [1.4, 1.4], px: [512, 512], rough: 0.93, wander: 0.16, moss: 0.5, draw: (w, h, r) => uneven(w, h, r, { lumps: 11, tone: 0.075, height: 0.9, fine: 0.045, pits: 420, cracks: 1 }) },
   ribbed: { tile: [0.6, 1.2], px: [256, 256], rough: 0.55, metal: 0.55, wander: 0.16, moss: 0.2, draw: (w, h, r) => { const d = uneven(w, h, r, { lumps: 6, tone: 0.07, height: 0.3, fine: 0.02 }); for (let i = 0; i < d.h.length; i++) d.h[i] += 9 * Math.sin(((i % w) / w) * Math.PI * 16); return d; } },
@@ -138,6 +138,7 @@ export const KINDS: Record<string, Kind> = {
   marble: { tile: [2.2, 2.2], px: [512, 512], rough: 0.2, wander: 0.06, gloss: 0.15, relief: 0, draw: veined },
   glazed: { tile: [0.8, 0.8], px: [256, 256], rough: 0.16, wander: 0.05, gloss: 0.3, relief: 0.6, draw: (w, h, r) => uneven(w, h, r, { lumps: 6, tone: 0.05, height: 0.5, fine: 0 }) },
   china: { tile: [0.5, 0.5], px: [128, 128], rough: 0.14, wander: 0.02, gloss: 0.2, relief: 0.3, coat: 0.6, draw: (w, h, r) => uneven(w, h, r, { lumps: 4, tone: 0.02, height: 0.15, fine: 0 }) },
+  /** Cloth before a window: the same weave, with the light coming through it. */ curtain: { tile: [0.12, 0.12], px: [256, 256], rough: 0.96, wander: 0.05, double: true, draw: (w, h, r) => weave(w, h, r, { across: 40, up: 40, deep: 0.35, tone: 0.2 }) },
   linen: { tile: [0.12, 0.12], px: [256, 256], rough: 0.96, wander: 0.08, double: true, draw: (w, h, r) => weave(w, h, r, { across: 40, up: 40, deep: 0.35, tone: 0.2 }) },
   wool: { tile: [0.16, 0.16], px: [256, 256], rough: 0.98, wander: 0.12, double: true, relief: 1.2, draw: (w, h, r) => weave(w, h, r, { across: 22, up: 22, deep: 1.1, tone: 0.34 }) },
   velvet: { tile: [0.3, 0.3], px: [256, 256], rough: 0.9, wander: 0.16, double: true, sheen: 1, draw: (w, h, r) => strands(w, h, r, { across: 110, along: 60, tone: 0.12, deep: 0.1 }) },
@@ -161,14 +162,16 @@ function pictures(kind: string, k: Kind, seed: number): { map: THREE.DataTexture
 }
 
 const NOISE = `
-varying vec3 vPlace, vPlaceUp; uniform vec3 plJoint; uniform vec4 plAge;
+varying vec3 vPlace, vPlaceUp; uniform vec3 plJoint; uniform vec4 plAge; uniform vec2 plSeam;
 float plHash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 float plNoise(vec3 x){ vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); return mix(mix(mix(plHash(i), plHash(i + vec3(1,0,0)), f.x), mix(plHash(i + vec3(0,1,0)), plHash(i + vec3(1,1,0)), f.x), f.y), mix(mix(plHash(i + vec3(0,0,1)), plHash(i + vec3(1,0,1)), f.x), mix(plHash(i + vec3(0,1,1)), plHash(i + vec3(1,1,1)), f.x), f.y), f.z); }`;
 /** Tone, joints, stains and moss, drawn from where in the scene each place is. */
 const STAIN = `
   vec3 plOwn = vColor.rgb;
 #ifdef USE_MAP
-  vec4 plTexel = texture2D(map, vMapUv); plOwn = mix(plJoint, plOwn, plTexel.a) * plTexel.rgb * ${HEAD.toFixed(1)};
+  // Mortar is a little lighter or a little darker than the stone it holds, whatever colour that is: pale joints on dark stone are the hide of a giraffe.
+  float plLs = max(0.004, dot(plOwn, vec3(0.2126, 0.7152, 0.0722))), plLj = max(0.004, dot(plJoint, vec3(0.2126, 0.7152, 0.0722))); vec3 plMortar = mix(plJoint, plOwn * plLj / plLs, 0.35) * clamp(plLj / plLs, plSeam.x, plSeam.y) * plLs / plLj;
+  vec4 plTexel = texture2D(map, vMapUv); plOwn = mix(plMortar, plOwn, plTexel.a) * plTexel.rgb * ${HEAD.toFixed(1)};
 #endif
   float plSlow = plNoise(vPlace * 0.55) * 0.6 + plNoise(vPlace * 1.9 + 7.0) * 0.4, plMid = plNoise(vPlace * 3.1 + 3.0) * 0.55 + plNoise(vPlace * 9.0) * 0.45, plWall = 1.0 - abs(vPlaceUp.y);
   float plRun = plNoise(vec3(vPlace.x * 5.0, vPlace.y * 0.45, vPlace.z * 5.0)) * 0.6 + plNoise(vec3(vPlace.x * 17.0, vPlace.y * 0.9, vPlace.z * 17.0)) * 0.4;
@@ -177,15 +180,17 @@ const STAIN = `
   plOwn = mix(plOwn, plOwn * vec3(0.36, 0.33, 0.285), plK * 0.85);
   float plMoss = plAge.y * smoothstep(0.42, 0.95, plG * 0.95 + (plMid - 0.5) * 0.9 + max(0.0, vPlaceUp.y) * 0.12) * smoothstep(0.02, 0.2, plG); plOwn = mix(plOwn, vec3(0.11, 0.125, 0.045) * (0.6 + plMid), plMoss * 0.75);
   diffuseColor.rgb *= plOwn;`;
+/** Broad soft shadows with sixteen looks at the map in place of five: with five the pattern they are taken in shows as hatching on a plain wall. */
+const SOFTER = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[\s\S]*?\) \* 0\.2;/, 'shadow = 0.0; for ( int i = 0; i < 16; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 16, phi ) * radius, shadowCoord.z ) ); shadow *= 0.0625;');
 /** Put into a material what every skin has: colour from the pieces, and age. */
-export function aged<M extends THREE.MeshStandardMaterial>(m: M, o: { joint?: string; wander?: number; moss?: number; gloss?: number }): M {
+export function aged<M extends THREE.MeshStandardMaterial>(m: M, o: { /** How dark and how light a joint may be against what it joins. */ seam?: [number, number]; joint?: string; wander?: number; moss?: number; gloss?: number }): M {
   const joint = new THREE.Color(o.joint ?? '#b0a694'), age = new THREE.Vector4(o.wander ?? 0.1, o.moss ?? 0, o.gloss ?? 0, 0); m.vertexColors = true;
   m.onBeforeCompile = s => {
-    s.uniforms.plJoint = { value: joint }; s.uniforms.plAge = { value: age };
+    s.uniforms.plJoint = { value: joint }; s.uniforms.plAge = { value: age }; s.uniforms.plSeam = { value: new THREE.Vector2(...(o.seam ?? [0.3, 3])) };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vPlaceUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz; vPlaceUp = normalize(mat3(modelMatrix) * objectNormal);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${NOISE}`).replace('#include <map_fragment>', '').replace('#include <color_fragment>', STAIN).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (1.0 + plAge.z * (plMid - 0.5) * 2.0) + plK * 0.25, 0.04, 1.0);');
+    s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SOFTER).replace('#include <common>', `#include <common>${NOISE}`).replace('#include <map_fragment>', '').replace('#include <color_fragment>', STAIN).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (1.0 + plAge.z * (plMid - 0.5) * 2.0) + plK * 0.25, 0.04, 1.0);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * plAge.w;');
   };
-  m.customProgramCacheKey = () => 'armature-place'; return m;
+  if (m.userData) m.userData.placeAge = age; m.customProgramCacheKey = () => 'armature-place'; return m;
 }
 const made = new Map<string, THREE.MeshStandardMaterial>();
 /** A skin that thins out to nothing where its pieces say so (their grime is how much of it is gone): worn ground round a house, dust, a puddle's edge. */
@@ -193,7 +198,7 @@ export const fading = (kind: string): string => own(`fade-${kind}`, () => { cons
 /** The material of a skin, made once. */
 export function skin(kind: string, seed: number): THREE.MeshStandardMaterial {
   const key = `${kind}|${seed}`, had = made.get(key); if (had) return had; const k = KINDS[kind] ?? KINDS.plain, p = pictures(kind, k, seed), o: THREE.MeshPhysicalMaterialParameters = { color: 0xffffff, roughness: k.rough, metalness: k.metal ?? 0, side: k.double ? THREE.DoubleSide : THREE.FrontSide, ...(p ? { map: p.map, ...(k.relief === 0 ? {} : { normalMap: p.normal, normalScale: new THREE.Vector2(k.relief ?? 1, k.relief ?? 1) }) } : {}) };
-  const m = aged(k.sheen || k.coat ? new THREE.MeshPhysicalMaterial({ ...o, ...(k.sheen ? { sheen: k.sheen, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.35, 0.33, 0.3) } : {}), ...(k.coat ? { clearcoat: k.coat, clearcoatRoughness: 0.12 } : {}) }) : new THREE.MeshStandardMaterial(o), k); m.userData.place = kind; made.set(key, m); return m;
+  const m = aged(k.sheen || k.coat ? new THREE.MeshPhysicalMaterial({ ...o, ...(k.sheen ? { sheen: k.sheen, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.35, 0.33, 0.3) } : {}), ...(k.coat ? { clearcoat: k.coat, clearcoatRoughness: 0.12 } : {}) }) : new THREE.MeshStandardMaterial(o), k); m.userData.place = kind; if (kind === 'curtain') m.userData.placeVeil = m.userData.placeAge; made.set(key, m); return m;
 }
 /** A skin of a program's own (a painted sign, a rug, a picture): made once under its name. */
 export function own(key: string, make: () => THREE.MeshStandardMaterial): string { if (!made.has(`own|${key}`)) made.set(`own|${key}`, make()); return `own|${key}`; }

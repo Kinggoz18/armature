@@ -14,6 +14,10 @@ export function footing(scene: THREE.Object3D, on: THREE.Object3D | null, at: re
   for (const h of ray.intersectObjects(scene.children, true)) { const m = h.object as THREE.Mesh; if (!m.isMesh || !m.visible || SOFT.has(m) || (m as unknown as THREE.InstancedMesh).isInstancedMesh) continue; if (isWater(m)) { water ??= h.point.y; continue; } if (dry && h.point.y < p.y + 0.001) break; if (skip(m)) return { thing: null, y: h.point.y, water }; return { thing: mine(m) ? on : m, y: h.point.y, water }; }
   return { thing: dry, y: dry ? p.y : null, water };
 }
+/** How far up something has to go so that all of it is clear of what is under it: `ground` as it is where the thing stands now. */
+export function liftOver(ground: Ground, shapes: THREE.BufferGeometry[], gap: number): number {
+  let up = -Infinity; for (const g of shapes) { const P = g.getAttribute('position'), every = P.count > 9000 ? 5 : 1; for (let i = 0; i < P.count; i += every) { const t = ground.top(P.getX(i), P.getZ(i)); if (t !== null && t + gap - P.getY(i) > up) up = t + gap - P.getY(i); } } return up;
+}
 /** The place on top of a thing nearest to where the bird is wanted; the middle of it when that was not said. */
 export function groundUnder(on: THREE.Object3D, wanted: readonly number[] | null, long: number): Perch | null {
   const list: THREE.Mesh[] = []; on.updateWorldMatrix(true, true); on.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !SOFT.has(m) && m.geometry?.getAttribute('position') && !(m as THREE.InstancedMesh).isInstancedMesh) list.push(m); }); if (!list.length) return null;

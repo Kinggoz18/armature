@@ -43,6 +43,15 @@ export interface Moved { path: number[]; by: [number, number, number] }
 
 const LUMA = [0.2126, 0.7152, 0.0722];
 /** Light and colour of a picture, over the pixels `use` keeps. */
+/** How strong a picture's contrast and colours are made when there is nothing to go by but the picture: its darkest and its lightest parts are
+ * brought near black and near white, as a photograph is developed, and pale colours are strengthened more than strong ones. A dark picture is left dark. */
+export function levelsOf(rgba: ArrayLike<number>, use: (i: number) => boolean): Grade | null {
+  const l: number[] = []; let c = 0; for (let i = 0; i < rgba.length / 4; i++) { if (!use(i)) continue; const r = rgba[4 * i] / 255, g = rgba[4 * i + 1] / 255, b = rgba[4 * i + 2] / 255; l.push(LUMA[0] * r + LUMA[1] * g + LUMA[2] * b); c += Math.max(r, g, b) - Math.min(r, g, b); }
+  if (l.length < 50) return null; l.sort((a, b) => a - b); const at = (q: number) => l[Math.min(l.length - 1, Math.floor(q * l.length))], lo = at(0.02), hi = at(0.985), mid = at(0.5), dull = c / l.length;
+  // Contrast turns about the middle grey, so a picture that lies below it would only go darker.
+  const down = 0.45 / Math.max(0.05, 0.5 - lo), up = 0.46 / Math.max(0.05, hi - 0.5), contrast = hi < 0.6 || mid < 0.24 ? 1.05 : Math.max(1.04, Math.min(1.24, Math.min(down, up * 1.05)));
+  return { saturation: +Math.max(1.04, Math.min(1.34, 1.38 - 1.1 * dull)).toFixed(2), contrast: +contrast.toFixed(2) };
+}
 export function toneOf(rgba: ArrayLike<number>, use: (i: number) => boolean): Tone | null {
   let n = 0, L = 0, L2 = 0, C = 0; const mid: [number, number, number] = [0, 0, 0]; let greys = 0; for (let i = 0; i < rgba.length / 4; i++) { if (!use(i)) continue; const r = rgba[4 * i] / 255, g = rgba[4 * i + 1] / 255, b = rgba[4 * i + 2] / 255, y = LUMA[0] * r + LUMA[1] * g + LUMA[2] * b; n++; const most = Math.max(r, g, b); if (most > 0.25 && (most - Math.min(r, g, b)) / most < 0.2) { greys++; mid[0] += r; mid[1] += g; mid[2] += b; } L += y; L2 += y * y; C += Math.hypot(r - y, g - y, b - y); }
   return n < 50 ? null : { ...(greys ? { grey: { at: mid.map(v => (3 * v) / (mid[0] + mid[1] + mid[2])) as [number, number, number], share: greys / n } } : {}), mean: L / n, spread: Math.sqrt(Math.max(0, L2 / n - (L / n) ** 2)), chroma: C / n };
@@ -113,7 +122,9 @@ export function clearTouches(arm: Arm, facts: Facts, bodies: Body[], known: Set<
   // The deepest of the overlaps two groups have, as one move of the smaller of them.
   const pairs = new Map<string, { a: string; b: string; depth: number; dir: string }>();
   for (const p of facts.penetrations) { const A = by.get(p.a), B = by.get(p.b); if (!A || !B || A.assembly === B.assembly || !p.depth || !way[p.direction ?? ''] || allowed('no-overlap', [p.a, A.assembly], [p.b, B.assembly])) continue; const k = `${A.assembly}|${B.assembly}|${p.direction}`, had = pairs.get(k); if (!had || p.depth > had.depth) pairs.set(k, { a: A.assembly, b: B.assembly, depth: p.depth, dir: p.direction! }); }
-  if (facts.stage.ground) for (const [name, list] of groups) { const low = boxOf(list).min.y; if (low < -0.0005 && !list.some(b => floor.has(b.id) || HORIZON.has(b.mesh) || SCATTER.has(b.mesh)) && !allowed('in-bounds', [name])) pairs.set(`${name}|ground`, { a: name, b: 'the ground', depth: -low, dir: '+Y' }); }
+  // Land laid out to the horizon lies a hair under 0: what stands right on it is not sunk, and a beetle lifted off it by that hair would hang in the air.
+  const land = Math.min(0, ...bodies.filter(b => HORIZON.has(b.mesh) && b.box.max.y > -0.006).map(b => b.box.max.y));
+  if (facts.stage.ground) for (const [name, list] of groups) { const low = boxOf(list).min.y; if (low < land - 0.0005 && !list.some(b => floor.has(b.id) || HORIZON.has(b.mesh) || SCATTER.has(b.mesh)) && !allowed('in-bounds', [name])) pairs.set(`${name}|ground`, { a: name, b: 'the ground', depth: land - low, dir: '+Y' }); }
   for (const p of [...pairs.values()].sort((x, y) => y.depth - x.depth)) {
     const A = groups.get(p.a)!, B = groups.get(p.b), first = !B || !free(B) || (free(A) && bulk(boxOf(A)) <= bulk(boxOf(B))), list = first ? A : B!, name = first ? p.a : p.b, step = new THREE.Vector3(...way[p.dir]).multiplyScalar((first ? 1 : -1) * (p.depth + 0.0002));
     if (gone.has(p.a) || gone.has(p.b) || !free(list) || p.depth > slip(boxOf(list)) || moved.length > 30) continue; gone.add(name);
@@ -250,7 +261,7 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
       if (kit && kit.ownExposure() && Math.abs(mine.mean - o.tone.mean) > 0.04) { kit.expose(o.tone.mean, () => look()?.mean ?? 0); mine = look() ?? mine; }
       const contrast = Math.max(0.94, Math.min(1.22, o.tone.spread / Math.max(0.02, mine.spread))), saturation = Math.max(0.95, Math.min(o.tone.chroma < 0.05 ? 1.05 : 1.5, o.tone.chroma / Math.max(0.01, mine.chroma * contrast)));   // porcelain and black leather have no colour to strengthen, only a cast
       grade = { saturation: +saturation.toFixed(2), contrast: +contrast.toFixed(2), ...(gain ? { gain } : {}) };
-    } else grade = { saturation: 1.22, contrast: 1.05 };
+    } else { const f = kit?.describes() ? small(arm, passes, idOf, hero) : null; grade = (f && levelsOf(f.f.rgba, i => !plain || f.ids[i] > 0)) ?? { saturation: 1.22, contrast: 1.05 }; }
     taken.grade = grade; if (arm.renderer.toneMappingExposure !== lit) taken.stops = +Math.log2(arm.renderer.toneMappingExposure / lit).toFixed(4);
   }
   passes.grade = grade;

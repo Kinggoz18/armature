@@ -56,22 +56,35 @@ export class Bench {
     const was = this.at, M = m instanceof THREE.Matrix4 ? m : new THREE.Matrix4().compose(new THREE.Vector3(m.x ?? 0, m.y ?? 0, m.z ?? 0), new THREE.Quaternion().setFromEuler(new THREE.Euler((m.pitch ?? 0) * DEG, (m.yaw ?? 0) * DEG, (m.roll ?? 0) * DEG, 'YXZ')), new THREE.Vector3().setScalar(m.scale ?? 1));
     this.at = was.clone().multiply(M); try { make(); } finally { this.at = was; }
   }
-  /** Flat work bent round something: undone when it is made. */
-  bent(warp: ((q: Float64Array) => void) | null, make: () => void): void { const was = this.warp; this.warp = warp; try { make(); } finally { this.warp = was; } }
+  /** The frame a bend was made in, and what is being made now as seen from it. */
+  private frame: { at: THREE.Matrix4; inv: THREE.Matrix4 } | null = null; private rel = new THREE.Matrix4(); private relOf: THREE.Matrix4 | null = null;
+  /** Flat work bent round something: undone when it is made. It bends in the frame it is asked for in, whatever is moved and turned inside it: the arch over a window of a round tower goes round the tower and not round its own middle. */
+  bent(warp: ((q: Float64Array) => void) | null, make: () => void): void { const was = this.warp, f = this.frame; this.warp = warp; this.frame = warp ? { at: this.at, inv: this.at.clone().invert() } : null; this.relOf = null; try { make(); } finally { this.warp = was; this.frame = f; this.relOf = null; } }
+  /** Pieces longer than this are bent and not only their ends. */
+  private readonly bend = 0.24;
   any = (a: number, b: number): number => a + (b - a) * this.rnd();
   pick = <T>(list: readonly T[]): T => list[Math.min(list.length - 1, Math.floor(this.rnd() * list.length))];
   bag(skin: string): Bag { let b = this.bags.get(skin); if (!b) this.bags.set(skin, (b = new Bag())); return b; }
   private toneOf(P: Paint, given?: number): number { return (given ?? 1) * (1 + (P.vary ?? 0.05) * (this.rnd() * 2 - 1)); }
 
+  private seen(): number[] { if (this.relOf !== this.at) { this.rel.copy(this.frame!.inv).multiply(this.at); this.relOf = this.at; } return this.rel.elements; }
+
   /** One corner: its place, the way it faces, its place in the skin's pattern in metres, its tone. */
   vert(P: Paint, b: Bag, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, tone = 1, grime = 0): number {
-    if (this.warp) { const q = this.q; q[0] = x; q[1] = y; q[2] = z; q[3] = nx; q[4] = ny; q[5] = nz; this.warp(q); [x, y, z, nx, ny, nz] = q; }
-    const e = this.at.elements, X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14], A = e[0] * nx + e[4] * ny + e[8] * nz, B = e[1] * nx + e[5] * ny + e[9] * nz, C = e[2] * nx + e[6] * ny + e[10] * nz, l = 1 / (Math.sqrt(A * A + B * B + C * C) || 1);
+    let e = this.at.elements; if (this.warp) {
+      const q = this.q, F = this.frame!; q[0] = x; q[1] = y; q[2] = z; q[3] = nx; q[4] = ny; q[5] = nz; if (this.at !== F.at) { const r = this.seen(); q[0] = r[0] * x + r[4] * y + r[8] * z + r[12]; q[1] = r[1] * x + r[5] * y + r[9] * z + r[13]; q[2] = r[2] * x + r[6] * y + r[10] * z + r[14]; q[3] = r[0] * nx + r[4] * ny + r[8] * nz; q[4] = r[1] * nx + r[5] * ny + r[9] * nz; q[5] = r[2] * nx + r[6] * ny + r[10] * nz; } this.warp(q); [x, y, z, nx, ny, nz] = q; e = F.at.elements;
+    }
+    const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14], A = e[0] * nx + e[4] * ny + e[8] * nz, B = e[1] * nx + e[5] * ny + e[9] * nz, C = e[2] * nx + e[6] * ny + e[10] * nz, l = 1 / (Math.sqrt(A * A + B * B + C * C) || 1);
     const { p, n, t, c } = b; p.room(3); n.room(3); t.room(2); c.room(4); let i = p.n; p.a[i] = X; p.a[i + 1] = Y; p.a[i + 2] = Z; n.a[i] = A * l; n.a[i + 1] = B * l; n.a[i + 2] = C * l; p.n = n.n = i + 3; i = t.n; t.a[i] = u; t.a[i + 1] = v; t.n = i + 2;
     const g = 1 - (1 - Math.min(1, P.grime ?? 0)) * (1 - Math.min(1, grime)) * (1 - (this.grime ? this.grime(X, Y, Z, B * l) : 0)); i = c.n; c.a[i] = P.c[0] * tone; c.a[i + 1] = P.c[1] * tone; c.a[i + 2] = P.c[2] * tone; c.a[i + 3] = 1 - g; c.n = i + 4; return b.count++;
   }
 
   box(P: Paint, x: number, y: number, z: number, w: number, h: number, d: number, o: BoxOptions = {}): void {
+    // A long piece round a bend is made of short ones that share a tone.
+    if (this.warp && !o.turn && Math.abs(w) > this.bend && Math.abs(this.at === this.frame!.at ? 1 : this.seen()[0]) > 0.5) { const n = Math.min(40, Math.ceil(Math.abs(w) / this.bend)), l = w / n, tone = this.toneOf(P, o.tone); for (let i = 0; i < n; i++) this.block({ ...P, vary: 0 }, x - w / 2 + (i + 0.5) * l, y, z, l, h, d, { ...o, tone, grain: o.grain ?? 0, skip: [...(o.skip ?? []), ...(i ? [LEFT] : []), ...(i < n - 1 ? [RIGHT] : [])] }); return; }
+    this.block(P, x, y, z, w, h, d, o);
+  }
+  private block(P: Paint, x: number, y: number, z: number, w: number, h: number, d: number, o: BoxOptions): void {
     const b = this.bag(P.skin), H = [Math.abs(w) / 2, Math.abs(h) / 2, Math.abs(d) / 2], least = Math.min(...H), r0 = Math.min(least * 0.9, o.r ?? Math.min(0.006, least * 0.3)), r = r0 < this.fine ? 0 : r0, g = o.grain ?? (H[0] >= H[1] && H[0] >= H[2] ? 0 : H[1] >= H[2] ? 1 : 2), p1 = (g + 1) % 3, p2 = (g + 2) % 3, tone = this.toneOf(P, o.tone), U = this.rnd() * 7, V = this.rnd() * 7, base = b.count, m = o.turn ? new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(o.turn[0] * DEG, o.turn[1] * DEG, o.turn[2] * DEG)).elements : null, v = [0, 0, 0], n = [0, 0, 0];
     for (let k = 0; k < 24; k++) {
       const a = k >> 3, s = (k >> 2) & 1 ? -1 : 1, c = k & 3, B = (a + 1) % 3, C = (a + 2) % 3; v[a] = s * H[a]; v[B] = (c === 1 || c === 2 ? 1 : -1) * (H[B] - r); v[C] = (c >= 2 ? 1 : -1) * (H[C] - r); n[0] = n[1] = n[2] = 0; n[a] = s;

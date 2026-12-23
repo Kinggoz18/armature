@@ -1,6 +1,7 @@
 // Water that belongs to the land: as deep as the land lies under it, clear at its edge and dark where it is deep, showing what stands round it as a mirror
 // does. The sea comes in waves that rise and break where it grows shallow; a fall follows the face it drops down; ice lies white and cracked.
 import * as THREE from 'three';
+import { apart } from '../openness.ts';
 import { Heap, clamp, lerp, lin, mixed, seeded, smooth, times, type V2, type V3 } from './tools.ts';
 import type { Stage } from './place.ts';
 import type { Fall, Water } from './ground.ts';
@@ -60,7 +61,7 @@ function mirrored(mesh: THREE.Mesh, level: number, target: THREE.WebGLRenderTarg
     turn.extractRotation(c.matrixWorld); look.set(0, 0, -1).applyMatrix4(turn); look.y *= -1; pos.y = 2 * level - pos.y; eye.position.copy(pos); eye.up.set(0, 1, 0).applyMatrix4(turn); eye.up.y *= -1; eye.up.negate(); eye.up.multiplyScalar(-1); eye.lookAt(look.add(pos)); eye.far = c.far; eye.near = c.near; eye.updateMatrixWorld(); eye.projectionMatrix.copy(c.projectionMatrix);
     toPicture.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse); plane.setFromNormalAndCoplanarPoint(up, at).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const P = eye.projectionMatrix.elements; q.set((Math.sign(clip.x) + P[8]) / P[0], (Math.sign(clip.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]); clip.multiplyScalar(2 / clip.dot(q)); P[2] = clip.x; P[6] = clip.y; P[10] = clip.z + 1; P[14] = clip.w;
     const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, tone = renderer.toneMapping, out = [mesh as THREE.Object3D, ...leave()].filter(o => o.visible), back = scene.background, plain = scene.userData.armaturePlain as THREE.Color | undefined; busy = true; out.forEach(o => { o.visible = false; }); renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping; if (!back && plain) scene.background = plain;
-    try { renderer.setRenderTarget(target); if (renderer.autoClear === false) renderer.clear(); renderer.render(scene, eye); } finally { scene.background = back; out.forEach(o => { o.visible = true; }); renderer.shadowMap.autoUpdate = auto; renderer.toneMapping = tone; renderer.setRenderTarget(was); busy = false; }
+    try { renderer.setRenderTarget(target); if (renderer.autoClear === false) renderer.clear(); apart(() => renderer.render(scene, eye)); } finally { scene.background = back; out.forEach(o => { o.visible = true; }); renderer.shadowMap.autoUpdate = auto; renderer.toneMapping = tone; renderer.setRenderTarget(was); busy = false; }
   };
 }
 export interface Flow { name: string; geometry: THREE.BufferGeometry; material: THREE.Material; water: boolean; /** Done once the mesh is there. */ after?: (m: THREE.Mesh) => void }

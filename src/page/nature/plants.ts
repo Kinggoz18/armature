@@ -28,6 +28,7 @@ const unit = (x: number, y: number, z: number): V3 => { const l = Math.hypot(x, 
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 /** A flower's head, or whatever a stem carries at its end; `fine` 0 near, 1 light. */
 function headOf(h: Heap, k: PlantKind, at: V3, way: V3, fine: 0 | 1, r: () => number): void {
+  if (k.head !== 'none') h.heads.push({ at: [...at], way: [...way] });
   const c = varied(k.flower[Math.floor(r() * k.flower.length)], 0.86 + 0.26 * r(), 0.08 * (r() - 0.5)), S = k.headSize * (0.8 + 0.4 * r()), green = times(k.tints[0], 0.9), up: V3 = [0, 1, 0]; switch (k.head) {
     case 'daisy': petals(h, at, way, S / 2, fine ? Math.min(9, k.petals) : k.petals, clamp(7.5 / k.petals, 0.24, 1), 0.92, c, k.eye, 0.34, { steps: fine ? 1 : 2, shape: k.petals < 9 ? 'round' : 'oval' }); break;
     case 'cup': petals(h, at, way, S * 0.62, fine ? 5 : k.petals, clamp(5.5 / k.petals, 0.5, 1.1), 0.34 + 0.3 * r(), c, k.eye, fine ? 0 : 0.2, { steps: fine ? 1 : 4, shape: 'round', rows: fine ? 1 : 2, tip: times(c, 1.12) }); break;

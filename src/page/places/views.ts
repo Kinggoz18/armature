@@ -33,7 +33,7 @@ export function viewPicture(view: View, time: Time, weather: Weather, seed: numb
     if (weather === 'rain' || weather === 'snow') for (let i = 0; i < (weather === 'rain' ? 900 : 700); i++) { const x = R(0, w), y = R(0, h); if (weather === 'rain') { g.strokeStyle = `rgba(225,234,240,${R(0.05, 0.2)})`; g.lineWidth = 1; g.beginPath(); g.moveTo(x, y); g.lineTo(x - 5, y + R(18, 46)); g.stroke(); } else { g.fillStyle = `rgba(255,255,255,${R(0.3, 0.9)})`; g.beginPath(); g.arc(x, y, R(1, 3.4), 0, 7); g.fill(); } }
     if (weather === 'fog') { g.fillStyle = 'rgba(200,206,206,0.5)'; g.fillRect(0, 0, w, h); }
     // Out of focus.
-    g.filter = 'blur(1.5px) contrast(1.12) saturate(1.1)'; g.drawImage(g.canvas, 0, 0); g.filter = 'none';
+    g.filter = 'blur(1.5px) contrast(1.22) saturate(1.2)'; g.drawImage(g.canvas, 0, 0); g.filter = 'none';
   });
 }
 /** Drops on the pane, and the tracks they leave. */
