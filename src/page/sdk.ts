@@ -40,6 +40,7 @@ import { WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, type Around, type 
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
+import { ROUND, WIND, calm, cloudsGo, setMoment, windOf } from './wind.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
@@ -258,6 +259,7 @@ export class Kit {
   readonly eases: Ease[] = ['linear', 'in', 'out', 'inOut', 'smooth', 'step'];
 
   constructor(arm: Arm) {
+    calm();
     this.arm = arm;
     const motion = (this.motion = new MotionSystem(arm.scene)), ledger = (this.ledger = new Ledger());
     motion.cameras = () => [...arm.cameras.values()].map(e => e.camera);
@@ -733,7 +735,7 @@ export class Kit {
   private natureInstance: Nature | null = null;
   private get nature(): Nature {
     void this.geo;   // an export must carry the geometry helpers too
-    return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), forget: m => { this.ids.delete(m.name); this.fixed.delete(m); m.removeFromParent(); }, camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
+    return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), forget: m => { this.ids.delete(m.name); this.fixed.delete(m); m.removeFromParent(); }, aloft: m => { this.arm.backdrop(m); m.userData.armatureAir = true; }, free: (m, why) => { this.arm.allow.floating(m, why); }, wind: () => this.windSaid, moving: () => this.motion.motions.length > 0, goes: (name, fn, seconds, what) => { if (!this.motion.motions.some(m => m.name === name)) this.motion.animate(name, fn, { duration: seconds, loop: 'repeat', objects: what }); }, camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
       subject: () => { const s = this.shots.find(q => q.subject); return s ? subjectOf(this.arm, s) : []; }, outdoor: () => { if (!this.outdoor) { mended('land: no light was asked for; look.outdoor() is used'); this.look.outdoor(); } return this.outdoor!; }, note: t => { this.arm.notes.push(t); } }));
   }
   private whitened = false;
@@ -1203,11 +1205,11 @@ export class Kit {
     /** A sky to see and be lit by, a sun that casts shadows, haze for depth; exposure is solved unless one is declared. */
     /** A studio for one thing: soft boxes that show in chrome, paint and glass, a plain ground without a horizon, a soft shadow (studio.ts). */
     studio: (opts: StudioOptions = {}) => { if (typeof opts === 'string') opts = { background: opts }; this.darken(); this.lit = makeStudio(this.arm, opts); },
-    outdoor: (opts: OutdoorOptions = {}) => {
+    outdoor: (opts: OutdoorOptions & { /** Wind for all that grows, for water and what falls: a strength from 0 to 1, a word, or { power, from } with where it comes from in degrees as the sun has it. The scene moves with it. */ wind?: number | string | { power?: number; from?: number } } = {}) => {
       if (opts && typeof opts === 'object') { const g = opts.ground as { kind?: unknown; water?: unknown } | string | undefined, kind = String((typeof g === 'object' && g ? g.kind : g) ?? ''), wet = /^(water|lake|pond|river|stream|sea|ocean|canal|shallows|flood|puddles|marsh|swamp)$/i.test(kind), w = (opts as { water?: unknown }).water ?? (typeof g === 'object' && g ? g.water : undefined) ?? (wet ? { kind: /^water$/i.test(kind) ? 'lake' : kind.toLowerCase() } : undefined); if (w && w !== true) { this.wetness = w as LandSpec['water']; const { water: _w, ...rest } = opts as Record<string, unknown>; void _w; if (wet) delete rest.ground; opts = rest as typeof opts; } this.groundKind = typeof opts.ground === 'string' ? opts.ground : opts.ground?.kind ?? null; }
       if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {};
       this.darken();
-      const { ground, ...rest } = opts; this.outdoor = makeOutdoor(this.arm, rest, fail);
+      const { ground, wind, ...rest } = opts, power = windOf(wind); this.windSaid = power === null ? null : { power, from: typeof (wind as { from?: unknown } | undefined)?.from === 'number' ? (wind as { from: number }).from : null }; calm(); this.outdoor = makeOutdoor(this.arm, rest, fail);
       // A ground nobody has heard of ("meadow", "tarmac", "heather") is the nearest there is, and not the end of the program.
       if (ground !== undefined) { const g = typeof ground === 'string' ? { kind: ground } : ground, kind = String(g.kind ?? 'grass'), like = SURFACES.includes(kind) || mat.presets().includes(kind) ? kind : ({ meadow: 'grass', lawn: 'grass', field: 'grass', heather: 'grass', heath: 'grass', moor: 'grass', moss: 'grass', leaves: 'foliage', forest: 'foliage', wood: 'foliage', soil: 'earth', dirt: 'earth', mud: 'earth', clay: 'earth', stubble: 'thatch', straw: 'thatch', hay: 'thatch', stone: 'rock', stones: 'gravel', pebbles: 'gravel', shingle: 'gravel', tarmac: 'concrete', asphalt: 'concrete', road: 'concrete', pavement: 'paving', flagstones: 'paving', cobble: 'cobbles', beach: 'sand', desert: 'sand', ice: 'snow', boards: 'planks', deck: 'planks', wooden: 'planks' } as Record<string, string>)[kind.toLowerCase()] ?? nearest(kind, SURFACES) ?? 'grass'; if (like !== kind) mended(`look.outdoor ground: there is no "${kind.slice(0, 24)}"; "${like}" is used`); this.layGround({ ...g, kind: like } as typeof ground); }
       fitOutdoor(this.arm, this.outdoor);
@@ -1239,6 +1241,14 @@ export class Kit {
     },
   };
 
+  /** What was said of the wind (look.outdoor). */
+  private windSaid: { power: number; from: number | null } | null = null;
+  /** With wind the clouds go over, whatever else there is; so they do, slowly, where something else moves. */
+  private skies(): void {
+    const o = this.outdoor, power = this.windSaid ? this.windSaid.power : this.motion.motions.length ? 0.16 : 0, w = WIND.way.value; if (!o?.active || !power || o.sea || o.time === 'night' || !(this.arm.scene.background instanceof THREE.Texture)) return;
+    if (!(w.z > 0)) { const c = [...this.arm.cameras.values()][0]?.camera, a = this.windSaid?.from == null ? null : THREE.MathUtils.degToRad(this.windSaid.from), v = a !== null ? new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a)) : c ? new THREE.Vector3(1, 0, -0.35).applyQuaternion(c.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize() : new THREE.Vector3(1, 0, 0); w.set(v.x, v.z, power, 0); }
+    cloudsGo(w.x, w.y, power, o.sun.position.clone().sub(o.sun.target.position).normalize()); if (!this.motion.motions.some(m => m.name === 'wind')) this.motion.animate('wind', setMoment, { duration: ROUND, loop: 'repeat', objects: [] });
+  }
   /** The light there was, taken away before another is put in. */
   private darken(): void { if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; } if (this.lit) { removeStudio(this.arm, this.lit); this.lit = null; } }
   // ---------- Level 3: parameters, objectives, shots, light rigs, exposure ----------
@@ -1506,7 +1516,7 @@ export class Kit {
       placeRig(rig, at.camera, subject); this.rigShadows(rig);
       balanceRig(this.arm, this.meter, rig, at.camera, subject, at.name, replaced); done.push('light rig');
     }
-    this.natureInstance?.grow();
+    this.natureInstance?.grow(); this.skies();
     if (this.lit?.preset && (this.rigs.length || (this.arm.scene.environment && this.arm.scene.environment !== this.lit.env))) this.darken();
     if (this.lit) fitStudio(this.arm, this.lit);
     if (this.outdoor && this.shots.length) fitOutdoor(this.arm, this.outdoor);   // the haze starts behind the subject as the solved cameras see it
@@ -1561,7 +1571,7 @@ export class Kit {
       const position = spec.camera.position.clone(), aim = c.aim ? new THREE.Vector3(...c.aim) : position.clone().add(spec.camera.getWorldDirection(new THREE.Vector3()));
       spec.solved = { az: 0, el: 0, distance: position.distanceTo(aim), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 0, evaluations: 0, problems: [], lines: [], cost: 0, position, aim };
     }
-    this.natureInstance?.grow();
+    this.natureInstance?.grow(); this.skies();
     for (const rig of this.rigs) {
       const at = this.cameraFor(rig.shot, 'light.rig');
       for (const o of [...this.arm.scene.children]) if (o.userData.armatureLook && (o as THREE.Light).isLight) this.arm.scene.remove(o);

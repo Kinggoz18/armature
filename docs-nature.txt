@@ -1,23 +1,24 @@
-NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as one. They keep clear of the subject and of the view to it. No species by name: your numbers and colours make it. Every member has a default: a few words make a place. Add look.outdoor.
+NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as one. They keep clear of the subject and of the view to it. No species by name: your numbers and colours make it. Every member has a default: few words make a place. Add look.outdoor; with wind: 0.3 in it grass, leaves and water move.
   const ground = land({
-    relief: 'rolling',               // round what stands in the middle: level rolling hills dunes; valley (slopes on both sides) gorge (rock walls on both sides) cliff (a wall of rock behind it) terraces, slope (rising behind it); headland (it stands ON the rock, whose face falls to a sea or a valley before it); edge (you look down from a brink). Or { kind, height, size, side, from }: metres high, metres from rise to rise, on which side, where it begins
+    relief: 'rolling',               // round what stands in the middle: level rolling hills dunes; valley (slopes both sides) gorge (rock walls both sides) cliff (a rock wall behind) terraces, slope (rising behind); headland (it stands ON the rock, whose face falls to a sea or a valley before it); edge (you look down from a brink). Or { kind, height, size, side, from }: how high, from rise to rise, on which side, where it begins
     cover: ['grass', 'stones'],      // one, or two in patches: grass meadow (flowers in it) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock; or { kind: 'meadow', color: ['#667b38', '#8f944c'], height: 0.36, amount: 0.5, flowers: ['#fff', '#f2c832'], dry: 0 }
-    rock: '#8b857b', bands: 0.25,    // steep places: a colour or two, how banded
+    rock: '#8b857b', bands: 0.25,    // steep places: colour, how banded
     path: { wide: 1.5, kind: 'earth' },   // or along: [[x, z], ...]
     water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river stream sea shallows (clear, deep: 0.3, everywhere: the subject stands or swims in it) fall (with cliff, pool and stream; height: 13) flood (terraces under water) puddles; waves: 0.6 breaks as surf; ice: true; from: metres from the middle to its edge; side: 'middle' for a pool to look at
     far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; left out, trees or hills in haze come by themselves; 'none': an empty horizon
+    falling: 'snow',                 // rain leaves petals ash; or { kind, amount }
   });
-  trees('wood', {                    // a tree if at is given, else a wood
+  trees('wood', {                    // with at a tree, else a wood
     leaf: 'broad',                   // broad needle palm bare
     crown: 'round',                  // round oval spreading flat (umbrella) column cone weeping open
     height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: share of the height without branches
-    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // metres thick; furrowed smooth papery (white) plates ringed
-    season: 'summer',                // spring summer autumn winter; or color: '#5f8430' or a list
+    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // furrowed smooth papery (white) plates ringed
+    season: 'summer',                // spring summer autumn winter; or color: '#5f8430'
     leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', snow: 0, moss: 0,   // oval round long lobed hand heart
     where: 'behind', from: 12, to: 90, amount: 0.6,
   });
   plants('reeds', {
-    form: 'reed',                    // flower tuft (grass, corn, rice) reed fern bush mushroom cactus rosette (agave) vine (on: the part it climbs); in water kelp (tall ribbons) eelgrass pads duckweed, and wrack (seaweed, on: 'boulders' or at the shore)
+    form: 'reed',                    // flower tuft (grass, corn, rice) reed fern bush mushroom cactus rosette (agave) vine (on: the part it climbs); in water kelp (tall ribbons) eelgrass pads duckweed, wrack (on: 'boulders', or the shore)
     height: [1.5, 2.3], width: 0.7, stems: 13, density: 0.6, droop: 0.2, color: ['#76863f', '#98914f'],
     head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14,   // daisy cup bell spike ball umbel plume ear (wheat) club none; flower is its colour; cactus: arms: 2, ribs: 13
     rows: 1.6,                       // metres between rows, for a field
@@ -25,8 +26,8 @@ NATURE: land, trees, plants and rocks make a place out to the horizon, round a s
   });
   rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.5, tall: 0.7, color: '#8b857b', moss: 0.3, snow: 0, stack: 1, where: 'around', from: 3, to: 60 });   // boulder slab spire columns (basalt); sharp: 0 worn round, 1 broken
   branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, moss: 0.4, twigs: 0.5, leaf: 'broad' });   // what somebody sits on (on: bough), held by nothing; lying: true a fallen log, stump: true a stump
-WHERE, for the three: at: [x, z] (or a list) sets single ones, built finely; else where, in the picture: left right sides near behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; along: [[x, z], ...].
+WHERE, for the three: at: [x, z] (or a list) sets single ones; else where, in the picture: left right sides near behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; along: [[x, z], ...].
 ground.at(x, z) is the land's height; .perches of a tree or rock are [{ at: [x, y, z] }]. The subject stands at the middle.
 A picture of the place: photo({ of: 'land', lens: 30 }).
-What makes a place: two covers, something near, something farther, light from the side (sun azimuth 60, elevation 30).
-Real sizes: broad trees 8 to 20 high, a birch 15 with bare 0.35 trunk 0.22, needle trees 12 to 30, palms 6 to 14, bushes 1 to 2.5, reeds 2, ferns 0.6, mushrooms 0.1, wheat 0.9 with each 0.2, kelp 2 to 5.
+What makes a place: two covers, something near, something farther, light from the side.
+Real sizes: broad trees 8 to 20 high, a birch 15 with bare 0.35, needle trees 12 to 30, palms 6 to 14, bushes 1 to 2.5, reeds 2, ferns 0.6, mushrooms 0.1, wheat 0.9 with each 0.2, kelp 2 to 5.

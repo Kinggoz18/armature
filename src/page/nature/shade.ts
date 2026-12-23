@@ -4,16 +4,19 @@
 import * as THREE from 'three';
 import { tile, MEASURE, SIDE, TOP, type Bark, type Tile } from './tiles.ts';
 import { CRAG, type Crag } from './crag.ts';
+import { WIND } from '../wind.ts';
 import { lerp, smooth, type RGB } from './tools.ts';
 
 /** The air between the eye and what is far: how thick it is, how that grows with distance, and how much bluer it is above the horizon. */
 export interface Air { /** How soon it is thick, how that grows, and how far out it begins: about what the picture is of, not at the eye. */ thick: { value: THREE.Vector3 }; high: { value: THREE.Color }; /** What lies low between the trunks and over the fields: how soon it is thick, how soon it ends upwards, how much of what is behind it it takes at most, and where the ground is. */ mist: { value: THREE.Vector4 }; /** The moment, as a place on a circle that is gone round once in the time all of it takes to come round: x and y; and that time's share, 0 to 1. */ time: { value: THREE.Vector4 }; /** The water things stand in: how high it is, how far over it they are wet, and whether there is any. */ wet: { value: THREE.Vector3 } }
-export const newAir = (): Air => ({ thick: { value: new THREE.Vector3(1 / 900, 1.15, 0) }, high: { value: new THREE.Color(1, 1, 1) }, mist: { value: new THREE.Vector4(1 / 140, 1 / 12, 0, 0) }, time: { value: new THREE.Vector4(1, 0, 0, 0) }, wet: { value: new THREE.Vector3(-1e4, 0.05, 0) } });
+export const newAir = (): Air => ({ thick: { value: new THREE.Vector3(1 / 900, 1.15, 0) }, high: { value: new THREE.Color(1, 1, 1) }, mist: { value: new THREE.Vector4(1 / 140, 1 / 12, 0, 0) }, time: WIND.time, wet: { value: new THREE.Vector3(-1e4, 0.05, 0) } });
 const AIR_PARS = `#include <fog_pars_fragment>
 uniform vec3 gAir; uniform vec3 gHigh; uniform vec4 gMist;`;
 const AIR = `#ifdef USE_FOG
-{ float airL = length( vViewPosition ), airD = max( 0.0, airL - gAir.z ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airL; airF = 1.0 - ( 1.0 - airF ) * ( 1.0 - gMist.z * ( 1.0 - exp( - pow( airD * gMist.x, 1.8 ) ) ) * exp( - max( 0.0, cameraPosition.y + airUp * airL - gMist.w ) * gMist.y ) );
-gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), gHigh, smoothstep( 0.0, 0.22, airUp ) ), airF ); }
+{ float airL = length( vViewPosition ), airD = max( 0.0, airL - gAir.z ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airL; float airM = gMist.z * ( 1.0 - exp( - pow( airD * gMist.x, 1.8 ) ) ) * exp( - max( 0.0, cameraPosition.y + airUp * airL - gMist.w ) * gMist.y ); vec3 airC = fogColor * mix( vec3( 1.0 ), gHigh, smoothstep( 0.0, 0.22, airUp ) );
+// Low mist is paler and has less of the sky's blue than what lies between here and the hills.
+airC = mix( airC, vec3( dot( airC, vec3( 0.36, 0.44, 0.2 ) ) ) * 1.05, 0.6 * airM * ( 1.0 - airF ) / max( 1e-4, 1.0 - ( 1.0 - airF ) * ( 1.0 - airM ) ) ); airF = 1.0 - ( 1.0 - airF ) * ( 1.0 - airM );
+gl_FragColor.rgb = mix( gl_FragColor.rgb, airC, airF ); }
 #endif`;
 const HASH = `
 float gH( vec2 p ) { uint h = uint( int( p.x ) ) * 374761393u + uint( int( p.y ) ) * 668265263u; h = ( h ^ ( h >> 13u ) ) * 1274126177u; return float( ( h ^ ( h >> 16u ) ) & 65535u ) / 65535.0; }
@@ -109,13 +112,15 @@ Lay gOut;`).replace('#include <fog_pars_fragment>', AIR_PARS)
 }
 
 /** Light on leaves, blades and petals: the same from both sides, soft round the edge of the light, and shining through from behind. */
+/** What shines on a surface takes its share of the light from how the surface lies, also where the light that is let through or round it does not: with neither the light nor the eye on its side it was divided by nothing, and a leaf here and there was white hot. */
+export const honest = (chunk: string): string => chunk.replace('reflectedLight.directSpecular += irradiance * specularBRDF', 'reflectedLight.directSpecular += saturate( dot( geometryNormal, directLight.direction ) ) * directLight.color * specularBRDF');
 export function leafMaterial(o: { map?: THREE.Texture; cut?: number; rough?: number; through?: number; soft?: number; color?: number }, air: Air): THREE.MeshStandardMaterial {
   const m = own(new THREE.MeshStandardMaterial({ color: o.color ?? 0xffffff, map: o.map ?? null, roughness: o.rough ?? 0.72, metalness: 0, side: THREE.DoubleSide, vertexColors: true, ...(o.map ? { alphaTest: o.cut ?? 0.42, alphaToCoverage: true } : {}) }), 'armature-leaf');
   m.shadowSide = THREE.DoubleSide;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist, gThrough: { value: new THREE.Vector2(o.through ?? 0.55, o.soft ?? 0.35) } });
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS + '\nuniform vec2 gThrough;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
-      .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\n\tvec3 irradiance = dotNL * directLight.color;', `float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + gThrough.y ) / ( 1.0 + gThrough.y ) );
+      .replace('#include <lights_physical_pars_fragment>', honest(THREE.ShaderChunk.lights_physical_pars_fragment).replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\n\tvec3 irradiance = dotNL * directLight.color;', `float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + gThrough.y ) / ( 1.0 + gThrough.y ) );
 	float behind = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 2.0 ) * gThrough.x; vec3 irradiance = ( dotNL + behind * vec3( 1.1, 1.0, 0.55 ) ) * directLight.color;`)).replace('#include <fog_fragment>', AIR);
   };
   return m;
@@ -173,7 +178,7 @@ const SOAKED = `if ( gWet.z > 0.5 ) { vec3 soakAt = cameraPosition + ( vec4( - v
  * colours, points and lines know no distance from the eye and keep three's own haze; what is made here has its air already. */
 export function aired(m: THREE.Material, air: Air): void {
   const q = m as THREE.MeshStandardMaterial & { isMeshPhongMaterial?: boolean; isMeshLambertMaterial?: boolean; isMeshToonMaterial?: boolean; armatureOwn?: number }; if (q.fog === false || q.armatureOwn !== undefined || !(q.isMeshStandardMaterial || q.isMeshPhongMaterial || q.isMeshLambertMaterial || q.isMeshToonMaterial) || airedBy.get(m) === m.onBeforeCompile) { if (airedBy.has(m) && airedBy.get(m) === m.onBeforeCompile && airedWet.get(m) !== air.wet.value.z > 0.5) { airedWet.set(m, air.wet.value.z > 0.5); m.needsUpdate = true; } return; }
-  const had = m.onBeforeCompile, key = m.customProgramCacheKey, plain = key === THREE.Material.prototype.customProgramCacheKey, then: typeof had = (s, r) => { had.call(m, s, r); if (!s.fragmentShader.includes('#include <fog_fragment>')) return; Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS).replace('#include <fog_fragment>', AIR); if (air.wet.value.z > 0.5 && s.fragmentShader.includes('#include <emissivemap_fragment>')) { Object.assign(s.uniforms, { gWet: air.wet, gTime: air.time }); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 gWet; uniform vec4 gTime;\n${(HASH + WEB).replace(/\bg(H|N|Web|Below)\b/g, 'soak$1')}`).replace('#include <emissivemap_fragment>', `${SOAKED.replace('SOAKR', q.isMeshStandardMaterial ? 'roughnessFactor = mix( roughnessFactor, 0.24, 0.85 * soak );' : '')}\n#include <emissivemap_fragment>`); } };
+  const had = m.onBeforeCompile, key = m.customProgramCacheKey, plain = key === THREE.Material.prototype.customProgramCacheKey, then: typeof had = (s, r) => { had.call(m, s, r); if (!s.fragmentShader.includes('#include <fog_fragment>') || s.fragmentShader.includes('uniform vec3 gAir')) return; Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS).replace('#include <fog_fragment>', AIR); if (air.wet.value.z > 0.5 && s.fragmentShader.includes('#include <emissivemap_fragment>')) { Object.assign(s.uniforms, { gWet: air.wet, gTime: air.time }); s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nuniform vec3 gWet; uniform vec4 gTime;\n${(HASH + WEB).replace(/\bg(H|N|Web|Below)\b/g, 'soak$1')}`).replace('#include <emissivemap_fragment>', `${SOAKED.replace('SOAKR', q.isMeshStandardMaterial ? 'roughnessFactor = mix( roughnessFactor, 0.24, 0.85 * soak );' : '')}\n#include <emissivemap_fragment>`); } };
   m.onBeforeCompile = then; airedBy.set(m, then); airedWet.set(m, air.wet.value.z > 0.5); m.customProgramCacheKey = () => `${plain ? had.toString() : key.call(m)}|air${air.wet.value.z > 0.5 ? '|wet' : ''}`; m.needsUpdate = true;
 }
 export { AIR, AIR_PARS, HASH, TILING };
