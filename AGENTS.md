@@ -17,6 +17,7 @@ Read [README.md](README.md) for what Armature does, and [docs/architecture.md](d
 | Keep private things out | `npm run hygiene` |
 | Audit | `npm run audit` (fails on a vulnerability of any severity; it asks the npm registry) |
 | Everything before a pull request | `npm run check` (type check, hygiene, tests, then the audit; about ten minutes) |
+| What programs say that the kit does not know | `node scripts/survey.ts <programs or folder>` (plain Node, no browser: words refused and what was put right, the most frequent first) |
 | Acceptance scenes | `npm run acceptance` (`-- --set layouts`, `claims`, `motion`, `cameras` or `fidelity` for the others; evidence goes to `.artifacts/`) |
 | Modelling benchmark | `node scripts/bench.ts refs`, then `serve`, `snap`, `sheet`; see [docs/evaluation.md](docs/evaluation.md) |
 | Calibration models | `node scripts/fetch-calibration.ts` (downloads about 38 MB of CC0 models into `.armature/calibration/`; `--check` verifies them without the network) |
