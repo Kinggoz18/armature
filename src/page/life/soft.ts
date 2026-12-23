@@ -91,12 +91,12 @@ function webOf(ropes: Rope[], share: number, wrap: boolean): THREE.BufferGeometr
   return built(pos, idx);
 }
 /** A ball with its picture turned the way it looks, the pupil's bar level. */
-function ballOf(at: THREE.Vector3, look: THREE.Vector3, r: number): THREE.BufferGeometry {
+export function ballOf(at: THREE.Vector3, look: THREE.Vector3, r: number): THREE.BufferGeometry {
   const X = new THREE.Vector3().crossVectors(Y, look).normalize(), V = new THREE.Vector3().crossVectors(look, X), rows = 14, sides = 26, pos: number[] = [], nor: number[] = [], uv: number[] = [], idx: number[] = [], wide = Math.sin(1.05); for (let i = 0; i <= rows; i++) for (let j = 0; j <= sides; j++) { const f = (i / rows) * 2.5, a = (j / sides) * 2 * Math.PI, d = look.clone().multiplyScalar(Math.cos(f)).addScaledVector(X, Math.sin(f) * Math.cos(a)).addScaledVector(V, Math.sin(f) * Math.sin(a)), q = f < 1.05 ? Math.sin(f) / wide : 1; pos.push(at.x + d.x * r, at.y + d.y * r, at.z + d.z * r); nor.push(d.x, d.y, d.z); uv.push(0.5 + 0.5 * q * Math.cos(a) * 0.98, 0.5 + 0.5 * q * Math.sin(a) * 0.98); }
   for (let i = 0; i < rows; i++) for (let j = 0; j < sides; j++) { const a = i * (sides + 1) + j; idx.push(a, a + sides + 1, a + 1, a + 1, a + sides + 1, a + sides + 2); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); return g;
 }
 /** An iris with metal in it, and a pupil: a level bar, or round. */
-function irisOf(color: string, pupil: string): THREE.CanvasTexture {
+export function irisOf(color: string, pupil: string): THREE.CanvasTexture {
   const N = 192, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!, q = new THREE.Color(color), css = (k: number) => `#${q.clone().multiplyScalar(k).getHexString()}`, M = N / 2, R = N * 0.47; g.fillStyle = '#0b0908'; g.fillRect(0, 0, N, N); const w = g.createRadialGradient(M, M, R * 0.2, M, M, R); w.addColorStop(0, css(0.7)); w.addColorStop(0.55, css(1.15)); w.addColorStop(0.88, css(0.75)); w.addColorStop(1, css(0.2)); g.fillStyle = w; g.beginPath(); g.arc(M, M, R, 0, 7); g.fill();
   for (let i = 0; i < 70; i++) { const a = i * 2.4, r0 = R * (0.4 + 0.5 * ((i * 37) % 11) / 11); g.fillStyle = css(i % 2 ? 1.5 : 0.5); g.globalAlpha = 0.25; g.fillRect(M + Math.cos(a) * r0, M + Math.sin(a) * r0, 3, 2); } g.globalAlpha = 1; g.fillStyle = '#040303'; g.beginPath(); if (pupil === 'bar') g.ellipse(M, M, R * 0.7, R * 0.2, 0, 0, 7); else if (pupil === 'slit') g.ellipse(M, M, R * 0.18, R * 0.8, 0, 0, 7); else g.arc(M, M, R * (pupil === 'all' ? 0.95 : 0.52), 0, 7); g.fill(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }

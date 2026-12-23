@@ -35,6 +35,8 @@ export function measured(where: string, given: unknown, feet: 'paws' | 'hooves' 
   // on hooves, 260 (a wombat, a dachshund) on paws, and for what lies along the ground it says nothing. Beyond that the length is taken for the trunk's, and the weight for that of
   // a middling animal of its size.
   if (!said.nosed && said.upright === undefined && !said.low) {
+    // Too high for its length, and far too light for its height, while its length and its weight go together: the height is what was guessed. A sloth has none that anybody measured.
+    if (kg !== undefined && tall / long > 0.8 && !said.tilted) { const h2 = Math.sqrt(kg / ((hoofed ? 135 : feet === 'pads' ? 140 : 115) * long)); if (h2 / long > 0.3 && h2 / long < 0.74 && kg / (tall * tall * long) < 40) { mended(`${where} real.height: ${brief(tall)} m is too high for one ${brief(long)} m long and of ${brief(kg)} kg; ${brief(h2)} m is used`); tall = h2; } }
     const squat = tall / long, was = { long, kg }, tell: string[] = []; if (squat > (said.tilted ? 1.35 : 0.8)) { long = Math.max(long * 1.3, tall / (hoofed ? 0.66 : 0.62)); tell.push(`${brief(was.long)} m is too short for the height`); }
     const flat = squat < 0.27, most = flat ? Infinity : hoofed ? 235 : feet === 'pads' ? 225 : squat > 0.42 ? 260 : 340, usual = hoofed ? 135 : feet === 'pads' ? 140 : squat > 0.42 ? 115 : 185, of = () => kg! / (tall! * tall! * long!);
     if (kg !== undefined && (of() > most || of() < 24)) { const heavy = of() > most; if (heavy && squat <= 0.8) long *= Math.min(1.42, of() / usual); if (of() > 1.3 * usual || !heavy) kg = usual * tall * tall * long; tell.push(`${brief(was.kg!)} kg is too ${heavy ? 'much' : 'little'} for it`); }
