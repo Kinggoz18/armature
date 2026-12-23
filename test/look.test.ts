@@ -110,11 +110,14 @@ test('a light rig can cast shadows, and wrong arguments say what is allowed', as
   assert.deepEqual(failing(r), []); assert.ok(r.notes.includes('KEY true true'), r.notes.join(' | '));
   const ms = s.measures(r.revision); assert.deepEqual([value(ms, 'look.shadows'), value(ms, 'look.background')], [1, 1]); assert.deepEqual(lookAdvice(ms), []);
   const fails = async (code: string) => { const x = await h.session().run(`export default function (arm) { const { mat, look, light } = arm.sdk; ${code} }`); return x.gates.find(g => g.gate === 'runs')!.message ?? ''; };
-  assert.match(await fails("mat.surface('velvet');"), /mat\.surface: unknown kind "velvet"; use one of roof-tiles, shingles, brick, blocks, planks, paving/);
-  assert.match(await fails("mat.surface('brick', { colour: 1 });"), /mat\.surface: unknown option "colour"; use color, scale, roughness, relief, seed/);
-  assert.match(await fails("mat.surface('brick', { scale: 0 });"), /mat\.surface: scale must be a number from 0\.05 to 50/);
-  assert.match(await fails("look.outdoor({ time: 'noon' });"), /look\.outdoor: unknown time "noon"; use one of day, morning, golden, overcast, dusk, night/);
-  assert.match(await fails("look.outdoor({ sun: { elevation: 120 } });"), /look\.outdoor: sun\.elevation must be a number from 2 to 90/);
+  assert.match(await fails("mat.surface('xylophone');"), /mat\.surface: unknown kind "xylophone"; use one of roof-tiles, shingles, brick, blocks, planks, paving/);
+  // What is plainly meant is done, and the report says what was put right.
+  const says = async (code: string) => { const x = await h.session().run(`export default function (arm) { const { part, geo, mat, look, light } = arm.sdk; part('a', geo.box(1, 1, 1), mat.pbr()); ${code} }`); assert.ok(x.facts, x.digest); return x.notes.filter(n => n.startsWith('put right: ')).join('\n'); };
+  assert.match(await says("mat.surface('velvet');"), /there is no kind "velvet"; "cloth" is used/);
+  assert.match(await says("mat.surface('brick', { colour: 1 });"), /mat\.surface: it has no option "colour", left out; it has color, scale, roughness, relief, seed/);
+  assert.match(await says("mat.surface('brick', { scale: 0 });"), /mat\.surface: scale 0 is outside 0\.05 to 50; 0\.05 is used/);
+  assert.match(await says("look.outdoor({ time: 'noon' });"), /there is no time "noon"; "day" is used/);
+  assert.match(await says("look.outdoor({ sun: { elevation: 120 } });"), /look\.outdoor: sun\.elevation 120 is outside 2 to 90; 90 is used/);
   assert.match(await fails("look.sky();"), /look\.outdoor\(\{ time: 'day' \}\)/);
   assert.match(await fails("mat.texture('brick');"), /mat\.surface\(kind, \{ color \}\)/);
   assert.match(await fails("light.rig('key-fill', { shadows: 1 });"), /light\.rig: shadows is true or false/);
@@ -218,10 +221,12 @@ export default async function (arm) {
   // Nothing passes through the hut or through another copy (the overlap check passed above), and the same seed gives the same places.
   assert.equal((await h.session('scatter-again').run(s.program(r.revision))).digest.replace(/^REV.*\n/, ''), r.digest.replace(/^REV.*\n/, ''));
   const fails = async (code: string) => { const x = await h.session().run(`import * as THREE from 'three';\nexport default function (arm) { const { part, geo, mat, scatter } = arm.sdk; ${code} }`); return x.gates.find(g => g.gate === 'runs')!.message ?? ''; };
-  assert.match(await fails("scatter('a', new THREE.SphereGeometry(1, 64, 48), mat.pbr(), { count: 900, within: [-9, -9, 9, 9] });"), /scatter "a": 900 copies of \d+ triangles is \d+ triangles; give the shape fewer .* to stay under 400,000/);
-  assert.match(await fails("scatter('a', new THREE.BoxGeometry(1, 1, 1), mat.pbr(), { count: 5 });"), /scatter "a": within is the area on the ground, \[xMin, zMin, xMax, zMax\] in metres/);
-  assert.match(await fails("scatter('a', new THREE.BoxGeometry(1, 1, 1), mat.pbr(), { count: 5, within: [0, 0, 4, 4], spacing: 1 });"), /unknown option "spacing"/);
-  assert.match(await fails("part('slab', geo.box(4, 1, 4), mat.pbr(), { at: [0, 0.5, 0], fixed: true }); part('floor', geo.box(4.2, 0.1, 9, { radius: 0 }), mat.pbr(), { at: [0, -0.05, 0], fixed: true }); scatter('a', new THREE.BoxGeometry(1, 1, 1), mat.pbr(), { count: 5, within: [-2, -2, 2, 2], avoid: ['slab'] });"), /scatter "a": no copy fits in the area clear of the other parts/);
+  const says = async (code: string) => { const x = await h.session().run(`import * as THREE from 'three';\nexport default function (arm) { const { part, geo, mat, scatter } = arm.sdk; ${code} }`); assert.ok(x.facts, x.digest); return { notes: x.notes.filter(n => n.startsWith('put right: ')).join('\n'), ids: x.facts.objects.map(o => o.id) }; };
+  assert.match((await says("scatter('a', new THREE.SphereGeometry(1, 64, 48), mat.pbr(), { count: 900, within: [-9, -9, 9, 9] });")).notes, /scatter "a": 900 copies of \d+ triangles is over the 400,000 one scatter may have; \d+ stand/);
+  assert.match((await says("part('slab', geo.box(4, 1, 4), mat.pbr(), { at: [0, 0.5, 0], fixed: true }); scatter('a', new THREE.BoxGeometry(1, 1, 1), mat.pbr(), { count: 5 });")).notes, /scatter "a": within is the area on the ground, \[xMin, zMin, xMax, zMax\] in metres; without one it is taken as \[-4, -4, 4, 4\]/);
+  assert.match((await says("scatter('a', new THREE.BoxGeometry(1, 1, 1), mat.pbr(), { count: 5, within: [0, 0, 4, 4], spacing: 1 });")).notes, /it has no option "spacing", left out/);
+  const none = await says("part('slab', geo.box(4, 1, 4), mat.pbr(), { at: [0, 0.5, 0], fixed: true }); part('floor', geo.box(4.2, 0.1, 9, { radius: 0 }), mat.pbr(), { at: [0, -0.05, 0], fixed: true }); const a = scatter('a', new THREE.BoxGeometry(1, 1, 1), mat.pbr(), { count: 5, within: [-2, -2, 2, 2], avoid: ['slab'] }); arm.allow.overlap(a, 'slab', 'they may');");
+  assert.match(none.notes, /scatter "a": no copy fits in the area clear of the other parts, so there are none/); assert.deepEqual(none.ids.sort(), ['floor', 'slab']);
   assert.match(await fails("arm.sdk.instances('a');"), /scatter\(id, shape, material, \{ count, within \}\)/);
 });
 

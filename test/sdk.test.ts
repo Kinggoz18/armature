@@ -46,16 +46,19 @@ test('attach places anchors exactly, with inset and gap', async () => {
   assert.equal(gate(r, 'connected').ok, true, r.digest);
 });
 
-test('mistakes are loud: missing frame, unknown preset, anchor or id clash', async () => {
+test('mistakes are loud: missing frame, unknown preset or anchor', async () => {
   const cases: [string, RegExp][] = [
     [`const a = part('a', shapes.box(1, 1, 1)), b = part('b', shapes.box(1, 1, 1)); rel.leftOf(a, b);`, /rel\.leftOf needs a frame/],
     [`const a = part('a', shapes.box(1, 1, 1)), b = part('b', shapes.box(1, 1, 1)); rel.leftOf(a, b, { frame: 'screen' });`, /unknown frame "screen"/],
-    [`part('a', shapes.box(1, 1, 1), mat.preset('mahogany'));`, /unknown material preset "mahogany"; use one of oak/],
+    [`part('a', shapes.box(1, 1, 1), mat.preset('xylophone'));`, /unknown material preset "xylophone"; use one of oak/],
     [`const a = part('a', shapes.box(1, 1, 1)), b = part('b', shapes.box(1, 1, 1)); attach(a, 'topside').to(b, 'top');`, /unknown anchor "topside" on a/],
-    [`part('a', shapes.box(1, 1, 1)); part('A', shapes.box(1, 1, 1));`, /id "a" is already used/],
-    [`look.preset('noir');`, /unknown look preset "noir"/],
   ];
   for (const [body, msg] of cases) assert.match((await run(body)).load.error ?? '', msg);
+});
+
+test('an id used twice is numbered and said, and builds', async () => {
+  const r = await run(`part('a', shapes.box(1, 1, 1), undefined, { at: [0, 0.5, 0], fixed: true }); part('A', shapes.box(1, 1, 1), undefined, { at: [3, 0.5, 0], fixed: true });`);
+  assert.equal(r.load.error, undefined); assert.ok(obj(r, 'a') && obj(r, 'a-2')); assert.match(r.digest, /id "a" was used twice: the later one is "a-2"/);
 });
 
 test('solve meets on, near, leftOf, facing and clear, and the digest shows the report', async () => {
@@ -128,17 +131,23 @@ test('the arm_docs example runs as written and passes every gate', async () => {
   assert.equal(r.ok, true, r.digest);
 });
 
-test('argument mistakes are errors, not silent defaults', async () => {
-  const cases: [string, RegExp][] = [
-    [`part('c', shapes.box(0.3, 0.3, 0.3), { at: [1, 0.15, 0] });`, /part "c": the third argument is the material/],
-    [`part('c', shapes.box(0.3, 0.3, 0.3), undefined, { position: [2, 0.5, 0] });`, /part "c": unknown option "position"; use at, yaw, fixed/],
-    [`const a = part('a', shapes.box(1, 1, 1)), b = part('b', shapes.box(1, 1, 1)); rel.near(a, b, { distance: 0.2 });`, /rel\.near: unknown option "distance"; use max/],
-    [`const a = part('a', shapes.box(1, 1, 1)), b = part('b', shapes.box(1, 1, 1)); attach(a, 'top').to(b, 'bottom', { insets: 0.03 });`, /attach\(\)\.to: unknown option "insets"; use inset, gap/],
+test('a slip whose meaning is plain is put right and said; one that could mean anything is an error', async () => {
+  const slips: [string, RegExp, [number, number, number]?][] = [
+    [`part('c', shapes.box(0.3, 0.3, 0.3), { at: [1, 0.15, 0] });`, /part "c": the options were given where the material goes/, [1, 0.15, 0]],
+    [`part('c', shapes.box(0.3, 0.3, 0.3), undefined, { position: [2, 0.5, 0], glow: 1 });`, /part "c": it has no option "glow", left out/, [2, 0.5, 0]],
+    [`part('c', shapes.box(0.3, 0.3, 0.3), 0xff0000, { at: [0, 0.15, 0] });`, /part "c": the third argument is a material; one of that colour is made/],
+    [`part('c', new THREE.Mesh(shapes.box(0.3, 0.3, 0.3), mat.preset('oak')), undefined, { at: [0, 0.15, 0], rotation: [0, 90, 0] });`, /part "c": a mesh was given; its shape and material are used/],
+    [`const g = shapes.box(1, 1, 1), p = g.getAttribute('position'); p.setY(0, NaN); part('c', g, undefined, { at: [0, 0.5, 0] });`, /part "c": \d+ of its 12 triangles have points that are not numbers \(NaN\) and are left out/],
+    [`const a = part('a', shapes.box(1, 1, 1), undefined, { at: [0, 0.5, 0] }), b = part('c', shapes.box(0.2, 0.2, 0.2)); attach(b, 'bottom').to(a, 'top', { insets: 0.03 });`, /attach\(\)\.to: it has no option "insets", left out; it has inset, gap/],
+  ];
+  for (const [body, msg, at] of slips) { const r = await run(body); assert.equal(r.load.error, undefined, body); assert.match(r.digest, msg); if (at) assert.deepEqual(obj(r, 'c').centre.map(v => +v.toFixed(3)), at); }
+  const wrong: [string, RegExp][] = [
     [`const a = part('a', shapes.box(1, 1, 1)), b = part('b', shapes.box(1, 1, 1)); rel.leftOf(a, b, { frame: 'camera:nope' });`, /no camera named nope is registered/],
     [`const top = new THREE.PerspectiveCamera(); top.position.set(0, 6, 0); top.lookAt(0, 0, 0); arm.camera('top', top);
      const a = part('a', shapes.box(1, 1, 1)), b = part('b', shapes.box(1, 1, 1)); rel.leftOf(a, b, { frame: 'camera:top' });`, /camera top looks straight down/],
+    [`part('c', undefined);`, /part "c": the shape must come from shapes\.\* or geo\.\*/],
   ];
-  for (const [body, msg] of cases) assert.match((await run(body)).load.error ?? '', msg);
+  for (const [body, msg] of wrong) assert.match((await run(body)).load.error ?? '', msg);
 });
 
 test('on judges a turned or round support by its shape, and a fixed first object is named', async () => {

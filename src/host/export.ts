@@ -99,6 +99,8 @@ export function mount(container, options) { return play(program, frozen, contain
       b.onLoad({ filter: /.*/, namespace: 'armature-no-solids' }, () => ({ contents: "export default async function () { throw new Error('this export was made without the solid kernel'); }", loader: 'js' }));
       // The geometry helpers bring an unwrapper, a tangent generator and a simplifier (about 140 KB): a scene that never reached for geo is exported without them, as before they existed.
       if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]index\.ts$/ }, () => ({ contents: NO_GEO, loader: 'js' }));
+      // What is described rather than modelled (animals, people, places) is built with those helpers, and stays out with them.
+      if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/ }, a => { const names = [...readFileSync(a.path, 'utf8').matchAll(/^export \{([^}]*)\} from/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type ')); return { contents: `const no = () => { throw new Error('this export was made without the geometry helpers'); };\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' }; });
       if (frozen.solids) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]embedded\.ts$/ }, () => ({ contents: `export const MANIFOLD_WASM_BASE64 = ${JSON.stringify(readFileSync(path.join(kernelDir, 'manifold.wasm')).toString('base64'))};`, loader: 'js' }));
     } };
     const bundle = async (format: 'esm' | 'iife') => {

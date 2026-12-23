@@ -9,7 +9,8 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { fail, num, size, int, options, vec3, points, stamp, triangles, geometry, MAX_TRIANGLES } from './check.ts';
+import { mended, brief, asPoint } from '../mend.ts';
+import { fail, num, size, int, options, vec3, points, stamp, triangles, geometry, extent, speck, MAX_TRIANGLES } from './check.ts';
 import { fbm, seeded } from './noise.ts';
 import { simplifyWithin } from './finish.ts';
 import { cachedSync } from '../cache.ts';
@@ -29,7 +30,7 @@ export interface Mass {
 export interface Paint { at: V3; size: V3; color: Colour; soft?: number; amount?: number; mirror?: boolean }
 export interface FormOptions { cell?: number; blend?: number; color?: Colour; paint?: Paint[]; detail?: { amplitude: number; scale: number; octaves?: number; stretch?: V3 }; shade?: number; vary?: number }
 
-const rgb = (where: string, c: unknown): [number, number, number] => { try { const k = new THREE.Color(c as Colour); if ([k.r, k.g, k.b].every(Number.isFinite)) return [k.r, k.g, k.b]; } catch { /* below */ } return fail(`${where}: color must be a colour such as 0x8a5a3c or '#8a5a3c'`); };
+const rgb = (where: string, c: unknown): [number, number, number] => { try { const k = new THREE.Color(c as Colour); if ([k.r, k.g, k.b].every(Number.isFinite)) return [k.r, k.g, k.b]; } catch { /* below */ } mended(`${where}: ${typeof c === 'string' ? `"${c.slice(0, 24)}"` : 'what was given'} is no colour (one is 0x8a5a3c or '#8a5a3c'); a middle grey is used`); return [0.4, 0.4, 0.4]; };
 /** One distance primitive as 18 numbers. kind 0: a tapering segment; 1: an ellipsoid; 2: a rounded block. */
 const W = 18;
 interface Item { atoms: Float64Array; k: number; cut: boolean; color: number; plain: boolean; box: THREE.Box3 }
@@ -246,8 +247,8 @@ function build(pos: ArrayLike<number>, nor: ArrayLike<number> | null, col: Array
 /** A smooth curve through [t, value] points that never overshoots them (monotone cubic). */
 function curve1(where: string, name: string, x: unknown): (t: number) => number {
   if (typeof x === 'number') { const v = num(where, name, x, -1000, 1000); return () => v; }
-  const p = points<[number, number]>(where, name, x, 2, 2, 200).sort((a, b) => a[0] - b[0]), n = p.length;
-  for (let i = 1; i < n; i++) if (!(p[i][0] > p[i - 1][0])) fail(`${where}: ${name} gives two values at ${p[i][0]}; each position along the length may appear once`);
+  const all = points<[number, number]>(where, name, x, 2, 2, 200).sort((a, b) => a[0] - b[0]), p = all.filter((q, i) => !i || q[0] - all[i - 1][0] > 1e-9), n = p.length;
+  if (n < all.length) mended(`${where}: ${name} gives two values at one place along the length; the first is used`); if (n < 2) return () => p[0][1];
   const s = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0])), m = p.map((_, i) => (i === 0 ? s[0] : i === n - 1 ? s[n - 2] : s[i - 1] * s[i] <= 0 ? 0 : (2 * s[i - 1] * s[i]) / (s[i - 1] + s[i])));
   return t => { if (t <= p[0][0]) return p[0][1]; if (t >= p[n - 1][0]) return p[n - 1][1]; let i = 0; while (t > p[i + 1][0]) i++; const h = p[i + 1][0] - p[i][0], u = (t - p[i][0]) / h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * p[i][1] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * p[i + 1][1] + (u3 - u2) * h * m[i + 1]; };
 }
@@ -263,24 +264,34 @@ const ONE_FORM = 45e6, ALL_FORMS = 95e6, LEAST = 12e6;
 export function forms(seed: number, note: (text: string) => void = () => {}) {
   let spent = 0;
   const form = (given: Mass[], opts?: FormOptions): THREE.BufferGeometry => {
-    const masses = Array.isArray(given) ? [...given] : given;
-    const w = 'geo.form', o = options<FormOptions>(w, opts, ['cell', 'blend', 'color', 'paint', 'detail', 'shade', 'vary']);
-    if (!Array.isArray(masses) || !masses.length || masses.length > 600) fail(`${w}: give a list of 1 to 600 masses, each { path: [[x, y, z], ...], r: [...] } or { at: [x, y, z], size: [rx, ry, rz] }`);
+    const w = 'geo.form', o = { ...options<FormOptions>(w, opts, ['cell', 'blend', 'color', 'paint', 'detail', 'shade', 'vary']) };
+    if (!Array.isArray(given) || !given.length) fail(`${w}: give a list of 1 to 600 masses, each { path: [[x, y, z], ...], r: [...] } or { at: [x, y, z], size: [rx, ry, rz] }`);
+    const masses = (given as unknown[]).flat(3).filter((m): m is Mass => !!m && typeof m === 'object'); if (masses.length > 600) { mended(`${w}: ${masses.length} masses, and 600 is the most; the first 600 are used`); masses.length = 600; } if (!masses.length) fail(`${w}: none of what was given is a mass { path, r } or { at, size }`);
     masses.forEach((m, i) => {
-      const n = `${w} mass ${i + 1}`; for (const k of ['detail', 'paint', 'cell', 'shade', 'vary']) if (m && typeof m === 'object' && k in m) fail(`${n}: ${k} belongs to the whole form, not to one mass: geo.form([...masses], { ${k}: ... })`); options(n, m, ['path', 'r', 'up', 'at', 'size', 'turn', 'square', 'blend', 'color', 'cut', 'mirror', 'of']); if (m.of !== undefined && (typeof m.of !== 'string' || !m.of || m.of.length > 60)) fail(`${n}: of is the name of the part it belongs to`);
+      const n = `${w} mass ${i + 1}`;
+      // What belongs to the whole form and was written into one of its masses goes where it belongs.
+      for (const k of ['detail', 'paint', 'cell', 'shade', 'vary'] as const) if (k in m) { const v = (m as unknown as FormOptions)[k]; if (k === 'paint' && Array.isArray(v)) o.paint = [...(o.paint ?? []), ...(v as NonNullable<FormOptions['paint']>)]; else if (k !== 'paint') (o as Record<string, unknown>)[k] ??= v; mended(`${n}: ${k} belongs to the whole form, geo.form([...masses], { ${k}: ... }), and is taken there`); m = Object.fromEntries(Object.entries(m).filter(([q]) => q !== k)) as unknown as Mass; }
+      m = { ...options<Mass>(n, m, ['path', 'r', 'up', 'at', 'size', 'turn', 'square', 'blend', 'color', 'cut', 'mirror', 'of']) }; if (m.of !== undefined && (typeof m.of !== 'string' || !m.of || m.of.length > 60)) delete m.of;
+      if (m.path !== undefined && m.r === undefined && m.at !== undefined && m.size !== undefined) delete m.path;
       if (m.path !== undefined) {
-        points(n, 'path', m.path, 3, 2, 64); if (m.r === undefined) fail(`${n}: a path needs r, the radius at each of its points`);
-        // One too few or too many, as a weak model counts them, is spread along the path: the whole program is not worth sending again for that.
-        if (Array.isArray(m.r) && m.r.length && m.r.length !== m.path.length && Math.abs(m.r.length - m.path.length) <= Math.max(1, m.path.length * 0.34) || Array.isArray(m.r) && m.r.length === 1) m = masses[i] = { ...m, r: spread(m.r as (number | [number, number])[], m.path.length) };
-        if (Array.isArray(m.r)) { if (m.r.length !== m.path!.length) fail(`${n}: r has ${m.r.length} radii for ${m.path!.length} points; give one per point (a pair [across, up] flattens the limb there)`); m.r.forEach((r, k) => (Array.isArray(r) ? r : [r]).forEach(v => size(n, `r[${k}]`, v))); } else size(n, 'r', m.r);
-        if (m.up !== undefined) vec3(n, 'up', m.up); if (m.at !== undefined || m.size !== undefined) fail(`${n}: give path and r, or at and size, not both`);
-      } else { if (m.at === undefined || m.size === undefined) fail(`${n}: needs path and r (a limb), or at and size (a mass; size is its three half sizes)`); vec3(n, 'at', m.at); vec3(n, 'size', m.size, 1e-4, 1000); if (m.turn !== undefined) vec3(n, 'turn', m.turn, -3600, 3600); if (m.square !== undefined) num(n, 'square', m.square, 0, 1); }
-      if (m.blend !== undefined) num(n, 'blend', m.blend, 0, 100, 'm');
+        let way = points<V3>(n, 'path', m.path, 3, 1, 4096); if (m.r === undefined) fail(`${n}: a path needs r, the radius at each of its points`);
+        if (way.length > 64) { const c = new THREE.CatmullRomCurve3(way.map(p => new THREE.Vector3(...p)), false, 'centripetal'); mended(`${n}: ${way.length} points along one path, and 64 is the most; it is read at 64`); way = c.getPoints(63).map(p => p.toArray() as V3); }
+        const pair = (r: unknown, k: number): number | [number, number] => (Array.isArray(r) ? (r.length === 1 ? size(n, `r[${k}]`, r[0]) : [size(n, `r[${k}]`, r[0]), size(n, `r[${k}]`, r[1])]) : size(n, `r[${k}]`, r)); let rs = (Array.isArray(m.r) ? m.r : [m.r]).map(pair); if (!rs.length) fail(`${n}: r is empty; give the radius at each point of the path`);
+        // Too few or too many, as a weak model counts them, are spread along the path: the whole program is not worth sending again for that.
+        if (Array.isArray(m.r) && rs.length > 1 && Math.abs(rs.length - way.length) > Math.max(1, way.length * 0.34)) mended(`${n}: r has ${rs.length} radii for ${way.length} points; they are spread along the path`); if (rs.length !== way.length) rs = spread(rs, way.length);
+        if (m.at !== undefined || m.size !== undefined) { mended(`${n}: a mass has path and r, or at and size; path and r are used`); delete m.at; delete m.size; }
+        m.path = way; m.r = rs; if (m.up !== undefined) m.up = vec3(n, 'up', m.up);
+        if (way.length === 1 || way.every(p => Math.hypot(p[0] - way[0][0], p[1] - way[0][1], p[2] - way[0][2]) < 1e-7)) { const r = rs[0], [a, b] = Array.isArray(r) ? r : [r, r]; mended(`${n}: a path of one point is a ball there`); m = { ...m, at: way[0], size: [a, b, a] }; delete m.path; delete m.r; delete m.up; }
+      } else {
+        if (m.at === undefined || m.size === undefined) fail(`${n}: needs path and r (a limb), or at and size (a mass; size is its three half sizes)`); m.at = vec3(n, 'at', m.at); m.size = (typeof m.size === 'number' ? [m.size, m.size, m.size] : asPoint(m.size) ?? fail(`${n}: size is its three half sizes, [x, y, z]`)).slice(0, 3).map((v, k) => size(n, `size[${k}]`, v)) as V3; while (m.size.length < 3) m.size.push(m.size[0]);
+        if (m.turn !== undefined) m.turn = typeof m.turn === 'number' ? [0, m.turn, 0] : vec3(n, 'turn', m.turn, -3600, 3600); if (m.square !== undefined) m.square = num(n, 'square', Number(m.square), 0, 1);
+      }
+      if (m.blend !== undefined) m.blend = num(n, 'blend', m.blend, 0, 100, 'm'); if (m.color !== undefined) m.color = new THREE.Color(...rgb(n, m.color)).getHex(); masses[i] = m;
     });
-    if (o.blend !== undefined) num(w, 'blend', o.blend, 0, 100, 'm'); if (o.shade !== undefined) num(w, 'shade', o.shade, 0, 1); if (o.vary !== undefined) num(w, 'vary', o.vary, 0, 1);
-    if (o.paint !== undefined && !Array.isArray(o.paint)) fail(`${w}: paint is a list of { at, size, color, soft }`);
-    o.paint?.forEach((p, i) => { const n = `${w} paint ${i + 1}`; options(n, p, ['at', 'size', 'color', 'soft', 'amount', 'mirror']); vec3(n, 'at', p.at); vec3(n, 'size', p.size, 1e-4, 1000); rgb(n, p.color); if (p.soft !== undefined) num(n, 'soft', p.soft, 0.001, 10); if (p.amount !== undefined) num(n, 'amount', p.amount, 0, 1); });
-    if (o.detail) { options(`${w} detail`, o.detail, ['amplitude', 'scale', 'octaves', 'stretch']); num(w, 'detail.amplitude', o.detail.amplitude, 0, 10, 'm'); num(w, 'detail.scale', o.detail.scale, 0.001, 10000, 'per metre'); if (o.detail.octaves !== undefined) int(w, 'detail.octaves', o.detail.octaves, 1, 6); if (o.detail.stretch) vec3(w, 'detail.stretch', o.detail.stretch, 0.01, 1000); }
+    if (o.blend !== undefined) o.blend = num(w, 'blend', o.blend, 0, 100, 'm'); if (o.shade !== undefined) o.shade = num(w, 'shade', o.shade, 0, 1); if (o.vary !== undefined) o.vary = num(w, 'vary', o.vary, 0, 1); if (o.color !== undefined) o.color = new THREE.Color(...rgb(w, o.color)).getHex();
+    if (o.paint !== undefined && !Array.isArray(o.paint)) o.paint = [o.paint];
+    o.paint = o.paint?.filter(Boolean).flatMap((p0, i) => { const n = `${w} paint ${i + 1}`, p = { ...options<NonNullable<FormOptions['paint']>[number]>(n, p0, ['at', 'size', 'color', 'soft', 'amount', 'mirror']) }; if (p.at === undefined || p.size === undefined) { mended(`${n}: a patch of paint is { at, size, color, soft }; one without at or size is left out`); return []; } p.at = vec3(n, 'at', p.at); p.size = vec3(n, 'size', p.size, 1e-4, 1000); p.color = new THREE.Color(...rgb(n, p.color)).getHex(); if (p.soft !== undefined) p.soft = num(n, 'soft', p.soft, 0.001, 10); if (p.amount !== undefined) p.amount = num(n, 'amount', p.amount, 0, 1); return [p]; });
+    if (o.detail) { const d = (o.detail = { ...options<NonNullable<FormOptions['detail']>>(`${w} detail`, o.detail, ['amplitude', 'scale', 'octaves', 'stretch']) }); if (d.amplitude === undefined || d.scale === undefined) { mended(`${w}: detail is { amplitude, scale }; without both there is none`); delete o.detail; } else { d.amplitude = num(w, 'detail.amplitude', d.amplitude, 0, 10, 'm'); d.scale = num(w, 'detail.scale', d.scale, 0.001, 10000, 'per metre'); if (d.octaves !== undefined) d.octaves = int(w, 'detail.octaves', d.octaves, 1, 6); if (d.stretch) d.stretch = vec3(w, 'detail.stretch', d.stretch, 0.01, 1000); } }
     const { items, painted, smallest } = compile(masses, o, w), box = new THREE.Box3(); for (const it of items) if (!it.cut) box.union(it.box);
     if (box.isEmpty()) fail(`${w}: every mass is a cut; something has to be there to carve`);
     const s = box.getSize(new THREE.Vector3()), most = Math.max(s.x, s.y, s.z), auto = Math.max(most / 420, Math.min(most / 170, smallest * 0.6)), wanted = o.cell === undefined ? auto : Math.max(most / 900, Math.min(most / 8, num(w, 'cell', o.cell, 1e-6, 1e6, 'm')));   // held to what the form's size can take: what was meant is plain, as fine or as coarse as it goes
@@ -305,17 +316,20 @@ export function forms(seed: number, note: (text: string) => void = () => {}) {
   };
   /** The masses of one part of a larger skin, marked as that part's: spread them into the form() that makes the skin. */
   const masses = (part: string, list: Mass[]): Mass[] => { if (typeof part !== 'string' || !/^[a-z0-9][a-z0-9-]{0,59}$/.test(part)) fail("geo.masses: the first argument is the part's name in lowercase, such as 'head'"); if (!Array.isArray(list) || !list.length) fail(`geo.masses("${part}"): give a list of masses, as geo.form takes them`); return list.map(m => ({ ...m, of: part })); };
-  const strands = (list: { path: V3[]; r: number | (number | [number, number])[]; color?: Colour; up?: V3 }[], opts?: { sides?: number; steps?: number; color?: Colour }): THREE.BufferGeometry => {
+  const strands = (listed: { path: V3[]; r: number | (number | [number, number])[]; color?: Colour; up?: V3 }[], opts?: { sides?: number; steps?: number; color?: Colour }): THREE.BufferGeometry => {
     const w = 'geo.strands', o = options<{ sides?: number; steps?: number; color?: Colour }>(w, opts, ['sides', 'steps', 'color']);
-    if (!Array.isArray(list) || !list.length || list.length > 20000) fail(`${w}: give a list of strands, each { path: [[x, y, z], ...], r: [...] }`);
-    const sides = o.sides === undefined ? 7 : int(w, 'sides', o.sides, 3, 32), steps = o.steps === undefined ? 12 : int(w, 'steps', o.steps, 1, 400), total = list.length * steps * sides * 2;
-    if (total > MAX_TRIANGLES) fail(`${w}: ${list.length} strands of ${steps} steps and ${sides} sides are ${total} triangles; the limit is ${MAX_TRIANGLES}. Give fewer, or fewer steps and sides`);
+    if (!Array.isArray(listed) || !listed.length) fail(`${w}: give a list of strands, each { path: [[x, y, z], ...], r: [...] }`);
+    let list = (listed as unknown[]).flat(2).filter((s): s is (typeof listed)[number] => !!s && Array.isArray((s as { path?: unknown }).path) && (s as { path: unknown[] }).path.length > 1); if (list.length < listed.length) mended(`${w}: ${listed.length - list.length} of ${listed.length} strands have no path of two points or more and are left out`); if (!list.length) fail(`${w}: no strand has a path of two points or more`);
+    let sides = o.sides === undefined ? 7 : int(w, 'sides', o.sides, 3, 32), steps = o.steps === undefined ? 12 : int(w, 'steps', o.steps, 1, 400); const asked = list.length * steps * sides * 2;
+    // Too many triangles: fewer steps, then fewer sides, then fewer strands, as far as it takes.
+    if (asked > MAX_TRIANGLES) { const fits = () => list.length * steps * sides * 2 <= MAX_TRIANGLES; while (!fits() && steps > 3) steps--; while (!fits() && sides > 3) sides--; while (!fits() && steps > 1) steps--; if (!fits()) { const most = Math.floor(MAX_TRIANGLES / (steps * sides * 2)), skip = list.length / most; list = Array.from({ length: most }, (_, i) => list[Math.floor(i * skip)]); } mended(`${w}: ${asked.toLocaleString('en-US')} triangles, and ${MAX_TRIANGLES.toLocaleString('en-US')} is the most; it is made with ${list.length} strands of ${steps} steps and ${sides} sides`); }
     const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [], S = new THREE.Vector3(), U = new THREE.Vector3(), v = new THREE.Vector3(), nn = new THREE.Vector3(); let painted = o.color !== undefined;
     list.forEach((s, i) => {
       const n = `${w} strand ${i + 1}`; options(n, s, ['path', 'r', 'color', 'up']); const pts = points<V3>(n, 'path', s.path, 3, 2, 400).map(p => new THREE.Vector3(...p));
-      if (Array.isArray(s.r) && s.r.length < 2) fail(`${n}: r is one radius, or a list of two or more spread along the strand`);
-      const R = (Array.isArray(s.r) ? s.r : [s.r, s.r]).map(r => (Array.isArray(r) ? r : [r, r]).map(q => size(n, 'r', q))), c = pts.length > 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[1]), k = pos.length / 3;
-      if (s.color !== undefined) painted = true; const C = rgb(n, s.color ?? o.color ?? 0xffffff), up = new THREE.Vector3(...(s.up ?? [0, 1, 0]));
+      if (s.r === undefined || (Array.isArray(s.r) && !s.r.length)) fail(`${n}: r is one radius, or a list of two or more spread along the strand`);
+      // A tip that runs out to nothing is as thin as a thing can be here, and not worth a word.
+      const R = (Array.isArray(s.r) ? (s.r.length < 2 ? [s.r[0], s.r[0]] : s.r) : [s.r, s.r]).map(r => (Array.isArray(r) ? (r.length < 2 ? [r[0], r[0]] : r) : [r, r]).map(q => (typeof q === 'number' && q >= 0 && q < 1e-4 ? 1e-4 : size(n, 'r', q)))), c = pts.length > 2 ? new THREE.CatmullRomCurve3(pts, false, 'centripetal') : new THREE.LineCurve3(pts[0], pts[1]), k = pos.length / 3;
+      if (s.color !== undefined) painted = true; const C = rgb(n, s.color ?? o.color ?? 0xffffff), up = new THREE.Vector3(...(s.up === undefined ? [0, 1, 0] : vec3(n, 'up', s.up)));
       for (let a = 0; a <= steps; a++) {
         const t = a / steps, p = c.getPoint(t), T = c.getTangent(t); const f = t * (R.length - 1), j = Math.min(R.length - 2, Math.floor(f)), u = f - j, ra = R[j][0] + (R[j + 1][0] - R[j][0]) * u, rb = R[j][1] + (R[j + 1][1] - R[j][1]) * u;
         // Sideways to the way it runs and to up. Where it passes the vertical that turns over (a tail falling and curling under was
@@ -348,12 +362,13 @@ export function forms(seed: number, note: (text: string) => void = () => {}) {
   };
   const profile = (spec: { top: [number, number][]; bottom: [number, number][]; half: [number, number][]; round?: number | [number, number][]; widest?: number | [number, number][] }, opts?: { stations?: number; sides?: number }): THREE.BufferGeometry => {
     const w = 'geo.profile'; options(w, spec, ['top', 'bottom', 'half', 'round', 'widest']); const o = options<{ stations?: number; sides?: number }>(w, opts, ['stations', 'sides']);
+    for (const k of ['top', 'bottom', 'half'] as const) if (spec?.[k] === undefined) fail(`${w}: give top, bottom and half: the height of its upper and lower edge and half its width, each as [along, value] points`);
     const top = curve1(w, 'top', spec.top), bot = curve1(w, 'bottom', spec.bottom), half = curve1(w, 'half', spec.half), round = curve1(w, 'round', spec.round ?? 0.8), wide = curve1(w, 'widest', spec.widest ?? 0.5);
-    const zs = [...spec.top, ...spec.bottom, ...spec.half].map(p => p[0]), z0 = Math.min(...zs), z1 = Math.max(...zs), M = o.stations === undefined ? 90 : int(w, 'stations', o.stations, 4, 400), S = o.sides === undefined ? 48 : int(w, 'sides', o.sides, 8, 200);
+    const zs = [spec.top, spec.bottom, spec.half].flatMap(l => (Array.isArray(l) ? l.map(p => p[0]) : [])); if (zs.length < 2) fail(`${w}: at least one of top, bottom and half has to be a list of [along, value] points, so that it is known how long the body is`); const z0 = Math.min(...zs), z1 = Math.max(...zs), M = o.stations === undefined ? 90 : int(w, 'stations', o.stations, 4, 400), S = o.sides === undefined ? 48 : int(w, 'sides', o.sides, 8, 200);
     const pos: number[] = [], index: number[] = [];
     // Stations crowd towards the ends, where a body closes quickly.
     for (let i = 0; i <= M; i++) {
-      const t = i / M, z = z0 + (z1 - z0) * (0.5 - 0.5 * Math.cos(Math.PI * t)) * 0.6 + (z1 - z0) * t * 0.4, a = top(z), b = bot(z), h = Math.max(1e-4, half(z)); if (a < b - 1e-6) fail(`${w}: at ${+z.toFixed(3)} along, the top (${+a.toFixed(3)}) is below the bottom (${+b.toFixed(3)})`);
+      const t = i / M, z = z0 + (z1 - z0) * (0.5 - 0.5 * Math.cos(Math.PI * t)) * 0.6 + (z1 - z0) * t * 0.4, a0 = top(z), b0 = bot(z), a = Math.max(a0, b0), b = Math.min(a0, b0), h = Math.max(1e-4, half(z)); if (a0 < b0 - 1e-6) mended(`${w}: at ${+z.toFixed(3)} along, the top (${+a0.toFixed(3)}) is below the bottom (${+b0.toFixed(3)}); they are taken the other way round there`);
       // round 1 is an ellipse, 0 a box with small corners.
       const e = 2 / (2 + 10 * (1 - Math.max(0, Math.min(1, round(z)))) ** 1.6), m = b + (a - b) * Math.max(0.02, Math.min(0.98, wide(z)));
       for (let k = 0; k < S; k++) { const q = (k / S) * Math.PI * 2, c = Math.cos(q), s = Math.sin(q); pos.push(h * Math.sign(c) * Math.abs(c) ** e, m + (s >= 0 ? Math.max(5e-5, a - m) : Math.max(5e-5, m - b)) * Math.sign(s) * Math.abs(s) ** e, z); }
@@ -363,9 +378,10 @@ export function forms(seed: number, note: (text: string) => void = () => {}) {
     return stamp(build(pos, null, null, index), 'profile', { length: z1 - z0 }, seed);
   };
   const cover = (target: THREE.BufferGeometry | THREE.Mesh, shape: THREE.BufferGeometry, opts: { count?: number; spacing?: number; flow?: V3 | ((p: V3, n: V3) => V3); lean?: number; sink?: number; scale?: [number, number]; turn?: number; where?: (p: V3, n: V3) => boolean | number; color?: Colour | Colour[] | ((p: V3, n: V3) => Colour); seed?: number }): THREE.BufferGeometry => {
-    const w = 'geo.cover', o = options<typeof opts>(w, opts, ['count', 'spacing', 'flow', 'lean', 'sink', 'scale', 'turn', 'where', 'color', 'seed']);
+    const w = 'geo.cover'; let o = options<typeof opts>(w, opts, ['count', 'spacing', 'flow', 'lean', 'sink', 'scale', 'turn', 'where', 'color', 'seed']);
+    const sc0 = o.scale as unknown; if (typeof sc0 === 'number') o = { ...o, scale: [sc0 * 0.9, sc0 * 1.1] };
     const on = (target as THREE.Mesh)?.isMesh ? (() => { const m = target as THREE.Mesh; m.updateWorldMatrix(true, false); return m.geometry.clone().applyMatrix4(m.matrixWorld); })() : geometry(w, 'the surface to cover', target), at0 = geometry(w, 'the shape', shape).clone(); let one = at0;
-    if (o.count === undefined && o.spacing === undefined) fail(`${w}: give count (how many) or spacing (metres between neighbours)`);
+    if (o.count === undefined && o.spacing === undefined) { const s = extent(at0).size; o = { ...o, spacing: Math.max(1e-4, Math.min(s.x, s.z) * 0.6) }; mended(`${w}: it needs count (how many) or spacing (metres between neighbours); a spacing of ${brief(o.spacing!)} m is used, from the size of the shape`); }
     const src = on.index ? on.toNonIndexed() : on, P = src.getAttribute('position'), Nr = src.getAttribute('normal') ?? (src.computeVertexNormals(), src.getAttribute('normal')), nt = P.count / 3, area = new Float64Array(nt + 1), A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
     for (let t = 0; t < nt; t++) { A.fromBufferAttribute(P, 3 * t); B.fromBufferAttribute(P, 3 * t + 1); C.fromBufferAttribute(P, 3 * t + 2); area[t + 1] = area[t] + B.sub(A).cross(C.sub(A)).length() / 2; }
     const space = o.spacing === undefined ? Math.sqrt(area[nt] / num(w, 'count', o.count, 1, 60000)) * 0.72 : num(w, 'spacing', o.spacing, 1e-4, 1000, 'm'), want = o.count ?? 60000, rnd = seeded((o.seed ?? seed) + 101), sc = o.scale ?? [0.85, 1.15];
@@ -381,7 +397,7 @@ export function forms(seed: number, note: (text: string) => void = () => {}) {
       const g = [p.x, p.y, p.z].map(v => Math.floor(v / space)); let near = false; for (let x = -1; x <= 1 && !near; x++) for (let y = -1; y <= 1 && !near; y++) for (let z = -1; z <= 1; z++) if (grid.get(`${g[0] + x},${g[1] + y},${g[2] + z}`)?.some(q => q.distanceTo(p) < space)) { near = true; break; }
       if (near) { miss++; continue; } miss = 0; const key = g.join(','); (grid.get(key) ?? grid.set(key, []).get(key)!).push(p); placed.push({ p, n, f });
     }
-    if (!placed.length) fail(`${w}: nothing was placed; check where() and the spacing`);
+    if (!placed.length) { mended(`${w}: where() lets none stand on this surface, so there are none`); return stamp(speck(on), 'cover', { copies: 0, painted: false }, seed); }
     const flow = o.flow ?? [0, -1, 0], lean = THREE.MathUtils.degToRad(o.lean ?? 0), M = new THREE.Matrix4(), X = new THREE.Vector3(), Zv = new THREE.Vector3(), Yv = new THREE.Vector3(), jitter = THREE.MathUtils.degToRad(o.turn ?? 12);
     for (const k of Object.keys(one.attributes)) if (!['position', 'normal', 'color'].includes(k)) one.deleteAttribute(k); if (!one.getAttribute('normal')) one.computeVertexNormals(); const flat = one.index ? one.toNonIndexed() : one, nv = flat.getAttribute('position').count, had = flat.getAttribute('color');
     const copies = placed.map(({ p, n }) => {
@@ -406,17 +422,20 @@ export function forms(seed: number, note: (text: string) => void = () => {}) {
   };
   const noises = new Map<string, (x: number, y: number, z: number) => number>();
   /** Seeded noise at a point: about -1 to 1; ridge: 0 to 1 with sharp crests, the shape of mountains. */
-  const noise = (x: number, z: number, opts?: { scale?: number; octaves?: number; ridge?: boolean; seed?: number; y?: number }): number => {
-    const o = opts ?? {}, oct = o.octaves ?? 4, key = `${o.seed ?? seed}|${oct}`; let f = noises.get(key); if (!f) { options('geo.noise', opts, ['scale', 'octaves', 'ridge', 'seed', 'y']); int('geo.noise', 'octaves', oct, 1, 8); noises.set(key, (f = fbm(o.seed ?? seed, oct))); }
+  type NoiseOptions = { scale?: number; octaves?: number; ridge?: boolean; seed?: number; y?: number };
+  const noise = (x: number, b: number, c?: number | NoiseOptions, d?: NoiseOptions): number => {
+    // noise(x, z, { ... }) on the ground, noise(x, y, z, { ... }) in space.
+    const deep = typeof c === 'number', z = deep ? c : b, opts = deep ? d : c as NoiseOptions | undefined; if (deep) return noise(x, z, { ...d, y: b });
+    const o = opts ?? {}, oct = Math.max(1, Math.min(8, Math.round(o.octaves ?? 4))), key = `${o.seed ?? seed}|${oct}`; let f = noises.get(key); if (!f) { options('geo.noise', opts, ['scale', 'octaves', 'ridge', 'seed', 'y']); noises.set(key, (f = fbm(o.seed ?? seed, oct))); }
     const k = o.scale ?? 1; if (!o.ridge) return f(x * k, (o.y ?? 0) * k, z * k);
     let v = 0, a = 0.5, w = 1, q = k; const one = noises.get(`${o.seed ?? seed}|r`) ?? (() => { const h = fbm((o.seed ?? seed) + 5, 1); noises.set(`${o.seed ?? seed}|r`, h); return h; })();
     for (let i = 0; i < oct; i++) { let n = 1 - Math.min(1, Math.abs(one(x * q + i * 17.3, i * 3.1, z * q - i * 9.7)) * 1.7); n *= n; v += n * a * w; w = Math.max(0, Math.min(1, n * 2)); q *= 2.03; a *= 0.5; } return Math.min(1, v);
   };
   const terrain = (spec: { size: [number, number]; at?: [number, number]; height: (x: number, z: number) => number; color?: (x: number, z: number, y: number, slope: number) => Colour; cells?: number }): THREE.BufferGeometry => {
-    const w = 'geo.terrain', o = options<typeof spec>(w, spec, ['size', 'at', 'height', 'color', 'cells']); if (!Array.isArray(o.size) || o.size.length !== 2) fail(`${w}: size is [width, depth] in metres`); o.size.forEach((v, i) => num(w, `size[${i}]`, v, 0.01, 100_000, 'm'));
-    if (typeof o.height !== 'function') fail(`${w}: height is a function (x, z) => metres`); if (o.color !== undefined && typeof o.color !== 'function') fail(`${w}: color is a function (x, z, y, slope) => colour; for one colour leave it out and give part() the material`);
+    const w = 'geo.terrain'; let o = options<typeof spec>(w, spec, ['size', 'at', 'height', 'color', 'cells']); if (!Array.isArray(o.size) || o.size.length !== 2) fail(`${w}: size is [width, depth] in metres`); o.size.forEach((v, i) => num(w, `size[${i}]`, v, 0.01, 100_000, 'm'));
+    if (typeof o.height !== 'function') fail(`${w}: height is a function (x, z) => metres`); if (o.color !== undefined && typeof o.color !== 'function') { const one = o.color as unknown as Colour; o = { ...o, color: () => one }; }
     const cells = o.cells === undefined ? 200 : int(w, 'cells', o.cells, 2, 440), long = Math.max(...o.size), nx = Math.max(2, Math.round((cells * o.size[0]) / long)), nz = Math.max(2, Math.round((cells * o.size[1]) / long)), [ax, az] = o.at ?? [0, 0], dx = o.size[0] / nx, dz = o.size[1] / nz, X = nx + 3, H = new Float32Array(X * (nz + 3));
-    for (let j = -1; j <= nz + 1; j++) for (let i = -1; i <= nx + 1; i++) { const x = ax - o.size[0] / 2 + i * dx, z = az - o.size[1] / 2 + j * dz, y = o.height(x, z); if (!Number.isFinite(y)) fail(`${w}: height(${+x.toFixed(1)}, ${+z.toFixed(1)}) is ${y}; it must be a number everywhere`); H[i + 1 + X * (j + 1)] = y; }
+    for (let j = -1; j <= nz + 1; j++) for (let i = -1; i <= nx + 1; i++) { const x = ax - o.size[0] / 2 + i * dx, z = az - o.size[1] / 2 + j * dz; let y = o.height(x, z); if (!Number.isFinite(y)) { mended(`${w}: height(${+x.toFixed(1)}, ${+z.toFixed(1)}) is ${y}, and it is to be a number everywhere; 0 is used there`); y = 0; } H[i + 1 + X * (j + 1)] = y; }
     const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [];
     for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) { const q = i + 1 + X * (j + 1), x = ax - o.size[0] / 2 + i * dx, z = az - o.size[1] / 2 + j * dz, y = H[q], a = (H[q - 1] - H[q + 1]) / (2 * dx), b = (H[q - X] - H[q + X]) / (2 * dz), l = Math.hypot(a, 1, b); pos.push(x, y, z); nor.push(a / l, 1 / l, b / l); if (o.color) col.push(...rgb(w, o.color(x, z, y, THREE.MathUtils.radToDeg(Math.acos(1 / l))))); }
     for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const p = i + (nx + 1) * j; index.push(p, p + nx + 1, p + 1, p + 1, p + nx + 1, p + nx + 2); }
@@ -425,4 +444,4 @@ export function forms(seed: number, note: (text: string) => void = () => {}) {
   return { form, masses, strands, onto, profile, cover, leaf, terrain, noise };
 }
 /** Geometry whose normals, colours and triangles are already what they should be: the finishing pass leaves it alone. */
-export const READY = new Set(['form', 'strands', 'cover', 'terrain', 'leaf', 'wall', 'frames', 'panes', 'roof', 'patch', 'sheet']);
+export const READY = new Set(['form', 'strands', 'cover', 'coat', 'merge', 'terrain', 'leaf', 'wall', 'frames', 'panes', 'roof', 'patch', 'sheet']);

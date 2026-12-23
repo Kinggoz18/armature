@@ -19,8 +19,10 @@ import { makePicture, type Picture, type PictureOptions } from './picture.ts';
 import { densePlaces, Near, outline, sightOf } from './dense.ts';
 import { makeGeo, provenance, levelsOf, manifoldUsed, PartLOD, READY, lighter, type Geo, type FinishOptions } from './geo/index.ts';
 import { TIER_LIMITS, type Tier } from '../shared/tiers.ts';
-import { restamp } from './geo/check.ts';
+import { restamp, options, oneOf } from './geo/check.ts';
+import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
+import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -36,15 +38,14 @@ const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
 const got = (x: unknown): string => (x === undefined ? 'nothing' : x === null ? 'null' : Array.isArray(x) ? `an array of ${x.length}` : typeof x === 'object' ? `an object { ${Object.keys(x as object).slice(0, 4).join(', ').replace(/[^\x20-\x7e]/g, '?').slice(0, 60)} } (pass plain numbers, in order)` : typeof x === 'string' ? `the text "${x.replace(/[^\x20-\x7e]/g, '?').slice(0, 24)}"` : String(x));
 const num = (x: unknown, what: string): number => (typeof x === 'number' && Number.isFinite(x) ? x : fail(`${what} must be a finite number, got ${got(x)}`));
 /** A segment count: a whole number in range. A fraction here is nearly always a size passed one argument too late. */
-const seg = (x: unknown, what: string, min = 3): number => (typeof x === 'number' && Number.isInteger(x) && x >= min && x <= 256 ? x : fail(`${what} must be a whole number from ${min} to 256, got ${got(x)}; check the order of the arguments`));
-const pos = (x: unknown, what: string): number => (num(x, what) > 0 ? (x as number) : fail(`${what} must be greater than 0, got ${got(x)}`));
-/** Unknown option keys are errors: { position: ... } or { distance: ... } were silently ignored,
- * leaving parts at the origin and defaults in force. */
-const only = (where: string, opts: unknown, allowed: string[]) => {
-  if (opts === undefined) return;
-  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) fail(`${where}: options must be an object such as { ${allowed[0] ?? ''} }`);
-  for (const k of Object.keys(opts as object)) if (!allowed.includes(k)) fail(`${where}: unknown option "${k}"; ${allowed.length ? `use ${allowed.join(', ')}` : 'it takes no options'}`);
-};
+const seg = (x: unknown, what: string, min = 3): number => { if (typeof x !== 'number' || !Number.isFinite(x) || (x > 0 && x < 1)) fail(`${what} must be a whole number from ${min} to 256, got ${got(x)}; check the order of the arguments`); const k = Math.max(min, Math.min(256, Math.round(x as number))); if (k !== x) mended(`${what} is a whole number from ${min} to 256 and was ${brief(x as number)}; ${k} is used`); return k; };
+const pos = (x: unknown, what: string): number => { const v = num(x, what); if (v > 0) return v; const k = Math.max(1e-4, -v); mended(`${what} is more than 0 and was ${brief(v)}; ${brief(k)} is used`); return k; };
+/** The options a call takes. One it does not have is left out and said: ignored in silence, { position: ... } left parts at the origin. */
+const only = <T extends object>(where: string, opts: T | undefined, allowed: string[]): T => options<T>(where, opts, allowed);
+/** Kept to a range, and said when it was outside. */
+const within = (x: unknown, what: string, lo: number, hi: number): number => { const v = num(x, what), k = Math.max(lo, Math.min(hi, v)); if (k !== v) mended(`${what} is from ${lo} to ${hi} and was ${brief(v)}; ${k} is used`); return k; };
+/** What a material is also called, and what there is for it. */
+const LIKE: Record<string, string> = { wood: 'oak', timber: 'oak', pine: 'oak', mahogany: 'walnut', teak: 'walnut', gold: 'brass', bronze: 'brass', copper: 'brass', iron: 'steel', metal: 'steel', chrome: 'steel', silver: 'steel', aluminium: 'steel', aluminum: 'steel', stainless: 'steel', 'stainless-steel': 'steel', plastic: 'plastic-white', black: 'plastic-black', rubber: 'plastic-black', stone: 'concrete', cement: 'concrete', cloth: 'fabric', textile: 'fabric', porcelain: 'ceramic', china: 'ceramic', card: 'paper', cardboard: 'paper', wall: 'plaster' };
 
 /** Shapes, in metres, centred on their own bounding box. */
 export const shapes = {
@@ -79,13 +80,22 @@ const PRESETS: Record<string, THREE.MeshStandardMaterialParameters> = {
   concrete: { color: 0x9b9b96, roughness: 0.9 }, marble: { color: 0xe9e6e0, roughness: 0.2 }, ceramic: { color: 0xf4f1ea, roughness: 0.25 },
   glass: { color: 0xd8e6ef, roughness: 0.05, transparent: true, opacity: 0.35 }, paper: { color: 0xf7f5ef, roughness: 0.85 }, plaster: { color: 0xe6e1d8, roughness: 0.85 },
 };
+type MaterialOptions = { color?: THREE.ColorRepresentation; roughness?: number; metalness?: number; emissive?: THREE.ColorRepresentation; opacity?: number } & Omit<Partial<THREE.MeshPhysicalMaterialParameters>, 'color' | 'emissive'>;
+const PHYSICAL = new Set(['clearcoat', 'clearcoatRoughness', 'clearcoatNormalMap', 'transmission', 'thickness', 'ior', 'sheen', 'sheenColor', 'sheenRoughness', 'iridescence', 'iridescenceIOR', 'anisotropy', 'anisotropyRotation', 'specularIntensity', 'specularColor', 'attenuationColor', 'attenuationDistance', 'dispersion', 'reflectivity']);
 export const mat = {
+  /** The names three.js programmers reach for. */
+  standard: (p: MaterialOptions = {}) => mat.pbr(p), physical: (p: MaterialOptions = {}) => mat.pbr(p), lambert: (p: MaterialOptions = {}) => mat.pbr({ roughness: 0.95, ...p }), phong: (p: MaterialOptions = {}) => mat.pbr({ roughness: 0.4, ...p }), basic: (p: THREE.MeshBasicMaterialParameters = {}) => new THREE.MeshBasicMaterial(p),
   preset: (name: string) => {
-    const p = PRESETS[name] ?? fail(`unknown material preset "${name}"; use one of ${Object.keys(PRESETS).join(', ')}, or mat.pbr({ color, roughness, metalness })`);
-    return new THREE.MeshStandardMaterial(p);
+    if (PRESETS[name]) return new THREE.MeshStandardMaterial(PRESETS[name]);
+    const all = Object.keys(PRESETS), said = String(name).toLowerCase().trim().replace(/[\s_]+/g, '-'), like = PRESETS[LIKE[said] ?? ''] ? LIKE[said] : nearest(said, all) ?? fail(`unknown material preset "${name}"; use one of ${all.join(', ')}, or mat.pbr({ color, roughness, metalness })`);
+    mended(`mat.preset: there is no "${String(name).slice(0, 40)}"; "${like}" is used (there are ${all.join(', ')}; any other is mat.pbr({ color, roughness, metalness }))`); return new THREE.MeshStandardMaterial(PRESETS[like]);
   },
-  pbr: (p: { color?: THREE.ColorRepresentation; roughness?: number; metalness?: number; emissive?: THREE.ColorRepresentation; opacity?: number } = {}) =>
-    new THREE.MeshStandardMaterial({ color: p.color ?? 0xcccccc, roughness: p.roughness ?? 0.6, metalness: p.metalness ?? 0, emissive: p.emissive ?? 0x000000, transparent: p.opacity !== undefined && p.opacity < 1, opacity: p.opacity ?? 1 }),
+  /** Any of three.js's own properties; one that only the physical material has (clearcoat, transmission, sheen) makes it that. */
+  pbr: (p: MaterialOptions = {}): THREE.MeshStandardMaterial => {
+    const { opacity, ...rest } = (p && typeof p === 'object' ? p : { color: p as THREE.ColorRepresentation }) as MaterialOptions, m = Object.keys(rest).some(k => PHYSICAL.has(k)) ? new THREE.MeshPhysicalMaterial() : new THREE.MeshStandardMaterial(), known: Record<string, unknown> = {}, over: string[] = [];
+    for (const [k, v] of Object.entries(rest)) if (v !== undefined) { if (k in m) known[k] = v; else over.push(k); } if (over.length) mended(`mat.pbr: ${over.map(k => `"${k.slice(0, 30)}"`).join(', ')} is no property of a material and is left out`);
+    m.setValues({ color: 0xcccccc, roughness: 0.6, metalness: 0, ...known, ...(opacity === undefined ? {} : { opacity, transparent: rest.transparent ?? opacity < 1 }) }); return m;
+  },
   presets: () => Object.keys(PRESETS),
 };
 
@@ -194,7 +204,7 @@ function withVertexColours(m: THREE.Material, painted: boolean, again: (s: { kin
 export class Kit {
   readonly shapes = shapes;
   /** Materials: presets and plain colours, and surfaces that carry a pattern and relief sized in metres (surface.ts). */
-  readonly mat = { ...mat, surface: (kind: string, opts: SurfaceOptions = {}) => (mat.presets().includes(kind) && !SURFACES.includes(kind) ? fail(`mat.surface: "${kind}" has no pattern; it is a preset: mat.preset('${kind}')`) : surface(kind, opts, this.arm.seed, fail)), surfaces: () => [...SURFACES] };
+  readonly mat = { ...mat, surface: (kind: string, opts: SurfaceOptions = {}) => (mat.presets().includes(kind) && !SURFACES.includes(kind) ? (() => { mended(`mat.surface: "${kind}" has no pattern; it is a preset, mat.preset('${kind}'), which is used`); const m = mat.preset(kind); if (opts?.color !== undefined) m.color.set(opts.color); return m; })() : surface(kind, opts, this.arm.seed, fail)), surfaces: () => [...SURFACES] };
   /** The outdoor light, if the program asked for one. */
   outdoor: Outdoor | null = null;
   /** Relations the program declared, in order. */
@@ -252,22 +262,51 @@ export class Kit {
   private blockouts = new Map<string, THREE.Mesh>();
   private takeId(id: string): string {
     const n = normalId(id);
-    if (!ID.test(n)) fail(`id "${id}": use a short lowercase name (letters, digits, dashes)`);
+    if (!ID.test(n)) { const m = n.replace(/[^a-z0-9._~-]+/g, '-').replace(/^[^a-z0-9]+|-+$/g, '').slice(0, 44); if (!ID.test(m)) fail(`id "${id}": use a short lowercase name (letters, digits, dashes)`); mended(`id "${String(id).slice(0, 60)}": an id is a short lowercase name of letters, digits and dashes; "${m}" is used`); return this.takeId(m); }
     // Ground laid to the horizon first and the program's own land after it: the program's is the land.
     if (n === 'land' && this.ids.has(n)) { const disc = this.arm.scene.getObjectByName('land'); if (disc && HORIZON.has(disc)) { disc.removeFromParent(); this.ids.delete(n); this.arm.notes.push('look.outdoor: the part named "land" is the ground, so the one laid before it is taken away'); } }
-    if (this.ids.has(n) && !this.blockouts.has(n)) fail(`id "${n}" is already used; every part and assembly needs its own id`);
+    // The same name twice is a slip, not a reason to build nothing: the later one is numbered, and it is said.
+    if (this.ids.has(n) && !this.blockouts.has(n)) { let k = 2; while (this.ids.has(`${n}-${k}`)) k++; const own = `${n}-${k}`; this.arm.notes.push(`id "${n}" was used twice: the later one is "${own}". If it was meant to take the place of the first, delete the first`); this.ids.add(own); return own; }
     this.ids.add(n); return n;
   }
   /** Levels of detail are made when the brief's asset tier asks for them, or in a scene with a device profile. */
   private lodWanted(): 'auto' | boolean { return this.arm.tier && TIER_LIMITS[this.arm.tier as Tier]?.lods ? true : this.arm.profile ? 'auto' : false; }
 
+  /** A part as it was meant: a mesh for its shape and material, a colour or a list of properties for a material, options where the
+   * material goes, a position or a turn by three.js's names. */
+  private asPart(id: string, shape0: unknown, material0: unknown, opts0: unknown): { shape: THREE.BufferGeometry; material?: THREE.Material; opts: PartOptions } {
+    const w = `part "${String(id).slice(0, 48)}"`; let shape = shape0 as THREE.BufferGeometry, material = material0 as THREE.Material | undefined, given = opts0 as Record<string, unknown> | undefined;
+    if ((shape0 as THREE.Mesh)?.isMesh) { const m = shape0 as THREE.Mesh; m.updateWorldMatrix(true, false); shape = m.geometry.clone().applyMatrix4(m.matrixWorld); const made = provenance(m.geometry); if (made) restamp(shape, made); material ??= Array.isArray(m.material) ? m.material[0] : m.material; m.removeFromParent(); mended(`${w}: a mesh was given; its shape and material are used`); }
+    if (!(shape instanceof THREE.BufferGeometry)) fail(`${w}: the shape must come from shapes.* or geo.*`);
+    if (Array.isArray(material)) material = (material as unknown[]).find(m => m instanceof THREE.Material) as THREE.Material | undefined;
+    if (material !== undefined && material !== null && !(material instanceof THREE.Material)) {
+      const o = material as unknown; if (typeof o === 'number' || typeof o === 'string') { material = typeof o === 'string' && PRESETS[o] ? mat.preset(o) : mat.pbr({ color: o as THREE.ColorRepresentation }); mended(`${w}: the third argument is a material; one of that colour is made`); }
+      else if (o && typeof o === 'object' && ['at', 'yaw', 'fixed', 'position', 'rotation'].some(k => k in o)) { given = { ...(o as Record<string, unknown>), ...(given ?? {}) }; material = undefined; mended(`${w}: the options were given where the material goes, part(id, shape, material, { at, yaw, fixed }); it has no material of its own`); }
+      else if (o && typeof o === 'object') { material = mat.pbr(o as MaterialOptions); mended(`${w}: the third argument is a material; one with those properties is made`); }
+      else fail(`${w}: the third argument is the material (mat.preset(...) or mat.pbr(...)); options go fourth: part(id, shape, material, { at, yaw, fixed })`);
+    }
+    let o = { ...options<Record<string, unknown>>(w, given ?? {}, ['at', 'yaw', 'fixed', 'finish', 'position', 'pos', 'rotation', 'rot', 'scale', 'castShadow', 'receiveShadow', 'name']) };
+    const at = asPoint(o.at ?? o.position ?? o.pos), turn = o.rotation ?? o.rot, scale = o.scale; if ((o.at ?? o.position ?? o.pos) !== undefined && !at) mended(`${w}: at is [x, y, z]; what was given is left out`);
+    // Turned and sized before it is placed: a part itself only turns about the vertical.
+    const angles = turn === undefined ? null : typeof turn === 'number' ? [0, turn, 0] : asPoint(turn), big = scale === undefined ? null : typeof scale === 'number' ? [scale, scale, scale] : asPoint(scale);
+    if (angles || big) {
+      const m = new THREE.Matrix4(), deg = !!angles && angles.some(v => Math.abs(v) > 6.4); m.compose(new THREE.Vector3(), new THREE.Quaternion().setFromEuler(new THREE.Euler(...((angles ?? [0, 0, 0]).slice(0, 3).map(v => (deg ? THREE.MathUtils.degToRad(v) : v)) as [number, number, number]))), new THREE.Vector3(...((big ?? [1, 1, 1]) as [number, number, number])));
+      const made = provenance(shape); shape = shape.clone().applyMatrix4(m); if (made) restamp(shape, made); mended(`${w}: a part takes no ${angles ? 'rotation' : 'scale'}; its shape is ${[angles ? `turned (read as ${deg ? 'degrees' : 'radians'})` : '', big ? 'sized' : ''].filter(Boolean).join(' and ')} instead`);
+    }
+    // Points that are no numbers take their triangles with them: one stray root of a negative number hid a whole scene.
+    const P = shape.getAttribute('position'), bad = (i: number) => !Number.isFinite(P.getX(i)) || !Number.isFinite(P.getY(i)) || !Number.isFinite(P.getZ(i)); let any = false; for (let i = 0; i < P.count && !any; i++) any = bad(i);
+    if (any) {
+      const made = provenance(shape), n = shape.index?.count ?? P.count, at0 = (k: number) => (shape.index ? shape.index.getX(k) : k), keep: number[] = []; for (let k = 0; k + 2 < n; k += 3) { const f = [at0(k), at0(k + 1), at0(k + 2)]; if (!f.some(bad)) keep.push(...f); }
+      if (!keep.length) fail(`${w}: every point of its shape is not a number (NaN): a division by zero, a root of a negative number, or a value that is undefined`);
+      shape = shape.clone(); for (let i = 0; i < P.count; i++) if (bad(i)) (shape.getAttribute('position') as THREE.BufferAttribute).setXYZ(i, P.getX(keep[0]), P.getY(keep[0]), P.getZ(keep[0])); shape.setIndex(keep); shape.computeVertexNormals(); if (made) restamp(shape, made); mended(`${w}: ${Math.round(n / 3 - keep.length / 3)} of its ${Math.round(n / 3)} triangles have points that are not numbers (NaN) and are left out: look for a division by zero or a root of a negative number`);
+    }
+    return { shape, ...(material ? { material } : {}), opts: { ...(at ? { at: [at[0], at[1], at[2] ?? 0] } : {}), ...(o.yaw === undefined ? {} : { yaw: o.yaw as number }), ...(o.fixed === undefined ? {} : { fixed: !!o.fixed }), ...(o.finish === undefined ? {} : { finish: o.finish as false | FinishOptions }) } };
+  }
   /** A part: a shape and a material, added to the scene. Geometry from geo.* is finished first
    * (welded, given normals and UVs, and tangents and levels of detail when they are needed);
    * shapes.* and raw three.js geometry are added exactly as given. */
   part = (id: string, shape: THREE.BufferGeometry, material?: THREE.Material, opts: PartOptions = {}): THREE.Mesh => {
-    if (!(shape instanceof THREE.BufferGeometry)) fail(`part "${id}": the shape must come from shapes.* or geo.*`);
-    if (material !== undefined && !(material instanceof THREE.Material)) fail(`part "${id}": the third argument is the material (mat.preset(...) or mat.pbr(...)); options go fourth: part(id, shape, material, { at, yaw, fixed })`);
-    only(`part "${id}"`, opts, ['at', 'yaw', 'fixed', 'finish']);
+    ({ shape, material, opts } = this.asPart(id, shape, material, opts));
     const lod = this.lodWanted(); let made = provenance(shape);
     const ready = !!made && READY.has(made.op) && !made.finished;
     if (made && opts.finish !== false && !made.finished && !ready) {
@@ -433,8 +472,22 @@ export class Kit {
   /** The camera of the reference picture, and the places in the scene that places in the picture stand for (picture.ts). */
   picture = (name: string, opts: PictureOptions = {}): Picture => {
     if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9._~-]{0,39}$/.test(name)) fail(`picture "${name}": the first argument is the camera's name, such as 'hero'`);
-    if (this.arm.cameras.has(name)) fail(`picture "${name}": a camera with that name is already registered: shot(), picture() and arm.camera() each make one, so keep only one of them for "${name}"`);
+    this.oneCamera('picture', name);
     return makePicture(this.arm, name, opts, this.arm.reference, fail, (t, eye, to) => this.geo.seen(t, eye, to));
+  };
+  /** shot(), picture() and arm.camera() each make a camera; the last one said for a name is the one meant. */
+  private oneCamera(by: string, name: string): void {
+    if (!this.arm.cameras.has(name)) return; this.arm.cameras.delete(name); const i = this.shots.findIndex(s => s.name === name); if (i >= 0) this.shots.splice(i, 1);
+    mended(`${by} "${name}": a camera with that name was made before, by shot(), picture() or arm.camera(); this one takes its place`);
+  }
+  /** Whatever stands on four legs, from its measures, its pose, its coat and the colours of its places (life/beast.ts). It comes back as one
+   * assembly, with the places on it that other things can be put. */
+  body = (id: string, spec: BeastSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    const made = beast(String(id), spec && typeof spec === 'object' ? spec : {}, { form: (m, o) => this.geo.form(m, o), strands: (l, o) => this.geo.strands(l, o), seed: this.arm.seed }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(made.facing)).setPosition(at[0], at[1], at[2] ?? 0), bare = spec?.material instanceof THREE.Material ? spec.material : null;
+    const of = (p: BodyPiece): THREE.Material => (bare && p.kind !== 'eye' ? bare : p.kind === 'eye' ? new THREE.MeshPhysicalMaterial({ map: p.map ?? null, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }) : p.kind === 'coat' ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide }) : p.kind === 'skin' ? (made.bare ? this.mat.surface('leather', { color: 0xffffff, relief: 0.8, scale: 1.4 }) : this.mat.surface('hair', { color: 0xffffff, relief: 0.4 })) : mat.pbr(p.kind === 'gloss' ? { color: 0xffffff, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.3 } : p.kind === 'horn' ? { color: 0xffffff, roughness: 0.46 } : { color: 0xffffff, roughness: 0.82 }));
+    const parts = made.pieces.map(p => { const g = p.geometry.applyMatrix4(turn); return this.part(`${normalId(id)}-${p.name}`, g, of(p), { fixed: true, finish: false }); }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
+    for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
+    return Object.assign(group, { places });
   };
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
@@ -451,15 +504,18 @@ export class Kit {
     // scatter(id, shape, material, opts) is the one-layer form.
     const one = layers instanceof THREE.BufferGeometry;
     const list = one ? [{ shape: layers as THREE.BufferGeometry, material: optsOrMaterial as THREE.Material | undefined }] : layers as { shape: THREE.BufferGeometry; material?: THREE.Material; lift?: number }[];
-    const opts = ((one ? maybeOpts : optsOrMaterial) ?? {}) as { count?: number | 'dense'; within?: number[]; avoid?: (THREE.Object3D | string)[]; gap?: number; scale?: number[]; turn?: boolean; y?: number; seed?: number; on?: THREE.Object3D | string; slope?: number; between?: number[]; colors?: THREE.ColorRepresentation[] };
+    let opts = ((one ? maybeOpts : optsOrMaterial) ?? {}) as { count?: number | 'dense'; within?: number[]; avoid?: (THREE.Object3D | string)[]; gap?: number; scale?: number[]; turn?: boolean; y?: number; seed?: number; on?: THREE.Object3D | string; slope?: number; between?: number[]; colors?: THREE.ColorRepresentation[] };
     if (!Array.isArray(list) || !list.length || list.length > 6 || list.some(l => !(l?.shape instanceof THREE.BufferGeometry))) fail(`${where}: give a shape, or 1 to 6 layers [{ shape, material, lift }], then { count, within: [xMin, zMin, xMax, zMax] }`);
-    if (opts === null || typeof opts !== 'object') fail(`${where}: the options are { count, within, avoid, gap, scale, turn, y, seed }`);
-    only(where, opts, ['count', 'within', 'avoid', 'gap', 'scale', 'turn', 'y', 'seed', 'on', 'slope', 'between', 'colors']);
-    const dense = opts.count === 'dense'; let count = dense ? 1 : num(opts.count, `${where} count`); if (!Number.isInteger(count) || count < 1 || count > 2000) fail(`${where}: count is a whole number from 1 to 2000, or 'dense' for as many as close over the area`);
+    opts = { ...only(where, opts, ['count', 'within', 'avoid', 'gap', 'scale', 'turn', 'y', 'seed', 'on', 'slope', 'between', 'colors']) };
+    const dense = opts.count === 'dense'; let count = dense ? 1 : opts.count === undefined ? 40 : num(opts.count, `${where} count`); if (opts.count === undefined) mended(`${where}: it has no count (how many, or 'dense'); 40 are stood`); if (!Number.isInteger(count) || count < 1 || count > 2000) { const k = Math.max(1, Math.min(2000, Math.round(count))); mended(`${where}: count is a whole number from 1 to 2000, or 'dense' for as many as close over the area, and was ${brief(count)}; ${k} is used`); count = k; }
     let w = opts.within; if (Array.isArray(w) && w.length === 4) w = [Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3])];   // far before near is the same area
-    if (!Array.isArray(w) || w.length !== 4 || w.some(v => typeof v !== 'number' || !Number.isFinite(v)) || !(w[2] > w[0]) || !(w[3] > w[1])) fail(`${where}: within is the area on the ground, [xMin, zMin, xMax, zMax] in metres`);
-    const gap = opts.gap === undefined ? 0.3 : num(opts.gap, `${where} gap`), sc = opts.scale ?? [0.8, 1.25];
-    if (!Array.isArray(sc) || sc.length !== 2 || !(sc[0] > 0) || !(sc[1] >= sc[0]) || sc[1] > 20) fail(`${where}: scale is [smallest, largest], such as [0.8, 1.25]`);
+    if (!Array.isArray(w) || w.length !== 4 || w.some(v => typeof v !== 'number' || !Number.isFinite(v)) || !(w[2] > w[0]) || !(w[3] > w[1])) {
+      // Without an area: over what they stand on, or a little further than what is there.
+      const o = typeof opts.on === 'string' ? this.arm.scene.getObjectByName(normalId(opts.on)) : opts.on, b = new THREE.Box3(); if (o) b.setFromObject(o); else this.arm.scene.traverse(m => { if ((m as THREE.Mesh).isMesh && !HORIZON.has(m) && !isBackdropMesh(m)) b.expandByObject(m); }); if (b.isEmpty()) b.set(new THREE.Vector3(-5, 0, -5), new THREE.Vector3(5, 0, 5));
+      const c = b.getCenter(new THREE.Vector3()), z = b.getSize(new THREE.Vector3()), k = o ? 0.49 : 1, rx = Math.max(1, Math.min(200, z.x * k)), rz = Math.max(1, Math.min(200, z.z * k)); w = [c.x - rx, c.z - rz, c.x + rx, c.z + rz]; mended(`${where}: within is the area on the ground, [xMin, zMin, xMax, zMax] in metres; without one it is taken as [${w.map(brief).join(', ')}]`);
+    }
+    const gap = opts.gap === undefined ? 0.3 : num(opts.gap, `${where} gap`); let sc = typeof (opts.scale as unknown) === 'number' ? [(opts.scale as unknown as number) * 0.85, (opts.scale as unknown as number) * 1.15] : opts.scale ?? [0.8, 1.25]; if (Array.isArray(sc) && sc.length === 2 && sc[0] > sc[1]) sc = [sc[1], sc[0]];
+    if (!Array.isArray(sc) || sc.length !== 2 || !(sc[0] > 0) || !(sc[1] >= sc[0]) || sc[1] > 20) { mended(`${where}: scale is [smallest, largest], such as [0.8, 1.25], which is used`); sc = [0.8, 1.25]; }
     const y = opts.y === undefined ? 0 : num(opts.y, `${where} y`);
     // The copies' footprint: the widest layer, about its own middle.
     const shapes = list.map(l => { const g = l.shape.index ? l.shape.toNonIndexed() : l.shape.clone(); if (!g.getAttribute('normal')) g.computeVertexNormals(); for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'color') g.deleteAttribute(n); g.computeBoundingBox(); return g; });
@@ -474,17 +530,17 @@ export class Kit {
       const room = Math.max(300, (LIMIT / count) * 0.9); shapes.forEach((g, i) => { if (heavy[i] < 900) return; const thin = lighter(g, Math.floor(room * (heavy[i] / heavy.reduce((t, n) => t + n, 0)))); if (thin && areaOf(thin) > areaOf(g) * 0.75) { const flat = thin.index ? thin.toNonIndexed() : thin; for (const n of Object.keys(flat.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'color') flat.deleteAttribute(n); flat.userData = { ...g.userData }; flat.computeBoundingBox(); shapes[i] = flat; } });
       heavy = shapes.map(g => g.getAttribute('position').count / 3); const each = heavy.reduce((t, n) => t + n, 0), fits = Math.floor(LIMIT / each); if (fits < count && fits >= count * 0.35) { this.arm.notes.push(`${where}: ${fits} copies stand, not ${count}: the shape is ${Math.round(each)} triangles and 400,000 is the most for one scatter. A lighter shape lets more stand.`); count = fits; } total = each * count;
     }
-    if (total > LIMIT) fail(`${where}: ${count} copies of ${heavy.map(n => Math.round(n)).join(' + ')} triangles is ${Math.round(total)} triangles; give the shape fewer (a lower subdivision, fewer segments, no geo.displace on a small thing) or lower count, to stay under 400,000`);
+    if (total > LIMIT) { const each = heavy.reduce((t, n) => t + n, 0), fits = Math.floor(LIMIT / each); if (fits < 1) fail(`${where}: the shape alone is ${Math.round(each)} triangles, and one scatter may have 400,000; give it fewer (a lower subdivision, fewer segments, no geo.displace on a small thing)`); mended(`${where}: ${count} copies of ${Math.round(each)} triangles is over the 400,000 one scatter may have; ${fits} stand. A lighter shape lets more stand`); count = fits; }
     // On a surface (a terrain, a roof): each copy stands where the surface is, and not where it is steeper than \`slope\`.
-    const on = opts.on === undefined ? null : typeof opts.on === 'string' ? this.arm.scene.getObjectByName(normalId(opts.on)) ?? fail(`${where}: on names "${opts.on.slice(0, 40)}", which is not a part yet${/^land$/i.test(opts.on) ? '; look.outdoor({ ground }) lays it, so call that before scatter' : '; make the ground with part() before scattering on it'}`) : opts.on, steep = opts.slope === undefined ? 40 : num(opts.slope, `${where} slope`);
-    if (on && !(on as THREE.Mesh).isMesh) fail(`${where}: on must be one part, such as the ground`);
-    const span = opts.between; if (span !== undefined && (!Array.isArray(span) || span.length !== 2 || span.some(v => typeof v !== 'number' || !Number.isFinite(v)) || !(span[1] > span[0]))) fail(`${where}: between is [lowest, highest], the heights in metres they grow between (a tree line)`);
+    let on = opts.on === undefined || opts.on === null ? null : typeof opts.on === 'string' ? this.arm.scene.getObjectByName(normalId(opts.on)) ?? null : opts.on; if (typeof opts.on === 'string' && !on) mended(`${where}: on names "${opts.on.slice(0, 40)}", which is not a part yet${/^land$/i.test(opts.on) ? ' (look.outdoor({ ground }) lays it, so call that before scatter)' : ' (make the ground with part() before scattering on it)'}; they stand at height ${opts.y ?? 0}`);
+    if (on && !(on as THREE.Mesh).isMesh) { let one: THREE.Object3D | null = null; on.traverse(o => { if (!one && (o as THREE.Mesh).isMesh) one = o; }); on = one; } const steep = opts.slope === undefined ? 40 : num(opts.slope, `${where} slope`);
+    let span = opts.between; if (span !== undefined && (!Array.isArray(span) || span.length !== 2 || span.some(v => typeof v !== 'number' || !Number.isFinite(v)) || !(span[1] > span[0]))) { mended(`${where}: between is [lowest, highest], the heights in metres they grow between (a tree line); what was given is left out`); span = undefined; }
     const surface = on ? heightOn(on as THREE.Mesh) : null, land = surface && ((x: number, z: number) => { const h = surface(x, z); return h && (!span || (h.y >= span[0] && h.y <= span[1] - (span[1] - span[0]) * 0.18 * (1 + Math.sin(x * 0.031 + z * 0.017) * Math.cos(x * 0.011)))) ? h : null; }); let bare = 0;
     // What to keep clear of: the footprints of the parts named, or of every part but those covering most of the area.
     this.arm.scene.updateMatrixWorld(true);
     const area = (w![2] - w![0]) * (w![3] - w![1]), boxes: THREE.Box3[] = [];
     const add = (o: THREE.Object3D) => { const b = new THREE.Box3().setFromObject(o); if (!b.isEmpty()) boxes.push(b); };
-    if (opts.avoid !== undefined) { if (!Array.isArray(opts.avoid)) fail(`${where}: avoid is a list of parts, assemblies or their ids`); for (const t of opts.avoid) { const o = typeof t === 'string' ? this.arm.scene.getObjectByName(normalId(t)) : t; if (!(o instanceof THREE.Object3D)) fail(`${where}: avoid names "${String(t).slice(0, 40)}", which is not a part`); add(o as THREE.Object3D); } }
+    if (opts.avoid !== undefined) { for (const t of (Array.isArray(opts.avoid) ? (opts.avoid as unknown[]).flat(2) : [opts.avoid]) as (THREE.Object3D | string)[]) { const o = typeof t === 'string' ? this.arm.scene.getObjectByName(normalId(t)) : t; if (!(o instanceof THREE.Object3D)) { mended(`${where}: avoid names "${String(t).slice(0, 40)}", which is not a part, and it is left out`); continue; } add(o as THREE.Object3D); } }
     else this.arm.scene.traverse(o => { if (!(o as THREE.Mesh).isMesh || !o.userData.armaturePart || o.userData.armatureScatter || isBackdropMesh(o)) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty() || b.max.y < y - 0.01) return; /* the ground: wide and flat, or what they stand on */ if (o === on || ((b.max.x - b.min.x) * (b.max.z - b.min.z) > area * 0.5 && b.max.y <= y + 0.5)) return; boxes.push(b); });
     let x0 = ((opts.seed ?? this.arm.seed) * 2654435761 + [...String(id)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)) >>> 0 || 1;
     const rnd = () => (x0 = (Math.imul(x0, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -511,7 +567,11 @@ export class Kit {
       let py = y; if (land) { const h = land(x, z); if (!h || h.slope > steep) { bare++; continue; } py = h.y; }
       placed.push({ x, y: py, z, r, s: s0, turn });
     }
-    if (!placed.length) fail(`${where}: no copy fits in the area clear of the other parts; widen within, lower gap or scale, or name what to avoid${bare ? ` (${bare} places were off the surface or steeper than ${steep} degrees)` : ''}`);
+    if (!placed.length) {
+      // Nothing is free there: they are left out, and what the program does with them next still holds.
+      mended(`${where}: no copy fits in the area clear of the other parts, so there are none; widen within, lower gap or scale, or name what to avoid${bare ? ` (${bare} places were off the surface or steeper than ${steep} degrees)` : ''}`);
+      for (const l of levels) for (const g of l) g.dispose(); const none = new THREE.Group(); none.name = this.takeId(id); this.arm.scene.add(none); return none;
+    }
     this.scattered.push(...placed);
     if (placed.length < count) this.arm.notes.push(`${where}: ${placed.length} of ${count} copies fit clear of the other parts`);
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
@@ -531,18 +591,19 @@ export class Kit {
   };
 
   assembly = (id: string, parts: (THREE.Object3D | string)[]): THREE.Group => {
-    if (!Array.isArray(parts) || !parts.length) fail(`assembly "${id}" needs at least one part`);
     const g = new THREE.Group(); g.name = this.takeId(id);
     this.arm.scene.add(g);
-    // A part with levels of detail is carried by its THREE.LOD: the whole of it joins the assembly.
-    // An id names the part made with it: assembly('table', ['table-top', 'table-leg-1']) means the same as passing the parts.
-    const given: unknown[] = parts.map((p, i) => {
-      if (typeof p !== 'string') return p;
-      const found = this.arm.scene.getObjectByName(p.trim().toLowerCase().replace(/\s+/g, '-'));
-      return found ?? fail(`assembly "${id}": part ${i + 1} is the id "${p.replace(/[^\x20-\x7e]/g, '?').slice(0, 40)}", and no part has that id yet; make it with part() first, or pass the part itself`);
-    });
-    for (const [i, p] of given.entries()) { if (!(p instanceof THREE.Object3D)) fail(`assembly "${id}": part ${i + 1} is ${p === undefined ? 'undefined' : p === null ? 'null' : `a ${typeof p}`}; pass what part() or assembly() returned, or a part's id`); }
-    for (const p of given as THREE.Object3D[]) { g.attach(p.parent?.userData.armatureLodOf === p ? p.parent : p); }
+    // A part with levels of detail is carried by its THREE.LOD: the whole of it joins the assembly. Lists inside the list, and parts kept in
+    // an object by name, are taken for what they hold. An id names the part made with it.
+    const lost: string[] = [], given: THREE.Object3D[] = [], take = (p: unknown, deep = 0): void => {
+      if (p instanceof THREE.Object3D) { if (p !== g && !given.includes(p)) given.push(p); return; } if (Array.isArray(p) && deep < 5) { for (const q of p) take(q, deep + 1); return; }
+      if (typeof p === 'string') { const found = this.arm.scene.getObjectByName(p.trim().toLowerCase().replace(/\s+/g, '-')); if (found && found !== g) take(found); else lost.push(`the id "${p.replace(/[^\x20-\x7e]/g, '?').slice(0, 40)}", which no part has yet`); return; }
+      if (p && typeof p === 'object' && deep < 5 && Object.getPrototypeOf(p) === Object.prototype && Object.values(p).some(v => v instanceof THREE.Object3D || Array.isArray(v))) { for (const v of Object.values(p)) if (v instanceof THREE.Object3D || Array.isArray(v)) take(v, deep + 1); return; }
+      lost.push(p === undefined ? 'undefined' : p === null ? 'null' : `a ${typeof p}`);
+    };
+    take(parts ?? []); if (lost.length) mended(`assembly "${id}": ${lost.slice(0, 4).join('; ')} ${lost.length > 1 ? 'are no parts and are' : 'is no part and is'} left out; pass what part() or assembly() returned, or a part's id`);
+    if (!given.length) { mended(`assembly "${id}" has no parts, so it stands for nothing`); return g; }
+    for (const p of given) { g.attach(p.parent?.userData.armatureLodOf === p ? p.parent : p); }
     this.arm.assembly(g, 'declared with sdk.assembly');
     g.userData.armatureAssembly = true;
     return g;
@@ -620,12 +681,12 @@ export class Kit {
     presets: () => Object.keys(LOOKS),
     /** A sky to see and be lit by, a sun that casts shadows, haze for depth; exposure is solved unless one is declared. */
     outdoor: (opts: OutdoorOptions = {}) => {
-      if (opts === null || typeof opts !== 'object') fail('look.outdoor takes options: look.outdoor({ time, sun: { azimuth, elevation }, clouds, haze, shadows, ground })');
+      if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {};
       if (this.outdoor) removeOutdoor(this.arm, this.outdoor);
       const { ground, ...rest } = opts; this.outdoor = makeOutdoor(this.arm, rest, fail);
       if (ground !== undefined) {
         // Ground that runs to the horizon, so the scene has no edge: a disc a little below the scene's own ground, fading into the haze.
-        const g = typeof ground === 'string' ? { kind: ground } : ground; only('look.outdoor ground', g, ['kind', 'color', 'y']); 
+        const g = typeof ground === 'string' ? { kind: ground } : ground; only('look.outdoor ground', g as object, ['kind', 'color', 'y']); if ((g as { kind?: unknown }).kind === undefined) (g as { kind: string }).kind = 'earth';
         // The program's own land is the land: one laid under it would only be in its way.
         const own = this.arm.scene.getObjectByName('land'); if (own) this.arm.notes.push('look.outdoor: the part named "land" is the ground, so none is laid under it');
         else { const water = g.kind === 'water', disc = this.geo.cylinder(900, 0.2, { segments: 72, edge: 0 });
@@ -639,7 +700,7 @@ export class Kit {
     },
     /** The strength of the finished picture's colours and its contrast (1 and 1 leave it as it is). A guided build sets both by the reference. */
     grade: (opts: { saturation?: number; contrast?: number } = {}) => {
-      only('look.grade', opts, ['saturation', 'contrast']); const v = (k: 'saturation' | 'contrast') => { const x = opts[k] ?? 1; return num(x, `look.grade ${k}`) >= 0.2 && x <= 3 ? x : fail(`look.grade: ${k} is from 0.2 to 3 (1 changes nothing); got ${x}`); };
+      only('look.grade', opts, ['saturation', 'contrast']); const v = (k: 'saturation' | 'contrast') => { const x = opts[k] ?? 1; return within(x, `look.grade ${k} (1 changes nothing)`, 0.2, 3); };
       this.graded = { saturation: v('saturation'), contrast: v('contrast') };
     },
     times: () => [...TIMES_OF_DAY],
@@ -647,9 +708,9 @@ export class Kit {
     exposure: (opts: { shot?: string; band?: [number, number] } = {}) => {
       this.needHands('look.exposure()');
       only('look.exposure', opts, ['shot', 'band']);
-      const band = opts.band ?? [0.35, 0.5];
-      if (!Array.isArray(band) || band.length !== 2 || !(num(band[0], 'band low') >= 0) || !(num(band[1], 'band high') <= 1) || band[0] >= band[1] - 0.04) fail('look.exposure: band must be [low, high] mean luminance with 0 <= low, high <= 1 and at least 0.04 apart, such as [0.35, 0.5]');
-      if (opts.shot !== undefined && typeof opts.shot !== 'string') fail('look.exposure: shot must be a camera name');
+      let band = opts.band ?? [0.35, 0.5];
+      if (!Array.isArray(band) || band.length !== 2 || !(num(band[0], 'band low') >= 0) || !(num(band[1], 'band high') <= 1) || band[0] >= band[1] - 0.04) { mended('look.exposure: band is [low, high] mean luminance with 0 <= low, high <= 1 and at least 0.04 apart; [0.35, 0.5] is used'); band = [0.35, 0.5]; }
+      if (opts.shot !== undefined && typeof opts.shot !== 'string') opts = { ...opts, shot: undefined };
       this.exposures.push({ shot: opts.shot ?? null, band: [band[0], band[1]] });
     },
   };
@@ -710,23 +771,19 @@ export class Kit {
   shot = (name: string, opts: { subject?: THREE.Object3D | string | (THREE.Object3D | string)[]; framing?: Framing; fill?: number; lens?: number; front?: Axis; from?: { side?: number; height?: number } } = {}): THREE.PerspectiveCamera => {
     this.needHands('shot()');
     if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9._~-]{0,39}$/.test(name)) fail(`shot "${name}": use a short lowercase name`);
-    if (this.arm.cameras.has(name)) fail(`shot "${name}": a camera with that name is already registered: picture(), shot() and arm.camera() each make one, so keep only one of them for "${name}" (with a reference picture, picture())`);
-    only(`shot "${name}"`, opts, ['subject', 'framing', 'fill', 'lens', 'front', 'from']);
-    const front = opts.front ?? '+z';
-    if (!['+x', '-x', '+z', '-z'].includes(front)) fail(`shot "${name}": front is the subject's own axis it faces along: '+z' (default), '-z', '+x' or '-x'; got "${front}"`);
-    const framing = opts.framing ?? 'three-quarter';
-    if (!FRAMINGS[framing]) fail(`shot "${name}": unknown framing "${framing}"; use ${Object.keys(FRAMINGS).join(', ')}`);
-    const fill = opts.fill === undefined ? 0.6 : num(opts.fill, `shot "${name}" fill`);
-    if (fill < 0.05 || fill > 0.95) fail(`shot "${name}": fill is the share of the frame the subject spans, 0.05 to 0.95; got ${fill}`);
-    const lens = opts.lens === undefined ? 35 : num(opts.lens, `shot "${name}" lens`);
-    if (lens < 10 || lens > 300) fail(`shot "${name}": lens is a full-frame focal length in mm, 10 to 300; got ${lens}`);
-    const list = opts.subject === undefined ? null : (Array.isArray(opts.subject) ? opts.subject : [opts.subject]);
-    if (list) for (const o of list) if (!(o instanceof THREE.Object3D) && typeof o !== 'string') fail(`shot "${name}": subject must be parts, assemblies or their ids`);
+    this.oneCamera('shot', name);
+    opts = only(`shot "${name}"`, opts, ['subject', 'framing', 'fill', 'lens', 'front', 'from']);
+    const front = opts.front === undefined ? '+z' : oneOf(`shot "${name}"`, "front (the subject's own axis it faces along)", /^[xz]$/.test(opts.front) ? `+${opts.front}` : opts.front, ['+z', '-z', '+x', '-x'] as const);
+    const framing = opts.framing === undefined ? 'three-quarter' : oneOf(`shot "${name}"`, 'framing', opts.framing, Object.keys(FRAMINGS) as Framing[]);
+    const fill = opts.fill === undefined ? 0.6 : within(typeof opts.fill === 'number' && opts.fill > 1 && opts.fill <= 100 ? opts.fill / 100 : opts.fill, `shot "${name}" fill (the share of the frame the subject spans)`, 0.05, 0.95);
+    const lens = opts.lens === undefined ? 35 : within(opts.lens, `shot "${name}" lens (a full-frame focal length in mm)`, 10, 300);
+    const asked = opts.subject === undefined ? null : (Array.isArray(opts.subject) ? (opts.subject as unknown[]).flat(2) : [opts.subject]) as (THREE.Object3D | string)[], good = asked?.filter(o => o instanceof THREE.Object3D || typeof o === 'string') ?? null; if (asked && good!.length < asked.length) mended(`shot "${name}": the subject is parts, assemblies or their ids; ${asked.length - good!.length} of what was given is none of these and is left out`);
+    const list = good?.length ? good : null;
     const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100); camera.name = name;
     let from: ShotSpec['from'];
     if (opts.from !== undefined) {
       only(`shot "${name}" from`, opts.from, ['side', 'height']);
-      const angle = (k: 'side' | 'height', lo: number, hi: number) => { const v = opts.from![k]; if (v === undefined) return undefined; num(v, `shot "${name}" from.${k}`); return v >= lo && v <= hi ? v : fail(`shot "${name}": from.${k} is in degrees, ${lo} to ${hi}; got ${v}`); };
+      const angle = (k: 'side' | 'height', lo: number, hi: number) => { const v = opts.from![k]; if (v === undefined) return undefined; return within(v, `shot "${name}" from.${k} (degrees)`, lo, hi); };
       from = { side: angle('side', -180, 180), height: angle('height', -30, 89) };
     }
     const spec: ShotSpec = { name, camera, subject: list, framing, fill, lens, front, ...(from ? { from } : {}) };
@@ -1053,7 +1110,7 @@ const LOOKS: Record<string, { tone: THREE.ToneMapping; exposure: number; backgro
   night: { tone: THREE.AgXToneMapping, exposure: 1.2, background: 0x0b0f1a, hemi: [0x5a6a9a, 0x101018, 0.6], key: [0xbfd0ff, 1.2, [-3, 6, -2]] },
 };
 function applyLook(arm: Arm, name: string): void {
-  const l = LOOKS[name] ?? fail(`unknown look preset "${name}"; use one of ${Object.keys(LOOKS).join(', ')}`);
+  let l = LOOKS[name]; if (!l) { const like = nearest(String(name), Object.keys(LOOKS)) ?? Object.keys(LOOKS)[0]; mended(`look.preset: there is no "${String(name).slice(0, 40)}"; "${like}" is used (there are ${Object.keys(LOOKS).join(', ')})`); l = LOOKS[like]; }
   arm.renderer.toneMapping = l.tone; arm.renderer.toneMappingExposure = l.exposure;
   arm.scene.background = new THREE.Color(l.background);
   for (const o of [...arm.scene.children]) if (o.userData.armatureLook) arm.scene.remove(o);

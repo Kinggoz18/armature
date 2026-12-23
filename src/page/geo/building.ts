@@ -3,6 +3,7 @@
 // every weaker builder made a house as a closed box with a slab on it, and a window as a dark sticker.
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices, toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mended, brief } from '../mend.ts';
 import { fail, num, size, options, oneOf, stamp } from './check.ts';
 
 /** A hole in a wall: x is its middle along the wall from the wall's middle, y its bottom above the wall's foot (0 for a door). */
@@ -13,12 +14,12 @@ export interface RoofOptions { width: number; depth: number; rise: number; over?
 const SEGMENTS = 12;
 function openings(w: string, list: unknown): Opening[] {
   if (list === undefined) return [];
-  if (!Array.isArray(list) || list.length > 200) fail(`${w}: openings is a list of up to 200 { x, y, width, height }`);
-  return (list as Opening[]).map((q, i) => {
-    const at = `${w} openings[${i}]`, o = options<Opening>(at, q, ['x', 'y', 'width', 'height', 'arch', 'bars', 'sill']);
-    size(at, 'width', o.width); size(at, 'height', o.height); if (o.arch && o.height < o.width / 2) fail(`${at}: an arch is as high as half its width at least`);
-    if (o.bars !== undefined && !(Array.isArray(o.bars) && o.bars.length === 2 && o.bars.every(n => Number.isInteger(n) && n >= 1 && n <= 40))) fail(`${at}: bars is [panes across, panes up], such as [2, 3]`);
-    return { ...o, x: num(at, 'x', o.x, -1000, 1000, 'm'), y: o.y === undefined ? 0 : num(at, 'y', o.y, 0, 1000, 'm') };
+  if (!Array.isArray(list)) fail(`${w}: openings is a list of up to 200 { x, y, width, height }`);
+  return (list as Opening[]).filter(Boolean).slice(0, 200).map((q, i) => {
+    const at = `${w} openings[${i}]`, o = { ...options<Opening>(at, q, ['x', 'y', 'width', 'height', 'arch', 'bars', 'sill']) };
+    o.width = size(at, 'width', o.width); o.height = size(at, 'height', o.height); if (o.arch && o.height < o.width / 2) { mended(`${at}: an arch is as high as half its width at least; this one, ${brief(o.width)} by ${brief(o.height)} m, is made square`); o.arch = false; }
+    if (o.bars !== undefined) { const b = o.bars as unknown, two = typeof b === 'number' ? [b, b] : Array.isArray(b) && b.length >= 2 ? [Number(b[0]), Number(b[1])] : [2, 2]; o.bars = two.map(n => Math.max(1, Math.min(40, Math.round(Number.isFinite(n) ? n : 2)))) as [number, number]; }
+    return { ...o, x: o.x === undefined ? 0 : num(at, 'x', o.x, -1000, 1000, 'm'), y: o.y === undefined ? 0 : num(at, 'y', o.y, 0, 1000, 'm') };
   });
 }
 /** The outline of an opening, anticlockwise from its bottom left. */
@@ -34,11 +35,17 @@ export function buildings(seed: number) {
   /** A wall standing on y = 0, its middle at the origin, its outer face towards +Z, with holes right through it. */
   const wall = (spec: WallOptions): THREE.BufferGeometry => {
     const w = 'geo.wall', o = options<WallOptions>(w, spec, ['width', 'height', 'thick', 'openings', 'gable']), W = size(w, 'width', o.width), H = size(w, 'height', o.height), T = o.thick === undefined ? 0.25 : size(w, 'thick', o.thick), G = o.gable === undefined ? 0 : num(w, 'gable', o.gable, 0, 1000, 'm');
-    const list = openings(w, o.openings).sort((a, b) => a.x - b.x), top = (x: number) => H + G * (1 - Math.min(1, Math.abs(x) / (W / 2)));
-    list.forEach((q, i) => {
-      if (q.x - q.width / 2 < -W / 2 + 0.01 || q.x + q.width / 2 > W / 2 - 0.01 || q.y! + q.height > Math.min(top(q.x - q.width / 2), top(q.x + q.width / 2)) - 0.01) fail(`${w}: the opening at x ${q.x} (${q.width} by ${q.height} m, bottom at ${q.y}) does not fit in a wall ${W} m wide and ${H} m high; x is from the wall's middle and y from its foot`);
-      for (const p of list.slice(i + 1)) if (p.x - p.width / 2 < q.x + q.width / 2 + 0.01 && p.y! < q.y! + q.height + 0.01 && q.y! < p.y! + p.height + 0.01) fail(`${w}: the openings at x ${q.x} and x ${p.x} overlap`);
-    });
+    const top = (x: number) => H + G * (1 - Math.min(1, Math.abs(x) / (W / 2))), list: Opening[] = [];
+    // An opening that reaches out of the wall is moved in, or made smaller; one that cuts another is left out.
+    for (const q0 of openings(w, o.openings).sort((a, b) => a.x - b.x)) {
+      const q = { ...q0 }, fits = () => q.x - q.width / 2 >= -W / 2 + 0.01 && q.x + q.width / 2 <= W / 2 - 0.01 && q.y! + q.height <= Math.min(top(q.x - q.width / 2), top(q.x + q.width / 2)) - 0.01, said = `${w}: the opening at x ${brief(q.x)} (${brief(q.width)} by ${brief(q.height)} m, bottom at ${brief(q.y!)}) does not fit in a wall ${brief(W)} m wide and ${brief(H)} m high (x is from the wall's middle, y from its foot)`;
+      if (!fits()) {
+        q.width = Math.min(q.width, W - 0.04); const side = (W - q.width) / 2 - 0.011; q.x = Math.max(-side, Math.min(side, q.x)); const roomUp = Math.min(top(q.x - q.width / 2), top(q.x + q.width / 2)) - 0.011; if (q.y! + q.height > roomUp) { q.height = Math.min(q.height, Math.max(0.05, roomUp - 0.02)); if (q.y! > 0.001) q.y = Math.max(0.01, Math.min(q.y!, roomUp - q.height)); } if (q.arch && q.height < q.width / 2) q.arch = false;
+        if (!fits() || q.width < 0.05) { mended(`${said}; it is left out`); continue; } mended(`${said}; it is made ${brief(q.width)} by ${brief(q.height)} m at x ${brief(q.x)}, y ${brief(q.y!)}`);
+      }
+      if (list.some(p => p.x - p.width / 2 < q.x + q.width / 2 + 0.01 && q.x - q.width / 2 < p.x + p.width / 2 + 0.01 && p.y! < q.y! + q.height + 0.01 && q.y! < p.y! + p.height + 0.01)) { mended(`${w}: the opening at x ${brief(q.x)} cuts another one; it is left out`); continue; }
+      list.push(q);
+    }
     // A door is a notch in the wall's outline, a window a hole in it.
     const s = new THREE.Shape(); s.moveTo(-W / 2, 0);
     for (const q of list) if (q.y! <= 0.001) { const p = outline(q); s.lineTo(p[0][0], 0); for (let i = p.length - 1; i >= 1; i--) s.lineTo(p[i][0], i === 1 ? 0 : p[i][1]); }
@@ -48,9 +55,9 @@ export function buildings(seed: number) {
   };
   /** Frames, glazing bars and sills for the same openings, in one geometry, to stand with the wall. */
   const frames = (list: Opening[], opts?: { bar?: number; depth?: number; thick?: number }): THREE.BufferGeometry => {
-    const w = 'geo.frames', o = options<{ bar?: number; depth?: number; thick?: number }>(w, opts, ['bar', 'depth', 'thick']), bar = o.bar === undefined ? 0.06 : size(w, 'bar', o.bar), D = o.depth === undefined ? 0.1 : size(w, 'depth', o.depth), T = o.thick === undefined ? 0.25 : size(w, 'thick', o.thick), out: THREE.BufferGeometry[] = [], qs = openings(w, list); if (!qs.length) fail(`${w}: give the list of openings the wall has`);
+    const w = 'geo.frames', o = options<{ bar?: number; depth?: number; thick?: number }>(w, opts, ['bar', 'depth', 'thick']), asked = o.bar === undefined ? 0.06 : size(w, 'bar', o.bar), D = o.depth === undefined ? 0.1 : size(w, 'depth', o.depth), T = o.thick === undefined ? 0.25 : size(w, 'thick', o.thick), out: THREE.BufferGeometry[] = [], qs = openings(w, list); if (!qs.length) fail(`${w}: give the list of openings the wall has`);
     for (const q of qs) {
-      if (q.width < bar * 2.5 || q.height < bar * 2.5) fail(`${w}: a bar of ${bar} m is too thick for an opening ${q.width} by ${q.height} m`);
+      const bar = Math.min(asked, q.width / 3, q.height / 3); if (bar < asked) mended(`${w}: a bar of ${brief(asked)} m is too thick for an opening ${brief(q.width)} by ${brief(q.height)} m; ${brief(bar)} m is used there`);
       // The rim reaches a centimetre into the wall, so nothing shows between them.
       const s = new THREE.Shape(outline(q, 0.01).map(p => new THREE.Vector2(...p))), inner = { ...q, width: q.width - 2 * bar, height: q.height - bar - (q.y! > 0.001 ? bar : 0), y: q.y! + (q.y! > 0.001 ? bar : 0) };
       if (inner.y > 0.001) s.holes.push(new THREE.Path(outline(inner).reverse().map(p => new THREE.Vector2(...p))));
@@ -60,7 +67,7 @@ export function buildings(seed: number) {
       for (let j = 1; j < ny; j++) out.push(block(q.width, thin, D * 0.58, q.x, q.y! + ((q.arch ? q.height - r : q.height) * j) / ny, 0));
       if (q.sill ?? q.y! > 0.3) out.push(block(q.width + 0.16, 0.06, T / 2 + 0.1, q.x, q.y! - 0.02, T / 4 + 0.05));
     }
-    return stamp(joined(out, w), 'frames', { openings: qs.length, bar }, seed);
+    return stamp(joined(out, w), 'frames', { openings: qs.length, bar: asked }, seed);
   };
   /** The glass (or a board, a screen, a curtain) that fills the same openings. */
   const panes = (list: Opening[], opts?: { thick?: number; z?: number }): THREE.BufferGeometry => {
@@ -69,12 +76,13 @@ export function buildings(seed: number) {
   };
   /** A roof over a plan width by depth, resting on walls whose tops are at y = 0, tiled in relief. */
   const roof = (spec: RoofOptions): THREE.BufferGeometry => {
-    const w = 'geo.roof', o = options<RoofOptions>(w, spec, ['width', 'depth', 'rise', 'over', 'kind', 'top', 'curve', 'lift', 'thick', 'tile']), kind = o.kind === undefined ? 'gable' : oneOf(w, 'kind', o.kind, ['gable', 'hip', 'round'] as const);
+    const w = 'geo.roof', o = { ...options<RoofOptions>(w, spec, ['width', 'depth', 'rise', 'over', 'kind', 'top', 'curve', 'lift', 'thick', 'tile']) }, kind = o.kind === undefined ? 'gable' : oneOf(w, 'kind', o.kind, ['gable', 'hip', 'round'] as const);
     const over = o.over === undefined ? 0.45 : num(w, 'over', o.over, 0, 20, 'm'), W = size(w, 'width', o.width), D = size(w, 'depth', o.depth), up = size(w, 'rise', o.rise), curve = o.curve === undefined ? 0 : num(w, 'curve', o.curve, 0, 1), lift = o.lift === undefined ? 0 : num(w, 'lift', o.lift, 0, 10, 'm'), T = o.thick === undefined ? Math.min(0.14, up / 4) : size(w, 'thick', o.thick);
     const hw = W / 2 + over, hd = D / 2 + over, bend = (v: number) => (curve ? (1 - curve) * v + curve * v ** 2.2 : v); let tile = o.tile === undefined ? 0.28 : num(w, 'tile', o.tile, 0, 20, 'm');
-    if (o.top !== undefined && (!Array.isArray(o.top) || o.top.length !== 2 || o.top.some(v => !(typeof v === 'number' && v >= 0)))) fail(`${w}: top is [width, depth] of the opening the roof stops at (the storey that rises through it)`);
-    if (o.top && kind === 'gable') fail(`${w}: a gable roof ends in a ridge; top is for hip and round roofs`);
-    if (o.top && (o.top[0] >= 2 * hw || o.top[1] >= 2 * hd)) fail(`${w}: top must be smaller than the eaves (${2 * hw} by ${2 * hd} m)`);
+    if (typeof (o.top as unknown) === 'number') o.top = [o.top as unknown as number, o.top as unknown as number];
+    if (o.top !== undefined && (!Array.isArray(o.top) || o.top.length !== 2 || o.top.some(v => !(typeof v === 'number' && v >= 0)))) { mended(`${w}: top is [width, depth] of the opening the roof stops at (the storey that rises through it); what was given is left out`); delete o.top; }
+    if (o.top && kind === 'gable') { mended(`${w}: a gable roof ends in a ridge; top is for hip and round roofs, and is left out`); delete o.top; }
+    if (o.top && (o.top[0] >= 2 * hw * 0.95 || o.top[1] >= 2 * hd * 0.95)) { const was = o.top; o.top = [Math.min(was[0], hw * 1.7), Math.min(was[1], hd * 1.7)]; mended(`${w}: top ${was.map(brief).join(' by ')} m is not smaller than the eaves (${brief(2 * hw)} by ${brief(2 * hd)} m); ${o.top.map(brief).join(' by ')} m is used`); }
     // Where the slopes end: a ridge along the longer side, a point, or an opening.
     const tw = o.top ? o.top[0] / 2 : kind === 'round' ? 0 : kind === 'gable' ? hw : Math.max(0, hw - hd), td = o.top ? o.top[1] / 2 : kind === 'round' ? 0 : kind === 'gable' ? 0 : Math.max(0, hd - hw);
     const run = kind === 'gable' ? hd : Math.max(hd - td, hw - tw), at = Math.min(0.8, over / (kind === 'gable' ? hd : Math.min(hd - td, hw - tw))), rise = up / (1 - bend(at)), slope = Math.hypot(run, rise), around = kind === 'round' ? Math.PI * (hw + hd) : kind === 'gable' ? 4 * hw : 4 * (hw + hd);

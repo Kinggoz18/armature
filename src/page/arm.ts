@@ -3,6 +3,7 @@
 // The harness owns the renderer, the clock and the scene root, so everything a program
 // builds can be measured and replayed.
 import * as THREE from 'three';
+import { mended } from './mend.ts';
 import { Kit } from './sdk.ts';
 
 import { guardKit } from './guard.ts';
@@ -144,8 +145,11 @@ export class Arm {
   }
 
   private except(gate: string, objs: (THREE.Object3D | string)[], reason: string): void {
-    if (!reason || !reason.trim()) throw new Error(`allow.${gate}: a reason is required`);
-    this.exceptions.push({ gate, targets: objs, reason });
+    // A list where one thing is meant stands for each of its things.
+    const each = objs.map(o => (Array.isArray(o) ? (o as unknown[]).flat(3) : [o]).filter((x): x is THREE.Object3D | string => typeof x === 'string' || (x as THREE.Object3D | undefined)?.isObject3D === true));
+    if (each.some(l => !l.length)) { mended(`arm.allow (${gate}): it takes parts, assemblies or their ids, and then a reason; one that names nothing is left out`); return; }
+    if (typeof reason !== 'string' || !reason.trim()) throw new Error(`allow.${gate}: a reason is required`);
+    for (const a of each[0].slice(0, 200)) if (each.length < 2) this.exceptions.push({ gate, targets: [a], reason }); else for (const b of each[1].slice(0, 200)) this.exceptions.push({ gate, targets: [a, b], reason });
   }
 
   /** Exceptions with their targets resolved to ids, after the runtime has named every object. */

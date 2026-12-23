@@ -21,7 +21,9 @@ test('the line of a mistake is given, and a program that parses has none', async
 test('the report of a run says it, and common slips name what was meant', async () => {
   const s = (await host.harness()).session('syn'), run = async (body: string) => (await s.run(`export default async function (arm) {\n  const { part, geo, mat, shot, picture } = arm.sdk;\n  ${body}\n}`)).digest;
   assert.match((await s.run(STRAY)).digest, /FAIL runs +the program failed: SyntaxError: .*\. line 3 \(part\('a'/);
-  assert.match(await run("mat.surface('rubber');"), /"rubber" has no pattern; it is a preset: mat\.preset\('rubber'\)/);
-  assert.match(await run("geo.form([{ at: [0, 0, 0], size: [1, 1, 1], detail: {} }]);"), /detail belongs to the whole form, not to one mass/);
-  assert.match(await run("picture('hero', { horizon: 0.3 }); shot('hero', { subject: 'x' });"), /shot "hero": a camera with that name is already registered: .*keep only one/);
+  // Each is built as it was meant, and the report says what was put right.
+  const there = "part('x', geo.box(1, 1, 1), mat.pbr(), { at: [0, 0.5, 0], fixed: true }); ";
+  assert.match(await run(`${there}mat.surface('rubber');`), /put right: mat\.surface: "rubber" has no pattern; it is a preset, mat\.preset\('rubber'\), which is used/);
+  assert.match(await run(`${there}geo.form([{ at: [0, 0, 0], size: [1, 1, 1], detail: { amplitude: 0.01, scale: 5 } }]);`), /put right: geo\.form mass 1: detail belongs to the whole form/);
+  assert.match(await run(`${there}picture('hero', { horizon: 0.3 }); shot('hero', { subject: 'x' });`), /put right: shot "hero": a camera with that name was made before, by shot\(\), picture\(\) or arm\.camera\(\); this one takes its place/);
 });

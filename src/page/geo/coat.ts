@@ -1,0 +1,104 @@
+// Coats: what grows on a skin. A form with a hair or feather surface was painted with a picture of hair, and read as a toy at any
+// distance; what makes an animal look alive is thousands of strands that follow the body, and no small model writes those. Here the skin
+// itself says how they lie: they run away from the front of the animal, over the head, down the neck, along the back and down the legs
+// (the way the distance grows, walked along the skin), are short on the face and on thin limbs and long on the trunk, and have the colour
+// the skin has where they stand. Any form will do; nothing here knows what animal it is.
+import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import { fail, geometry, int, num, options, vec3 } from './check.ts';
+import { seeded } from './noise.ts';
+
+export type CoatKind = 'fur' | 'feathers';
+export interface CoatOptions {
+  /** Longest strand, in metres (default: from how thick the body is). */
+  length?: number;
+  /** How many strands (default: from the area and the length, at most 60,000). */
+  count?: number;
+  /** How far they stand off the skin, 0 (flat) to 1. */
+  lift?: number;
+  /** Where the coat runs from: the nose or the bill (default: the foremost point, +Z). */
+  from?: [number, number, number];
+  /** How much the tones differ from strand to strand, 0 to 1. */
+  vary?: number;
+  /** Places without a coat, such as round an eye: a middle and a radius each. */
+  bare?: { at: [number, number, number]; r: number }[];
+}
+const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare'];
+const MOST = 60_000;
+
+/** The nearest first, for the walk over the skin. */
+class Heap {
+  private readonly ids: number[] = []; private readonly keys: Float64Array;
+  constructor(keys: Float64Array) { this.keys = keys; }
+  get size(): number { return this.ids.length; }
+  push(id: number): void { const a = this.ids, k = this.keys; a.push(id); let i = a.length - 1; while (i > 0) { const p = (i - 1) >> 1; if (k[a[p]] <= k[a[i]]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
+  pop(): number { const a = this.ids, k = this.keys, top = a[0], last = a.pop()!; if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && k[a[l]] < k[a[m]]) m = l; if (r < a.length && k[a[r]] < k[a[m]]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; }
+}
+
+/** How a coat lies on a skin: at every vertex which way it runs, how far that is from where it begins, and how thick the body is there. */
+export interface Lie { flow: Float32Array; away: Float64Array; furthest: number; thick: Float32Array; broad: number }
+export function lieOf(g: THREE.BufferGeometry, from?: [number, number, number]): Lie {
+  const P = g.getAttribute('position'), N = g.getAttribute('normal'), I = g.index!.array, n = P.count, tris = I.length / 3;
+  // Vertices in one place are one vertex: a seam in the mesh would stop the walk.
+  const same = new Map<string, number>(), id = new Int32Array(n); for (let i = 0; i < n; i++) { const k = `${Math.round(P.getX(i) * 2e4)},${Math.round(P.getY(i) * 2e4)},${Math.round(P.getZ(i) * 2e4)}`, h = same.get(k); if (h === undefined) { same.set(k, i); id[i] = i; } else id[i] = h; }
+  const degree = new Int32Array(n + 1); for (let t = 0; t < I.length; t++) degree[id[I[t]] + 1] += 2; for (let i = 0; i < n; i++) degree[i + 1] += degree[i];
+  const next = new Int32Array(degree[n]), fill = degree.slice(0, n); for (let t = 0; t < tris; t++) for (let e = 0; e < 3; e++) { const a = id[I[3 * t + e]], b = id[I[3 * t + (e + 1) % 3]], c = id[I[3 * t + (e + 2) % 3]]; next[fill[a]++] = b; next[fill[a]++] = c; }
+  const start = from ?? null; let source = 0, best = Infinity; for (let i = 0; i < n; i++) { const v = start ? Math.hypot(P.getX(i) - start[0], P.getY(i) - start[1], P.getZ(i) - start[2]) : -P.getZ(i); if (v < best) { best = v; source = id[i]; } }
+  const away = new Float64Array(n).fill(Infinity), heap = new Heap(away), done = new Uint8Array(n); away[source] = 0; heap.push(source); let furthest = 0;
+  while (heap.size) { const a = heap.pop(); if (done[a]) continue; done[a] = 1; furthest = Math.max(furthest, away[a]); const ax = P.getX(a), ay = P.getY(a), az = P.getZ(a); for (let e = degree[a]; e < degree[a + 1]; e++) { const b = next[e], d = away[a] + Math.hypot(P.getX(b) - ax, P.getY(b) - ay, P.getZ(b) - az); if (d < away[b] - 1e-12) { away[b] = d; heap.push(b); } } }
+  // Pieces that hang on nothing: straight away from the start.
+  const sx = P.getX(source), sy = P.getY(source), sz = P.getZ(source); for (let i = 0; i < n; i++) { if (id[i] !== i) continue; if (!Number.isFinite(away[i])) away[i] = Math.hypot(P.getX(i) - sx, P.getY(i) - sy, P.getZ(i) - sz) * 1.15; }
+  for (let i = 0; i < n; i++) away[i] = away[id[i]];
+  let flow = new Float32Array(3 * n); const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), u = new THREE.Vector3(), v = new THREE.Vector3(), w = new THREE.Vector3(), m = new THREE.Vector3(), d = new THREE.Vector3();
+  for (let t = 0; t < tris; t++) {
+    const i = I[3 * t], j = I[3 * t + 1], k = I[3 * t + 2]; a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, j); c.fromBufferAttribute(P, k); u.subVectors(b, a); v.subVectors(c, a); m.crossVectors(u, v); const area2 = m.lengthSq(); if (area2 < 1e-24) continue;
+    // The slope of the distance over this triangle.
+    d.set(0, 0, 0); d.addScaledVector(w.subVectors(c, b).cross(m).negate(), away[i]); d.addScaledVector(w.subVectors(a, c).cross(m).negate(), away[j]); d.addScaledVector(w.subVectors(b, a).cross(m).negate(), away[k]); d.multiplyScalar(1 / area2); const s = Math.sqrt(area2); for (const q of [id[i], id[j], id[k]]) { flow[3 * q] += d.x * s; flow[3 * q + 1] += d.y * s; flow[3 * q + 2] += d.z * s; }
+  }
+  const level = (f: Float32Array, weight: boolean) => { for (let i = 0; i < n; i++) { if (id[i] !== i) continue; m.fromBufferAttribute(N, i); d.set(f[3 * i], f[3 * i + 1], f[3 * i + 2]); if (weight) d.normalize().add(w.set(0, -0.34, 0)); d.addScaledVector(m, -d.dot(m)); if (d.lengthSq() < 1e-12) d.set(0, -1, 0).addScaledVector(m, m.y); d.normalize(); f[3 * i] = d.x; f[3 * i + 1] = d.y; f[3 * i + 2] = d.z; } };
+  level(flow, true);
+  for (let pass = 0; pass < 10; pass++) { const f = new Float32Array(3 * n); for (let i = 0; i < n; i++) { if (id[i] !== i) continue; let x = flow[3 * i] * 2, y = flow[3 * i + 1] * 2, z = flow[3 * i + 2] * 2; for (let e = degree[i]; e < degree[i + 1]; e++) { const q = 3 * next[e]; x += flow[q]; y += flow[q + 1]; z += flow[q + 2]; } f[3 * i] = x; f[3 * i + 1] = y; f[3 * i + 2] = z; } level(f, false); flow = f; }
+  for (let i = 0; i < n; i++) if (id[i] !== i) for (let k = 0; k < 3; k++) flow[3 * i + k] = flow[3 * id[i] + k];
+  // How thick the body is under each place: straight through to the other side.
+  const bvh = new MeshBVH(g.clone().setIndex(new THREE.BufferAttribute(new Uint32Array(I), 1))), ray = new THREE.Ray(), size = new THREE.Box3().setFromBufferAttribute(P as THREE.BufferAttribute).getSize(w).length(); let thick = new Float32Array(n);
+  for (let i = 0; i < n; i++) { if (id[i] !== i) continue; m.fromBufferAttribute(N, i); ray.origin.fromBufferAttribute(P, i).addScaledVector(m, -size * 1e-4); ray.direction.copy(m).negate(); const hit = bvh.raycastFirst(ray, THREE.DoubleSide); thick[i] = hit ? Math.min(hit.distance, size) : size * 0.05; }
+  for (let pass = 0; pass < 6; pass++) { const f = new Float32Array(n); for (let i = 0; i < n; i++) { if (id[i] !== i) continue; let s = thick[i] * 2, k = 2; for (let e = degree[i]; e < degree[i + 1]; e++) { s += thick[next[e]]; k++; } f[i] = s / k; } thick = f; }
+  for (let i = 0; i < n; i++) thick[i] = thick[id[i]];
+  const all = Array.from(thick).sort((p, q) => p - q); return { flow, away, furthest: furthest || 1, thick, broad: all[Math.floor(all.length * 0.85)] };
+}
+
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** The coat itself, as one geometry in the colours of the skin. */
+export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOptions, seed: number, where = 'geo.coat'): THREE.BufferGeometry {
+  options(where, opts as Record<string, unknown>, KNOWN); const g = target.index ? target : (() => { const c = target.clone(); c.setIndex(Array.from({ length: c.getAttribute('position').count }, (_, i) => i)); return c; })();
+  if (!g.getAttribute('normal')) g.computeVertexNormals();
+  const from = opts.from === undefined ? undefined : vec3(where, 'from', opts.from) as [number, number, number], lie = lieOf(g, from), P = g.getAttribute('position'), N = g.getAttribute('normal'), K = g.getAttribute('color'), I = g.index!.array, feathers = kind === 'feathers';
+  const longest = opts.length === undefined ? lie.broad * (feathers ? 0.24 : 0.2) : num(where, 'length', opts.length, 1e-4, 5), lift = opts.lift === undefined ? (feathers ? 0.1 : 0.3) : num(where, 'lift', opts.lift, 0, 1), vary = opts.vary === undefined ? (feathers ? 0.16 : 0.2) : num(where, 'vary', opts.vary, 0, 1), bare = (opts.bare ?? []).map((b, i) => ({ at: new THREE.Vector3(...(vec3(`${where} bare ${i + 1}`, 'at', b.at) as [number, number, number])), r: num(`${where} bare ${i + 1}`, 'r', b.r, 1e-5, 10) }));
+  const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tris = I.length / 3, sums = new Float64Array(tris); let area = 0;
+  for (let t = 0; t < tris; t++) { a.fromBufferAttribute(P, I[3 * t]); b.fromBufferAttribute(P, I[3 * t + 1]); c.fromBufferAttribute(P, I[3 * t + 2]); area += b.sub(a).cross(c.sub(a)).length() / 2; sums[t] = area; }
+  // Strands overlap several times over, or the skin shows between them.
+  const count = opts.count === undefined ? Math.min(MOST, Math.max(4000, Math.round((area / longest ** 2) * (feathers ? 26 : 210)))) : int(where, 'count', opts.count, 1, 200_000), rnd = seeded(seed ^ 0x5f3a);
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [], p = new THREE.Vector3(), n = new THREE.Vector3(), d = new THREE.Vector3(), side = new THREE.Vector3(), q = new THREE.Vector3(), t1 = new THREE.Vector3();
+  // Those furthest from the start come first and lie under those before them, as tiles do from the eaves up.
+  for (let s = 0; s < count; s++) {
+    const r = rnd() * area; let lo = 0, hi = tris - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (sums[m] < r) lo = m + 1; else hi = m; }
+    let u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const w = 1 - u - v, ids = [I[3 * lo], I[3 * lo + 1], I[3 * lo + 2]], W = [w, u, v]; p.set(0, 0, 0); n.set(0, 0, 0); d.set(0, 0, 0); let away = 0, thick = 0, R = 0, G = 0, B = 0;
+    for (let k = 0; k < 3; k++) { const i = ids[k], x = W[k]; p.addScaledVector(t1.fromBufferAttribute(P, i), x); n.addScaledVector(t1.fromBufferAttribute(N, i), x); d.x += lie.flow[3 * i] * x; d.y += lie.flow[3 * i + 1] * x; d.z += lie.flow[3 * i + 2] * x; away += lie.away[i] * x; thick += lie.thick[i] * x; if (K) { R += K.getX(i) * x; G += K.getY(i) * x; B += K.getZ(i) * x; } else { R += x; G += x; B += x; } }
+    if (bare.some(z => z.at.distanceToSquared(p) < z.r * z.r)) continue;
+    n.normalize(); d.addScaledVector(n, -d.dot(n)); if (d.lengthSq() < 1e-10) continue; d.normalize();
+    // Short on the face, growing towards the neck; short on what is thin.
+    const face = 0.16 + 0.84 * smooth(0.02, 0.26, away / lie.furthest), L = Math.min(longest, thick * (feathers ? 0.55 : 0.42)) * face * (0.72 + 0.56 * rnd()); if (L < longest * 0.02) continue;
+    const spread = feathers ? 0.16 : 0.3; d.x += (rnd() - 0.5) * spread; d.y += (rnd() - 0.5) * spread; d.z += (rnd() - 0.5) * spread; d.addScaledVector(n, -d.dot(n)).normalize(); side.crossVectors(d, n).normalize();
+    const W0 = feathers ? L * 0.46 : Math.max(L * 0.05, longest * 0.012), up = lift * (0.6 + 0.8 * rnd()) + (feathers ? 0.02 : 0.04), tone = 1 + (rnd() - 0.5) * 2 * vary, first = pos.length / 3;
+    const put = (along: number, across: number, high: number, shade: number, belly = 0) => { q.copy(p).addScaledVector(d, L * along).addScaledVector(side, across).addScaledVector(n, L * high - belly - L * 0.02); pos.push(q.x, q.y, q.z); t1.copy(n).addScaledVector(d, feathers ? 0.1 : 0.18).addScaledVector(side, feathers ? across / Math.max(W0, 1e-9) * 0.35 : 0).normalize(); nor.push(t1.x, t1.y, t1.z); col.push(R * tone * shade, G * tone * shade, B * tone * shade); };
+    if (feathers) {
+      // A feather: a rounded blade, a little hollow across, darker where the one above lies on it.
+      put(0, 0, 0, 0.62); for (const [f, wide, sh] of [[0.32, 0.9, 0.8], [0.68, 1, 1], [0.9, 0.62, 1.08]] as const) { put(f, -W0 * wide / 1, up * f, sh, W0 * 0.12); put(f, W0 * wide / 1, up * f, sh, W0 * 0.12); } put(1, 0, up, 1.14);
+      index.push(first, first + 2, first + 1); for (let k = 0; k < 2; k++) { const o = first + 1 + 2 * k; index.push(o, o + 1, o + 3, o, o + 3, o + 2); } index.push(first + 5, first + 6, first + 7);
+    } else { put(0, -W0, 0, 0.74); put(0, W0, 0, 0.74); put(0.55, -W0 * 0.7, up * 0.72, 1); put(0.55, W0 * 0.7, up * 0.72, 1); put(1, 0, up - 0.1, 1.2); index.push(first, first + 1, first + 3, first, first + 3, first + 2, first + 2, first + 3, first + 4); }
+
+  }
+  if (!index.length) fail(`${where}: nothing of the skin is left for a coat; check bare, length and count`);
+  const out = new THREE.BufferGeometry(); out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); out.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); out.setIndex(index); out.computeBoundingBox(); out.computeBoundingSphere(); return geometry(where, 'coat', out);
+}

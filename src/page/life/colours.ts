@@ -1,0 +1,75 @@
+// The colours of a body, by the names of its places. A model knows that a fox has a white chest and black socks; where in metres the chest
+// of a sitting animal is, it does not. The bones know. Edges are ragged as they are in a coat, and what is under the body is a little
+// lighter and what is above a little darker, as on nearly everything that lives.
+import * as THREE from 'three';
+import { fbm, seeded } from '../geo/noise.ts';
+import type { Bones, V3 } from './bones.ts';
+import type { Measures } from './head.ts';
+
+export const PLACES = ['back', 'sides', 'belly', 'chest', 'throat', 'neck', 'nape', 'rump', 'shoulders', 'thighs', 'legs', 'socks', 'feet', 'tail', 'tail-tip', 'tail-under', 'face', 'crown', 'forehead', 'bridge', 'muzzle', 'chin', 'cheeks', 'eyes', 'ears', 'ear-tips', 'ear-insides'] as const;
+export type Place = (typeof PLACES)[number];
+export const PATTERNS = ['stripes', 'spots', 'rosettes', 'patches', 'net', 'mottle', 'bands'] as const;
+export interface Pattern { kind: (typeof PATTERNS)[number]; color: string; /** How far one is from the next, as a share of the height. */ scale: number; /** How much of the ground they take, 0 to 1. */ amount: number; /** The places they are on; none for everywhere but the belly. */ on?: Place[] }
+export interface Colours { base: string; paint: Partial<Record<Place, string>>; patterns: Pattern[]; /** How much lighter below and darker above. */ shade: number }
+
+const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
+const lin = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation); return [k.r, k.g, k.b]; };
+/** How much a point of the skin belongs to each place, 0 to 1. */
+export type Belongs = (p: THREE.Vector3, n: THREE.Vector3) => Partial<Record<Place, number>> & { /** Along the body, round it and out along a limb, in metres: what a pattern runs by. */ along: number; round: number; under: number };
+
+/** Places on the trunk, the neck and the legs. */
+export function onBody(b: Bones, H: number, D: number, W: number): Belongs {
+  const seg = (p: THREE.Vector3, a: THREE.Vector3, c: THREE.Vector3) => { const d = c.clone().sub(a), t = Math.max(0, Math.min(1, p.clone().sub(a).dot(d) / Math.max(1e-12, d.lengthSq()))); return { t, d: a.clone().addScaledVector(d, t).distanceTo(p) }; }, T = b.build.legs.thick * H;
+  const hipToFront = b.legs[0].root.clone().setX(0).sub(b.hip).dot(b.ahead);
+  return (p, n) => {
+    let q = 0, near = Infinity; for (const l of b.legs) { const s = [seg(p, l.root, l.bend), seg(p, l.bend, l.ankle), seg(p, l.ankle, l.foot)]; s.forEach((x, i) => { const d = x.d / (i ? 1 : 1.5); if (d < near) { near = d; q = (i + x.t) / 3; } }); }
+    const rel = p.clone().sub(b.hip), a = rel.dot(b.ahead), h = rel.dot(b.up), s = a / hipToFront, side = Math.abs(p.x) / (W / 2);
+    let nk = Infinity, nt = 0; for (let i = 1; i < b.neck.length - 1; i++) { const x = seg(p, b.neck[i], b.neck[i + 1]); if (x.d < nk) { nk = x.d; nt = (i - 1 + x.t) / 2; } }
+    const leg = near < T * 2.4 ? smooth(0.3, 0.42, q) : 0, nr = b.build.neck.thick * H * 0.75, neck = (1 - leg) * smooth(0.04, 0.3, nt) * (nk < nr * 1.5 ? 1 : 0), trunk = 1 - Math.max(leg, neck), nu = n.dot(b.up), nf = n.dot(b.ahead), front = smooth(0.86, 1.06, s);
+    // The neck has a top and an underside of its own, however it is carried.
+    const nn = n.y * b.neckWay.z - n.z * b.neckWay.y;
+    return {
+      back: trunk * smooth(0.35, 0.8, nu), belly: trunk * smooth(0.15, 0.6, -nu) * (1 - front), sides: trunk * (1 - smooth(0.35, 0.8, Math.abs(nu))),
+      chest: Math.max(trunk * Math.max(front * smooth(-0.1, 0.5, nf - 0.25 * side), smooth(0.7, 0.95, s) * smooth(0.1, 0.55, -nu)), neck * (1 - nt) * smooth(-0.15, 0.45, n.z) * (1 - smooth(0.75, 1.15, side))),
+      throat: neck * smooth(0.05, 0.55, -nn), neck, nape: neck * smooth(0.35, 0.8, nn), rump: trunk * smooth(0.22, 0.02, s) * smooth(-0.3, 0.3, h / D + 0.4), shoulders: trunk * smooth(0.7, 0.86, s) * smooth(0.45, 0.8, side), thighs: (1 - leg) * smooth(0.36, 0.16, s) * smooth(0.5, 0.85, side) * smooth(0.25, -0.1, h / D),
+      legs: leg, socks: leg * smooth(0.5, 0.62, q), feet: leg * smooth(0.86, 0.92, q), along: leg > 0.5 ? (q - 0.33) * H * 1.1 : a, round: h, under: trunk * smooth(0, 0.7, -nu) + leg * 0.25,
+    };
+  };
+}
+/** Places on a head modelled about its skull, nose towards +Z; the ears stand above it. */
+export function onHead(m: Measures, stop: number, earTop: number): Belongs {
+  return (p, n) => {
+    const t = (p.z - 0.32 * m.skull) / Math.max(1e-6, m.nose - 0.32 * m.skull), x = Math.abs(p.x) / m.wx, y = p.y / m.hy, ear = p.z < 0.12 * m.skull ? smooth(0.92, 1.12, y + 0.35 * Math.max(0, x - 0.55)) : 0, face = 1 - ear, ex = Math.hypot((x - 0.62) / 0.42, (y - 0.12) / 0.36, (p.z / m.skull - 0.3) / 0.24);
+    return {
+      face, ears: ear, 'ear-tips': ear * smooth(0.55, 0.8, (p.y - m.hy) / Math.max(1e-6, earTop - m.hy)), 'ear-insides': 0, crown: face * smooth(0.45, 0.8, n.y) * smooth(0.2, -0.1, p.z / m.skull), forehead: face * smooth(0.25, 0.7, n.y) * smooth(-0.05, 0.2, p.z / m.skull) * smooth(0.12, -0.05, t), bridge: face * smooth(0.35, 0.75, n.y) * smooth(-0.1, 0.1, t),
+      muzzle: face * smooth(0.12, 0.42, t), chin: face * smooth(-0.3, -0.62, y - 0.16 * Math.max(0, t) + 0.12 * stop) * smooth(-0.35, -0.05, t + 0.2), cheeks: face * smooth(0.42, 0.72, x) * smooth(0.12, -0.2, y) * smooth(0.5, 0.15, t), eyes: face * smooth(1, 0.55, ex), throat: face * smooth(-0.45, -0.75, y) * smooth(0.1, -0.2, t), along: p.z, round: p.y, under: face * smooth(0.1, 0.7, -n.y),
+    };
+  };
+}
+
+/** The colour of the skin at every vertex, over the shading the form already has. */
+export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours, H: number, seed: number): void {
+  const P = g.getAttribute('position'), N = g.getAttribute('normal'), K = g.getAttribute('color') as THREE.BufferAttribute, base = lin(c.base), jag = fbm(seed + 31, 3), warp = fbm(seed + 77, 2), tone = fbm(seed + 5, 3), p = new THREE.Vector3(), n = new THREE.Vector3(), order = Object.entries(c.paint).filter(([, v]) => v !== undefined).map(([k, v]) => [k as Place, lin(v!)] as const);
+  // Places named first lie under those named later, and broad ones under narrow ones that sit on them.
+  const depth = (k: Place) => (['back', 'sides', 'belly', 'legs', 'tail', 'face', 'neck', 'ears'].includes(k) ? 0 : ['socks', 'chest', 'throat', 'muzzle', 'cheeks', 'crown', 'rump', 'shoulders', 'thighs', 'nape'].includes(k) ? 1 : 2); order.sort((a, b) => depth(a[0]) - depth(b[0]));
+  const cells = new Map<string, V3>(), rnd = seeded(seed + 900), points: V3[] = Array.from({ length: 512 }, () => [rnd(), rnd(), rnd()]), cell = (x: number, y: number, z: number): V3 => { const k = `${x},${y},${z}`, had = cells.get(k); if (had) return had; const h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0, q = points[h % 512], v: V3 = [x + q[0], y + q[1], z + q[2]]; cells.set(k, v); return v; };
+  const nearest = (x: number, y: number, z: number) => { let d1 = 9, d2 = 9; const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z); for (let i = -1; i < 2; i++) for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) { const q = cell(X + i, Y + j, Z + k), d = Math.hypot(q[0] - x, q[1] - y, q[2] - z); if (d < d1) { d2 = d1; d1 = d; } else if (d < d2) d2 = d; } return [d1, d2]; };
+  for (let i = 0; i < P.count; i++) {
+    p.fromBufferAttribute(P, i); n.fromBufferAttribute(N, i); const f = 26 / H, j = jag(p.x * f, p.y * f, p.z * f) * 0.035 * H, at = p.clone().addScaledVector(n, -j).add(new THREE.Vector3(j * 0.6, j, j * 0.8)), w = belongs(at, n), out: V3 = [...base] as V3;
+    const mix = (k: V3, t: number) => { for (let q = 0; q < 3; q++) out[q] += (k[q] - out[q]) * t; };
+    // The broad colours, then the pattern over them, then the small places, which a pattern leaves alone.
+    for (const [k, v] of order) { const t = depth(k) ? 0 : w[k] ?? 0; if (t > 0) mix(v, smooth(0.28, 0.62, t)); }
+    for (const s of c.patterns) {
+      const on = s.on?.length ? Math.max(...s.on.map(k => w[k] ?? 0)) : 1 - 0.9 * w.under; if (on < 0.02) continue; const k = 1 / (s.scale * H), wv = warp(p.x * k * 0.7, p.y * k * 0.7, p.z * k * 0.7); let t = 0;
+      if (s.kind === 'stripes' || s.kind === 'bands') { const u = w.along * k + wv * (s.kind === 'bands' ? 0.12 : 0.75) + (s.kind === 'stripes' ? 0.18 * Math.sin(p.y * k * 2.1) : 0), v = Math.abs((((u % 1) + 1) % 1) - 0.5) * 2, half = s.amount * (0.75 + 0.5 * warp(p.x * k * 2 + 9, p.y * k * 2, p.z * k * 2)); t = 1 - smooth(half - 0.12, half + 0.12, v); }
+      else if (s.kind === 'spots' || s.kind === 'rosettes') { const [d] = nearest(p.x * k + wv * 0.25, p.y * k, p.z * k), r = 0.26 + 0.34 * s.amount; t = s.kind === 'spots' ? 1 - smooth(r - 0.08, r + 0.05, d) : (1 - smooth(r, r + 0.09, d)) * smooth(r * 0.42, r * 0.6, d) * smooth(-0.42, -0.18, warp(p.x * k * 3, p.y * k * 3 + 5, p.z * k * 3)) + 0.32 * (1 - smooth(r * 0.42, r * 0.6, d)); }
+      else if (s.kind === 'patches') { const v = warp(p.x * k * 0.9 + 3, p.y * k * 0.9, p.z * k * 0.9); t = smooth(-0.03, 0.03, v - (0.5 - s.amount) * 0.9); }
+      else if (s.kind === 'net') { const [a, b] = nearest(p.x * k + wv * 0.15, p.y * k, p.z * k); t = 1 - smooth(0.1 + 0.25 * s.amount - 0.05, 0.1 + 0.25 * s.amount + 0.03, b - a); }
+      else t = smooth(0.1, 0.5, warp(p.x * k * 2, p.y * k * 2, p.z * k * 2) + s.amount - 0.5) * 0.7;
+      mix(lin(s.color), t * smooth(0.15, 0.6, on));
+    }
+    for (const [k, v] of order) { const t = depth(k) ? w[k] ?? 0 : 0; if (t > 0) mix(v, smooth(0.28, 0.62, t)); }
+    const light = 1 + c.shade * (0.3 * w.under - 0.22 * smooth(0.3, 0.95, n.y)) + 0.13 * tone(p.x * 9 / H, p.y * 9 / H, p.z * 9 / H); for (let q = 0; q < 3; q++) K.setComponent(i, q, Math.max(0, out[q] * light * K.getComponent(i, q)));
+  }
+  g.deleteAttribute('own'); g.userData.painted = true;
+}

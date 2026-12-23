@@ -1,6 +1,7 @@
 // Shared by every geo helper: argument checks that name the argument and
 // its range, the size limits that keep a program from asking for unbounded work, and provenance.
 import * as THREE from 'three';
+import { mended, brief, nearest, asPoint } from '../mend.ts';
 
 export const fail = (msg: string): never => { throw new Error(msg); };
 /** Sizes are metres. Nothing smaller than a tenth of a millimetre or larger than a kilometre. */
@@ -11,36 +12,43 @@ const show = (x: unknown) => (typeof x === 'number' ? String(x) : typeof x === '
 
 /** A finite number from lo to hi, or an error naming the argument and the range. */
 export function num(where: string, name: string, x: unknown, lo: number, hi: number, unit = ''): number {
-  if (typeof x !== 'number' || !Number.isFinite(x) || x < lo || x > hi) fail(`${where}: ${name} must be a number from ${lo} to ${hi}${unit ? ` ${unit}` : ''}, got ${show(x)}`);
-  return x as number;
+  if (typeof x !== 'number' || !Number.isFinite(x)) fail(`${where}: ${name} must be a number from ${lo} to ${hi}${unit ? ` ${unit}` : ''}, got ${show(x)}`);
+  const v = x as number, k = Math.max(lo, Math.min(hi, v)); if (k !== v) mended(`${where}: ${name} ${brief(v)} is outside ${lo} to ${hi}${unit ? ` ${unit}` : ''}; ${brief(k)} is used`);
+  return k;
 }
-export const size = (where: string, name: string, x: unknown): number => num(where, name, x, MIN_SIZE, MAX_SIZE, 'm');
+/** A size below nothing is the same size turned round. */
+export const size = (where: string, name: string, x: unknown): number => { if (typeof x === 'number' && x < 0 && x >= -MAX_SIZE) { mended(`${where}: ${name} is a size and was ${brief(x)}; ${brief(-x)} is used`); return Math.max(MIN_SIZE, -x); } return num(where, name, x, MIN_SIZE, MAX_SIZE, 'm'); };
 export function int(where: string, name: string, x: unknown, lo: number, hi: number): number {
-  if (!Number.isInteger(x) || (x as number) < lo || (x as number) > hi) fail(`${where}: ${name} must be a whole number from ${lo} to ${hi}, got ${show(x)}`);
-  return x as number;
+  if (typeof x !== 'number' || !Number.isFinite(x)) fail(`${where}: ${name} must be a whole number from ${lo} to ${hi}, got ${show(x)}`);
+  const v = x as number, k = Math.max(lo, Math.min(hi, Math.round(v))); if (k !== v) mended(`${where}: ${name} is a whole number from ${lo} to ${hi} and was ${brief(v)}; ${k} is used`);
+  return k;
 }
 export function oneOf<T extends string>(where: string, name: string, x: unknown, allowed: readonly T[]): T {
-  if (typeof x !== 'string' || !allowed.includes(x as T)) fail(`${where}: ${name} must be one of ${allowed.join(', ')}, got ${show(x)}`);
-  return x as T;
+  if (typeof x === 'string' && allowed.includes(x as T)) return x as T;
+  const near = typeof x === 'string' ? nearest(x, allowed) : null; if (!near) fail(`${where}: ${name} must be one of ${allowed.join(', ')}, got ${show(x)}`);
+  mended(`${where}: ${name} ${show(x)} is not one of its kinds; "${near}" is used`); return near as T;
 }
-/** Unknown option keys are errors, as everywhere in the SDK. */
+/** An option there is not is left out and said, as everywhere in the SDK. */
 export function options<T extends object>(where: string, opts: unknown, allowed: readonly string[]): T {
   if (opts === undefined) return {} as T;
-  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) fail(`${where}: options must be an object such as { ${allowed[0] ?? ''} }`);
-  for (const k of Object.keys(opts as object)) if (!allowed.includes(k)) fail(`${where}: unknown option "${k}"; ${allowed.length ? `use ${allowed.join(', ')}` : 'it takes no options'}`);
-  return opts as T;
+  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) { mended(`${where}: options are an object such as { ${allowed[0] ?? ''} }; ${show(opts)} was left out`); return {} as T; }
+  const over = Object.keys(opts as object).filter(k => !allowed.includes(k)); if (!over.length) return opts as T;
+  mended(`${where}: it has no option ${over.map(k => `"${k.slice(0, 30)}"`).join(', ')}, left out; ${allowed.length ? `it has ${allowed.join(', ')}` : 'it takes none'}`);
+  return Object.fromEntries(Object.entries(opts as object).filter(([k]) => allowed.includes(k))) as T;
 }
 /** A list of points, each `dims` finite numbers within ±MAX_SIZE. */
 export function points<P extends number[]>(where: string, name: string, x: unknown, dims: number, min: number, max = 4096): P[] {
   if (!Array.isArray(x) || x.length < min || x.length > max) fail(`${where}: ${name} must be a list of ${min} to ${max} [${'xyz'.slice(0, dims).split('').join(', ')}] points, got ${Array.isArray(x) ? `${x.length} points` : show(x)}`);
-  return (x as unknown[]).map((p, i) => {
-    if (!Array.isArray(p) || p.length !== dims) fail(`${where}: ${name}[${i}] must be ${dims} numbers, got ${show(p)}`);
-    return (p as unknown[]).map((v, k) => num(where, `${name}[${i}][${k}]`, v, -MAX_SIZE, MAX_SIZE, 'm')) as P;
+  return (x as unknown[]).map((raw, i) => {
+    let p = asPoint(raw, dims); if (!p) fail(`${where}: ${name}[${i}] must be ${dims} numbers, got ${show(raw)}`); p = p!;
+    if (p.length !== dims) { if (p.length < 2 || p.length > 4) fail(`${where}: ${name}[${i}] must be ${dims} numbers, got ${p.length}`); mended(`${where}: ${name}[${i}] has ${p.length} numbers and needs ${dims}; ${p.length > dims ? 'the first ones are used' : 'the last is taken as 0'}`); p = p.length > dims ? p.slice(0, dims) : [...p, 0, 0].slice(0, dims); }
+    return p.map((v, k) => num(where, `${name}[${i}][${k}]`, v, -MAX_SIZE, MAX_SIZE, 'm')) as P;
   });
 }
 export const vec3 = (where: string, name: string, x: unknown, lo = -MAX_SIZE, hi = MAX_SIZE): [number, number, number] => {
-  if (!Array.isArray(x) || x.length !== 3) fail(`${where}: ${name} must be [x, y, z], got ${show(x)}`);
-  return (x as unknown[]).map((v, k) => num(where, `${name}[${k}]`, v, lo, hi)) as [number, number, number];
+  const p = typeof x === 'number' ? [x, x, x] : asPoint(x); if (!p || p.length < 2 || p.length > 4) fail(`${where}: ${name} must be [x, y, z], got ${show(x)}`);
+  if (!Array.isArray(x) && typeof x === 'number') mended(`${where}: ${name} is [x, y, z] and was one number; it is used for all three`); else if (p!.length !== 3) mended(`${where}: ${name} is [x, y, z] and had ${p!.length} numbers`);
+  return [...p!, 0].slice(0, 3).map((v, k) => num(where, `${name}[${k}]`, v, lo, hi)) as [number, number, number];
 };
 export type Axis = 'x' | 'y' | 'z';
 export const AXES = ['x', 'y', 'z'] as const;
@@ -61,6 +69,12 @@ export function extent(g: THREE.BufferGeometry): { box: THREE.Box3; size: THREE.
 export function centre<G extends THREE.BufferGeometry>(g: G): G {
   g.computeBoundingBox(); const c = g.boundingBox!.getCenter(new THREE.Vector3());
   g.translate(-c.x, -c.y, -c.z); g.computeBoundingBox(); g.computeBoundingSphere(); return g;
+}
+
+/** What is there when nothing could be: a speck on the surface, too small to be seen, so that what the program does with it next still holds. */
+export function speck(on: THREE.BufferGeometry): THREE.BufferGeometry {
+  const P = on.getAttribute('position'), p = [P.getX(0), P.getY(0), P.getZ(0)], e = 2e-5, g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([...p, p[0] + e, p[1], p[2], p[0], p[1] + e, p[2]]), 3)); g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]), 3)); g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(6), 2)); g.setAttribute('color', new THREE.BufferAttribute(new Float32Array(9).fill(1), 3)); return g;
 }
 
 // ---------- provenance ----------

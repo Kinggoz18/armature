@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { LoftGeometry } from 'three/addons/geometries/LoftGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mended } from '../mend.ts';
 import { fail, num, size, int, oneOf, options, points, vec3, axis, geometry, triangles, centre, stamp, MAX_TRIANGLES, type Axis } from './check.ts';
 import { autoEdgeSegments, autoRadius, autoSegments } from './auto.ts';
 import { faceOutwards, consistent, weld, weldTolerance } from './mesh.ts';
@@ -63,7 +64,7 @@ function skin(sections: THREE.Vector3[][], o: { closed: boolean; capStart: boole
 export function primitives(seed: number) {
   const box = (w: number, h: number, d: number, opts?: { radius?: number; segments?: number }) => {
     const o = options<{ radius?: number; segments?: number }>('geo.box', opts, ['radius', 'segments']);
-    size('geo.box', 'w', w); size('geo.box', 'h', h); size('geo.box', 'd', d);
+    w = size('geo.box', 'w', w); h = size('geo.box', 'h', h); d = size('geo.box', 'd', d);
     const least = Math.min(w, h, d), radius = o.radius === undefined ? autoRadius(least) : Math.min(least / 2, num('geo.box', 'radius', o.radius, 0, 1e6, 'm'));
     const segments = radius === 0 ? 0 : o.segments === undefined ? autoEdgeSegments(radius, Math.max(w, h, d)) : int('geo.box', 'segments', o.segments, 1, 16);
     // RoundedBoxGeometry rounds inwards, so the box keeps its size; with no radius it is a plain box.
@@ -73,17 +74,17 @@ export function primitives(seed: number) {
 
   const lathe = (profile: P2[], opts?: { segments?: number; smooth?: boolean }) => {
     const o = options<{ segments?: number; smooth?: boolean }>('geo.lathe', opts, ['segments', 'smooth']);
-    const pts = points<P2>('geo.lathe', 'profile', profile, 2, 2, 512);
-    pts.forEach((p, i) => { if (p[0] < 0) fail(`geo.lathe: profile[${i}][0] is a radius and must be 0 or more, got ${p[0]}`); });
+    const pts = points<P2>('geo.lathe', 'profile', profile, 2, 2, 512).map(p => [Math.abs(p[0]), p[1]] as P2); if (profile.some(p => Array.isArray(p) && p[0] < 0)) mended('geo.lathe: the first number of a point is a radius, 0 or more; one below 0 is taken as the same without its sign');
     const widest = Math.max(...pts.map(p => p[0])); if (!(widest >= 1e-4)) fail('geo.lathe: the profile lies on the axis; give at least one radius of 0.0001 m or more');
-    if (o.smooth !== undefined && typeof o.smooth !== 'boolean') fail('geo.lathe: smooth must be true or false');
     const smooth = o.smooth !== false, segments = o.segments === undefined ? autoSegments(widest) : int('geo.lathe', 'segments', o.segments, 3, 256);
     return stamp(centre(revolve(pts, pts.map(() => !smooth), segments)), 'lathe', { points: pts.length, segments, smooth, radius: widest }, seed);
   };
 
-  const cylinder = (r: number, h: number, opts?: { segments?: number; edge?: number; edgeSegments?: number }) => {
-    const o = options<{ segments?: number; edge?: number; edgeSegments?: number }>('geo.cylinder', opts, ['segments', 'edge', 'edgeSegments']);
-    size('geo.cylinder', 'r', r); size('geo.cylinder', 'h', h);
+  const cylinder = (r: number, h: number, opts?: { segments?: number; edge?: number; edgeSegments?: number } | number, ...rest: unknown[]): THREE.BufferGeometry => {
+    const o = options<{ segments?: number; edge?: number; edgeSegments?: number }>('geo.cylinder', typeof opts === 'number' ? undefined : opts, ['segments', 'edge', 'edgeSegments']);
+    // Two radii first, as three.js has them, is a cylinder that narrows.
+    if (typeof opts === 'number') { const [top, bottom, tall, seg] = [r, h, opts, rest[0]]; mended('geo.cylinder is (r, h, { segments }); with two radii it is taken as geo.frustum(top, bottom, h)'); return frustum(top, bottom, tall, typeof seg === 'number' ? { segments: seg } : undefined); }
+    r = size('geo.cylinder', 'r', r); h = size('geo.cylinder', 'h', h);
     const least = Math.min(2 * r, h), edge = o.edge === undefined ? autoRadius(least) : num('geo.cylinder', 'edge', o.edge, 0, least / 2, 'm (half the smaller of the diameter and the height)');
     const segments = o.segments === undefined ? autoSegments(r) : int('geo.cylinder', 'segments', o.segments, 3, 256);
     const edgeSegments = edge === 0 ? 0 : o.edgeSegments === undefined ? autoEdgeSegments(edge, Math.max(2 * r, h)) : int('geo.cylinder', 'edgeSegments', o.edgeSegments, 1, 16);
@@ -104,9 +105,9 @@ export function primitives(seed: number) {
   };
   const extrude = (outline: P2[], depth: number, opts?: { bevel?: number; bevelSegments?: number; holes?: P2[][] }) => {
     const o = options<{ bevel?: number; bevelSegments?: number; holes?: P2[][] }>('geo.extrude', opts, ['bevel', 'bevelSegments', 'holes']);
-    const pts = outline2('geo.extrude', 'outline', outline); size('geo.extrude', 'depth', depth);
-    if (o.holes !== undefined && (!Array.isArray(o.holes) || o.holes.length > 64)) fail('geo.extrude: holes must be a list of at most 64 outlines');
-    const holes = (o.holes ?? []).map((hole, i) => outline2('geo.extrude', `holes[${i}]`, hole));
+    const pts = outline2('geo.extrude', 'outline', outline); depth = size('geo.extrude', 'depth', depth);
+    if (o.holes !== undefined && !Array.isArray(o.holes)) fail('geo.extrude: holes must be a list of at most 64 outlines');
+    const holes = (o.holes ?? []).slice(0, 64).map((hole, i) => outline2('geo.extrude', `holes[${i}]`, hole));
     const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]), least = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), depth);
     // With no bevel given, the edges are bevelled INWARDS, so the part measures exactly its outline
     // and depth. A bevel given by hand is three's own: it grows the part by that much on every side.
@@ -121,11 +122,11 @@ export function primitives(seed: number) {
 
   const sections3 = (where: string, x: unknown, closed: boolean): THREE.Vector3[][] => {
     if (!Array.isArray(x) || x.length < 2 || x.length > 256) fail(`${where}: sections must be a list of 2 to 256 sections, got ${Array.isArray(x) ? x.length : typeof x}`);
-    const out = (x as unknown[]).map((s, i) => points<P3>(where, `sections[${i}]`, s, 3, closed ? 3 : 2, 512).map(p => new THREE.Vector3(...p)));
-    out.forEach((s, i) => { if (s.length !== out[0].length) fail(`${where}: every section needs the same number of points; sections[0] has ${out[0].length} and sections[${i}] has ${s.length}`); });
-    return out;
+    const out = (x as unknown[]).map((s, i) => points<P3>(where, `sections[${i}]`, s, 3, closed ? 3 : 2, 512).map(p => new THREE.Vector3(...p))), most = Math.max(...out.map(s => s.length)); if (out.every(s => s.length === most)) return out;
+    mended(`${where}: the sections have ${[...new Set(out.map(s => s.length))].join(', ')} points, and every one needs the same number; the shorter ones are read at ${most} places`);
+    return out.map(s => (s.length === most ? s : (s.length === 2 ? new THREE.LineCurve3(s[0], s[1]) : new THREE.CatmullRomCurve3(s, closed, 'centripetal')).getPoints(closed ? most : most - 1).slice(0, most)));
   };
-  const flag = (where: string, name: string, x: unknown, fallback: boolean): boolean => (x === undefined ? fallback : typeof x === 'boolean' ? x : fail(`${where}: ${name} must be true or false`));
+  const flag = (where: string, name: string, x: unknown, fallback: boolean): boolean => (x === undefined ? fallback : typeof x === 'boolean' ? x : (mended(`${where}: ${name} is true or false`), !!x));
   const loft = (sections: P3[][], opts?: { closed?: boolean; capStart?: boolean; capEnd?: boolean }) => {
     const o = options<{ closed?: boolean; capStart?: boolean; capEnd?: boolean }>('geo.loft', opts, ['closed', 'capStart', 'capEnd']);
     const closed = flag('geo.loft', 'closed', o.closed, true), capStart = flag('geo.loft', 'capStart', o.capStart, true) && closed, capEnd = flag('geo.loft', 'capEnd', o.capEnd, true) && closed;
@@ -135,13 +136,13 @@ export function primitives(seed: number) {
 
   const sweep = (outline: P2[], path: P3[], opts?: { closed?: boolean; segments?: number; twist?: number }) => {
     const o = options<{ closed?: boolean; segments?: number; twist?: number }>('geo.sweep', opts, ['closed', 'segments', 'twist']);
-    const pts = outline2('geo.sweep', 'outline', outline), closed = flag('geo.sweep', 'closed', o.closed, false), way = points<P3>('geo.sweep', 'path', path, 3, closed ? 3 : 2, 256);
-    way.forEach((p, i) => { const q = way[(i + 1) % way.length]; if ((closed || i + 1 < way.length) && Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6) fail(`geo.sweep: path[${i}] and the next point are the same`); });
+    const pts = outline2('geo.sweep', 'outline', outline), closed = flag('geo.sweep', 'closed', o.closed, false), asked = points<P3>('geo.sweep', 'path', path, 3, closed ? 3 : 2, 256), same = (p: P3, q: P3) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) < 1e-6;
+    const way = asked.filter((p, i) => !i || !same(p, asked[i - 1])); if (closed && way.length > 3 && same(way[0], way[way.length - 1])) way.pop(); if (way.length < (closed ? 3 : 2)) fail('geo.sweep: the points of the path are all in one place');
     const twist = o.twist === undefined ? 0 : num('geo.sweep', 'twist', o.twist, -3600, 3600, 'degrees');
     // A straight path needs one step; a curved one twelve per span (a guess), more when it twists.
     const auto = way.length === 2 && !twist ? 1 : Math.min(256, Math.max(12, 12 * (way.length - (closed ? 0 : 1)), Math.ceil(Math.abs(twist) / 10)));
-    const segments = o.segments === undefined ? auto : int('geo.sweep', 'segments', o.segments, 1, 512);
-    if (pts.length * segments * 2 > MAX_TRIANGLES) fail(`geo.sweep: ${pts.length} outline points over ${segments} segments is more than ${MAX_TRIANGLES} triangles; use fewer of either`);
+    let segments = o.segments === undefined ? auto : int('geo.sweep', 'segments', o.segments, 1, 512);
+    if (pts.length * segments * 2 > MAX_TRIANGLES) { const fewer = Math.max(1, Math.floor(MAX_TRIANGLES / (pts.length * 2))); mended(`geo.sweep: ${pts.length} outline points over ${segments} segments is more than ${MAX_TRIANGLES.toLocaleString('en-US')} triangles; ${fewer} segments are used`); segments = fewer; }
     const curve = new THREE.CatmullRomCurve3(way.map(p => new THREE.Vector3(...p)), closed, 'centripetal'), frames = curve.computeFrenetFrames(segments, closed);
     const sections: THREE.Vector3[][] = [];
     for (let i = 0; i <= segments; i++) {
@@ -198,5 +199,35 @@ export function primitives(seed: number) {
     return stamp(merged, 'array', { count, offset: o.offset, radius: o.radius, axis: o.axis ?? (o.radius !== undefined ? 'y' : undefined) }, seed, [g]);
   };
 
-  return { box, cylinder, lathe, extrude, sweep, loft, offsetOutline, text, mirror, array };
+  /** Several geometries as one, for one material. Lists inside lists are fine; what one has and another lacks (colours, uv) is filled in. */
+  const merge = (...list: unknown[]) => {
+    const parts = (list.flat(Infinity) as (THREE.BufferGeometry | THREE.Mesh)[]).filter(Boolean).map(g => { if (!(g as THREE.Mesh).isMesh) return geometry('geo.merge', 'each part', g as THREE.BufferGeometry); const m = g as THREE.Mesh; m.updateWorldMatrix(true, false); return m.geometry.clone().applyMatrix4(m.matrixWorld); });
+    if (!parts.length) fail('geo.merge: give the geometries to join, for example geo.merge(a, b) or geo.merge(list)');
+    const coloured = parts.some(g => g.getAttribute('color')), ready = parts.map(g => {
+      const c = g.index ? g.toNonIndexed() : g.clone(); if (!c.getAttribute('normal')) c.computeVertexNormals(); const n = c.getAttribute('position').count, out = new THREE.BufferGeometry();
+      // Three numbers a colour and plain floats throughout: parts that differ in either could not be joined.
+      const copy = (name: string, size: number, empty: number) => { const a = c.getAttribute(name), v = new Float32Array(n * size).fill(empty); if (a) for (let i = 0; i < n; i++) for (let k = 0; k < Math.min(size, a.itemSize); k++) v[size * i + k] = a.getComponent(i, k); out.setAttribute(name, new THREE.BufferAttribute(v, size)); };
+      copy('position', 3, 0); copy('normal', 3, 0); copy('uv', 2, 0); if (coloured) copy('color', 3, 1); c.dispose(); return out;
+    });
+    const merged = mergeGeometries(ready, false) ?? fail('geo.merge: the parts could not be joined'); for (const g of ready) g.dispose(); merged.userData = {};
+    return stamp(merged, 'merge', { parts: parts.length }, seed, parts);
+  };
+  // Round things as every three.js programmer expects them, in metres and centred on themselves.
+  const ringed = (where: string, opts: unknown, r: number) => { const o = options<{ segments?: number; sides?: number }>(where, typeof opts === 'number' ? { segments: opts } : opts, ['segments', 'sides']); return { segments: o.segments === undefined ? autoSegments(r) : int(where, 'segments', o.segments, 3, 256), sides: o.sides === undefined ? undefined : int(where, 'sides', o.sides, 3, 128) }; };
+  const sphere = (r: number, opts?: { segments?: number } | number): THREE.BufferGeometry => { r = size('geo.sphere', 'r', r); const { segments } = ringed('geo.sphere', opts, r); return stamp(new THREE.SphereGeometry(r, segments, Math.max(3, Math.round(segments / 2))), 'sphere', { r, segments }, seed); };
+  const frustum = (top: number, bottom: number, h: number, opts?: { segments?: number } | number): THREE.BufferGeometry => { const w = 'geo.frustum', a = top === 0 ? 0 : size(w, 'top', top), b = bottom === 0 ? 0 : size(w, 'bottom', bottom); if (!a && !b) fail(`${w}: give the radius at the top, the radius at the bottom and the height; one of the radii has to be more than 0`); h = size(w, 'h', h); const { segments } = ringed(w, opts, Math.max(a, b)); return stamp(new THREE.CylinderGeometry(a, b, h, segments), 'frustum', { top: a, bottom: b, h, segments }, seed); };
+  const cone = (r: number, h: number, opts?: { segments?: number } | number): THREE.BufferGeometry => frustum(0, r, h, opts);
+  const capsule = (r: number, h: number, opts?: { segments?: number } | number): THREE.BufferGeometry => { r = size('geo.capsule', 'r', r); h = h === 0 ? 0 : size('geo.capsule', 'h', h); const { segments } = ringed('geo.capsule', opts, r); return stamp(new THREE.CapsuleGeometry(r, h, Math.max(4, Math.round(segments / 4)), segments), 'capsule', { r, h, segments }, seed); };
+  /** A ring standing in XY as three.js makes it: R from its middle to the middle of the bar, r the bar's own radius. */
+  const torus = (R: number, r: number, opts?: { segments?: number; sides?: number } | number): THREE.BufferGeometry => { R = size('geo.torus', 'R', R); r = size('geo.torus', 'r', r); const { segments, sides } = ringed('geo.torus', opts, R); return stamp(new THREE.TorusGeometry(R, r, sides ?? Math.max(8, Math.min(32, autoSegments(r))), segments), 'torus', { R, r, segments }, seed); };
+  /** A round bar along a path: a pipe, a handle, a wire frame. For hair and tails that thin out use geo.strands. */
+  const tube = (path: P3[] | THREE.Curve<THREE.Vector3>, r: number, opts?: { segments?: number; sides?: number; closed?: boolean } | number): THREE.BufferGeometry => {
+    const w = 'geo.tube', o = options<{ segments?: number; sides?: number; closed?: boolean }>(w, typeof opts === 'number' ? { segments: opts } : opts, ['segments', 'sides', 'closed']); r = size(w, 'r', r);
+    let c: THREE.Curve<THREE.Vector3>, n = 24; if (path instanceof THREE.Curve) c = path; else { const all = points<P3>(w, 'path', path, 3, 2, 400), way = all.filter((p, i) => !i || Math.hypot(p[0] - all[i - 1][0], p[1] - all[i - 1][1], p[2] - all[i - 1][2]) > 1e-6).map(p => new THREE.Vector3(...p)); if (way.length < 2) fail(`${w}: the points of the path are all in one place`); n = way.length; c = way.length > 2 ? new THREE.CatmullRomCurve3(way, o.closed === true, 'centripetal') : new THREE.LineCurve3(way[0], way[1]); }
+    const segments = o.segments === undefined ? (n === 2 ? 1 : Math.min(256, n * 10)) : int(w, 'segments', o.segments, 1, 512), sides = o.sides === undefined ? Math.max(8, Math.min(24, autoSegments(r))) : int(w, 'sides', o.sides, 3, 64), body = new THREE.TubeGeometry(c, segments, r, sides, o.closed === true); if (o.closed === true) return stamp(body, 'tube', { r, segments, sides }, seed);
+    // Closed at its ends, or one looks into it.
+    const ends = [0, 1].map(t => { const g = new THREE.CircleGeometry(r, sides), T = c.getTangentAt(t).multiplyScalar(t ? 1 : -1); return g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), T)).translate(...c.getPointAt(t).toArray()); });
+    const g = merge(body, ...ends); return stamp(g, 'tube', { r, segments, sides }, seed);
+  };
+  return { box, cylinder, lathe, extrude, sweep, loft, offsetOutline, text, mirror, array, merge, sphere, cone, frustum, capsule, torus, tube };
 }

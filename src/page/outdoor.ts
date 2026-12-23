@@ -4,6 +4,8 @@
 // each thing to the ground, and distance that reads as distance. None needs a file: the sky is painted on a
 // canvas from the run's seed, and the sun's shadow is fitted to whatever the scene holds each time that changes.
 import * as THREE from 'three';
+import { mended, nearest } from './mend.ts';
+import { num, options } from './geo/check.ts';
 import type { Arm } from './arm.ts';
 import { isBackdropMesh } from './sense.ts';
 
@@ -66,11 +68,12 @@ function sunDirection(azimuth: number, elevation: number): THREE.Vector3 {
 
 /** The haze ends in the colour the sky has at the horizon as it is shown, so ground that fades away leaves no line. */
 export function hazeToSky(o: Outdoor, level: number): void { o.fog?.color.set(seen(TIMES[o.time]).horizon).multiplyScalar(level); }
+const SAID_OF_TIME: Record<string, string> = { noon: 'day', midday: 'day', daytime: 'day', afternoon: 'day', sunny: 'day', clear: 'day', dawn: 'morning', sunrise: 'morning', sunset: 'golden', evening: 'golden', 'late afternoon': 'golden', 'golden hour': 'golden', 'golden-hour': 'golden', twilight: 'dusk', 'blue hour': 'dusk', midnight: 'night', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', foggy: 'overcast', rain: 'overcast', rainy: 'overcast', storm: 'overcast', stormy: 'overcast', winter: 'overcast' };
 export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) => never): Outdoor {
-  for (const k of Object.keys(opts ?? {})) if (!['time', 'sun', 'clouds', 'haze', 'shadows'].includes(k)) fail(`look.outdoor: unknown option "${k.slice(0, 40)}"; use time, sun, clouds, haze, shadows`);
-  const time = opts.time ?? 'day', t = TIMES[time] ?? fail(`look.outdoor: unknown time "${String(time).slice(0, 40)}"; use one of ${TIMES_OF_DAY.join(', ')}`);
-  const within = (name: string, v: unknown, lo: number, hi: number, d: number): number => { if (v === undefined) return d; if (typeof v !== 'number' || !(v >= lo && v <= hi)) fail(`look.outdoor: ${name} must be a number from ${lo} to ${hi}`); return v as number; };
-  if (opts.sun !== undefined && (typeof opts.sun !== 'object' || opts.sun === null)) fail('look.outdoor: sun is { azimuth, elevation } in degrees');
+  opts = { ...options<OutdoorOptions>('look.outdoor', opts ?? {}, ['time', 'sun', 'clouds', 'haze', 'shadows']) };
+  let time = opts.time ?? 'day'; if (!TIMES[time]) { const like = (SAID_OF_TIME[String(time).toLowerCase().trim()] ?? nearest(String(time), TIMES_OF_DAY) ?? fail(`look.outdoor: unknown time "${String(time).slice(0, 40)}"; use one of ${TIMES_OF_DAY.join(', ')}`)) as typeof time; mended(`look.outdoor: there is no time "${String(time).slice(0, 40)}"; "${like}" is used (the times are ${TIMES_OF_DAY.join(', ')})`); time = like; }
+  const t = TIMES[time], within = (name: string, v: unknown, lo: number, hi: number, d: number): number => (typeof v !== 'number' || !Number.isFinite(v) ? d : num('look.outdoor', name, v, lo, hi));
+  if (opts.sun !== undefined && (typeof opts.sun !== 'object' || opts.sun === null)) { mended('look.outdoor: sun is { azimuth, elevation } in degrees; what was given is left out'); delete opts.sun; }
   const azimuth = within('sun.azimuth', opts.sun?.azimuth, -360, 360, -40), elevation = within('sun.elevation', opts.sun?.elevation, 2, 90, t.elevation);
   const clouds = within('clouds', opts.clouds, 0, 1, time === 'overcast' ? 1 : 0.4), haze = within('haze', opts.haze, 0, 1, 0.3), shadows = opts.shadows !== false;
   // The outdoor light has a mark of its own: a light.rig declared beside it replaces a preset's lights, not the sun.

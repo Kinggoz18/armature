@@ -160,9 +160,9 @@ test('the work a program can ask for is bounded, and mistakes name the argument 
     out.finite = says(() => geo.bend(geo.box(1, 0.1, 0.1), { axis: 'w', angle: 90 }));`);
   assert.match(out.sdf, /^sdf: the shape is too large for edge 0\.004 m; give a larger edge or smaller bounds \(these bounds, .* m, fit an edge of [\d.]+ m or more\)$/);
   assert.ok(out.ms < 1000, `refused in ${out.ms} ms`); assert.ok(ms < 20000);
-  assert.equal(out.box, 'geo.box: w must be a number from 0.0001 to 1000 m, got -1');
-  assert.match(out.radius, /geo\.box: radius must be a number from 0 to/); assert.equal(out.held, 0.2);   // rounder than it can be is as round as it can be assert.match(out.option, /geo\.box: unknown option "bevel"; use radius, segments/);
-  assert.match(out.segments, /geo\.cylinder: segments must be a whole number from 3 to 256, got 2/); assert.match(out.raw, /the shape must come from sdf\.\*/);
+  // What is plainly meant is made all the same, and said: a size with a sign, a radius below nothing, an option there is not, too few segments.
+  for (const k of ['box', 'radius', 'option', 'segments']) assert.equal(out[k], 'no error', k); assert.equal(out.held, 0.2);   // rounder than it can be is as round as it can be
+  assert.match(out.raw, /the shape must come from sdf\.\*/);
   assert.match(out.open, /geo\.union: shape 2 is not a closed solid/); assert.match(out.outline, /outline must be a list of 3 to 2048/); assert.match(out.nan, /profile\[1\]\[0\] must be a number/);
   assert.match(out.apart, /geo\.intersect: nothing is left/); assert.match(out.many, /geo\.array: 500 copies of \d+ triangles is more than 400000/); assert.match(out.deep, /at most 256 operations, nested 24 deep/);
   assert.ok(out.bigTris > 34000 && out.bigTris <= 400000, `${out.bigTris} triangles`); assert.match(out.heavy, /geo\.hull: the shapes have \d+ triangles together; the limit is 400000/);
@@ -199,7 +199,7 @@ test('geo.round: a cube loses every crease; with a threshold, only edges that tu
   assert.equal(out.before, 0);                                  // the ridge's 30 degree turn was never a crease by the measure's 50
   assert.equal(top.length, 0, `the ridge is blended: ${JSON.stringify(top.slice(0, 4).map((c: number[]) => c.map(v => +v.toFixed(3))))}`); assert.ok(base.length > 0, 'the square corners keep their crease');
   assert.ok(out.house.creases.every((c: number[]) => c[6] > 50));
-  assert.match(out.small, /geo\.round: radius must be a number from 0\.000763 to 0\.0174 m for a part this size/);
+  assert.equal(out.small, 'no error');   // a radius the part has no room for is brought to one it has, and said
 });
 
 test('the round table is what the calibration script measures with the measure as it is now', () => {
@@ -300,19 +300,19 @@ test('part() finishes geo geometry, leaves shapes and raw geometry alone, and ad
     out.a = { same: pa.geometry === a, uv: !!pa.geometry.getAttribute('uv'), fin: pa.geometry.userData.armature.finished, tangent: !!pa.geometry.getAttribute('tangent') };
     out.raw = pr.geometry === raw && !raw.userData.armature; out.old = po.geometry === old && !old.userData.armature; out.skipped = !pn.geometry.userData.armature.finished;
     out.tangent = !!pt.geometry.getAttribute('tangent'); out.lod = { parent: ph.parent.type, name: ph.parent.name, levels: ph.parent.levels ? ph.parent.levels.length : 0, group: ph.parent.parent.name };
-    out.unknown = says(() => part('x', geo.box(1, 1, 1), undefined, { finsh: false }));
+    out.unknown = says(() => part('x', geo.box(1, 1, 1), undefined, { finsh: false, at: [9, 0.5, 0] }));
     arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));`;
   const plain = await inPage(body), { out, page, error } = await inPage(body, { profile: 'desktop-web', keep: true });
   assert.equal(error, undefined);
   assert.deepEqual([out.a.same, out.a.uv, out.a.fin.normals, out.a.fin.uv, out.a.tangent], [false, true, 'weighted', 'box', false]);
   assert.equal(out.raw, true); assert.equal(out.old, true); assert.equal(out.skipped, true); assert.equal(out.tangent, true);   // tangents only where a normal map will use them
-  assert.match(out.unknown, /unknown option "finsh"; use at, yaw, fixed, finish/);
+  assert.equal(out.unknown, 'no error');   // an option there is not is left out, and the report says so
   // With no profile and no tier a heavy part stays one mesh; with one it becomes the first level of a THREE.LOD inside its assembly.
   assert.deepEqual(plain.out.lod, { parent: 'Group', name: 'pair', levels: 0, group: '' });
   assert.deepEqual(out.lod, { parent: 'LOD', name: 'ring~lod', levels: 4, group: 'pair' });
   const checked = await page.call('check'); await page.close();
   // The harness measures the first level only: one object, which does not overlap its own other levels.
-  assert.deepEqual(checked.facts.objects.map(o => o.id).sort(), ['a', 'bumped', 'old', 'raw', 'ring', 'skipped']);
+  assert.deepEqual(checked.facts.objects.map(o => o.id).sort(), ['a', 'bumped', 'old', 'raw', 'ring', 'skipped', 'x']);
   assert.equal(checked.gates.find(g => g.gate === 'no-overlap')!.ok, true, checked.gates.find(g => g.gate === 'no-overlap')!.message);
 });
 

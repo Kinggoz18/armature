@@ -17,10 +17,10 @@ const run = async (body: string, names = 'part, shapes, mat, rel, solve') => { c
 
 test('a name the SDK does not have is answered with what to use, and the program\'s other wrong names come with it', async () => {
   // What the model wrote, in one program: four invented names and an object where numbers go.
-  const { runs, digest, r } = await run(`  const m = part.mesh('mountain', shapes.cylinder({ radius: 2, height: 3 }), mat.basic({ color: 0x888888 }));\n  rel.to(m, [0, 0, 0]); shapes.camera();\n  await solve();`);
+  const { runs, digest, r } = await run(`  const m = part.mesh('mountain', shapes.cylinder({ radius: 2, height: 3 }), mat.matte({ color: 0x888888 }));\n  rel.to(m, [0, 0, 0]); shapes.camera();\n  await solve();`);
   assert.equal(r.ok, false); assert.equal(r.facts, null);
-  assert.equal(runs, 'the program failed: Error: part.mesh does not exist. Use part(id, shape, material). part is a function: part(id, shape, material?, { at: [x, y, z], yaw: degrees, fixed: true }), e.g. part(\'table-top\', shapes.box(1.2, 0.04, 0.7), mat.preset(\'oak\'), { at: [0, 0.75, 0] }). Line 3: const m = part.mesh(\'mountain\', shapes.cylinder({ radius: 2, height: 3 }), mat.basic({ color: 0x888888 }));');
-  assert.match(digest, /\nALSO WRONG in this program \(fix these in the same edit\):\n mat\.basic does not exist\. Use mat\.pbr\(\{ color \}\)\.\n rel\.to does not exist\. Use attach\(child, anchor\)\.to\(parent, anchor\), or rel\.on\(object, support\)\.\n shapes\.camera does not exist\. Use shot\('hero', \{ subject \}\)/);
+  assert.equal(runs, 'the program failed: Error: part.mesh does not exist. Use part(id, shape, material). part is a function: part(id, shape, material?, { at: [x, y, z], yaw: degrees, fixed: true }), e.g. part(\'table-top\', shapes.box(1.2, 0.04, 0.7), mat.preset(\'oak\'), { at: [0, 0.75, 0] }). Line 3: const m = part.mesh(\'mountain\', shapes.cylinder({ radius: 2, height: 3 }), mat.matte({ color: 0x888888 }));');
+  assert.match(digest, /\nALSO WRONG in this program \(fix these in the same edit\):\n mat\.matte does not exist\.\n rel\.to does not exist\. Use attach\(child, anchor\)\.to\(parent, anchor\), or rel\.on\(object, support\)\.\n shapes\.camera does not exist\. Use shot\('hero', \{ subject \}\)/);
   // The line of the program is kept; the harness's own frames are not.
   assert.match(digest, /\n {4}at Module\.default \(\/[^)]*:3:\d+\)/); assert.doesNotMatch(digest, /runtime\.js/);
   // A name asked of arm.sdk itself, and one with no ready answer: the nearest real names and the full list.
@@ -71,9 +71,12 @@ test('an assembly takes parts or their ids, and says which entry is wrong', asyn
   assembly('tower', ['tower-base', roof]); look.preset('studio-soft');`, 'part, shapes, mat, assembly, look');
   assert.deepEqual(ok.r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []);
   const a = await run("  part('a', shapes.box(1, 1, 1), mat.preset('oak')); assembly('tower', ['a', 'tower-roof']);", 'part, shapes, mat, assembly');
-  assert.match(a.runs, /assembly "tower": part 2 is the id "tower-roof", and no part has that id yet; make it with part\(\) first, or pass the part itself/);
+  assert.match(a.digest, /put right: assembly "tower": the id "tower-roof", which no part has yet is no part and is left out; pass what part\(\) or assembly\(\) returned, or a part's id/);
   const b = await run("  const x = part('a', shapes.box(1, 1, 1), mat.preset('oak')); assembly('tower', [x, undefined, 3]);", 'part, shapes, mat, assembly');
-  assert.match(b.runs, /assembly "tower": part 2 is undefined; pass what part\(\) or assembly\(\) returned, or a part's id/);
+  assert.match(b.digest, /put right: assembly "tower": undefined; a number are no parts and are left out; pass what part\(\) or assembly\(\) returned, or a part's id/);
+  // Lists inside the list, and parts kept by name in an object, are taken for what they hold.
+  const c = await run("  const legs = [1, 2].map(n => part('leg-' + n, shapes.box(0.1, 1, 0.1), mat.preset('oak'), { at: [n * 0.5, 0.5, 0] })), tops = { board: part('board', shapes.box(1, 0.05, 0.3), mat.preset('oak'), { at: [0.75, 1.025, 0] }) }; const t = assembly('bench', [legs, tops]); arm.notes.push('HOLDS ' + t.children.length);", 'part, shapes, mat, assembly');
+  assert.match(c.digest, /HOLDS 3/);
 });
 
 test('what is known about a subject can be one sentence', () => {

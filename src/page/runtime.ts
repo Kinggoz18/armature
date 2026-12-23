@@ -1,6 +1,7 @@
 // Page runtime: loads one program into a fresh scene and answers the host's calls.
 // Exposed as window.__armature; every return value is plain data.
 import * as THREE from 'three';
+import { onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
 import './tone.ts';
 import { Arm, PROFILES } from './arm.ts';
@@ -117,6 +118,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   const t0 = realNow();
   const renderer = makeRenderer();
   const arm = new Arm(renderer, seed);
+  onMend(t => arm.notes.push(`put right: ${t}`));
   // Fixed for the run: a program cannot switch the solver back on.
   if (opts.hands === false) Object.defineProperty(arm, 'hands', { value: false, writable: false, configurable: false });
   // The brief's target profile sets the default budget; arm.stage({ budget }) overrides it.
@@ -144,6 +146,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   }
   arm.scene.updateMatrixWorld(true);
   const { idOf, byId, dupes } = register(arm.scene);
+  for (const m of mendedAgain().slice(0, 3)) { const i = arm.notes.findIndex(n => n.replace(/^put right: /, '').replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#').startsWith(m.kind)); if (i >= 0) arm.notes[i] += ` (${m.times} times in all)`; }
   if (dupes.size) arm.notes.push(`several meshes share the name ${[...dupes].slice(0, 5).join(', ')}; they are listed as name, name~2, name~3. Give each a unique name.`);
   let auto = false;
   if (arm.cameras.size === 0) { arm.camera('auto', autoCamera(arm.scene)); auto = true; }

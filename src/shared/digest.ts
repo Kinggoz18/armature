@@ -66,7 +66,7 @@ export function digest(input: DigestInput): string {
   const look = failed.length || input.look === false || input.short ? [] : lookAdvice(input.quality ?? []);
   if (look.length) { lines.push('LOOK (every check passes; these would most improve the picture)'); for (const l of look) lines.push(` ${l}`); }
   if (input.reference?.length && !input.short) lines.push(...input.reference.map(l => l.replace(/[^\x20-\x7e]/g, '?').slice(0, 760)));
-  if (input.notes?.length) { lines.push('NOTES'); for (const n of input.notes.slice(0, 6)) lines.push(` ${n.replace(/[^\x20-\x7e]/g, '?').slice(0, 240)}`); }
+  if (input.notes?.length) { lines.push('NOTES'); for (const n of input.notes.slice(0, 14)) lines.push(` ${n.replace(/[^\x20-\x7e]/g, '?').slice(0, 300)}`); }
   if (input.short) {
     const bad = (input.claims ?? []).filter(c => !c.ok).slice(0, 6); if (bad.length) { lines.push('CLAIMS that fail'); for (const x of bad) lines.push(` ${x.text}: ${x.detail}`.replace(/[^\x20-\x7e]/g, '?').slice(0, 220)); }
     for (const l of (input.solve ?? []).filter(l => /UNMET|NOTE/.test(l)).slice(0, 4)) lines.push(l.replace(/[^\x20-\x7e\u00b7]/g, '?').slice(0, 260));

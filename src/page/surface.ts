@@ -5,6 +5,8 @@
 // map and a height map (used as the bump) on a canvas, from the run's seed, and part() gives the geometry UVs
 // in metres so the pattern is the same size on every part whatever its shape.
 import * as THREE from 'three';
+import { mended, nearest } from './mend.ts';
+import { num, options } from './geo/check.ts';
 
 type Ctx = CanvasRenderingContext2D;
 type Rnd = () => number;
@@ -101,6 +103,8 @@ const KINDS: Record<string, Kind> = {
   water: { color: 0x3f7f9c, tile: 5, roughness: 0.12, relief: 0.5, draw: (c, h, s, r) => { h.fillStyle = grey(128); h.fillRect(0, 0, s, s); grain(c, h, s, r, 5, 5, 0.25, 0.9); } },
 };
 export const SURFACES = Object.keys(KINDS);
+/** What a surface is also called. */
+const LIKE: Record<string, string> = { wood: 'planks', 'wood-planks': 'planks', floorboards: 'planks', timber: 'planks', tiles: 'paving', tile: 'paving', 'floor-tiles': 'paving', flagstones: 'paving', pavement: 'paving', roof: 'roof-tiles', slate: 'shingles', stone: 'stone-wall', stones: 'stone-wall', masonry: 'stone-wall', bricks: 'brick', stucco: 'plaster', render: 'plaster', paint: 'plaster', snow: 'plaster', ice: 'plaster', cement: 'concrete', asphalt: 'gravel', tarmac: 'gravel', dirt: 'earth', soil: 'earth', mud: 'earth', ground: 'earth', moss: 'grass', lawn: 'grass', leaves: 'foliage', hedge: 'foliage', fabric: 'cloth', wool: 'cloth', linen: 'cloth', cotton: 'cloth', velvet: 'cloth', carpet: 'cloth', rug: 'cloth', fur: 'hair', feathers: 'hair', steel: 'metal', iron: 'metal', brass: 'metal', copper: 'metal', rust: 'metal', sea: 'water', flesh: 'skin', hide: 'leather', scales: 'leather', suede: 'leather', cliff: 'rock', granite: 'rock', marble: 'rock', boulder: 'rock' };
 
 export interface SurfaceOptions { color?: THREE.ColorRepresentation; scale?: number; roughness?: number; relief?: number; seed?: number }
 const textures = new Map<string, { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }>();
@@ -108,11 +112,10 @@ const hash = (s: string) => { let x = 2166136261; for (let i = 0; i < s.length; 
 
 /** mat.surface(kind, { color, scale, roughness, relief, seed }): a material with a pattern and relief sized in metres. */
 export function surface(kind: string, opts: SurfaceOptions, runSeed: number, fail: (m: string) => never): THREE.MeshStandardMaterial {
-  const k = KINDS[kind] ?? fail(`mat.surface: unknown kind "${String(kind).slice(0, 40)}"; use one of ${SURFACES.join(', ')}`);
-  for (const key of Object.keys(opts ?? {})) if (!['color', 'scale', 'roughness', 'relief', 'seed'].includes(key)) fail(`mat.surface: unknown option "${key.slice(0, 40)}"; use color, scale, roughness, relief, seed`);
-  const within = (name: string, v: unknown, lo: number, hi: number, d: number): number => { if (v === undefined) return d; if (typeof v !== 'number' || !(v >= lo && v <= hi)) fail(`mat.surface: ${name} must be a number from ${lo} to ${hi}`); return v as number; };
-  const scale = within('scale', opts.scale, 0.05, 50, 1), relief = within('relief', opts.relief, 0, 3, 1), roughness = within('roughness', opts.roughness, 0, 1, k.roughness), seed = within('seed', opts.seed, 0, 2 ** 31, runSeed);
-  if (!Number.isInteger(seed)) fail('mat.surface: seed must be a whole number');
+  if (!KINDS[kind]) { const like = LIKE[String(kind).toLowerCase().trim().replace(/[\s_]+/g, '-')] ?? nearest(String(kind), SURFACES) ?? fail(`mat.surface: unknown kind "${String(kind).slice(0, 40)}"; use one of ${SURFACES.join(', ')}`); mended(`mat.surface: there is no kind "${String(kind).slice(0, 40)}"; "${like}" is used (the kinds are ${SURFACES.join(', ')})`); kind = like; }
+  const k = KINDS[kind]; opts = options<SurfaceOptions>('mat.surface', opts ?? {}, ['color', 'scale', 'roughness', 'relief', 'seed']);
+  const within = (name: string, v: unknown, lo: number, hi: number, d: number): number => (typeof v !== 'number' || !Number.isFinite(v) ? d : num('mat.surface', name, v, lo, hi));
+  const scale = within('scale', opts.scale, 0.05, 50, 1), relief = within('relief', opts.relief, 0, 3, 1), roughness = within('roughness', opts.roughness, 0, 1, k.roughness), seed = Math.round(within('seed', opts.seed, 0, 2 ** 31, runSeed));
   const color = new THREE.Color(opts.color ?? k.color), key = `${kind}|${color.getHexString()}|${seed}`;
   let t = textures.get(key);
   if (!t) {

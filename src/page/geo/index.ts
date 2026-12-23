@@ -2,12 +2,13 @@
 // its arguments, returns a three.js BufferGeometry usable with part(), and records what made it in
 // geometry.userData.armature. Programs never touch Manifold.
 import * as THREE from 'three';
-import { fail, num, options, vec3, stamp, geometry, MAX_TRIANGLES } from './check.ts';
+import { fail, num, options, vec3, stamp, geometry, MAX_TRIANGLES, oneOf } from './check.ts';
 import { primitives } from './primitives.ts';
 import { solids, type RoundExactRunner } from './solids.ts';
 import { deformers } from './deform.ts';
 import { finisher, initFinish, simplifyWithin } from './finish.ts';
 import { sdfShapes, compile, boundsOf, maxBlend, isSdf, type Sdf } from './sdf.ts';
+import { coat, type CoatKind, type CoatOptions } from './coat.ts';
 import { forms, lighter, READY } from './form.ts';
 import { buildings } from './building.ts';
 import { sheets } from './sheet.ts';
@@ -106,6 +107,8 @@ export function makeGeo(seed: number, note?: (text: string) => void) {
   const runner: RoundExactRunner | null = embedded ? null : roundExactInWorker;
   return {
     ...primitives(seed), ...solids(seed, runner), ...deformers(seed), ...finisher(), ...forms(seed, note), ...buildings(seed), ...sheets(seed),
+    /** What grows on a skin: fur or feathers that follow the body, in the skin's own colours (coat.ts). */
+    coat: (target: THREE.BufferGeometry | THREE.Mesh, kind: CoatKind = 'fur', opts: CoatOptions = {}) => { const w = 'geo.coat', on = (target as THREE.Mesh)?.isMesh ? (() => { const m = target as THREE.Mesh; m.updateWorldMatrix(true, false); return m.geometry.clone().applyMatrix4(m.matrixWorld); })() : geometry(w, 'the skin', target); return stamp(coat(on, oneOf(w, 'the kind', kind, ['fur', 'feathers'] as const), opts, seed), 'coat', { kind, painted: true }, seed); },
     /** geo.sdf(shape) meshes a shape; geo.sdf.sphere and the rest build one (also arm.sdk.sdf). */
     sdf: Object.assign(mesh, shapes),
     /** What a geometry measures: size, triangles, whether it is a closed solid, volume, the radius of its tightest

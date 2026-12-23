@@ -1,0 +1,100 @@
+// A head from its measures: a skull, a muzzle as long and as thin as is said, a brow, cheeks and jaw, ears of any shape, and eyes that sit
+// in it and look out. It is modelled about the middle of the skull with the nose towards +Z, and then turned to where the neck ends.
+import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import type { Mass } from '../geo/form.ts';
+import type { V3 } from './bones.ts';
+
+export interface Head {
+  /** Nose to the back of the skull, and across and down the skull, as shares of the animal's height. */
+  length: number; wide: number; deep: number;
+  /** How much of the length is muzzle, and how thick the muzzle's end is beside its root. */
+  muzzle: number; snout: number;
+  /** The step from the forehead down to the muzzle, 0 (a straight line) to 1; how strong the jaw and the brow are, 1 as on most. */
+  stop: number; jaw: number; brow: number;
+  /** Degrees: turned to its left, nose up, leaning over. */
+  turn: number; nod: number; tilt: number;
+}
+export const EARS = ['pointed', 'round', 'leaf', 'long', 'hanging', 'none'] as const;
+export interface Ears { shape: (typeof EARS)[number]; length: number; wide: number; /** Degrees out from upright. */ out: number }
+export interface Eyes { size: number; color: string; pupil: 'round' | 'slit' | 'bar' | 'all'; /** Where they look, in degrees from straight ahead: 25 for a hunter, 75 for what is hunted. */ side: number }
+export interface Measures { wx: number; hy: number; skull: number; long: number; nose: number; H: number }
+
+export const measuresOf = (h: Head, H: number): Measures => { const long = h.length * H, skull = (1 - h.muzzle) * long; return { wx: (h.wide * H) / 2, hy: (h.deep * H) / 2, skull, long, nose: 0.5 * skull + h.muzzle * long, H }; };
+/** How far down the top line of the face runs at a place along it. */
+export function headMasses(h: Head, m: Measures, leather: boolean): Mass[] {
+  const { wx, hy, skull, long, nose } = m, sn = h.snout, root = 0.3 * skull, mid = root + (nose - root) * 0.55, drop = 0.1 + 0.3 * h.stop, tipY = -(0.14 + 0.1 * h.stop) * hy, r0: [number, number] = [0.62 * wx, 0.66 * hy], r1: [number, number] = [Math.max(0.6 * wx * (0.3 + 0.7 * sn), 1e-4), 0.62 * hy * (0.3 + 0.7 * sn)], r2: [number, number] = [0.58 * wx * sn, 0.56 * hy * sn], list: Mass[] = [
+    { at: [0, 0, -0.04 * skull], size: [wx * 0.98, hy * 0.96, 0.54 * skull] },
+    { at: [0, (0.3 - 0.06 * h.stop) * hy, 0.2 * skull], size: [0.74 * wx, 0.58 * hy, 0.34 * skull], blend: 0.2 * wx },
+    // The muzzle: its body, the straight line of its bridge, and the lower jaw under it.
+    { path: [[0, -0.04 * hy, root], [0, (-drop * 0.5 - 0.06) * hy, mid], [0, tipY, nose - r2[1] * 0.7]], r: [r0, r1, r2], blend: 0.3 * wx },
+    { path: [[0, (0.42 - 0.34 * h.stop) * hy, 0.36 * skull], [0, (0.26 - 0.3 * h.stop) * hy, mid], [0, tipY + r2[1] * 0.5, nose - r2[1] * 0.7]], r: [0.3 * wx, 0.24 * wx * (0.5 + 0.5 * sn), 0.3 * wx * sn], blend: 0.16 * wx },
+    { path: [[0, -0.52 * hy, 0.02 * skull], [0, -0.58 * hy, root], [0, tipY - 0.62 * r2[1], nose - 0.1 * long]], r: [[0.52 * wx, 0.26 * hy * h.jaw], [0.4 * wx * (0.6 + 0.4 * sn), 0.2 * hy * h.jaw], [0.4 * wx * sn, 0.3 * hy * sn]], blend: 0.14 * wx },
+    // Cheeks: the muscle of the jaw behind, the bone under the eye before.
+    { at: [0.5 * wx, -0.4 * hy, 0.02 * skull], size: [0.42 * wx, 0.5 * hy * (0.7 + 0.3 * h.jaw), 0.36 * skull], mirror: true, blend: 0.22 * wx },
+    { at: [0.52 * wx, -0.1 * hy, 0.26 * skull], size: [0.32 * wx, 0.3 * hy, 0.26 * skull], mirror: true, blend: 0.18 * wx },
+    { at: [0.42 * wx, 0.36 * hy, 0.27 * skull], size: [0.26 * wx * h.brow, 0.16 * hy * h.brow, 0.17 * skull], turn: [0, 24, -16], mirror: true, blend: 0.12 * wx },
+  ];
+  // The mouth, cut along both sides under the lip, and the nostrils.
+  const lip = tipY - 0.34 * r2[1], back = root + (nose - root) * 0.12;
+  list.push({ path: [[0.02 * wx, lip - 0.02 * hy, nose + 0.02 * long], [r2[0] * 0.92, lip - 0.05 * hy, nose - 0.05 * long], [r1[0] * 1.02, -0.36 * hy - 0.1 * h.stop * hy, mid], [0.55 * wx, -0.34 * hy, back]], r: [0.009 * long, 0.01 * long, 0.009 * long, 0.004 * long], cut: true, mirror: true, blend: 0.004 * long, color: 0x120c0a });
+  if (!leather) list.push({ at: [r2[0] * 0.55, tipY + r2[1] * 0.24, nose - r2[1] * 0.05], size: [0.13 * wx * sn + 0.02 * wx, 0.17 * hy * sn, 0.05 * long], turn: [0, 24, 26], cut: true, mirror: true, blend: 0.01 * long, color: 0x0f0a09 });
+  return list;
+}
+/** The leather of a nose: a rounded wedge with its two openings. */
+export function noseMasses(h: Head, m: Measures): Mass[] {
+  const w = 0.58 * m.wx * Math.min(h.snout, 0.9), t = 0.56 * m.hy * Math.min(h.snout, 0.8), y = -(0.14 + 0.1 * h.stop) * m.hy + t * 0.34, z = m.nose - t * 0.12;
+  return [{ at: [0, y + 0.12 * t, z], size: [0.66 * w, 0.4 * t, 0.42 * t] }, { at: [0, y - 0.2 * t, z + 0.06 * t], size: [0.36 * w, 0.4 * t, 0.36 * t], blend: 0.2 * t }, { at: [0.4 * w, y + 0.02 * t, z + 0.12 * t], size: [0.34 * w, 0.3 * t, 0.3 * t], mirror: true, blend: 0.16 * t },
+    { at: [0.42 * w, y - 0.02 * t, z + 0.44 * t], size: [0.15 * w, 0.13 * t, 0.2 * t], turn: [0, 20, 24], cut: true, mirror: true, blend: 0.03 * t }, { path: [[0, y - 0.05 * t, z + 0.5 * t], [0, y - 0.6 * t, z + 0.42 * t]], r: 0.035 * w, cut: true, blend: 0.02 * t }];
+}
+/** Ears as part of the skin: a blade that is hollow towards the front, on a base sunk in the skull. */
+export function earMasses(e: Ears, m: Measures, inside: number): Mass[] {
+  if (e.shape === 'none') return []; const L = e.length * m.H, w = (e.wide * m.H) / 2, a = THREE.MathUtils.degToRad(e.out), x0 = 0.56 * m.wx, y0 = 0.6 * m.hy, z0 = -0.14 * m.skull, sx = Math.sin(a), cy = Math.cos(a), thick = Math.max(w * 0.2, m.long * 0.011);
+  const at = (f: number, dx = 0, dz = 0): V3 => [x0 + sx * L * f + dx, y0 + cy * L * f, z0 + dz];
+  if (e.shape === 'hanging') {
+    const way: V3[] = [[x0 * 0.9, y0 * 0.9, z0], [x0 + 0.24 * L + w * 0.3, y0 + 0.02 * L, z0 + 0.06 * L], [x0 + 0.34 * L + w * 0.35, y0 - 0.38 * L, z0 + 0.14 * L], [x0 + 0.26 * L + w * 0.3, y0 - 0.86 * L, z0 + 0.16 * L]];
+    return [{ path: way, r: [[thick * 1.8, w * 0.7], [thick * 1.5, w * 0.95], [thick, w * 1.05], [thick * 0.7, w * 0.5]], up: [0, 0.3, 1], mirror: true, blend: thick * 1.6 }];
+  }
+  const wide: Record<string, number[]> = { pointed: [0.8, 1, 0.66, 0.08], round: [0.85, 1.08, 1.02, 0.5], leaf: [0.5, 0.96, 0.84, 0.12], long: [0.5, 0.9, 1, 0.3] }, k = wide[e.shape], stops = [-0.12, 0.3, 0.68, 1];
+  const out: Mass[] = [{ path: stops.map(f => at(f, 0, f < 0 ? 0 : -L * 0.05 * f)), r: k.map((q, i) => [w * q, thick * [2.2, 1.5, 1.05, 0.7][i]] as [number, number]), up: [0, 0, 1], mirror: true, blend: thick * 1.4 }];
+  // The hollow, and what lines it.
+  out.push({ path: stops.slice(1).map((f, i) => at([0.1, 0.5, 0.9][i], sx * 0.02 * L, thick * [1.35, 1.25, 0.95][i] - L * 0.05 * f)), r: [k[1] * 0.62, k[2] * 0.78, k[3] * 0.5].map((q, i) => [w * q, thick * [1.25, 1, 0.55][i]] as [number, number]), up: [0, 0, 1], cut: true, mirror: true, blend: thick * 0.5, color: inside });
+  return out;
+}
+
+/** An eye's own picture: white at the corners, a rim, an iris with its rays, a pupil. Drawn once for each kind. */
+function irisPicture(e: Eyes): THREE.CanvasTexture {
+  const N = 256, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d')!, q = new THREE.Color(e.color), hsl = { h: 0, s: 0, l: 0 }; q.getHSL(hsl, THREE.SRGBColorSpace); const tone = (l: number, s = 1) => `hsl(${hsl.h * 360} ${Math.min(100, hsl.s * 100 * s)}% ${Math.max(0, Math.min(100, hsl.l * 100 * l))}%)`, M = N / 2, R = N * 0.45;
+  g.fillStyle = '#17100c'; g.fillRect(0, 0, N, N); const w = g.createRadialGradient(M, M, R * 0.2, M, M, R); w.addColorStop(0, tone(0.62)); w.addColorStop(0.5, tone(1.12)); w.addColorStop(0.82, tone(0.9)); w.addColorStop(1, tone(0.28)); g.fillStyle = w; g.beginPath(); g.arc(M, M, R, 0, 7); g.fill();
+  for (let i = 0; i < 90; i++) { const a = (i * 2.399963) % (2 * Math.PI), l = 0.8 + 0.55 * ((i * 37) % 11) / 10; g.strokeStyle = tone(l, 1.1); g.globalAlpha = 0.34; g.lineWidth = 1.4; g.beginPath(); g.moveTo(M + Math.cos(a) * R * 0.34, M + Math.sin(a) * R * 0.34); g.lineTo(M + Math.cos(a) * R * 0.92, M + Math.sin(a) * R * 0.92); g.stroke(); } g.globalAlpha = 1;
+  g.fillStyle = '#050404'; g.beginPath(); if (e.pupil === 'slit') g.ellipse(M, M, R * 0.17, R * 0.8, 0, 0, 7); else if (e.pupil === 'bar') g.ellipse(M, M, R * 0.62, R * 0.27, 0, 0, 7); else g.arc(M, M, R * (e.pupil === 'all' ? 0.86 : 0.44), 0, 7); g.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+/** The lids: shells over the top and the bottom of the ball, which is what makes a look calm and not startled. */
+function lids(r: number, c: THREE.Vector3, X: THREE.Vector3, Y: THREE.Vector3, Z: THREE.Vector3, color: number): THREE.BufferGeometry {
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], k = new THREE.Color(color), U = 22, V = 7;
+  for (const [from, to, R] of [[26, 92, 1.08], [-36, -92, 1.05]] as const) {
+    const o = pos.length / 3; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const a = THREE.MathUtils.degToRad(-105 + (210 * i) / U), bow = Math.cos(a * 0.86), e = THREE.MathUtils.degToRad(from * (0.35 + 0.65 * Math.max(0, bow)) + ((to - from * (0.35 + 0.65 * Math.max(0, bow))) * j) / V), q = R * r * (j === 0 ? 0.985 : 1), p = c.clone().addScaledVector(X, Math.sin(a) * Math.cos(e) * q).addScaledVector(Y, Math.sin(e) * q).addScaledVector(Z, Math.cos(a) * Math.cos(e) * q), s = j === 0 ? 0.3 : 0.8 + 0.2 * (j / V); pos.push(p.x, p.y, p.z); col.push(k.r * s, k.g * s, k.b * s); }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const p = o + j * (U + 1) + i, q = p + U + 1; if (from > 0) idx.push(p, p + 1, q, p + 1, q + 1, q); else idx.push(p, q, p + 1, p + 1, q, q + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
+}
+export interface Eyeball { ball: THREE.BufferGeometry; map: THREE.CanvasTexture; rims: THREE.BufferGeometry[]; bare: { at: V3; r: number }[]; at: V3[] }
+/** Eyes put where the skin is: half sunk, with a dark rim that lies on the skin all round and an upper lid that shades them. */
+export function eyesOn(skin: THREE.BufferGeometry, e: Eyes, m: Measures, strands: (l: { path: V3[]; r: number | number[]; color?: number }[], o: { sides: number; steps: number }) => THREE.BufferGeometry, lid: number): Eyeball {
+  const bvh = new MeshBVH(skin.clone(), { indirect: true }), r = e.size * m.long * 0.056, a = THREE.MathUtils.degToRad(e.side), balls: THREE.BufferGeometry[] = [], rims: THREE.BufferGeometry[] = [], bare: { at: V3; r: number }[] = [], at: V3[] = [], P = skin.getAttribute('position'), I = skin.index!;
+  for (const s of [1, -1]) {
+    const look = new THREE.Vector3(s * Math.sin(a), 0.1, Math.cos(a)).normalize(), mid = new THREE.Vector3(s * 0.2 * m.wx, 0.14 * m.hy, 0.22 * m.skull), ray = new THREE.Ray(mid.clone().addScaledVector(look, m.long * 2), look.clone().negate()), hit = bvh.raycastFirst(ray, THREE.DoubleSide); if (!hit) continue;
+    const A = new THREE.Vector3().fromBufferAttribute(P, I.getX(3 * hit.faceIndex!)), B = new THREE.Vector3().fromBufferAttribute(P, I.getX(3 * hit.faceIndex! + 1)), C = new THREE.Vector3().fromBufferAttribute(P, I.getX(3 * hit.faceIndex! + 2)), n = B.sub(A).cross(C.sub(A)).normalize(); if (n.dot(look) < 0) n.negate(); const gaze = look.clone().lerp(n, 0.35).normalize(), c = hit.point.clone().addScaledVector(gaze, -r * 0.42);
+    const g = new THREE.SphereGeometry(r, 40, 28), uv = g.getAttribute('uv'), q = g.getAttribute('position'); g.rotateY(-Math.PI / 2);
+    // The picture is laid on from the front: +Z of the ball is where it looks.
+    for (let i = 0; i < q.count; i++) uv.setXY(i, 0.5 + (q.getX(i) / r) * 0.5 * (q.getZ(i) >= 0 ? 1 : 0.02), 0.5 + (q.getY(i) / r) * 0.5 * (q.getZ(i) >= 0 ? 1 : 0.02));
+    const X = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), gaze).normalize(), Y = new THREE.Vector3().crossVectors(gaze, X); g.applyMatrix4(new THREE.Matrix4().makeBasis(X, Y, gaze).setPosition(c)); balls.push(g);
+    // An almond round it, its inner corner a little lower, each point of it laid on the skin or on the ball, whichever stands out further.
+    const ring = (k: number, from: number, to: number, out: number, steps: number): V3[] => Array.from({ length: steps + 1 }, (_, i) => { const t = THREE.MathUtils.degToRad(from + ((to - from) * i) / steps), inner = -s, x = Math.cos(t) * r * 1.16 * k, y = Math.sin(t) * r * (Math.sin(t) > 0 ? 0.62 : 0.6) * k - (x * inner > 0 ? 0.12 : -0.06) * Math.abs(x), p = c.clone().addScaledVector(X, x).addScaledVector(Y, y), f = Math.sqrt(Math.max(0, r * r - x * x - y * y)), on = p.clone().addScaledVector(gaze, f + r * out), h = bvh.raycastFirst(new THREE.Ray(p.clone().addScaledVector(gaze, r * 4), gaze.clone().negate()), THREE.DoubleSide); if (h && h.point.clone().sub(p).dot(gaze) > f && h.point.distanceTo(p) < r * 3) on.copy(h.point).addScaledVector(gaze, r * out); return on.toArray() as V3; });
+    rims.push(strands([{ path: ring(1, 0, 360, 0.03, 28), r: r * 0.13, color: 0x140d0a }], { sides: 8, steps: 56 }), lids(r, c, X, Y, gaze, lid));
+    bare.push({ at: c.toArray() as V3, r: r * 1.5 }); at.push(c.toArray() as V3);
+  }
+  const all = new THREE.BufferGeometry(), pos: number[] = [], nor: number[] = [], uvs: number[] = [], idx: number[] = []; for (const g of balls) { const o = pos.length / 3; pos.push(...g.getAttribute('position').array); nor.push(...g.getAttribute('normal').array); uvs.push(...g.getAttribute('uv').array); idx.push(...Array.from(g.index!.array, v => v + o)); }
+  all.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); all.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); all.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2)); all.setIndex(idx); return { ball: all, map: irisPicture(e), rims, bare, at };
+}
