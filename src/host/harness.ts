@@ -308,7 +308,7 @@ export class Session {
     if (facts && mg?.ok && prints?.length) {
       const fresh = await this.open(code, seed, opts, true);
       try {
-        const again = fresh.timedOut || !fresh.load.ok ? null : await fresh.page!.timed(CHECK_MS, 'motionFingerprints', [...prints].reverse().map(p => p.t));
+        const finer = await page!.call('frozen').then(f => f.thinned ?? [], () => []), again = fresh.timedOut || !fresh.load.ok ? null : await fresh.page!.timed(CHECK_MS, 'motionFingerprints', [...prints].reverse().map(p => p.t), finer);
         const byT = new Map((again ?? []).map(p => [p.t, p.parts]));
         const bad = prints.find(p => { const q = byT.get(p.t); return !q || Object.keys(p.parts).some(k => p.parts[k] !== q[k]); });
         if (!again) { mg.ok = false; mg.message = 'the program did not load again for the purity check in a fresh page'; }

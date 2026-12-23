@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { onMend } from '../src/page/mend.ts';
-import { aircraft, boat, crankAt, thing, vehicle, type Built } from '../src/page/things/index.ts';
+import { aircraft, boat, crankAt, pullsOf, thing, vehicle, type Built } from '../src/page/things/index.ts';
 import type { Lent, Spec } from '../src/page/things/job.ts';
 import { vehicleGoes } from '../src/page/going.ts';
 
@@ -64,12 +64,40 @@ test('a thing is held against its size in life: off alike it is brought to it, o
   const own = make(); like(make([0.3, 0.5, 0.16]).size, own.size, 'as it was said to be, it is left alone'); assert.deepEqual(make([0.3, 0.5, 0.16]).said, []); assert.deepEqual(make([0.3, 0.16, 0.5]).said, [], 'its depth before its height says the same');
   const small = make([0.15, 0.25, 0.08]); like(small.size, [0.15, 0.25, 0.08], 'written twice too large'); assert.ok(Math.abs(small.low) < 1e-3 && small.said.length === 1, 'and it stands'); const high = make([0.3, 0.2, 0.15]); like(high.size, own.size, 'one part that is too long does not shrink the rest'); assert.match(high.said.join(' '), /0\.2 in life.*"antenna"/);
   for (const odd of ['large', [1, 2], [0, 1, 1], null, {}, [NaN, 1, 1]]) make(odd);
+  // A stool written in some other measure comes to where one can sit on it; a doll's stool stays small, and one for a bar high.
+  const stool = (id: string, k: number): number => { let b!: Built; noted(() => { b = CALLS.thing(id, { parts: [{ part: 'case', id: 'seat', at: [0, 0.42 * k, 0], size: [0.34 * k, 0.03 * k, 0.34 * k] }, { part: 'leg', on: 'seat bottom', at: 'corners', long: 0.42 * k, size: 0.03 * k }] }); }); return extent(b).max.y; };
+  assert.ok(Math.abs(stool('stool', 1) - 0.45) < 0.02 && Math.abs(stool('stool', 3.5) - 0.45) < 0.03 && Math.abs(stool('stool', 0.3) - 0.45) < 0.03); assert.ok(stool('dolls-stool', 0.3) < 0.16); assert.ok(stool('bar-stool', 1.7) > 0.7);
 });
 
 test('a bag is sewn, whatever it was written as; a part in the style of none is none; words that belong to another member are taken there', () => {
   let b!: Built; const said = noted(() => { b = CALLS.thing('hiking-backpack', { metal: 'steel', parts: [{ part: 'case', id: 'body', size: [0.35, 0.6, 0.22], corner: 0.08, edge: 0.02, material: 'worn canvas' }, { part: 'case', id: 'front-pocket', on: 'body front', at: [0, -0.3], size: [0.3, 0.2, 0.08], corner: 0.05, material: 'canvas' }, { part: 'handle', style: 'none', on: 'body top' }] }); }), box = extent(b).getSize(new THREE.Vector3());
   assert.equal(said.length, 1, said.join(' | ')); assert.match(said[0], /sewn/); assert.ok(box.x > 0.33 && box.x < 0.45 && box.y > 0.55 && box.y < 0.75); assert.deepEqual(noted(() => CALLS.thing('golf-bag', { parts: [{ part: 'case', id: 'body', size: [0.3, 0.9, 0.3], material: 'leather' }] })), []);
   assert.deepEqual(noted(() => { sound(CALLS.vehicle('van', { kind: 'van', lamps: { style: 'none' }, mirrors: { style: 'none' } }), 'a van without lamps'); CALLS.thing('box', { parts: [{ part: 'case', id: 'box', size: [0.3, 0.2, 0.2] }, { part: 'bell', on: 'box top', metal: 'brass' }, { part: 'strap', style: 'strap', on: 'box front', size: [0.05, 0.2] }, { part: 'text', on: 'box front', text: 'TEA', material: 'brass' }] }); }), []);
+});
+
+test('a part goes by the word it was called by, and what is said in the words of other kits is understood without a remark', () => {
+  let b!: Built; const say = (f: () => void): string[] => noted(f), at = (p: Built, id: string): number[] => p.places[id];
+  assert.deepEqual(say(() => { b = CALLS.thing('machine', { parts: [{ part: 'base', size: [0.5, 0.12, 0.4] }, { part: 'boiler', width: 0.24, height: 0.3, on: 'base top' }, { part: 'gauge', on: 'boiler front', size: 0.06 }, { part: 'drum', r: 0.05, h: 0.1, on: 'boiler top', material: 'copper' }] }); }).filter(x => /nothing here|has no/.test(x)), []); assert.ok(at(b, 'boiler') && at(b, 'drum') && at(b, 'gauge')[2] > 0.1, 'the gauge is on the boiler\'s front'); assert.ok(at(b, 'drum')[1] > 0.41, 'and the drum on its top');
+  assert.deepEqual(say(() => { b = CALLS.thing('box', { parts: [{ part: 'case', size: [0.3, 0.2, 0.2] }, { part: 'box', size: [0.1, 0.1, 0.1], on: 'case top' }, { part: 'knob', on: 'case-2 top', size: 0.03 }, { part: 'knob', style: 'round', on: 'box front', size: 0.02 }] }); }), []); assert.ok(at(b, 'knob')[1] > 0.29, 'counted by what it is made as, it is found as well');
+  assert.deepEqual(say(() => { b = CALLS.thing('peel', { parts: [{ part: 'handle', shape: 'tube', length: 1.2, radius: 0.015, made: 'oak' }, { part: 'blade', shape: 'flat', size: [0.35, 0.02, 0.4], on: 'handle end', material: 'pine' }] }); }).filter(x => /has no/.test(x)), []); assert.ok(extent(b).getSize(new THREE.Vector3()).toArray().some(x => x > 1.15), 'a handle a metre long is a pole');
+  assert.deepEqual(say(() => CALLS.thing('sign', { parts: [{ part: 'case', id: 'board', size: [0.5, 0.3, 0.04], shape: 'rectangular' }, { part: 'label', on: 'board front', text: 'TEA', color: '#ffffff', material: 'black paint', size: [0.3, 0.1] }, { part: 'label', on: 'board front', at: [0, -0.6], text: 'No 4', material: 'brass', size: [0.1, 0.05] }, { part: 'grille', style: 'slots', on: 'board back', size: 0.1 }, { part: 'case', shape: 'cylinder', size: [0.1, 0.2, 0.1], at: [0.5, 0, 0], material: 'concrete' }] })), []);
+  // A worktop laid down by itself is no table that somebody drew too small.
+  assert.deepEqual(say(() => { b = CALLS.thing('counter', { parts: [{ part: 'case', id: 'top', size: [2, 0.05, 0.6], material: 'marble' }] }); }), []); assert.ok(extent(b).max.y < 0.06);
+});
+
+test('a colour alone changes the colour and not what a part is of; what covers something is widest below, and what hangs from it hangs', () => {
+  const names = (s: Spec): string[] => { let b!: Built; noted(() => { b = CALLS.thing('x', s); }); return [...new Set(b.made.map(g => g.name.replace(/-\d+$/, '')))]; }, box = { part: 'case', id: 'box', size: [0.3, 0.3, 0.3], plain: true };
+  assert.deepEqual(names({ material: 'steel', color: '#d4d4d4', parts: [{ ...box, color: '#e8e8e8' }] }), ['steel'], 'pale steel is steel'); assert.deepEqual(names({ material: 'steel', parts: [{ ...box, color: 'red' }] }), ['paint'], 'red steel is painted'); assert.deepEqual(names({ parts: [{ ...box, color: 'red' }] }), ['paint'], 'and so is what is nothing but red');
+  assert.ok(!names({ material: 'steel', parts: [box, { part: 'leg', on: 'box bottom', at: 'corners', color: '#222222' }, { part: 'lid', on: 'box top', color: '#dddddd', style: 'flat' }] }).some(n => /oak|porcelain|walnut/.test(n)), 'legs and a lid are of what the thing is of'); assert.deepEqual(names({ color: '#3355aa', parts: [box] }), ['paint']); assert.deepEqual(names({ material: 'brass', parts: [{ ...box, color: '#c9a04a' }] }), ['brass']);
+  const funnel = [[0, 0], [0.15, 0.05], [0.5, 0.35], [0.85, 0.75], [1, 1]], wide = (id: string, more: Spec = {}): boolean => { let b!: Built; const said = noted(() => { b = CALLS.thing('ride', { parts: [{ part: 'turned', id, width: 6, height: 2, profile: funnel, ...more }] }); }), P = b.made[0].geometry.getAttribute('position'); let low = 0, high = 0; for (let i = 0; i < P.count; i++) { const r = Math.hypot(P.getX(i), P.getZ(i)); if (P.getY(i) < 0.3) low = Math.max(low, r); if (P.getY(i) > 1.7) high = Math.max(high, r); } assert.equal(said.some(x => /turned over/.test(x)), low > high && id === 'canopy' && !more.turn, said.join(' | ')); return low > high; };
+  assert.ok(wide('canopy'), 'a canopy stands with its wide side down'); assert.ok(!wide('funnel'), 'a funnel does not');
+});
+
+test('a boat has a roof of cloth where one is asked for, and a stern by its other names; what is coupled to a vehicle is named in one word, behind it or beside it', () => {
+  for (const c of [true, 'red canvas', { from: 0.3, to: 0.7, shape: 'flat', second: 'white' }, { from: 2, to: 5, height: 1.4, open: true }]) { let b!: Built; assert.deepEqual(noted(() => { b = CALLS.boat('b', { length: 7, beam: 2, open: true, canopy: c }); }), []); sound(b, 'a boat with a canopy'); assert.ok(extent(b).max.y > 1.4, `its roof is at ${extent(b).max.y}`); }
+  assert.deepEqual(noted(() => CALLS.boat('b', { length: 7, stern: 'ornamental', bow: 'curled', awning: true })), []); const tall = extent(CALLS.boat('b', { length: 7, beam: 1.9, stern: 'ornamental' })).max.y; assert.ok(tall > extent(CALLS.boat('b', { length: 7, beam: 1.9, stern: 'double', sheer: [0.8, 0.5, 0.6] })).max.y + 0.5, 'an ornamental stern is a tall one');
+  const of = (id: string, s: Spec): (string | undefined)[][] => pullsOf(id, s).map(p => [p.kind as string, p.side as string | undefined]); assert.deepEqual(of('t', { kind: 'tractor', coupled: 'plough' }), [['plough', undefined]]); assert.deepEqual(of('c', { kind: 'jeep', coupled: [{ kind: 'horse box' }] }), [['horse box', undefined]]); assert.deepEqual(of('b', { kind: 'bicycle', tows: true }), [['trailer', undefined]]); assert.deepEqual(of('w', { kind: 'cart', coupled: { kind: 'trailer', side: 'left' } }), [['trailer', 'left']]); assert.deepEqual(of('n', { kind: 'saloon' }), []);
+  for (const kind of ['horse box', 'plough', 'trailer']) { let b!: Built; assert.deepEqual(noted(() => { b = CALLS.vehicle(kind, { kind }); }), []); sound(b, kind); assert.ok(Math.abs(extent(b).min.y) < 0.03, `${kind} stands on the ground`); }
 });
 
 test('what is named to move is laid apart with all that is on it, and turns where it is joined: a lid at its back edge, a door away from its knob, a pendulum at its upper end', () => {

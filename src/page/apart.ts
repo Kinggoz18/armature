@@ -23,14 +23,14 @@ export function clearBy(A: P2[], B: P2[], u: P2): number {
   } return least;
 }
 
-interface Thing { top: THREE.Object3D; name: string; bodies: Body[]; box: THREE.Box3; main: boolean; fast: boolean }
+interface Thing { top: THREE.Object3D; name: string; bodies: Body[]; box: THREE.Box3; main: boolean; fast: boolean; /** A house: whatever stands in it goes before it does. */ heavy: boolean }
 const pathOf = (o: THREE.Object3D): number[] => { const p: number[] = []; for (let x = o; x.parent; x = x.parent) p.unshift(x.parent.children.indexOf(x)); return p; };
 
 export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Object3D[], room: THREE.Box3 | null, eye: THREE.Vector3 | null): { moved: Moved[]; lines: string[] } {
   const known = new Set(facts.objects.flatMap(o => [o.id, o.assembly])), allowed = exceptions(arm, known, []), moved: Moved[] = [], lines: string[] = [], things = new Map<THREE.Object3D, Thing>(), of = new Map<string, Thing>();
   for (const b of bodies) {
     if (!b.finite || b.backdrop || b.instance >= 0 || [HORIZON, COUNTRY, GROWN, STREWN, SCATTER, LAID].some(s => s.has(b.mesh))) continue; let top: THREE.Object3D = wholeOf(b.mesh) ?? b.mesh; if (!wholeOf(b.mesh)) while (top.parent && top.parent !== arm.scene) top = top.parent; if (b.mesh.userData.armatureShell) continue;
-    const t = things.get(top) ?? things.set(top, { top, name: top.name || b.assembly, bodies: [], box: new THREE.Box3(), main: main.includes(top), fast: !top.userData.armatureDescribed || !!top.userData.armatureHeld || top.parent !== arm.scene || /house|street|building/.test(String(top.userData.armatureKind ?? '')) }).get(top)!; t.bodies.push(b); t.box.union(b.box); of.set(b.id, t);
+    const t = things.get(top) ?? things.set(top, { top, name: top.name || b.assembly, bodies: [], box: new THREE.Box3(), main: main.includes(top), fast: !top.userData.armatureDescribed || !!top.userData.armatureHeld || top.parent !== arm.scene || /street|room|land|way|fence/.test(String(top.userData.armatureKind ?? '')), heavy: top.userData.armatureKind === 'building' }).get(top)!; t.bodies.push(b); t.box.union(b.box); of.set(b.id, t);
   }
   const bulk = (t: Thing): number => { const s = t.box.getSize(new THREE.Vector3()); return s.x * s.z + s.y * Math.max(s.x, s.z); };
   // What stands on what: it goes along, and is not in the way of what it stands on. A table on rising ground whose foot is a little higher than the wheels of the van it touches does not stand on the van.
@@ -53,9 +53,9 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
       const ray = new THREE.Raycaster(), tops = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]].map(([x, z]) => { ray.set(new THREE.Vector3(c.x + x * hs.x, lo.box.max.y + 0.5, c.z + z * hs.z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(lo.bodies.map(q => q.mesh), false)[0]?.point.y ?? -Infinity; }), top = Math.max(...tops); if (tops.filter(y => y > top - 0.02).length > 2) { const up2 = top - hi.box.min.y; go(load(hi), new THREE.Vector3(0, up2 + 0.0001, 0)); lines.push(`${hi.name} ${(up2 * 100).toFixed(1)} cm up, onto ${lo.name}`); continue; } } }
     if (rests(a, b) || rests(b, a)) continue;
     // The one the picture is of stays; of two others the smaller goes.
-    const order = [a, b].filter(t => !t.fast).sort((x, y) => Number(x.main) - Number(y.main) || bulk(x) - bulk(y)); let done = false;
+    const order = [a, b].filter(t => !t.fast).sort((x, y) => Number(x.heavy) - Number(y.heavy) || Number(x.main) - Number(y.main) || bulk(x) - bulk(y)); let done = false;
     for (const t of order) {
-      if (done || (t.main && order.length > 1 && order.some(q => q !== t && !q.main))) continue; const other = t === a ? b : a, list = load(t); if (list.includes(other)) continue; const m = meet(t, other); if (!m) { done = true; continue; } const s = t.box.getSize(new THREE.Vector3()), os = other.box.getSize(new THREE.Vector3()), most = Math.min(3, Math.max(0.5, 1.15 * Math.min(s.x, s.z), 0.5 * Math.min(s.x, s.z) + 0.7 * Math.min(os.x, os.z)));   // out of a van it has half a van to go
+      if (done || (t.main && order.length > 1 && order.some(q => q !== t && !q.main && !q.heavy))) continue; const other = t === a ? b : a, list = load(t); if (list.includes(other)) continue; const m = meet(t, other); if (!m) { done = true; continue; } const s = t.box.getSize(new THREE.Vector3()), os = other.box.getSize(new THREE.Vector3()), most = Math.min(3, Math.max(0.5, 1.15 * Math.min(s.x, s.z), 0.5 * Math.min(s.x, s.z) + 0.7 * Math.min(os.x, os.z)));   // out of a van it has half a van to go
       const ways: P2[] = []; for (let i = 0; i < 16; i++) ways.push([Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]); const c = t.box.getCenter(new THREE.Vector3()), near = eye ? new THREE.Vector2(eye.x - c.x, eye.z - c.z).normalize() : null;
       // As short a way as may be, and rather to the side or back than towards the viewer.
       const tries = ways.map(u => ({ u, d: clearBy(m[0], m[1], u) + 0.012 })).filter(q => q.d < most).map(q => ({ ...q, cost: q.d * (1 + 0.6 * Math.max(0, near ? q.u[0] * near.x + q.u[1] * near.y : 0)) })).sort((x, y) => x.cost - y.cost);

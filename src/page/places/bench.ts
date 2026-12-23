@@ -210,6 +210,13 @@ export class Bench {
   }
   tri(P: Paint, a: V3, c: V3, d: V3, uv: V2[] = [[0, 0], [1, 0], [0.5, 1]], tone = 1): void { const b = this.bag(P.skin), n: V3 = [(c[1] - a[1]) * (d[2] - a[2]) - (c[2] - a[2]) * (d[1] - a[1]), (c[2] - a[2]) * (d[0] - a[0]) - (c[0] - a[0]) * (d[2] - a[2]), (c[0] - a[0]) * (d[1] - a[1]) - (c[1] - a[1]) * (d[0] - a[0])], i = [a, c, d].map((p, k) => this.vert(P, b, p[0], p[1], p[2], n[0], n[1], n[2], uv[k][0], uv[k][1], tone)); b.i.push(...i); }
 
+  /** What was only set down on a piece and gives way to what a program puts in its place: the room it takes, and which corners are its. */
+  readonly loose: { min: V3; max: V3; of: { skin: string; from: number; to: number }[] }[] = [];
+  set(make: () => void): void { const was = new Map([...this.bags].map(([k, q]) => [k, q.count])); make(); const min: V3 = [Infinity, Infinity, Infinity], max: V3 = [-Infinity, -Infinity, -Infinity], of: { skin: string; from: number; to: number }[] = []; for (const [skin, q] of this.bags) { const from = was.get(skin) ?? 0; if (q.count === from) continue; of.push({ skin, from, to: q.count }); for (let i = from * 3; i < q.count * 3; i++) { const v = q.p.a[i], k = i % 3; if (v < min[k]) min[k] = v; if (v > max[k]) max[k] = v; } } if (of.length) this.loose.push({ min, max, of }); }
+  /** Feet are cut level with the floor: the end of a leg that stands askew reaches a few millimetres below it, and would stand in the boards. */
+  level(): void { for (const q of this.bags.values()) for (let i = 1; i < q.count * 3; i += 3) if (q.p.a[i] < 0 && q.p.a[i] > -0.03) q.p.a[i] = 0; }
+  /** From where to where it reaches: three least and three greatest. */
+  extent(): [number, number, number, number, number, number] { const e: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0]; for (const q of this.bags.values()) for (let i = 0; i < q.count * 3; i++) { const v = q.p.a[i], k = i % 3; if (v < e[k]) e[k] = v; if (v > e[k + 3]) e[k + 3] = v; } return e; }
   get triangles(): number { let n = 0; for (const b of this.bags.values()) n += b.i.length / 3; return n; }
   /** What was made, one geometry for each skin. */
   done(): { skin: string; geometry: THREE.BufferGeometry }[] {

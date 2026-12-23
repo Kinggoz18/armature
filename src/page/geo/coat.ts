@@ -29,10 +29,12 @@ export interface CoatOptions {
   face?: number;
   /** Each stroke a strip with a whole tuft of fine hairs drawn on it (life/sleek.ts has the picture), and not one hair as broad as a ribbon. */
   tufts?: boolean;
+  /** At a vertex of the skin 1 where nothing grows, as in the hollow of an ear. */
+  none?: Float32Array;
   /** How long the coat is for its wearer: 0 sleek, 1 shaggy (default: from the length and how thick the body is). */
   shag?: number;
 }
-const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare', 'even', 'face', 'tufts', 'shag'];
+const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare', 'even', 'face', 'tufts', 'shag', 'none'];
 const MOST = 60_000;
 
 /** The nearest first, for the walk over the skin. */
@@ -100,7 +102,7 @@ export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOpt
     const r = rnd() * area; let lo = 0, hi = tris - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (sums[m] < r) lo = m + 1; else hi = m; }
     let u = rnd(), v = rnd(); if (u + v > 1) { u = 1 - u; v = 1 - v; } const w = 1 - u - v, ids = [I[3 * lo], I[3 * lo + 1], I[3 * lo + 2]], W = [w, u, v]; p.set(0, 0, 0); n.set(0, 0, 0); d.set(0, 0, 0); let away = 0, thick = 0, R = 0, G = 0, B = 0;
     for (let k = 0; k < 3; k++) { const i = ids[k], x = W[k]; p.addScaledVector(t1.fromBufferAttribute(P, i), x); n.addScaledVector(t1.fromBufferAttribute(N, i), x); d.x += lie.flow[3 * i] * x; d.y += lie.flow[3 * i + 1] * x; d.z += lie.flow[3 * i + 2] * x; away += lie.away[i] * x; thick += lie.thick[i] * x; if (K) { R += K.getX(i) * x; G += K.getY(i) * x; B += K.getZ(i) * x; } else { R += x; G += x; B += x; } }
-    if (bare.some(z => z.at.distanceToSquared(p) < z.r * z.r)) continue;
+    if (bare.some(z => z.at.distanceToSquared(p) < z.r * z.r) || (opts.none && ids.reduce((m, i, k) => m + W[k] * (opts.none![i] ?? 0), 0) > 0.25)) continue;
     n.normalize(); d.addScaledVector(n, -d.dot(n)); if (d.lengthSq() < 1e-10) continue; d.normalize();
     const L = longAt(away, thick) * (0.72 + 0.56 * rnd()); if (L < longest * 0.02) continue;
     const spread = feathers ? 0.16 : 0.3; d.x += (rnd() - 0.5) * spread; d.y += (rnd() - 0.5) * spread; d.z += (rnd() - 0.5) * spread; d.addScaledVector(n, -d.dot(n)).normalize(); side.crossVectors(d, n).normalize();
@@ -109,7 +111,7 @@ export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOpt
     if (opts.tufts && !feathers && !close) {
       // Strips that lie like shingles, each rolled a little to one side or the other, so that the edge of the animal is made of hairs and not of sheets. A short coat is sleek: narrow
       // strips close to the skin, hardly darker at the root than at the tip. Broad ones that stood off it were scraps of felt.
-      const cell = Math.floor(rnd() * 4), roll = (rnd() - 0.5) * (0.5 + shag), wide = L * (0.115 + 0.075 * shag), low = 0.86 - 0.2 * shag, high = 1.05 + 0.09 * shag; side.multiplyScalar(Math.cos(roll)).addScaledVector(n, Math.sin(roll));
+      const cell = Math.floor(rnd() * 4), roll = (rnd() - 0.5) * (0.5 + shag), wide = L * (0.14 + 0.09 * shag), low = 0.86 - 0.2 * shag, high = 1.05 + 0.09 * shag; side.multiplyScalar(Math.cos(roll)).addScaledVector(n, Math.sin(roll));
       if (shag < 0.35) { put(0, -wide, 0.012, low); put(0, wide, 0.012, low); put(1, -wide * 0.9, up, high); put(1, wide * 0.9, up, high); uv.push((cell + 0.02) / 4, 0, (cell + 0.98) / 4, 0, (cell + 0.02) / 4, 1, (cell + 0.98) / 4, 1); index.push(first, first + 1, first + 3, first, first + 3, first + 2); continue; }
       for (const [f, w2, sh] of [[0, 0.8, low], [0.5, 1, 0.98], [1, 0.9, high]] as const) { put(f, -wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); put(f, wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); uv.push((cell + 0.02) / 4, f, (cell + 0.98) / 4, f); }
       index.push(first, first + 1, first + 3, first, first + 3, first + 2, first + 2, first + 3, first + 5, first + 2, first + 5, first + 4);
