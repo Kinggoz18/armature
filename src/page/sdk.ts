@@ -24,7 +24,7 @@ import { mended, brief, nearest, asPoint, hued, itself } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import type { Develop } from './darkroom.ts';
 import { beast, sleek, hide, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
-import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec } from './nature/index.ts';
+import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec, type Flower, type FlowerSpec } from './nature/index.ts';
 import { makePlaces, type Places } from './places/index.ts';
 import { human, type HumanSpec } from './people/index.ts';
 import { aircraft, boat, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
@@ -265,7 +265,7 @@ export class Kit {
     this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
     // Whatever describes a thing takes its colours as numbers too.
-    const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => f(...a.map(x => hued(x))); }
+    const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => f(...a.map(x => hued(x))); }
   }
 
   private geoInstance: Geo | null = null;
@@ -575,6 +575,8 @@ export class Kit {
   trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
   rocks = (id: string, spec: RocksSpec = {}): Grown => { this.grown.add('rocks'); return this.nature.rocks(id, spec); };
   plants = (id: string, spec: PlantsSpec = {}): Grown => { this.grown.add('plants'); return this.nature.plants(id, spec); };
+  /** A flower seen from close by, a bunch in a vase or a bed of them (nature/flower.ts): what a picture is of, and what an insect comes to. */
+  flower = (id: string, spec: FlowerSpec = {}): Flower => { const g = spec && typeof spec === 'object' ? spec : {}, f = this.nature.flower(String(id), g); this.whole(f, typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : 0, false, null, f.places); this.arm.allow.floating(f, g.in ? 'it stands in what holds it' : 'it grows from the ground'); return f; };
   /** A branch to stand on, a log, a stump (nature/bough.ts): part of the setting, not what a picture is of unless it is asked for; a branch grows from out of the picture and needs nothing under it. */
   branch = (id: string, spec: BranchSpec = {}): Branch => { const b = this.nature.branch(id, spec); WHOLE.add(b); b.userData.armatureDescribed = 'setting'; for (const o of b.hangs) this.arm.allow.floating(o, 'it grows from a tree at its end'); return b; };
   /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */
@@ -1085,7 +1087,7 @@ export class Kit {
     }
     // What looks to one side has more room on that side; a thing on the ground stands a little below the middle.
     const at = Array.isArray(o.at) && o.at.length === 2 && o.at.every(n => typeof n === 'number' && Number.isFinite(n)) ? [2 * Math.max(0.1, Math.min(0.9, o.at[0])) - 1, 1 - 2 * Math.max(0.1, Math.min(0.9, o.at[1]))] as [number, number] : [face === undefined ? 0 : -0.1 * Math.sin(deg(face - side)), -0.05] as [number, number];
-    spec.photo = { view: height, shape, lead: at, ...(o.fill === undefined && o.at === undefined ? { open: true } : {}), ...(subject.length && subject.every(x => LIVES.has(x)) ? { alive: true } : {}), ...(crop ? { crop } : {}) };
+    spec.photo = { view: height, shape, lead: at, ...(o.fill === undefined && o.at === undefined ? { open: true } : {}), ...(subject.length && subject.every(x => LIVES.has(x) || x.userData.armatureFrameLow !== undefined) ? { alive: true } : {}), ...(crop ? { crop } : {}) };
     // The photograph is the picture that was asked for: a camera a program set up before it, by hand, comes after it.
     const rest = [...this.arm.cameras].filter(([k]) => k !== name), own = this.arm.cameras.get(name)!; this.arm.cameras.clear(); this.arm.cameras.set(name, own); for (const [k, v] of rest) this.arm.cameras.set(k, v); return camera;
   };
