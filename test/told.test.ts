@@ -45,7 +45,7 @@ test('what is asked for next is told as the scene is to be, before what was told
 test('a sentence says of whom it speaks: clause by clause, by one word, and what follows is said of them', () => {
   const o = (name: string) => Object.assign(new THREE.Object3D(), { name }), father = o('father'), girl = o('girl'), dog = o('dog'), who = (w: string): THREE.Object3D[] => ({ father: [father], girl: [girl], child: [girl], dog: [dog], dogs: [dog] } as Record<string, THREE.Object3D[]>)[w.toLowerCase().replace(/['’]s?$/, '')] ?? [], said = (s: string) => saidOf(s, who).map(x => `${x.who.name}: ${x.rest}`);
   assert.deepEqual(said("Father's arms open, waiting to catch her."), ['father: arms open', 'father: waiting to catch her']);
-  assert.deepEqual(said('The little girl runs to her father and laughs, while the dog sleeps'), ['girl: runs to her father', 'girl: laughs', 'dog: sleeps']);
+  assert.deepEqual(said('The little girl runs to her father and laughs, while the dog sleeps'), ['girl: little', 'girl: runs to her father', 'girl: laughs', 'dog: sleeps'], 'what stands before the word is said of them as well');
   assert.deepEqual(said('Golden light on the girl'), []); assert.deepEqual(said('A picture of the girl'), []);
   // "Her father" at the head of a clause is who it is about; "it" is the thing the clause before spoke of.
   const with2 = (s: string) => saidOf(s, who, w => /^(bag|kite)$/i.test(w.replace(/[^a-z]/gi, ''))).map(x => `${x.who.name}: ${x.rest}`);
