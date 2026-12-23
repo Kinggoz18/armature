@@ -537,7 +537,7 @@ test('with a reference picture, a model that says it is done is shown both pictu
   // A model that sees: it is done at once, is shown both pictures, changes the light, and is taken at its word when the next round is no nearer.
   // The scene stands already: a new one, for a model that sees, is built in rounds of its own (guided.test.ts).
   give('cmp'); await hh.session('cmp').run('export default function () {}');
-  const m = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: better('night') } }] } : n === 3 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "time: 'night'", replace: "time: 'dusk'" }] } }] } : n === 5 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "fill: 0.4", replace: "fill: 0.41" }] } }] } : { content: 'Done.' }));
+  const m = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: better('night') } }] } : n === 3 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "time: 'night'", replace: "time: 'golden'" }] } }] } : n === 5 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "fill: 0.4", replace: "fill: 0.41" }] } }] } : { content: 'Done.' }));
   const events: Record<string, unknown>[] = [];
   const r = await drive({ host, client: local(m.fetcher), brief: 'this picture, in 3D', tier: 'T2', session: 'cmp', finishLook: true, flow: 'rounds', user: { answers: {} }, onLog: e => events.push(e) });
   assert.equal(r.passes, true); assert.equal(r.revisions, 4);
