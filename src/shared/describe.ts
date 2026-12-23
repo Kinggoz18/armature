@@ -18,27 +18,32 @@ export interface Page { /** What it is for, in a line. */ about: string; /** The
 export const PAGES: Record<string, Page> = {
   animals: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature on legs. What you say makes it one. Leave out what is as on most.
   const b = body('beast', {
-    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder (upright: to the top of its head), weight in kg; and what else shows: head neck ear tuft (on its tip) horn (along its curve) hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings). An invented one: what it would measure
-    on: log,   // a branch(), rock, table made before it; at: [x, y, z]
+    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder (upright: to the top of its head), weight in kg; and what else shows: head neck ear tuft horn hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings).
+    on: log,   // a branch(), rock, table made before; at: [x, y, z]
     facing: 55,   // 0 faces the viewer, 90 a side view, head to the right, -90 to the left; 40 to 65 is best
-    pose: 'stand',   // stand walk trot gallop leap sit crouch (stalking) rear (on its hind legs) graze (drinks) lie kneel side (flat, asleep) back sit-up (on its haunches, forepaws free) swim hang (under on: a branch, belly up; 'hang by its feet') climb (on: a tree, a pole, a wall; 'climb head down'); with these or alone: howl roar yawn call asleep curled ('sit yawn'); or { name: 'stand', raise: 'fore-left', by: 0.2 }
-    hold: nut,   // made before it; in the paws of one that sits up or lies, else in its mouth
+    pose: 'stand',   // stand walk trot gallop leap sit crouch (stalking) rear (on hind legs) graze (drinks) lie kneel side (flat, asleep) back sit-up (on its haunches) swim hang (under on: a branch, belly up; 'hang by its feet') climb (on: a tree, a pole, a wall; 'climb head down'); with these or alone: howl roar yawn call asleep curled ('sit yawn'); or { name: 'stand', raise: 'fore-left', by: 0.2 }
+    hold: nut,   // in the paws of one that sits up or lies, else in its mouth
     torso: { waist: 0.8, hump: 0, belly: 0, pitch: 0 },   // waist 0.6 a greyhound's; hump: 0.4 over the shoulders, { high: 0.7, at: 'middle', count: 2 } a camel's; pitch: 58 for one that stands on two legs
-    neck: { rise: 20 },   // degrees above level, if unusual
+    neck: { rise: 20 },   // degrees above level
     head: { muzzle: 0.5, snout: 0.6, stop: 0.4, look: 'viewer' },   // muzzle: its share of the head: 0.28 a cat, 0.42 a lion, 0.5 a dog, 0.6 a cow; snout: how thick its end is: 0.45 pointed, 0.75 blunt, 1.1 broad; stop: the step from forehead to muzzle; jaw, brow: 1.4 heavy; look: 'viewer' 'up' 'down' 'left' or [x, y, z]
     mouth: 'closed',   // open (panting) wide (teeth)
-    ears: { shape: 'pointed', out: 20 },   // pointed round leaf (deer, cow) long hanging fan (an elephant's), or 'none'; out: degrees from upright, 85 to the side; wide: metres
-    eyes: { color: '#8a5a1c', pupil: 'round', side: 38 },   // pupil: round slit bar all (all dark); side: 25 ahead like a hunter, 70 sideways like prey; size: 1.4 larger; closed: true
-    legs: { feet: 'paws' },   // paws claws hooves (one toe) cloven (two) pads (an elephant's, a camel's); pairs: 1 to 5; sprawl: 0.7 out sideways, a lizard's; fore: 0.3 small arms, for what goes on two legs with a thick tail
-    tail: { shape: 'brush', hold: 'down' },   // thin brush tuft hair stub thick (a lizard's) paddle (a beaver's), or 'none'; hold: down level up curled round (about its feet as it sits)
-    coat: 'fur',   // fur hair (short, a cow's, a lion's) wool bare wrinkled (an elephant's) scales
+    ears: { shape: 'pointed', out: 20 },   // pointed round leaf (deer, cow) long hanging fan (an elephant's), or 'none'; out: degrees from upright, 85 to the side
+    eyes: { color: '#8a5a1c', pupil: 'round', side: 38 },   // pupil: round slit bar all; side: 25 ahead like a hunter, 70 sideways like prey; size: 1.4 larger; closed: true
+    legs: { feet: 'paws' },   // paws claws hooves (one toe) cloven (two) pads (an elephant's); pairs: 1 to 5; sprawl: 0.7 out sideways, a lizard's; fore: 0.3 small arms (on two legs, with a thick tail)
+    tail: { shape: 'brush', hold: 'down' },   // thin brush tuft hair stub thick (a lizard's) paddle (a beaver's), or 'none'; hold: down level up curled round (about its feet)
+    coat: 'fur',   // fur hair (short, a cow's) wool bare wrinkled (an elephant's) scales
     color: '#9a7b52',
     paint: { belly: '#e8dcc6', back: '#5a4630' },   // by place: back sides belly chest throat neck nape rump shoulders thighs legs socks feet tail tail-tip tail-under face crown forehead bridge muzzle nose chin cheeks eyes mask (a band across both) eye-line (nose, eye, ear) tears brows blaze (a stripe down the face) ears ear-tips ear-insides hooves claws
     pattern: { kind: 'spots', color: '#221a12', scale: 0.08, amount: 0.4 },   // stripes spots rosettes patches net mottle bands, or a list; scale: from one to the next, in heights; on: ['back'] only there; { kind: 'bands', on: 'tail' } rings a tail
   });
 Only where it has them: horns: { curve: 'out, then up', color } (up out back forward down round (a ram's) twisted branched (antlers) broad (a moose's); or on: 'nose'); tusks: { color }; mane: { kind: 'ruff', color } (hanging upright ruff (a lion's) fringe (over the eyes)); beard: { color }; dewlap: { kind: 'fold' } (skin hanging at the throat; fold bell (a moose's) fan); udder: true; whiskers: true; nose: 'disc' (a pig's), 'skin', or { hold: 'up' } for one that hangs; frill: {} (of bone); armour: { kind: 'scutes', size: 0.1, color, rows: 5 } (scutes plates spines (a row down the back) quills (a hedgehog's) shell); wings: { hold: 'raised', color } (of skin; spread raised folded).
 Flippers (seals, turtles): legs: { feet: 'flippers', hind: 'back' } (or under: turned forward, a sea lion's; out: a turtle's; none, with tail: { shape: 'paddle' } or 'fluke'); real: body, weight, flipper, tusk, no height; pose: lie prop (chest up) swim; whiskers: 'bristles'; tusks: { hold: 'down' }.
-b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. made: 'bronze' is a statue, 'plush' a toy; stand: 'plinth'.` },
+<<<<<<< HEAD
+b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. made: 'bronze' is a statue, 'plush' a toy; stand: 'plinth'.
+=======
+No legs (snakes, worms): legs: 'none', real: { length, weight }, pose: crawl coiled raised strike hang; hood: true; tail: { shape: 'rattle' }; pattern: also diamonds zigzag; a worm's head: 'none'.
+b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. A statue: material: mat.pbr({...}), coat: 'bare'.
+>>>>>>> 915b865` },
 
   people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
 AT WORK: what somebody does goes in doing, not in arms. Make what it is done to first:

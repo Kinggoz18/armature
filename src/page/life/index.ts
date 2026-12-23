@@ -3,5 +3,6 @@ export { beast, carry, type BeastSpec, type Piece, type Under } from './beast.ts
 export { fleece, sleek, hide, jelly } from './sleek.ts';
 export { asFinned, warmBlooded } from './flippers.ts';
 export { boneless } from './soft.ts';
+export { legless } from './long.ts';
 export { postOf } from './grip.ts';
 export { asSaid } from './sentence.ts';
