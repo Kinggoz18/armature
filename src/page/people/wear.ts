@@ -5,11 +5,13 @@ import type { Bones } from './bones.ts';
 
 /** Everything a cut is, in metres on the one who stands straight. */
 export interface Cut {
-  /** Where it begins and where the trunk of it ends. */ top: 'neck' | 'waist'; topAt: number; hem: number;
+  /** Where it begins and where the trunk of it ends. */ top: 'neck' | 'waist'; topAt: number; hem: number; /** How much higher it ends in front, over a lap. */ lap: number;
   /** Room between body and cloth; how far it follows the waist, 0 to 1; how much wider the hem is than what is above it. */ ease: number; waisted: number; flare: number; /** How much the hem is drawn in (a jumper's). */ drawn: number;
   sleeves: null | { to: number; ease: number; cuff: number; slack: number; /** Where it begins to narrow to the cuff, as a share of its length. */ from: number }; legs: null | { to: number; ease: number; knee: number; hem: number; slack: number };
   neck: { width: number; front: number; back: number; vee: number }; /** How the front is open: down to a height, so wide at the top and at that height. */ open: null | { to: number; top: number; end: number }; /** Nothing of it behind (an apron): how far round the sides it comes, 0 to 1. */ frontOnly: number | null;
 }
+/** Half the way across a V at a height: nothing at its point, as wide as the neck hole where that meets the shoulders. */
+export const veeAt = (n: Cut['neck'], sy: number, H: number, y: number): number => n.width * clamp((y - (sy - n.vee)) / (n.vee + 0.024 * H), -0.2, 1);
 /** The trunk at a height above the hips, as half a width, half a depth and how far forward its middle is. */
 export function trunkAt(b: Bones, y: number): [number, number, number] {
   const s = b.size, H = s.height, full = 0.018 * H * s.woman * (1 - s.child) * s.chest, K: [number, number, number, number][] = [[-0.09, s.hipW * 0.98, s.hipD * 0.98, -0.004 * H], [-0.02, s.hipW * 1.03, s.hipD * 1.06, -0.007 * H], [0.03, s.hipW * 0.97, s.hipD * 0.98, -0.003 * H], [0.06, mix(s.hipW, s.waistW, 0.55), mix(s.hipD, s.waistD, 0.5) + s.belly * 0.35, s.belly * 0.35], [0.09, s.waistW, s.waistD + s.belly * 0.5, s.belly * 0.5], [0.135, mix(s.waistW, s.chestW, 0.6), mix(s.waistD, s.chestD, 0.65) + s.belly * 0.25, s.belly * 0.25 + 0.002 * H], [0.19, s.chestW, s.chestD * 1.04 + full * 0.5, full * 0.5 + 0.004 * H], [0.212, s.chestW, s.chestD * 1.02 + full * 0.45, full * 0.45 + 0.001 * H], [0.238, s.chestW * 0.93, s.chestD * 0.97 + full * 0.2, full * 0.2 - 0.008 * H], [0.27, s.chestW * 0.66, s.chestD * 0.72, -0.02 * H], [0.3, s.chestW * 0.5, s.chestD * 0.5, -0.02 * H]], t = y / H / (s.shoulderUp / (0.283 * H)); if (t <= K[0][0]) return [K[0][1], K[0][2], K[0][3]];
@@ -44,11 +46,11 @@ export function shape(c: Cut, b: Bones): Shape {
   return {
     solids, cut: c, bones: b, axis: p => (p === 0 || p === 5 ? [0, 1, 0] : p < 3 ? armDir[p - 1] : unit3(sub3(L[p - 3].ankle, L[p - 3].hip))), round: p => 6.2832 * (p === 0 || p === 5 ? chest : p < 3 ? armRound : legRound), piece(x, y, z) { const p = this.part(x, y, z); return p === 0 && c.top === 'neck' && y > sy - 0.05 * H && z < ridgeZ ? 5 : p; },
     gone(x, y, z) {
-      let g = c.legs ? c.legs.to - y : c.hem - y; if (c.top !== 'neck') g = Math.max(g, y - c.topAt + (z > 0 ? 0.01 * H * Math.min(1, z / s.hipD) : 0), Math.min(side(x, y), alongArm(x < 0 ? 0 : 1, x, y, z).along - 0.1 * H));
+      let g = c.legs ? c.legs.to - y : c.hem + (c.lap ? c.lap * smooth(-0.045 * H, 0.03 * H, z) : 0) - y; if (c.top !== 'neck') g = Math.max(g, y - c.topAt + (z > 0 ? 0.01 * H * Math.min(1, z / s.hipD) : 0), Math.min(side(x, y), alongArm(x < 0 ? 0 : 1, x, y, z).along - 0.1 * H));
       else {
         // The neck: round it, deeper in front, or down to a point.
-        const dx = x / nk.width, dz = z - N[2], d = Math.sqrt(dx * dx + (dz / (dz > 0 ? nk.front : nk.back)) ** 2); g = Math.max(g, Math.min((1 - d) * nk.width, y - (sy - 0.09 * H))); if (nk.vee > 0) g = Math.max(g, Math.min(z - 0.004 * H, nk.width * clamp((y - (sy - nk.vee)) / nk.vee, -0.2, 1.4) - Math.abs(x)));
-        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along - 0.009 * H, side(x, y) - 0.002 * H));
+        const dx = x / nk.width, dz = z - N[2], d = Math.sqrt(dx * dx + (dz / (dz > 0 ? nk.front : nk.back)) ** 2); g = Math.max(g, Math.min((1 - d) * nk.width, y - (sy + mix(0.004, -0.09, smooth(-0.022 * H, 0.004 * H, dz)) * H))); if (nk.vee > 0) g = Math.max(g, Math.min(z - 0.004 * H, veeAt(nk, sy, H, y) - Math.abs(x)));
+        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along - 0.009 * H, side(x, y) - 0.002 * H, y - (sy - 0.03 * H - e * 0.5)));
       }
       if (c.open && z > 0 && y > c.open.to - 0.02) { const t = clamp((sy + 0.02 * H - y) / Math.max(0.03, sy + 0.02 * H - c.open.to), 0, 1.05), w = mix(c.open.top, c.open.end, t ** 0.85) / 2; g = Math.max(g, Math.min(w - Math.abs(x), y - c.open.to)); } if (c.frontOnly !== null) { const [w] = ringAt(y), waist = hip + 0.085 * H, bib = mix(0.098, 0.066, smooth(waist, sy - 0.06 * H, y)) * H; g = Math.max(g, -z - mix(-0.6, 0.6, c.frontOnly) * w * 0.5, y - (sy - 0.052 * H), y > waist - 0.012 * H ? Math.abs(x) - mix(w * 1.2, bib, smooth(waist - 0.012 * H, waist + 0.03 * H, y)) : -1); } return g;
     },
@@ -71,6 +73,6 @@ export function shape(c: Cut, b: Bones): Shape {
 /** The base layer that is part of everybody's skin: how far outside it a place of the one who stands straight is, below nothing where it
  * covers. A close top and shorts to the middle of the thigh; on a child a whole T-shirt. There is nobody without it. */
 export function baseLayer(b: Bones): (x: number, y: number, z: number) => number {
-  const s = b.size, H = s.height, R = b.arms, sy = R[0].shoulder[1], N = b.neck.at, kid = s.child > 0.05, wide = s.neckW + (kid ? 0.012 : 0.026) * H, ahead = s.neckD + (kid ? 0.026 : 0.044) * H, behind = s.neckD + 0.012 * H, dir = [0, 1].map(i => unit3(sub3(R[i].wrist, R[i].shoulder))), arm = kid ? 0.62 * s.upper : -0.012 * H, end = s.hip - 0.45 * (s.hip - s.knee);
-  return (x, y, z) => { const dz = z - N[2], d = Math.sqrt((x / wide) ** 2 + (dz / (dz > 0 ? ahead : behind)) ** 2), neck = Math.min((1 - d) * wide, y - (sy - 0.1 * H)), high = y - (N[1] + 0.02 * H), i = x < 0 ? 0 : 1, a = R[i].shoulder, along = (x - a[0]) * dir[i][0] + (y - a[1]) * dir[i][1] + (z - a[2]) * dir[i][2], out = Math.abs(x) - trunkAt(b, y - s.hip)[0] + 0.012 * H; return Math.max(neck, high, Math.min(along - arm, out), end - y); };
+  const s = b.size, H = s.height, R = b.arms, sy = R[0].shoulder[1], N = b.neck.at, kid = s.child > 0.05, wide = s.neckW + (kid ? 0.012 : 0.026) * H, ahead = s.neckD + (kid ? 0.026 : 0.044) * H, behind = s.neckD + 0.012 * H, dir = [0, 1].map(i => unit3(sub3(R[i].wrist, R[i].shoulder))), arm = kid ? 0.62 * s.upper : -0.012 * H, end = s.hip - 0.45 * (s.hip - s.knee), pitY = sy - 0.062 * H, pitX = Math.max(s.chestW * 1.02, s.sx * 0.94), beyond = (x: number, y: number) => (y < pitY ? (Math.abs(x) - pitX) * 0.914 - (pitY - y) * 0.407 : Math.abs(x) - mix(pitX, s.sx * 0.9, clamp((y - pitY) / (sy + 0.02 * H - pitY), 0, 1)));
+  return (x, y, z) => { const dz = z - N[2], d = Math.sqrt((x / wide) ** 2 + (dz / (dz > 0 ? ahead : behind)) ** 2), neck = Math.min((1 - d) * wide, y - (sy - 0.1 * H)), high = y - (N[1] + 0.02 * H), i = x < 0 ? 0 : 1, a = R[i].shoulder, along = (x - a[0]) * dir[i][0] + (y - a[1]) * dir[i][1] + (z - a[2]) * dir[i][2]; return Math.max(neck, high, Math.min(along - arm, beyond(x, y) + 0.003 * H), end - y); };
 }

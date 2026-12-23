@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 import { clamp, mix, type V3 } from './field.ts';
 import type { Eye, Features } from './head.ts';
-import { canvas, dice, type RGB } from './paint.ts';
+import { canvas, dice, geometryOf, type RGB } from './paint.ts';
 import { Strands, curve } from './strands.ts';
 
 /** The front of an eye as a picture: the ball seen from straight ahead, the nose on the left. */
@@ -22,19 +22,19 @@ function picture(e: Eye, color: string, age: number, tired: number, size: number
 }
 export interface Look { color: string; other?: string; /** Degrees to the person's left and up. */ to: [number, number]; lashes: number; lashColor: RGB; tired: number; iris: number }
 export function eyesOf(F: Features, o: Look): { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }[] {
-  const out: { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }[] = [], g = [Math.sin((clamp(o.to[0], -32, 32) * Math.PI) / 180), Math.sin((clamp(o.to[1], -22, 20) * Math.PI) / 180)], balls: THREE.BufferGeometry[] = [], domes: THREE.BufferGeometry[] = [], hair = new Strands();
+  const out: { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }[] = [], g = [Math.sin((clamp(o.to[0], -32, 32) * Math.PI) / 180), Math.sin((clamp(o.to[1], -22, 20) * Math.PI) / 180)], domes: THREE.BufferGeometry[] = [], hair = new Strands();
   for (const e of F.eyes) {
     const r = e.r, s = e.side, gx = g[0] * r + s * -0.25, gy = g[1] * r - 0.15, b = new THREE.SphereGeometry(r, 40, 26), p = b.getAttribute('position'), n = b.getAttribute('normal'), uv = b.getAttribute('uv'), gz = Math.sqrt(Math.max(1, r * r - gx * gx - gy * gy)), R = 5.9 * o.iris * (r / 12.1);
     // The picture is laid on from the front; the iris lies a little hollow, so that light from one side shows on the other.
     for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = z >= 0 ? 1 : 0.98 * (r / Math.max(1e-6, Math.hypot(x, y))); uv.setXY(i, 0.5 + (0.5 * x * k * s) / r, 0.5 + (0.5 * y * k) / r); const q = Math.hypot(x - gx, y - gy); if (z > 0 && q < R) { const h = 0.75 * (1 - (q / R) ** 4); p.setZ(i, z - h); n.setXYZ(i, -(x - gx) / (R * 2.6), -(y - gy) / (R * 2.6), 0.94); } }
-    b.translate(...e.at); balls.push(b);
+    b.translate(...e.at);
     const dome = new THREE.SphereGeometry(7.9 * o.iris * (r / 12.1), 28, 10, 0, Math.PI * 2, 0, 0.93); dome.rotateX(Math.PI / 2); const way = new THREE.Vector3(gx, gy, gz).normalize(); dome.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), way)); dome.translate(e.at[0] + way.x * (r + 0.95 - 7.9 * (r / 12.1)), e.at[1] + way.y * (r + 0.95 - 7.9 * (r / 12.1)), e.at[2] + way.z * (r + 0.95 - 7.9 * (r / 12.1))); domes.push(dome);
     const tex = picture(e, s > 0 ? o.color : o.other ?? o.color, F.face.age > 55 ? 1 : 0, o.tired, o.iris, [gx * s, gy]); out.push({ name: `eye-${s > 0 ? 'left' : 'right'}`, geometry: b, material: new THREE.MeshPhysicalMaterial({ map: tex, roughness: 0.32, clearcoat: 0.7, clearcoatRoughness: 0.12, specularIntensity: 0.5 }) });
     // Lashes: longest towards the outer corner, each bent up from the edge of the lid.
     const rnd = dice(91 + s), a = (e.tilt * Math.PI) / 180, edge = (u: number, up: boolean): V3 => { const v = up ? e.upper(u) : e.lower(u), x = e.at[0] + u * Math.cos(a) - v * Math.sin(a), y = e.mid + u * Math.sin(a) + v * Math.cos(a), dx = x - e.at[0], dy = y - e.at[1], zz = (r + 1.7) ** 2 - dx * dx - dy * dy; return [x, y, e.at[2] + (zz > 12 ? Math.sqrt(zz) : 3.6)]; };
     if (o.lashes > 0) for (const up of [true, false]) { const count = Math.round((up ? 52 : 30) * Math.min(1.3, 0.55 + 0.5 * o.lashes)); for (let i = 0; i < count; i++) { const t = (i + 0.7 * rnd()) / count, u = mix(-0.86, 0.97, t) * e.half * s, root = edge(u, up), out2 = (u * s) / e.half, len = (up ? 5.6 + 2.6 * Math.max(0, out2 + 0.3) : 2.7) * (0.75 + 0.45 * rnd()) * (0.55 + 0.45 * o.lashes), fan = s * (0.55 * out2 + 0.12) + 0.2 * (rnd() - 0.5), l: V3 = up ? [fan * len, 0.1 * len, 0.84 * len] : [fan * len * 0.8, -0.55 * len, 0.6 * len], end: V3 = up ? [fan * len * 1.25, 0.66 * len, 1.02 * len] : [fan * len * 1.1, -0.86 * len, 0.72 * len]; hair.hair(curve([root, [root[0] + l[0] * 0.55, root[1] + l[1] * 0.4 - (up ? 0.12 * len : 0), root[2] + l[2] * 0.6], [root[0] + end[0], root[1] + end[1], root[2] + end[2]]], 5), [0.1, 0.085, 0.015], o.lashColor, o.lashColor); } }
   }
-  void balls; const m = hair.mesh(); if (m.index.length) { const h = new THREE.BufferGeometry(); h.setAttribute('position', new THREE.BufferAttribute(m.pos, 3)); h.setAttribute('normal', new THREE.BufferAttribute(m.nor, 3)); h.setAttribute('color', new THREE.BufferAttribute(m.col, 3)); h.setIndex(new THREE.BufferAttribute(m.index, 1)); out.push({ name: 'lashes', geometry: h, material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }) }); }
+  const m = hair.mesh(); if (m.index.length) { out.push({ name: 'lashes', geometry: geometryOf(m), material: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.7 }) }); }
   domes.forEach((d, i) => { const c = new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.03, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.02, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, envMapIntensity: 0.9 }); out.push({ name: `cornea-${i ? 'left' : 'right'}`, geometry: d, material: c }); }); return out;
 }
 
