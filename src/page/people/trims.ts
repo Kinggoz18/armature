@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { add3, cross3, len3, lerp3, mix, smooth, sub3, unit3, type V3 } from './field.ts';
 import { fabric } from './fabric.ts';
 import { rgb, type RGB } from './paint.ts';
-import { lay, piece, tube, type Dressed, type Laid } from './extras.ts';
+import { lay, piece, strap, tube, type Dressed, type Laid } from './extras.ts';
+import { curve } from './strands.ts';
 import { Sewn } from './sew.ts';
 import type { Piece, WearSpec, Worn } from './clothes.ts';
 
@@ -41,6 +42,11 @@ export function badge(kind: string, s: WearSpec, d: Dressed): Piece[] {
   if (star) disc(m, 0, 0.026, 0.004, W, 20, t => (Math.cos(5 * t) > 0 ? 1 : 0.62)); else if (medal) { for (const [i, c] of (['#8c2230', '#27406b'] as const).entries()) { const q = (i - 0.5) * 0.034; a.sheet([[P(q - 0.012, 0.02, 0.001), P(q + 0.012, 0.02, 0.001)], [P(q - 0.012, -0.014, 0.002), P(q + 0.012, -0.014, 0.002)]], rgb(c), { flip: false }); const ring = Array.from({ length: 24 }, (_, k) => { const t = (k / 24) * 6.2832; return P(q + Math.sin(t) * 0.0135, -0.03 + Math.cos(t) * 0.0135, 0.0035); }); m.sheet([ring, ring.map(v => add3(v, out, 0.002 * u)), ring.map(() => P(q, -0.03, 0.006))], W, { round: true, flip: true }); } }
   else if (watch) { a.sheet([[P(-0.004, 0.022, 0.001), P(0.004, 0.022, 0.001)], [P(-0.004, -0.012, 0.002), P(0.004, -0.012, 0.002)]], [0.7, 0.72, 0.74], { flip: false }); disc(m, -0.028, 0.0155, 0.005, W); disc(a, -0.028, 0.013, 0.0056, [0.86, 0.87, 0.86]); } else { const w = 0.031, h = 0.0205, box = (k: number, o: number): V3[] => [[-w * k, h * k], [w * k, h * k], [w * k, -h * k], [-w * k, -h * k]].map(q => P(q[0], q[1], o)); a.sheet([box(1, 0), box(1, 0.0022), box(0.96, 0.003), box(0.01, 0.003)], colour(s, '#eef0ee'), { round: true, flip: true }); const line = (e: number, l: number, t: number, c: RGB) => a.sheet([[P(-w * 0.8, e + t, 0.0034), P(-w * 0.8 + l, e + t, 0.0034)], [P(-w * 0.8, e - t, 0.0034), P(-w * 0.8 + l, e - t, 0.0034)]], c, { flip: false }); line(0.0125, w * 1.6, 0.0045, [0.08, 0.2, 0.42]); line(-0.001, w * 1.2, 0.0014, [0.12, 0.12, 0.14]); line(-0.0085, w * 0.8, 0.0011, [0.3, 0.3, 0.32]); }
   return [...piece('badge', a, new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.4, clearcoat: 0.4, side: THREE.DoubleSide })), ...piece('badge-metal', m, new THREE.MeshStandardMaterial({ color: new THREE.Color(...rgb((s.metal as string | undefined) ?? (watch ? '#c9ccd0' : '#c9a24a'))), vertexColors: true, metalness: 1, roughness: 0.3, side: THREE.DoubleSide }))];
+}
+/** Reins from both hands to the corners of a mouth, right and left, and what is left of them in a loop between the hands. */
+export function reins(hands: [V3, V3], mouth: [V3, V3], u: number): Piece[] {
+  const out = new Sewn(), across = unit3(sub3(mouth[1], mouth[0])), down: V3 = [0, -1, 0]; for (const i of [0, 1]) { const a = hands[i], b = mouth[i], l = len3(sub3(b, a)), side: V3 = i ? across : [-across[0], -across[1], -across[2]]; strap(out, curve([a, add3(lerp3(a, b, 0.32), down, 0.045 * l), add3(lerp3(a, b, 0.7), down, 0.036 * l), b], 24).map(at => ({ at, out: side })), 0.0075 * u, 0.0028 * u, W); }
+  const m = lerp3(hands[0], hands[1], 0.5); strap(out, curve([hands[0], add3(add3(lerp3(hands[0], m, 0.4), down, 0.09 * u), across, 0), add3(m, down, 0.125 * u), add3(lerp3(hands[1], m, 0.4), down, 0.09 * u), hands[1]], 20).map(at => ({ at, out: unit3(cross3(across, down)) })), 0.0075 * u, 0.0028 * u, W); return piece('reins', out, fabric('leather', new THREE.Color('#3b2417'), null, 1));
 }
 /** Round the neck, its two ends on the chest: the disc that listens, and the two bows for the ears. */
 export function stethoscope(s: WearSpec, d: Dressed): Piece[] {
