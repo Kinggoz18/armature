@@ -93,3 +93,9 @@ test('a cow that is to wade is taken into the river, to its knees; a jug past th
   assert.match(said, /thing "trough": at \[-4, -3, 0\] would be 3 m under the ground; it is taken for \[x, z\]/); assert.ok(out.trough[0] > -0.3 && Math.abs(out.trough[1] + 3) < 0.3, `${out.trough}`);
 });
 
+test('what somebody does something to is where a sentence says it is; who sits in a chair with a book is in the chair', async () => {
+  const { said, out } = await built(`look.studio(); kit.table('bench', { at: [0, 0, 0], width: 1.2, depth: 0.6, height: 0.8, made: 'wood' }); thing('clay-bowl', { at: [1.4, 0, 0.6], parts: [{ part: 'vessel', width: 0.2, height: 0.12, material: 'terracotta' }] }); human('potter', { at: [0, 0, 0.7], facing: 180, sex: 'female', height: 1.65 }); kit.seat('armchair', { at: [-2, 0, 0], facing: 0 }); human('reader', { at: 'armchair', sex: 'male', height: 1.75 }); thing('book', { at: [-1.2, 0, 0.8], parts: [{ part: 'case', size: [0.16, 0.03, 0.22], material: 'red leather' }] }); photo({ of: ['potter', 'reader'], shows: ['potter shapes clay-bowl on bench', 'reader reads book in armchair'] });`,
+    `out.bowl = box('clay-bowl').min.y - box('bench').max.y; out.potter = box('potter').min.y; out.reader = Math.abs(box('reader').getCenter(new THREE.Vector3()).x + 2);`);
+  assert.ok(Math.abs(out.bowl) < 0.03, `the bowl is ${out.bowl} m over the bench: ${said}`); assert.ok(out.potter < 0.05, `the potter stands ${out.potter} m up`); assert.ok(out.reader < 0.4, `the reader is ${out.reader} m from the chair`); assert.doesNotMatch(said, /NOT SO: "reader reads book/);
+});
+
