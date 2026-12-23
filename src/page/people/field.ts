@@ -35,10 +35,18 @@ export function field(list: readonly Solid[], x: number, y: number, z: number): 
 
 export type Radius = number | [number, number];
 const SUB = 3;
+/** A limb with two points: straight, so that the nearest place on it needs no search. */
+function bar(p: V3, q: V3, a: [number, number], b: [number, number], up: V3, flat: boolean, k0?: number, cut?: boolean): Solid {
+  const [ax, ay, az] = p, ux = q[0] - ax, uy = q[1] - ay, uz = q[2] - az, inv = 1 / (ux * ux + uy * uy + uz * uz || 1e-12), most = Math.max(a[0], a[1], b[0], b[1]), k = k0 ?? most * 0.5; let s = cross3([ux, uy, uz], up); if (len3(s) < 0.08 * Math.sqrt(1 / inv)) s = Math.abs(uy) > Math.abs(ux) ? [1, 0, 0] : [0, 0, 1]; const e = dot3(s, [ux, uy, uz]) * inv, [sx, sy, sz] = unit3([s[0] - ux * e, s[1] - uy * e, s[2] - uz * e]), a0 = a[0], a1 = b[0] - a[0], b0 = a[1], b1 = b[1] - a[1];
+  return { k, cut, box: [Math.min(ax, q[0]) - most, Math.min(ay, q[1]) - most, Math.min(az, q[2]) - most, Math.max(ax, q[0]) + most, Math.max(ay, q[1]) + most, Math.max(az, q[2]) + most], d(x, y, z) {
+    const px = x - ax, py = y - ay, pz = z - az; let h = (px * ux + py * uy + pz * uz) * inv; h = h < 0 ? 0 : h > 1 ? 1 : h; const dx = px - ux * h, dy = py - uy * h, dz = pz - uz * h, r2 = dx * dx + dy * dy + dz * dz, ra = a0 + a1 * h; if (!flat) return Math.sqrt(r2) - ra; const rb = b0 + b1 * h, t = dx * sx + dy * sy + dz * sz, t2 = t * t, o2 = r2 > t2 ? r2 - t2 : 0, A = 1 / (ra * ra), B = 1 / (rb * rb), m = Math.sqrt(t2 * A + o2 * B); return m < 1e-3 ? -Math.min(ra, rb) : (m * (m - 1)) / Math.sqrt(t2 * A * A + o2 * B * B);
+  } };
+}
 /** A limb: the points it runs through and how thick it is at each, one radius or [across, through]. `up` is what "across" is square to. */
 export function limb(path: V3[], r: Radius[], o: { k?: number; up?: V3; cut?: boolean } = {}): Solid {
   const n = path.length - 1, C = new Float64Array(n * 32), pair = (i: number): [number, number] => { const v = r[Math.min(i, r.length - 1)]; return Array.isArray(v) ? v : [v, v]; }, up = o.up ?? [0, 1, 0], flat = r.some(v => Array.isArray(v) && Math.abs(v[0] - v[1]) > 1e-6);
   const P = (i: number): V3 => (i < 0 ? sub3(add3(path[0], path[0]), path[1]) : i > n ? sub3(add3(path[n], path[n]), path[n - 1]) : path[i]), gap = (i: number) => Math.max(1e-6, Math.sqrt(len3(sub3(P(i + 1), P(i)))));
+  if (n === 1) return bar(path[0], path[1], pair(0), pair(1), up, flat, o.k, o.cut);
   let last: V3 | null = null; const side = (i: number): V3 => { const t = sub3(P(i + 1), P(i - 1)); let s = cross3(t, up); if (len3(s) < 0.08 * len3(t)) s = last ?? (Math.abs(t[1]) > Math.abs(t[0]) ? [1, 0, 0] : [0, 0, 1]); s = add3(s, t, -dot3(s, t) / Math.max(1e-12, dot3(t, t))); if (last && dot3(s, last) < 0) s = [-s[0], -s[1], -s[2]]; return (last = unit3(s)); }, S = path.map((_, i) => side(i));
   const slope = (i: number, q: 0 | 1) => { if (i <= 0 || i >= n) return i <= 0 ? pair(1)[q] - pair(0)[q] : pair(n)[q] - pair(n - 1)[q]; const a = pair(i)[q] - pair(i - 1)[q], b = pair(i + 1)[q] - pair(i)[q]; return a * b <= 0 ? 0 : (2 * a * b) / (a + b); };
   let most = 0; const box: Box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9];
@@ -49,9 +57,10 @@ export function limb(path: V3[], r: Radius[], o: { k?: number; up?: V3; cut?: bo
   }
   // Straight stretches between points along the curve: enough to find the nearest place, which is then put right on the curve itself.
   const M = n * SUB, Q = new Float64Array((M + 1) * 4); for (let j = 0; j <= M; j++) { const i = Math.min(n - 1, Math.floor(j / SUB)), t = j / SUB - i, c = 32 * i, at = (o2: number) => C[c + o2] + t * (C[c + o2 + 1] + t * (C[c + o2 + 2] + t * C[c + o2 + 3])), R = Math.max(at(12), at(16)); Q[4 * j] = at(0); Q[4 * j + 1] = at(4); Q[4 * j + 2] = at(8); Q[4 * j + 3] = (at(12) + at(16)) / 2; most = Math.max(most, R); for (let q = 0; q < 3; q++) { box[q] = Math.min(box[q], Q[4 * j + q] - R); box[q + 3] = Math.max(box[q + 3], Q[4 * j + q] + R); } }
+  const E = new Float64Array(M * 9); for (let j = 0; j < M; j++) { const o2 = 4 * j, ux = Q[o2 + 4] - Q[o2], uy = Q[o2 + 5] - Q[o2 + 1], uz = Q[o2 + 6] - Q[o2 + 2], L = ux * ux + uy * uy + uz * uz; E.set([Q[o2], Q[o2 + 1], Q[o2 + 2], ux, uy, uz, L > 0 ? 1 / L : 0, Q[o2 + 3], Q[o2 + 7] - Q[o2 + 3]], 9 * j); }
   const measure = (x: number, y: number, z: number, j0: number, j1: number): number => {
     let best = 1e9, bj = j0, bh = 0;
-    for (let j = j0; j < j1; j++) { const o2 = 4 * j, ax = Q[o2], ay = Q[o2 + 1], az = Q[o2 + 2], ux = Q[o2 + 4] - ax, uy = Q[o2 + 5] - ay, uz = Q[o2 + 6] - az, px = x - ax, py = y - ay, pz = z - az, L = ux * ux + uy * uy + uz * uz; let h = L > 0 ? (px * ux + py * uy + pz * uz) / L : 0; h = h < 0 ? 0 : h > 1 ? 1 : h; const dx = px - ux * h, dy = py - uy * h, dz = pz - uz * h, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - Q[o2 + 3] - (Q[o2 + 7] - Q[o2 + 3]) * h; if (d < best) { best = d; bj = j; bh = h; } }
+    for (let j = j0, o2 = 9 * j0; j < j1; j++, o2 += 9) { const px = x - E[o2], py = y - E[o2 + 1], pz = z - E[o2 + 2], ux = E[o2 + 3], uy = E[o2 + 4], uz = E[o2 + 5]; let h = (px * ux + py * uy + pz * uz) * E[o2 + 6]; h = h < 0 ? 0 : h > 1 ? 1 : h; const dx = px - ux * h, dy = py - uy * h, dz = pz - uz * h, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - E[o2 + 7] - E[o2 + 8] * h; if (d < best) { best = d; bj = j; bh = h; } }
     let u = (bj + bh) / SUB, i = u >= n ? n - 1 : Math.floor(u), t = u - i, c = 32 * i, dx = 0, dy = 0, dz = 0;
     for (let s = 0; ; s++) {
       dx = x - (C[c] + t * (C[c + 1] + t * (C[c + 2] + t * C[c + 3]))); dy = y - (C[c + 4] + t * (C[c + 5] + t * (C[c + 6] + t * C[c + 7]))); dz = z - (C[c + 8] + t * (C[c + 9] + t * (C[c + 10] + t * C[c + 11]))); if (s === 1) break;
@@ -63,7 +72,7 @@ export function limb(path: V3[], r: Radius[], o: { k?: number; up?: V3; cut?: bo
   const k = o.k ?? most * 0.5, part = (j0: number, j1: number): Solid => ({
     d: (x, y, z) => measure(x, y, z, j0, j1), box, k, cut: o.cut,
     near(x, y, z, r) {
-      if (j1 - j0 < 2) { const d = measure(x, y, z, j0, j1); return d > r + k + 0.25 * most ? null : this; } let lo = 1e9; for (let j = j0; j < j1; j++) { const o2 = 4 * j, ux = Q[o2 + 4] - Q[o2], uy = Q[o2 + 5] - Q[o2 + 1], uz = Q[o2 + 6] - Q[o2 + 2], px = x - Q[o2], py = y - Q[o2 + 1], pz = z - Q[o2 + 2], h = clamp((px * ux + py * uy + pz * uz) / (ux * ux + uy * uy + uz * uz || 1), 0, 1), d = Math.sqrt((px - ux * h) ** 2 + (py - uy * h) ** 2 + (pz - uz * h) ** 2) - Q[o2 + 3] - (Q[o2 + 7] - Q[o2 + 3]) * h; ds[j] = d; if (d < lo) lo = d; }
+      if (j1 - j0 < 2) { const d = measure(x, y, z, j0, j1); return d > r + k + 0.25 * most ? null : this; } let lo = 1e9; for (let j = j0, o2 = 9 * j0; j < j1; j++, o2 += 9) { const px = x - E[o2], py = y - E[o2 + 1], pz = z - E[o2 + 2], ux = E[o2 + 3], uy = E[o2 + 4], uz = E[o2 + 5]; let h = (px * ux + py * uy + pz * uz) * E[o2 + 6]; h = h < 0 ? 0 : h > 1 ? 1 : h; const dx = px - ux * h, dy = py - uy * h, dz = pz - uz * h, d = Math.sqrt(dx * dx + dy * dy + dz * dz) - E[o2 + 7] - E[o2 + 8] * h; ds[j] = d; if (d < lo) lo = d; }
       if (lo > r + k + 0.25 * most) return null; let a = j1, b = j0; for (let j = j0; j < j1; j++) if (ds[j] <= lo + 1.8 * r) { if (j < a) a = j; b = j + 1; } return b - a >= j1 - j0 ? this : part(a, b);
     },
   }), ds = new Float64Array(M); return part(0, M);
@@ -157,14 +166,14 @@ const EDGES: [number, number][] = []; for (let a = 0; a < 8; a++) for (const b o
 const FAR = 100;
 /** The skin over the solids inside a grid whose lines are given: one point in each cell it passes through, brought onto the surface, with the
  * surface's own way out. Where it leaves the grid it is open, so that one part can end where the next begins. */
-export function skin(solids: readonly Solid[], X: Float64Array, Y: Float64Array, Z: Float64Array, o: { shade?: number[]; slack?: number; volume?: Volume; exact?: number } = {}): Skin {
+export function skin(solids: readonly Solid[], X: Float64Array, Y: Float64Array, Z: Float64Array, o: { shade?: number[]; slack?: number; volume?: Volume; exact?: number; /** Whether nothing within r of a place has to be made. */ skip?: (x: number, y: number, z: number, r: number) => boolean } = {}): Skin {
   const nx = X.length, ny = Y.length, nz = Z.length, SY = nx, SZ = nx * ny, D = new Float32Array(SZ * nz).fill(FAR), B = 8, slack = o.slack ?? 1.4, shade = o.shade ?? [0.004, 0.01, 0.022];
   const blocks: { i: number; j: number; k: number; list: Solid[] }[] = [], c8 = new Float64Array(8);
   const fill = (i0: number, i1: number, j0: number, j1: number, k0: number, k1: number, v: number) => { for (let k = k0; k < k1; k++) for (let j = j0; j < j1; j++) D.fill(v, i0 + SY * j + SZ * k, i1 + SY * j + SZ * k); };
   const span = (A: Float64Array, i: number, w: number) => { const a = A[i], b = A[Math.min(A.length - 1, i + w)]; return [(a + b) / 2, (b - a) / 2]; };
   for (let k = 0; k < nz; k += B) for (let j = 0; j < ny; j += B) for (let i = 0; i < nx; i += B) {
     const [cx, hx] = span(X, i, B), [cy, hy] = span(Y, j, B), [cz, hz] = span(Z, k, B), R = Math.sqrt(hx * hx + hy * hy + hz * hz), list = around(solids, cx, cy, cz, R); if (!list.length) continue;
-    const d0 = field(list, cx, cy, cz), i1 = Math.min(nx, i + B), j1 = Math.min(ny, j + B), k1 = Math.min(nz, k + B); if (Math.abs(d0) > R * slack + 0.0005) { if (d0 < 0) fill(i, i1, j, j1, k, k1, -FAR); continue; }
+    const d0 = field(list, cx, cy, cz), i1 = Math.min(nx, i + B), j1 = Math.min(ny, j + B), k1 = Math.min(nz, k + B); if (Math.abs(d0) > R * slack + 0.0005) { if (d0 < 0) fill(i, i1, j, j1, k, k1, -FAR); continue; } if (o.skip?.(cx, cy, cz, R)) continue;
     let any = false; const H = B / 2;
     for (let kk = k; kk < k1; kk += H) for (let jj = j; jj < j1; jj += H) for (let ii = i; ii < i1; ii += H) {
       const [ax, gx] = span(X, ii, H), [ay, gy] = span(Y, jj, H), [az, gz] = span(Z, kk, H), r = Math.sqrt(gx * gx + gy * gy + gz * gz), l2 = list.length > 6 ? around(list, ax, ay, az, r) : list, d1 = l2.length ? field(l2, ax, ay, az) : FAR, i2 = Math.min(i1, ii + H), j2 = Math.min(j1, jj + H), k2 = Math.min(k1, kk + H);
@@ -179,7 +188,7 @@ export function skin(solids: readonly Solid[], X: Float64Array, Y: Float64Array,
     let x = 0, y = 0, z = 0, n = 0; for (const [s, t] of EDGES) if (c8[s] < 0 !== c8[t] < 0) { const f = clamp(c8[s] / (c8[s] - c8[t]), 0.02, 0.98); x += (s & 1) + f * ((t & 1) - (s & 1)); y += ((s >> 1) & 1) + f * (((t >> 1) & 1) - ((s >> 1) & 1)); z += (s >> 2) + f * ((t >> 2) - (s >> 2)); n++; }
     vert[q] = pos.length / 3 + 1; pos.push(X[i] + (X[i + 1] - X[i]) * (x / n), Y[j] + (Y[j + 1] - Y[j]) * (y / n), Z[k] + (Z[k + 1] - Z[k]) * (z / n)); cell.push(i, j, k); own.push(bi);
   } });
-  const nv = pos.length / 3, P = Float32Array.from(pos), N = new Float32Array(nv * 3), open = new Float32Array(nv).fill(1), vol = o.volume;
+  const nv = pos.length / 3, P = Float32Array.from(pos), N = new Float32Array(nv * 3), open = new Float32Array(nv).fill(1); let vol = o.volume; if (!vol && shade.length && nv > 600) { const b: Box = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (let i = 0; i < P.length; i++) { const q = i % 3; if (P[i] < b[q]) b[q] = P[i]; if (P[i] > b[q + 3]) b[q + 3] = P[i]; } const most = Math.max(...shade), step = Math.max(shade[0] * 0.8, (X[X.length - 1] - X[0]) / (X.length - 1) * 1.7), pad = most + step; vol = new Volume(solids, [b[0] - pad, b[1] - pad, b[2] - pad, b[3] + pad, b[4] + pad, b[5] + pad], step, most * 1.15); }
   // The way out, read off the grid: the slope at each corner of the cell, mixed. NaN where the grid was not measured.
   const lean = (q: number, s: number, A: Float64Array, i: number): number => { const a = i + 1 < A.length ? D[q + s] : FAR, b = i > 0 ? D[q - s] : FAR, c = D[q], fa = Math.abs(a) < FAR, fb = Math.abs(b) < FAR; return fa && fb ? (a - b) / (A[i + 1] - A[i - 1]) : fa ? (a - c) / (A[i + 1] - A[i]) : fb ? (c - b) / (A[i] - A[i - 1]) : NaN; };
   for (let v = 0; v < nv; v++) {
