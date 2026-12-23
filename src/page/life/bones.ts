@@ -3,11 +3,12 @@
 // pose has them, on the ground, and the joints between found by the lengths of the bones. No kind of animal is known here: a hare and a
 // horse differ only in their numbers.
 import * as THREE from 'three';
+import { finnedBones, type Blades } from './flippers.ts';
 
 export type V3 = [number, number, number];
 export const POSES = ['stand', 'walk', 'trot', 'gallop', 'leap', 'sit', 'sit-up', 'lie', 'side', 'back', 'crouch', 'rear', 'graze', 'swim'] as const;
 export type Pose = (typeof POSES)[number];
-export type Feet = 'paws' | 'hooves' | 'cloven' | 'pads' | 'claws';
+export type Feet = 'paws' | 'hooves' | 'cloven' | 'pads' | 'claws' | 'flippers';
 export interface Build {
   /** Height at the top of the shoulder when it stands, in metres. */
   height: number;
@@ -16,6 +17,7 @@ export interface Build {
   neck: { length: number; thick: number; /** Degrees above level. */ rise: number; /** Its chin lies on what is under it, this high above the ground, as it sleeps. */ rest?: number };
   /** How far it sits back on folded hind legs with a round back, as a rabbit or a mouse does whenever it stands still: 0 to 1. */ hunch?: number;
   legs: { thick: number; feet: Feet; /** Legs that come out sideways, as a lizard's do: 0 to 1. */ sprawl: number; /** Pairs: 2 on nearly everything. */ pairs: number; /** The forelegs' length beside what reaches the ground: small arms are 0.3. */ fore: number; /** How long the hind feet are, where a book gives it: a hare's are half its height. */ foot?: number; /** Folded under the breast when it lies, which hooves are by themselves. */ fold?: boolean; /** Broad furred paws with long claws, as a bear's or a badger's, and not the thin toes of a lizard or a mouse. */ broad?: boolean };
+  /** Flippers in place of legs (flippers.ts). */ blades?: Blades;
 }
 /** One leg from the body down: shoulder or hip, elbow or knee, wrist or hock, the ball of the foot, and where it touches the ground. */
 export interface Leg { side: 1 | -1; fore: boolean; /** Its thickness beside the others'. */ k: number; /** Off the ground: hands, not feet. */ free: boolean; /** Along the trunk from the usual place, for a pair in the middle. */ dz: number; root: THREE.Vector3; bend: THREE.Vector3; ankle: THREE.Vector3; ball: THREE.Vector3; foot: THREE.Vector3; /** Degrees its toes hang down, off the ground. */ tip?: number; /** Half the width of what this forepaw has hold of. */ grip?: number }
@@ -67,6 +69,7 @@ function between(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, 
 }
 
 export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number }, bow = 0, moving?: Posture, /** Half the width of what is held between the forepaws, or how far apart they are with nothing in them. */ grasp: number | null = null, /** Which side is down of one that lies on its flank: 1 its left. */ under: 1 | -1 = 1): Bones {
+  if (b.blades) return finnedBones(b, pose, bow, moving);
   const H = b.height, L = b.trunk.length * H, D = b.trunk.deep * H, W = b.trunk.wide * H, P = moving ?? ((b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'leap' ? BOUND : (b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'rear' ? UP : POSTURES[pose]), paws = b.legs.feet === 'paws' || b.legs.feet === 'claws', padded = b.legs.feet === 'pads', thick = b.legs.thick * H;
   const low = Math.max(H * 0.16, H - 0.98 * D), top = H * (1 + b.trunk.rump);
   // As it stands: measured on dogs, cats, cattle, horses and elephants alike, for their own depth of chest.

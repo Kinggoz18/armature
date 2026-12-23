@@ -111,7 +111,7 @@ export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOpt
     if (opts.tufts && !feathers && !close) {
       // Strips that lie like shingles, each rolled a little to one side or the other, so that the edge of the animal is made of hairs and not of sheets. A short coat is sleek: narrow
       // strips close to the skin, hardly darker at the root than at the tip. Broad ones that stood off it were scraps of felt.
-      const cell = Math.floor(rnd() * 4), roll = (rnd() - 0.5) * (0.5 + shag), wide = L * (0.115 + 0.075 * shag), low = 0.86 - 0.2 * shag, high = 1.05 + 0.09 * shag; side.multiplyScalar(Math.cos(roll)).addScaledVector(n, Math.sin(roll));
+      const cell = Math.floor(rnd() * 4), roll = (rnd() - 0.5) * (0.5 + shag), wide = L * (0.14 + 0.09 * shag), low = 0.86 - 0.2 * shag, high = 1.05 + 0.09 * shag; side.multiplyScalar(Math.cos(roll)).addScaledVector(n, Math.sin(roll));
       if (shag < 0.35) { put(0, -wide, 0.012, low); put(0, wide, 0.012, low); put(1, -wide * 0.9, up, high); put(1, wide * 0.9, up, high); uv.push((cell + 0.02) / 4, 0, (cell + 0.98) / 4, 0, (cell + 0.02) / 4, 1, (cell + 0.98) / 4, 1); index.push(first, first + 1, first + 3, first, first + 3, first + 2); continue; }
       for (const [f, w2, sh] of [[0, 0.8, low], [0.5, 1, 0.98], [1, 0.9, high]] as const) { put(f, -wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); put(f, wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); uv.push((cell + 0.02) / 4, f, (cell + 0.98) / 4, f); }
       index.push(first, first + 1, first + 3, first, first + 3, first + 2, first + 2, first + 3, first + 5, first + 2, first + 5, first + 4);

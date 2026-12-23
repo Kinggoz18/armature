@@ -1,4 +1,4 @@
-FISH, and all that swims: fish(id, spec), not body(). It knows no species: your facts and colours make it one; sharks, eels, rays, whales and seahorses too.
+FISH, and all that swims: fish(id, spec), not body(). It knows no species: your facts and colours make it one; sharks, eels, rays, whales and seahorses too. (Seals, sea cows and turtles: body() with flippers.)
   const f = fish('fish', {
     real: { length: 0.6, weight: 3.5 },   // FIRST its sizes in metres, as a reference book gives them: nose to end of the tail, weight in kg; and depth (back to belly) of a deep-bodied one, span of a ray, bill of a swordfish or a dolphin. How deep and broad it is follows. Places and measures below are shares of its BODY, 0 the nose, 1 the root of the tail fin
     at: [0, 1, 0], facing: 70,        // at: its middle; 90 a side view, nose to the right, -90 to the left; 55 to 80 is best; pitch: degrees nose up; roll

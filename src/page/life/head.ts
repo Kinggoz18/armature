@@ -25,7 +25,7 @@ export const measuresOf = (h: Head, H: number): Measures => { const long = h.len
 /** How far ahead of the middle of the skull the eyes are, as a share of the skull: from the eye to the nose is about as far as the muzzle is long, measured on cats, dogs and cattle alike. */
 export const EYE_AT = 0.4;
 export const tipOf = (h: Head): number => -(0.36 + 0.16 * h.stop);
-export function headMasses(h: Head, m: Measures, leather: boolean, open = 0, /** The end of its snout is a flat round plate. */ disc = false): Mass[] {
+export function headMasses(h: Head, m: Measures, leather: boolean, open = 0, /** The end of its snout is a flat round plate. */ disc = false, /** How full the pads are that its whiskers grow from. */ pad = 1): Mass[] {
   const { wx, hy, skull, long, nose } = m, sn = h.snout, root = 0.3 * skull, mid = root + (nose - root) * 0.55, drop = 0.1 + 0.3 * h.stop, tipY = tipOf(h) * hy, r0: [number, number] = [0.62 * wx, 0.66 * hy], r1: [number, number] = [Math.max(0.6 * wx * (0.3 + 0.7 * sn), 1e-4), 0.62 * hy * (0.3 + 0.7 * sn)], r2: [number, number] = [0.6 * wx * sn, 0.6 * hy * sn], list: Mass[] = [
     { at: [0, 0, -0.04 * skull], size: [wx * 0.98, hy * 0.96, 0.54 * skull] },
     { at: [0, (0.3 - 0.06 * h.stop) * hy, 0.2 * skull], size: [0.74 * wx, 0.58 * hy, 0.34 * skull], blend: 0.2 * wx },
@@ -42,7 +42,7 @@ export function headMasses(h: Head, m: Measures, leather: boolean, open = 0, /**
   ];
   // The muzzle's end: the pads that whiskers grow from, or the lips of what grazes. Without them a muzzle runs out in a point.
   if (disc) list.push({ at: [0, tipY - 0.86 * r2[1], nose - 0.2 * long], size: [0.6 * r2[0], 0.42 * r2[1], 0.12 * long], blend: 0.05 * long });
-  else if (leather) list.push({ at: [0.46 * r2[0], tipY - 0.16 * r2[1], nose - 0.125 * long], size: [0.68 * r2[0], 0.8 * r2[1], 0.11 * long], mirror: true, blend: 0.045 * long });
+  else if (leather) list.push({ at: [(0.46 + 0.16 * (pad - 1)) * r2[0], tipY - (0.16 + 0.1 * (pad - 1)) * r2[1], nose - (0.125 - 0.05 * (pad - 1)) * long], size: [0.68 * pad * r2[0], 0.8 * (0.5 + 0.5 * pad) * r2[1], 0.11 * long], mirror: true, blend: 0.045 * long });
   else list.push({ at: [0, tipY - 0.06 * r2[1], nose - 0.075 * long], size: [1.04 * r2[0], 0.98 * r2[1], 0.09 * long], blend: 0.06 * long }, { at: [0.5 * r2[0], tipY + 0.28 * r2[1], nose - 0.07 * long], size: [0.44 * r2[0], 0.5 * r2[1], 0.08 * long], mirror: true, blend: 0.04 * long }, { at: [0, tipY - 0.98 * r2[1], nose - 0.12 * long], size: [0.62 * r2[0], 0.36 * r2[1], 0.08 * long], blend: 0.035 * long });
   if (disc) { const q = 0.56 * (r2[0] + r2[1]), y = tipY + 0.12 * q; list.push({ path: [[0, y, nose - 0.16 * long], [0, y, nose - 0.03 * long], [0, y + 0.02 * q, nose + 0.012 * long]], r: [0.86 * q, 0.9 * q, 1.02 * q], blend: 0.03 * long }, { at: [0, y, nose + 0.1 * long], size: [2 * q, 2 * q, 0.082 * long], turn: [-8, 0, 0], cut: true, square: 1, blend: 0.012 * long }, { at: [0.36 * q, y + 0.02 * q, nose + 0.02 * long], size: [0.19 * q, 0.28 * q, 0.05 * long], turn: [0, 0, -14], cut: true, mirror: true, blend: 0.008 * long, color: 0x4a2320 }); }
   if (leather && open <= 2) list.push({ path: [[0, tipY + 0.4 * r2[1], nose - 0.004 * long], [0, tipY - 0.4 * r2[1], nose - 0.012 * long]], r: 0.014 * long, cut: true, blend: 0.012 * long, color: 0x2a1d18 });
@@ -112,6 +112,15 @@ export function earMasses(e: Ears, m: Measures, inside: number): Mass[] {
   return out;
 }
 
+/** A moustache: stiff bristles that stand close together on both pads of the snout and hang forward and down from them. `long` in metres. */
+export function bristlesOf(h: Head, m: Measures, count: number, long: number, thick: number, pad: number, rnd: (i: number) => number): { path: V3[]; r: number[]; color: number }[] {
+  const sn = h.snout, rx = 0.6 * m.wx * sn, ry = 0.6 * m.hy * sn, y0 = tipOf(h) * m.hy, c: V3 = [(0.46 + 0.16 * (pad - 1)) * rx, y0 - (0.16 + 0.1 * (pad - 1)) * ry, m.nose - (0.125 - 0.05 * (pad - 1)) * m.long], size: V3 = [0.68 * pad * rx, 0.8 * (0.5 + 0.5 * pad) * ry, 0.11 * m.long], list: { path: V3[]; r: number[]; color: number }[] = [];
+  for (const s of [1, -1]) for (let i = 0; i < count; i++) {
+    // Spread evenly over the front and the outer side of the pad, the longest to the sides.
+    const row = Math.floor(i / Math.max(4, Math.round(Math.sqrt(count * 1.7)))), per = Math.max(4, Math.round(Math.sqrt(count * 1.7))), rows = Math.ceil(count / per), a = THREE.MathUtils.degToRad(-22 + (108 * ((i % per) + 0.5 * (row % 2) + 0.5 * rnd(i))) / per), e = THREE.MathUtils.degToRad(34 - (84 * (row + 0.5 * rnd(i + 90))) / rows), n: V3 = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)], p: V3 = [c[0] + size[0] * n[0], c[1] + size[1] * n[1], c[2] + size[2] * n[2]], l = long * (0.62 + 0.38 * Math.sin(Math.max(0, a))) * (0.8 + 0.4 * rnd(i + 200)), d = new THREE.Vector3(n[0] * 0.75, n[1] * 0.35 - 0.62, n[2] * 0.7).normalize(), at = (k: number, drop: number): V3 => [s * (p[0] + d.x * l * k), p[1] + d.y * l * k - drop * l, p[2] + d.z * l * k];
+    list.push({ path: [at(-0.06, 0), at(0.45, 0.02), at(1, 0.13)], r: [thick, thick * 0.86, thick * 0.3], color: new THREE.Color('#d9cfb8').multiplyScalar(0.72 + 0.4 * rnd(i + 400)).getHex() });
+  } return list;
+}
 /** Where the tips of the ears are, and which way they point: for the hairs that stand on them. */
 export function earTips(e: Ears, m: Measures): { at: V3; way: V3; wide: number }[] {
   if (e.shape === 'none' || e.shape === 'fan' || e.shape === 'hanging') return []; const L = e.length * m.H, w = (e.wide * m.H) / 2, a = THREE.MathUtils.degToRad(e.out), round = e.shape === 'round', x0 = Math.max((round ? 0.72 : 0.56) * m.wx, e.shape === 'long' ? 0 : Math.min(m.wx, 0.16 * m.wx + 0.86 * w)), low = Math.max(0, Math.min(1, (e.out - 55) / 25)), y0 = (round ? 0.5 : 0.6 - 0.24 * low) * m.hy - (e.out > 60 ? Math.max(0, w - 0.6 * m.hy) * 0.85 : 0), z0 = (-0.14 - 0.12 * low) * m.skull;
