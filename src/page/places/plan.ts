@@ -12,7 +12,7 @@ import type { RoomMade } from './room.ts';
 export interface Foot { name: string; kind: string; x: number; z: number; hw: number; hd: number; /** Radians. */ yaw: number; y0: number; y1: number }
 interface Top { M: THREE.Matrix4; top: NonNullable<Made['top']>; /** Something to lie on: only what is asked for is put there. */ bed?: boolean }
 /** What is to be put down: `wall` things hang on one, `flat` things are walked on, `hung` ones come down from the ceiling, `small` ones stand on tables and shelves. */
-export interface Piece { kind: string; name: string; where: string; size: V3; given: Say; wall?: boolean; flat?: boolean; hung?: boolean; small?: boolean; /** The height a wall thing hangs at when none is given. */ high?: number }
+export interface Piece { kind: string; name: string; where: string; size: V3; given: Say; wall?: boolean; flat?: boolean; hung?: boolean; small?: boolean; /** It stands exactly where it was put: whoever put it there has seen to the rest. */ put?: boolean; /** The height a wall thing hangs at when none is given. */ high?: number }
 export interface Stood { at: V3; facing: number; on: string | null; wall: string | null }
 
 const WALLS = ['back', 'left', 'right', 'front'] as const; type Wall = (typeof WALLS)[number];
@@ -32,6 +32,8 @@ const turned = (a: number): number => ((a % 360) + 540) % 360 - 180;
 export class Plan {
   readonly feet: Foot[] = [];
   readonly tops = new Map<string, Top>();
+  /** What stands on each of them, in its own measure. */
+  private readonly standing = new Map<string, { x: number; z: number; w: number; d: number }[]>();
   room: RoomMade | null = null;
 
   /** The thing meant by a name: itself, another word for it, or the nearest there is. */
@@ -42,7 +44,22 @@ export class Plan {
   }
   /** A place on a top: where it was asked for, else its free corner; never over the edge. */
   private onTop(p: Piece, name: string, at: V3, asked: boolean, along: number | null): number {
-    const { M, top: t } = this.tops.get(name)!, [W, , D] = p.size, small = t.w < 0.75, q = new THREE.Vector3(at[0], 0, at[2]).applyMatrix4(M.clone().invert()), lx = Math.max(0, t.w / 2 - W * 0.42), lz = Math.max(0, t.d / 2 - D * 0.42), x = asked ? q.x : along !== null ? along * lx : small ? -t.w * 0.06 : -t.w * 0.3, z = asked ? q.z - (t.z ?? 0) : small ? 0 : -t.d * 0.18, r = new THREE.Vector3(Math.max(-lx, Math.min(lx, x)), t.y, (t.z ?? 0) + Math.max(-lz, Math.min(lz, z))).applyMatrix4(M); at[0] = r.x; at[1] = r.y; at[2] = r.z; return (Math.atan2(M.elements[8], M.elements[10]) * 180) / Math.PI;
+    const { M, top: t } = this.tops.get(name)!, [W, , D] = p.size, small = t.w < 0.75, q = new THREE.Vector3(at[0], 0, at[2]).applyMatrix4(M.clone().invert()), lx = Math.max(0, t.w / 2 - W * 0.42), lz = Math.max(0, t.d / 2 - D * 0.42), x0 = asked ? q.x : along !== null ? along * lx : small ? -t.w * 0.06 : -t.w * 0.3, z = Math.max(-lz, Math.min(lz, asked ? q.z - (t.z ?? 0) : small ? 0 : -t.d * 0.18)), there = this.standing.get(name) ?? this.standing.set(name, []).get(name)!, hit = (x: number) => there.some(e => Math.abs(e.x - x) < (e.w + W) * 0.5 && Math.abs(e.z - z) < (e.d + D) * 0.5); let x = Math.max(-lx, Math.min(lx, x0));
+    // Beside what stands there already, where there is room for both.
+    if (hit(x)) for (let k = 1; k < 120; k++) { const c = [x + k * 0.02, x - k * 0.02].find(v => Math.abs(v) <= lx + 1e-6 && !hit(v)); if (c !== undefined) { x = c; break; } } there.push({ x, z, w: W, d: D }); const r = new THREE.Vector3(x, t.y, (t.z ?? 0) + z).applyMatrix4(M); at[0] = r.x; at[1] = r.y; at[2] = r.z; return (Math.atan2(M.elements[8], M.elements[10]) * 180) / Math.PI;
+  }
+  /** Whether two things stand clear of each other. */
+  apart(a: Foot, b: Foot): boolean { return !push(a, b); }
+  /** Whether something could stand there: inside the walls, out of everything but what it is drawn up to. */
+  free(f: Foot, but?: string): boolean {
+    const R = this.room; if (R) { const c = corners(f), H = f.y1 - f.y0, e = R.foot - 0.004, x0 = Math.min(...c.map(q => q[0])), x1 = Math.max(...c.map(q => q[0])), z0 = Math.min(...c.map(q => q[1])), z1 = Math.max(...c.map(q => q[1])); if (x0 < -R.w / 2 + e + this.before('left', -z1, -z0, H) || x1 > R.w / 2 - e - this.before('right', z0, z1, H) || z0 < -R.d / 2 + e + this.before('back', x0, x1, H) || z1 > R.d / 2) return false; } return !this.feet.some(q => q.name !== but && push(f, q));
+  }
+  /** The top somebody means who gives a small thing a place in the air: the one of about that height that is nearest. */
+  atHeight(x: number, z: number, y: number): string | null { let best: string | null = null, least = 2.8; for (const [k, t] of this.tops) { if (t.bed) continue; const Y = t.M.elements[13] + t.top.y; if (Math.abs(Y - y) > 0.32) continue; const p = new THREE.Vector3(x, 0, z).applyMatrix4(t.M.clone().invert()), d = Math.hypot(Math.max(0, Math.abs(p.x) - t.top.w / 2), Math.max(0, Math.abs(p.z - (t.top.z ?? 0)) - t.top.d / 2)) + 2 * Math.abs(Y - y); if (d < least) { least = d; best = k; } } return best; }
+  /** The free stretch of a wall nearest to a place on it that is long enough, or else the longest: its middle and its length. */
+  stretch(wall: 'back' | 'left' | 'right', want: number, W: number, D: number, H: number): { s: number; w: number } | null {
+    const R = this.room; if (!R) return null; const flat = wall === 'back', run = flat ? R.w : R.d, sign = wall === 'left' ? -1 : 1, step = 0.05, half = run / 2 - (flat ? R.foot + 0.01 : 0.04), runs: [number, number][] = []; let from: number | null = null; for (let s = -half; s <= half + step; s += step) { const c = sign * s, gap = R.foot + 0.06, f: Foot = { name: '', kind: 'shelf', x: flat ? s : (wall === 'left' ? -1 : 1) * (R.w / 2 - gap - D / 2), z: flat ? -R.d / 2 + gap + D / 2 : s, hw: flat ? step / 2 : D / 2, hd: flat ? D / 2 : step / 2, yaw: 0, y0: 0, y1: H }, ok = s <= half && !R.taken[wall].some(q => c > q.a && c < q.b && H > q.y0 + (q.what === 'window' || q.what === 'curtain' ? 0.3 : 0.03)) && !this.feet.some(q => push(f, q)); if (ok) from ??= s; else if (from !== null) { runs.push([from, s - step]); from = null; } }
+    const long = runs.filter(r => r[1] - r[0] > 0.3), fits = long.filter(r => r[1] - r[0] >= W), off = (r: [number, number]) => Math.abs(Math.max(r[0] + W / 2, Math.min(r[1] - W / 2, want)) - want), best = fits.length ? fits.sort((a, b) => off(a) - off(b))[0] : long.sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0]; if (!best) return null; const w = Math.min(W, best[1] - best[0]); return { s: Math.max(best[0] + w / 2, Math.min(best[1] - w / 2, want)), w };
   }
   foot(p: Piece, at: V3, facing: number): Foot { return { name: p.name, kind: p.kind, x: at[0], z: at[2], hw: p.size[0] / 2, hd: p.size[2] / 2, yaw: facing * DEG, y0: at[1], y1: at[1] + p.size[1] }; }
   /** What one thing is pushed out of. A chair at a table counts from its back, for its seat goes under. */
@@ -58,6 +75,7 @@ export class Plan {
     if (R?.gallery && typeof g.on === 'string' && UP.test(g.on)) { const G = R.gallery, y = G.y + 0.02, wall = wallAsked !== undefined && wallAsked !== false ? named(`${w} against`, wallAsked, WALLS, G.sides[0], WALLS_LIKE) : null, side = wall && (G.sides as string[]).includes(wall) ? wall : G.sides[0]; if (wall || !placed) { at[1] = y; this.against(p, side, at, placed && g.along === undefined ? (side === 'back' ? at[0] : at[2]) : null, along, true); stood.wall = side; stood.facing = FACING[side]; } else { at[1] = y; stood.facing = facing; } stood.on = null; return stood; }
     let inAlcove: string | null = g.on !== undefined && R?.alcoves.length ? this.meant(g.on) : null; if (p.wall && R && g.on === undefined && !placedOff(g) && placed) for (const [i, a] of R.alcoves.entries()) { const q = new THREE.Vector3(at[0], 0, at[2]).applyMatrix4(a.M.clone().invert()); if (Math.abs(q.x) < a.w / 2 + 0.1 && q.z > -a.d && q.z < a.d / 2 + 0.6 && W < a.w && H < a.h) inAlcove = i ? `alcove${i + 1}` : 'alcove'; }
     if (p.wall && R && inAlcove?.startsWith('alcove')) { const k = inAlcove, a = R.alcoves[Number(k.slice(6) || 1) - 1] ?? R.alcoves[0], q = new THREE.Vector3(along * Math.max(0, a.w / 2 - W / 2), held(`${w} y`, typeof g.y === 'number' ? g.y - a.M.elements[13] : undefined, H / 2, Math.max(H / 2, a.h - H / 2), Math.max(H / 2 + 0.02, Math.min(a.h - H / 2 - 0.08, a.h * 0.58))), -a.d / 2 + 0.002).applyMatrix4(a.M); stood.at = [q.x, q.y, q.z]; stood.facing = (Math.atan2(a.M.elements[8], a.M.elements[10]) * 180) / Math.PI; stood.wall = 'alcove'; return stood; }
+    if (p.put) { stood.facing = facing; return stood; }
     if (p.flat || p.hung) { if (p.flat) at[1] = 0; else if (!high) at[1] = 0; stood.facing = facing; return stood; }
     // On something: said, or meant by a place that lies over it.
     let on: string | null = null; if (g.on !== undefined && g.on !== null && g.on !== false) { on = this.meant(g.on); if (!on) mended(`${w}: there is no "${String(g.on).slice(0, 30)}" to put it on (${[...this.tops.keys()].join(', ') || 'nothing with a top was made before it'})`); } if (!on && p.small && placed) { on = this.under(at[0], at[2], high ? at[1] : null) ?? (high && at[1] > 0.25 ? this.under(at[0], at[2], at[1], 0.45) : null); if (on && high && Math.abs(this.tops.get(on)!.M.elements[13] + this.tops.get(on)!.top.y - at[1]) > 0.04) mended(`${w} is set down on ${on}, which is under it`); }
