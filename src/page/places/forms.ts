@@ -83,8 +83,8 @@ const TABLES: Form[] = [
   ['reception desk', /\b(reception|front|concierge|check ?in|information|help|ticket) ?(desk|counter)\b|\breception\b/, { width: 2.2, depth: 0.7, height: 1.08, front: true }],
   ['counter', /\b(shop|sales|till|checkout|serving|service|cash)? ?counter\b|\btill\b/, { width: 2.4, depth: 0.62, height: 0.95, front: true }],
   ['butcher block', /\bbutcher'?s? ?(block|table)\b|\bchopping ?block\b/, { width: 0.8, depth: 0.62, height: 0.88, thick: 0.2, made: 'planks', legs: 'square' }],
-  ['workbench', /\b(work|carpenter'?s?|joiner'?s?|tool) ?bench\b/, { made: 'planks', thick: 0.085, height: 0.88, width: 1.9, depth: 0.7, legs: 'square', shelf: true }],
-  ['potting bench', /\b(potting|garden|greenhouse) ?(bench|table)\b/, (_n, w) => ({ made: 'planks', width: 1.4, depth: 0.6, height: w.outdoors ? 0.75 : 0.85, legs: 'square', shelf: true, color: '#9a8466' })],
+  ['workbench', /\b(work|carpenter'?s?|joiner'?s?|tool) ?bench\b/, { made: 'planks', thick: 0.085, height: 0.88, width: 1.9, depth: 0.7, legs: 'square', shelf: { holds: ['boxes', 'tins', 'baskets'] } }],
+  ['potting bench', /\b(potting|garden|greenhouse) ?(bench|table)\b/, (_n, w) => ({ made: 'planks', width: 1.4, depth: 0.6, height: w.outdoors ? 0.75 : 0.85, legs: 'square', shelf: { holds: ['baskets', 'tins', 'boxes'] }, color: '#9a8466' })],
   ['lab bench', /\b(lab|laboratory|science|chemistry) ?(bench|table|counter)\b/, { made: 'stone', color: '#3b4145', width: 2.6, depth: 0.8, height: 0.9, front: '#e4e8e6' }],
   ['steel table', /\b(prep|preparation|steel|stainless|instruments?) ?(table|bench)\b/, { made: 'metal', width: 1.8, depth: 0.7, height: 0.9, legs: 'metal', shelf: true, color: '#b9bec1' }],
   ['coffee table', /\b(coffee|low|tea|cocktail|lounge) ?table\b/, { height: 0.42, width: 1.1, depth: 0.6 }],
@@ -175,10 +175,11 @@ export const sitsAt = (name: string, kind: unknown): string | null => { const k 
 export function formed(call: string, name: string, s: Say, w: Where, like: Record<string, string> = {}): Say {
   const own = ALL[call]; if (!own) return s; const all = /^(seat|table|bed)$/.test(call) ? [...TRADES, ...own] : own; const kind = heardIn(s.kind ?? s.type), style = heardIn(s.style), n = heardIn(name), soft = SOFT.test(String(s.made ?? s.material ?? s.fabric ?? s.upholstery ?? '').toLowerCase());
   // A kind is the bare word ("bar" for a stool); a name is taken whole.
-  const find = (t: string, whole: boolean): Form | undefined => (t ? all.find(f => f[1].test(t) || (whole && f[0] === t)) ?? (whole && !PLAIN.test(t) ? NOUNS[call].map(q => all.find(f => f[1].test(`${t} ${q}`) && !f[1].test(q))).find(Boolean) : undefined) : undefined); let f = find(kind, true) ?? find(style, true) ?? find(n, false);
+  const find = (t: string, whole: boolean): Form | undefined => (t ? all.find(f => f[1].test(t) || (whole && f[0] === t)) ?? (whole && !PLAIN.test(t) ? NOUNS[call].map(q => all.find(f => f[1].test(`${t} ${q}`) && !f[1].test(q))).find(Boolean) : undefined) : undefined); let f = find(kind, true) ?? find(style, true) ?? find(n, false); if (call === 'bed' && !f && !kind && /\b(ward|hospital|infirmary|clinic|recovery|sick ?bay|sanatorium)\b/.test(w.room.toLowerCase())) f = ALL.bed.find(q => q[0] === 'hospital bed');
   if (kind && !f && call !== 'lamp' && !PLAIN.test(kind)) mended(`${call} "${name}": "${kind.slice(0, 24)}" is no kind it knows, and it is made as it was said otherwise; it knows ${all.map(q => q[0]).join(', ')}`);
   // A dentist's chair told as a deck chair is a dentist's: what it is called says more than the nearest word that was found for its kind.
   if (call !== 'lamp' && f && !TRADES.includes(f) && kind) { const t = TRADES.find(q => q[1].test(n)) ?? (call === 'seat' && /\b(dentist|dental)/.test(w.room) && /\b(patient|reclin\w*|deck|loung\w*|treatment|sun)\b/.test(`${n} ${kind}`) ? TRADES[0] : undefined); if (t) { mended(`${call} "${name}": a ${t[0]} is a kind of its own (kind: '${t[0]}'), and it is made as that and not as a ${f[0]}`); f = t; } }
+  if (call === 'shelf' && f?.[0] === 'filing cabinet' && s.holds !== undefined) { /* What it holds is in its drawers, and not to be seen; papers lie on it. */ const { holds: _h, ...rest } = s; void _h; s = { ...rest, top: rest.top ?? ['papers', 'boxes'] }; }
   let d: Say = f ? (typeof f[2] === 'function' ? f[2](`${n} ${kind}`, w, soft) : f[2]) : {}; if (call === 'lamp') return f && s.kind === undefined ? { ...s, kind: d.kind } : s;
   if (call === 'seat') {
     // Nothing soft stands out in the rain, unless it was asked for by its word or by its stuff; and a chair of which nothing is said is one to sit at a table on.

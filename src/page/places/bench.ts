@@ -52,6 +52,8 @@ export class Bench {
   grime: ((x: number, y: number, z: number, up: number) => number) | null = null;
   /** Edges rounder than this are drawn round: what is seen from across a street needs no soft edge on a sash bar. */
   fine = 0;
+  /** There are hundreds of everything here: each is made with the fewest faces that still say what it is. */
+  spare = false;
   private readonly q = new Float64Array(6);
   constructor(seed: number | (() => number)) { this.rnd = typeof seed === 'number' ? seeded(seed) : seed; }
   /** How fast what can move by itself does; at 0 it stands still. */
