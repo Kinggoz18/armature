@@ -315,6 +315,11 @@ export class Kit {
   }
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
+    // What is to be over something and lies beside it on the ground: what is tossed, dropped, or flies there is put over it, in the air.
+    for (const m of this.toBeSo.filter(q => q.how === 'over')) for (const a of this.named(m.a)) {
+      const b = this.named(m.b).find(x => x.o !== a.o); if (!b || a.at || LIVES.has(a.o) || a.o.userData.armatureWay || a.o.userData.armatureHeldBy || !a.o.userData.armatureDescribed || this.along(a.o).size > 1 || new THREE.Box3().setFromObject(a.o).min.y > 0.4) continue; const f = falseOf(m, a, b, this.round()); if (!f?.move) continue;
+      shift(a.o, f.move); a.o.updateMatrixWorld(true); this.arm.allow.floating(a.o, `it is to be over ${b.o.name}`); mended(`${a.o.name}: it is to be over ${b.o.name}, and ${f.say}; it is put there, in the air`);
+    }
     const on = this.toBeSo.filter(m => m.how === 'on' && !IN_WATER.test(m.b) && !GROUND.test(m.b)); if (!on.length) return; const w = this.round();
     for (let pass = 0; pass < 2; pass++) for (const m of [...on].sort((p, q) => Number(on.some(x => x.a === p.b)) - Number(on.some(x => x.a === q.b)))) for (const a of this.named(m.a)) {
       const b = this.named(m.b).find(x => x.o !== a.o); if (!b || a.at || a.o.userData.armatureWay || a.o.userData.armatureHeldBy || this.along(a.o).has(b.o)) continue; a.o.updateMatrixWorld(true); b.o.updateMatrixWorld(true); const f = falseOf(m, a, b, w); if (!f?.move) continue;
@@ -800,7 +805,10 @@ export class Kit {
   hanging: Places['hanging'] = (id, spec) => this.together('setting', () => this.places.hanging(id, spec));
   potted: Places['potted'] = (id, spec) => this.together('setting', () => this.places.potted(id, spec));
   /** Something made, put together from parts by their names and places: vessels, cases, castings, and what is fitted to them (things/thing.ts). */
-  thing = (id: string, spec: ThingSpec = {}): THREE.Group & { places: Record<string, [number, number, number]>; moves: Record<string, THREE.Group> } => { const known = this.placed?.instead(String(id), spec as Record<string, unknown>); if (known) return Object.assign(this.together('setting', known), { moves: {} }); const air = (spec as { air?: unknown } | null)?.air === true, made = this.standing(id, thing(String(id), this.bare(spec), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), air, 'thing', spec); if (air) this.arm.allow.floating(made, 'said to be in the air'); else this.loose.push(made); return made; };
+  thing = (id: string, spec: ThingSpec = {}): THREE.Group & { places: Record<string, [number, number, number]>; moves: Record<string, THREE.Group> } => {
+    // Somebody, or an animal, asked for as a thing without any parts is meant as what it is.
+    if (!Array.isArray((spec as { parts?: unknown } | null)?.parts)) { const n = String(id).toLowerCase().replace(/[^a-z]+/g, ' ').trim(), who = /\b(man|woman|boy|girl|child|kid|person|lady|gentleman|baby|chef|nurse|farmer|soldier|figure)$/.test(n), what = /\b(dog|cat|cow|sheep|goat|pig|rabbit|deer|bear|wolf|mouse|squirrel|elephant|lion|tiger)$/.test(n); if (who || what) { mended(`thing "${String(id).slice(0, 30)}": it lives; ${who ? 'human()' : 'body()'} makes it`); const { material: _m, metal: _t, wear: _w, ...rest } = (spec ?? {}) as Record<string, unknown>; void _m; void _t; void _w; const made = who ? this.human(id, { ...(/\b(boy|girl|child|kid)$/.test(n) ? { age: 8 } : {}), ...rest } as never) : this.body(id, rest as never); return Object.assign(made as unknown as THREE.Group & { places: Record<string, [number, number, number]> }, { moves: {} }); } }
+    const known = this.placed?.instead(String(id), spec as Record<string, unknown>); if (known) return Object.assign(this.together('setting', known), { moves: {} }); const air = (spec as { air?: unknown } | null)?.air === true, made = this.standing(id, thing(String(id), this.bare(spec), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), air, 'thing', spec); if (air) this.arm.allow.floating(made, 'said to be in the air'); else this.loose.push(made); return made; };
   /** Whatever goes on wheels, from its measures, its side line, its wheels and what it carries (things/vehicle.ts). */
   vehicle = (id: string, spec: VehicleSpec = {}) => { const g = this.railed(spec); return this.standing(id, vehicle(String(id), this.bare(g), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), false, 'vehicle', g === spec ? spec : { ...g, rails: true }); };
   /** A tram put into a street runs on the rails in its road, which are laid if there were none, and not on some of its own. */
