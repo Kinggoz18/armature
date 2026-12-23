@@ -9,7 +9,7 @@ const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinit
 /** Under which name a part moves, and what was asked of it. */
 export interface Asked { group: string; asked: Spec }
 /** One part that moves: where it was set, out of the face along +Z and up it along +Y; nothing for what stands free. */
-export interface Going { group: string; name: string; id: string; kind: string; seat: THREE.Matrix4 | null; asked: Spec; hinge?: string }
+export interface Going { group: string; name: string; id: string; kind: string; seat: THREE.Matrix4 | null; asked: Spec; hinge?: string; /** How deep a drawer is. */ deep?: number }
 /** Parts that turn by themselves whatever is said: each knows its own axle. */
 export const TURNS = new Set(['wheel', 'crank', 'gear', 'disc', 'blades', 'roller', 'tonearm', 'dial']);
 const OPENS = /lid|door|hatch|flap|gate|shutter|cover|bonnet|hood|tailgate|ramp|bridge/, HANGS = /pendulum|bob|bell|sign|lamp|swing|cradle|clapper|weight|bucket/, FOOTED = /lever|arm|rod|stick|mast|handle|pole|metronome|joystick|pointer/;
