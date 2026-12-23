@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mended, nearest } from '../mend.ts';
 import { clamp, curve, mixed, none, rgb, smooth, type RGB, type Reader } from './words.ts';
-import type { Mark, MarkKind } from './plume.ts';
+import type { Mark } from './plume.ts';
 import type { Stance } from './stance.ts';
 import type { Skull } from './face.ts';
 import type { Line } from './flesh.ts';
@@ -17,16 +17,21 @@ const DEPTH = {
 export type Place = keyof typeof DEPTH;
 export const PLACES = Object.keys(DEPTH) as Place[];
 const LIKE: Record<string, Place> = { mantle: 'back', upperpart: 'upperparts', upper: 'upperparts', top: 'upperparts', underpart: 'underparts', under: 'underparts', below: 'underparts', body: 'underparts', chest: 'breast', bib: 'throat', gorget: 'throat', foreneck: 'throat', hindneck: 'nape', cap: 'crown', cheeks: 'cheek', ears: 'cheek', auriculars: 'cheek', mask: 'eye-stripe', eyestripe: 'eye-stripe', eyeline: 'eye-stripe', 'eye-line': 'eye-stripe', supercilium: 'eyebrow', brow: 'eyebrow', malar: 'moustache', 'facial-disc': 'disc', 'facial-disk': 'disc', disk: 'disc', scapulars: 'shoulders', shoulder: 'shoulders', sides: 'flanks', side: 'flanks', stomach: 'belly', 'under-tail': 'undertail', wing: 'wings', 'wing-coverts': 'coverts', 'lesser-coverts': 'coverts', 'median-coverts': 'coverts', 'flight-feathers': 'flight', remiges: 'flight', rectrices: 'tail', 'wing-tip': 'wing-tips', wingtips: 'wing-tips', wingtip: 'wing-tips', 'wing-bars': 'wing-bar', 'wing-patch': 'speculum', 'outer-tail': 'tail-edges', 'tail-sides': 'tail-edges', legs: 'thighs', trousers: 'thighs', leggings: 'thighs', necklace: 'collar', ring: 'collar', 'neck-ring': 'collar', 'breast-stripe': 'breast-band', 'underwings': 'underwing' };
-export const placeOf = (r: string, k: string): Place | null => { const s = k.trim().toLowerCase().replace(/([a-z])([A-Z])/g, '$1-$2').replace(/[\s_]+/g, '-'), p = (PLACES as string[]).includes(s) ? s as Place : LIKE[s] ?? nearest(s, [...PLACES, ...Object.keys(LIKE)]), q = p ? LIKE[p] ?? p as Place : null; if (!q) mended(`${r} has no place "${k.slice(0, 30)}" (there are ${PLACES.join(', ')})`); return q; };
-
 export const MARKS = ['bars', 'spots', 'streaks', 'scales', 'speckles', 'tips', 'eyes', 'patches'] as const;
-export interface Pattern { kind: MarkKind | 'patches'; color: RGB; /** From one to the next, as a share of the body. */ size: number; amount: number; on: Place[] | null }
-export interface Plan { base: RGB; paint: Map<Place, RGB>; patterns: Pattern[]; order: Place[] }
-export function planOf(what: string, r: Reader, base: string, paint: unknown, pattern: unknown, more: [Place, string | undefined][]): Plan {
-  const map = new Map<Place, RGB>(); for (const [k, v] of Object.entries((paint && typeof paint === 'object' ? paint : {}) as Record<string, unknown>)) { const p = placeOf(`${what} paint`, k); if (p && v !== undefined && v !== null) map.set(p, rgb(r.color(`paint.${k}`, v, base))); } for (const [k, v] of more) if (v && !map.has(k)) map.set(k, rgb(v));
-  const list = (Array.isArray(pattern) ? pattern : pattern ? [pattern] : []).map(p => (typeof p === 'string' ? { kind: p } : p)).filter(p => p && typeof p === 'object' && !none(p) && !/gloss|irid|shee?n|shin/i.test(String((p as { kind?: unknown }).kind))).slice(0, 8).map((p0, i): Pattern => { const p = r.part<Record<string, unknown>>(`pattern ${i + 1}`, p0, ['kind', 'color', 'size', 'amount', 'on', 'scale']), on = p.on === undefined || p.on === null ? null : (Array.isArray(p.on) ? p.on : [p.on]).map(q => placeOf(`${what} pattern.on`, String(q))).filter((q): q is Place => !!q); return { kind: r.word('pattern.kind', p.kind, MARKS, 'spots', { barred: 'bars', barring: 'bars', stripes: 'bars', bands: 'bars', dots: 'spots', stars: 'spots', streaked: 'streaks', scaled: 'scales', scalloped: 'scales', edges: 'scales', fringes: 'scales', mottled: 'speckles', mottle: 'speckles', freckles: 'speckles', vermiculation: 'speckles', vermiculated: 'speckles', eyespots: 'eyes', ocelli: 'eyes', tipped: 'tips', patchy: 'patches', pied: 'patches' }), color: rgb(r.color('pattern.color', p.color, '#2a2018')), size: r.num('pattern.size', p.size ?? p.scale, 0.01, 1, 0.07), amount: r.num('pattern.amount', p.amount, 0, 1, 0.4), on: on?.length ? on : null }; });
-  return { base: rgb(base), paint: map, patterns: list, order: [...map.keys()].sort((a, b) => DEPTH[a] - DEPTH[b]) };
+const MARK_LIKE: Record<string, (typeof MARKS)[number]> = { barred: 'bars', barring: 'bars', stripes: 'bars', bands: 'bars', dots: 'spots', stars: 'spots', streaked: 'streaks', scaled: 'scales', scalloped: 'scales', edges: 'scales', fringes: 'scales', mottled: 'speckles', mottle: 'speckles', freckles: 'speckles', vermiculation: 'speckles', vermiculated: 'speckles', eyespots: 'eyes', ocelli: 'eyes', tipped: 'tips', patchy: 'patches', pied: 'patches' };
+export interface Pattern<K extends string = Place, M extends string = (typeof MARKS)[number]> { kind: M; color: RGB; /** From one to the next, as a share of the body. */ size: number; amount: number; on: K[] | null; /** What else was said of it. */ more: Record<string, unknown> }
+export interface Plan<K extends string = Place, M extends string = (typeof MARKS)[number]> { base: RGB; paint: Map<K, RGB>; patterns: Pattern<K, M>[]; order: K[] }
+/** The places of one kind of animal by name, how deep each lies and what else each is called; and the markings there are for it. */
+export interface Book<K extends string, M extends string> { places: K[]; placeOf(what: string, k: string): K | null; planOf(what: string, r: Reader, base: string, paint: unknown, pattern: unknown, more?: [K, string | undefined][]): Plan<K, M> }
+export function bookOf<K extends string, M extends string>(depth: Record<K, number>, like: Record<string, K>, marks: readonly M[], markLike: Record<string, M>, usual: M, extra: string[] = []): Book<K, M> {
+  const places = Object.keys(depth) as K[], placeOf = (r: string, k: string): K | null => { const s = k.trim().toLowerCase().replace(/([a-z])([A-Z])/g, '$1-$2').replace(/[\s_]+/g, '-'), p = (places as string[]).includes(s) ? s as K : like[s] ?? nearest(s, [...places, ...Object.keys(like)]), q = p ? like[p] ?? p as K : null; if (!q) mended(`${r} has no place "${k.slice(0, 30)}" (there are ${places.join(', ')})`); return q; };
+  return { places, placeOf, planOf(what, r, base, paint, pattern, more = []) {
+    const map = new Map<K, RGB>(); for (const [k, v] of Object.entries((paint && typeof paint === 'object' ? paint : {}) as Record<string, unknown>)) { const p = placeOf(`${what} paint`, k); if (p && v !== undefined && v !== null) map.set(p, rgb(r.color(`paint.${k}`, v, base))); } for (const [k, v] of more) if (v && !map.has(k)) map.set(k, rgb(v));
+    const list = (Array.isArray(pattern) ? pattern : pattern ? [pattern] : []).map(p => (typeof p === 'string' ? { kind: p } : p)).filter(p => p && typeof p === 'object' && !none(p) && !/gloss|irid|shee?n|shin/i.test(String((p as { kind?: unknown }).kind))).slice(0, 8).map((p0, i): Pattern<K, M> => { const p = r.part<Record<string, unknown>>(`pattern ${i + 1}`, p0, ['kind', 'color', 'size', 'amount', 'on', 'scale', ...extra]), on = p.on === undefined || p.on === null ? null : (Array.isArray(p.on) ? p.on : [p.on]).map(q => placeOf(`${what} pattern.on`, String(q))).filter((q): q is K => !!q); return { kind: r.word('pattern.kind', p.kind, marks, usual, markLike), color: rgb(r.color('pattern.color', p.color, '#2a2018')), size: r.num('pattern.size', p.size ?? p.scale, 0.01, 1, 0.07), amount: r.num('pattern.amount', p.amount, 0, 1, 0.4), on: on?.length ? on : null, more: p }; });
+    return { base: rgb(base), paint: map, patterns: list, order: [...map.keys()].sort((a, b) => depth[a] - depth[b]) };
+  } };
 }
+export const { placeOf, planOf } = bookOf<Place, (typeof MARKS)[number]>(DEPTH, LIKE, MARKS, MARK_LIKE, 'spots');
 
 export type Weights = Partial<Record<Place, number>>;
 /** How much a place on the skin belongs to each named place. */
@@ -52,8 +57,8 @@ export function placesOn(s: Stance, k: Skull, line: Line[]): Belongs {
 const lerp1 = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** The colour somewhere, all that was said laid over one another in order, and the named place on top there. */
-export function colourAt(plan: Plan, w: Weights): { c: RGB; top: Place | null } { let c = plan.base, top: Place | null = null; for (const k of plan.order) { const t = smooth(0.3, 0.6, w[k] ?? 0); if (t > 0) { c = mixed(c, plan.paint.get(k)!, t); if (t > 0.5) top = k; } } return { c, top }; }
+export function colourAt<K extends string>(plan: Plan<K, string>, w: Partial<Record<K, number>>): { c: RGB; top: K | null } { let c = plan.base, top: K | null = null; for (const k of plan.order) { const t = smooth(0.3, 0.6, w[k] ?? 0); if (t > 0) { c = mixed(c, plan.paint.get(k)!, t); if (t > 0.5) top = k; } } return { c, top }; }
 /** The markings a feather there has: those on places it belongs to, or on all of it when no place was said. */
 export function marksAt(plan: Plan, w: Weights, long: number): Mark[] { const out: Mark[] = []; for (const p of plan.patterns) { if (p.kind === 'patches') continue; if (p.on && !p.on.some(k => (w[k] ?? 0) > 0.5)) continue; out.push({ kind: p.kind, color: p.color, step: p.size / Math.max(long, 1e-3), amount: p.amount }); } return out; }
 /** The colour of a place that is known by name alone (a wing's feathers), by what it is part of. */
-export function named(plan: Plan, ...chain: Place[]): RGB { for (const k of chain) { const c = plan.paint.get(k); if (c) return c; } return plan.base; }
+export function named<K extends string>(plan: Plan<K, string>, ...chain: K[]): RGB { for (const k of chain) { const c = plan.paint.get(k); if (c) return c; } return plan.base; }

@@ -23,7 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
-import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, type BirdSpec } from './wings/index.ts';
+import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, buildFish, buildSchool, makeSea, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -484,6 +484,7 @@ export class Kit {
   /** Whatever stands on four legs, from its measures, its pose, its coat and the colours of its places (life/beast.ts). It comes back as one
    * assembly, with the places on it that other things can be put. */
   body = (id: string, spec: BeastSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    { const other = this.meant('body', spec); if (other) return other(id, spec as never); }
     const made = beast(String(id), spec && typeof spec === 'object' ? spec : {}, { form: (m, o) => this.geo.form(m, o), strands: (l, o) => this.geo.strands(l, o), seed: this.arm.seed }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(made.facing)).setPosition(at[0], at[1], at[2] ?? 0), bare = spec?.material instanceof THREE.Material ? spec.material : null;
     const of = (p: BodyPiece): THREE.Material => (bare && p.kind !== 'eye' ? bare : p.kind === 'eye' ? new THREE.MeshPhysicalMaterial({ map: p.map ?? null, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }) : p.kind === 'coat' ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide }) : p.kind === 'skin' ? (made.bare ? this.mat.surface('leather', { color: 0xffffff, relief: 0.8, scale: 1.4 }) : this.mat.surface('hair', { color: 0xffffff, relief: 0.4 })) : mat.pbr(p.kind === 'gloss' ? { color: 0xffffff, roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.3 } : p.kind === 'horn' ? { color: 0xffffff, roughness: 0.46 } : { color: 0xffffff, roughness: 0.82 }));
     const parts = made.pieces.map(p => { const g = p.geometry.applyMatrix4(turn); return this.part(`${normalId(id)}-${p.name}`, g, of(p), { fixed: true, finish: false }); }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
@@ -493,6 +494,8 @@ export class Kit {
   /** Anything with feathers, from its measures, its pose, its wings and the colours of its places (wings/bird.ts). With `on` its toes close
    * round what is there. It comes back as one assembly, with the places on it that other things can be put. */
   bird = (id: string, spec: BirdSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    void this.geo;   // an export carries what this is built with only where geo was reached for
+    { const other = this.meant('bird', spec); if (other) return other(id, spec as never); }
     const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), put = this.under(g.on, said), z = sizeBird(String(id), g), there = z.on === 'air' ? null : footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m), z.on === 'water' || z.read.pose === 'wading');
     // On what was said, or on what is really there: a thing laid on it, a floor a little higher, the bed of the water it wades in.
     const wet = there?.water ?? null, legs = z.read.shape.legs.length * z.scale, deep = wet !== null && there!.y !== null && there!.y < wet - 0.8 * legs, on = z.on === 'water' || deep || !(put || (there?.y != null && Math.abs(there.y - (said?.[1] ?? 0)) > 0.001)) ? null : there?.thing ?? null, perch = on ? groundUnder(on, said && there!.y !== null ? [said[0], there!.y, said[2] ?? 0] : said, z.scale) : null, at = perch ? perch.at : new THREE.Vector3(said?.[0] ?? 0, said?.[1] ?? 0, said?.[2] ?? 0);
@@ -503,6 +506,20 @@ export class Kit {
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number];
     if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); return Object.assign(group, { places });
   };
+  /** Anything that swims, from its measures, its fins and the colours of its places (wings/fish.ts). `at` is its middle; one that lies is put down
+   * on its side on what is there. */
+  fish = (id: string, spec: FishSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    { const other = this.meant('fish', spec); if (other) return other(id, spec as never); }
+    void this.geo; const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), made = (g.school ? buildSchool : buildFish)(String(id), g, this.arm.seed), lies = made.pose === 'lying', at = new THREE.Vector3(said?.[0] ?? 0, said?.[1] ?? 0, said?.[2] ?? 0);
+    if (lies) { const there = footing(this.arm.scene, this.under(g.on, said), said, 0.3, m => isBackdropMesh(m)); at.y = (there.y ?? at.y) - Math.min(...made.pieces.map(p => p.geometry.boundingBox!.min.y)); }
+    const place = new THREE.Matrix4().makeRotationY(deg(typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : 70)).setPosition(at), parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
+    for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number]; if (!lies) this.arm.allow.floating(group, 'it swims'); return Object.assign(group, { places });
+  };
+  /** A small model writes body() for a fish now and then: what only one of the calls takes says which was meant. */
+  private meant(call: 'body' | 'bird' | 'fish', spec: unknown): ((id: string, spec: never) => THREE.Group & { places: Record<string, [number, number, number]> }) | null {
+    const g = (spec && typeof spec === 'object' ? spec : {}) as Record<string, unknown>, has = (...k: string[]) => k.filter(q => g[q] !== undefined && g[q] !== null).length, swims = has('fins', 'gills', 'scales', 'school'), flies = has('bill', 'comb', 'wattle', 'gloss', 'bare', 'fluff') + (g.wings && typeof g.wings === 'object' && ('tip' in g.wings || 'beat' in g.wings) ? 1 : 0), walks = has('trunk', 'coat', 'mane', 'horns', 'tusks', 'armour', 'ears', 'nose');
+    const best = swims > 0 && swims > flies && swims > walks ? 'fish' : flies > 0 && flies > swims && flies > walks ? 'bird' : walks > 0 && walks > swims && walks > flies ? 'body' : call; if (best === call) return null; mended(`${call}(): what is described there is what ${best}() makes; ${best}() is used`); return this[best] as never;
+  }
   /** The part somebody means by `on`: the thing itself or its name; for a point, or a place in the air, whatever is there under it. */
   private under(on: unknown, at: number[] | null): THREE.Object3D | null {
     if ((on as THREE.Object3D | undefined)?.isObject3D) return on as THREE.Object3D; if (Array.isArray(on) && on.some(o => (o as THREE.Object3D)?.isObject3D)) { const g = on.find(o => (o as THREE.Object3D)?.isObject3D) as THREE.Object3D; return g; }
@@ -695,6 +712,17 @@ export class Kit {
     };
   }
 
+  /** Ground out to the horizon, for look.outdoor and look.underwater. */
+  private layGround(ground: NonNullable<OutdoorOptions['ground']>): void {
+    // Ground that runs to the horizon, so the scene has no edge: a disc a little below the scene's own ground, fading into the haze.
+    const g = typeof ground === 'string' ? { kind: ground } : ground; only('look.outdoor ground', g as object, ['kind', 'color', 'y']); if ((g as { kind?: unknown }).kind === undefined) (g as { kind: string }).kind = 'earth';
+    // The program's own land is the land: one laid under it would only be in its way.
+    const own = this.arm.scene.getObjectByName('land'); if (own) this.arm.notes.push('look.outdoor: the part named "land" is the ground, so none is laid under it');
+    else { const water = g.kind === 'water', disc = this.geo.cylinder(900, 0.2, { segments: 72, edge: 0 });
+    const skin = this.mat.surface(String(g.kind), { scale: 1, ...(g.color === undefined ? {} : { color: g.color }) });
+    const m = this.part('land', disc, water ? skin : farGround(skin), { at: [0, (g.y === undefined ? 0 : num(g.y, 'look.outdoor ground.y')) - 0.1 - (water ? 0 : 0.004), 0], fixed: true, finish: false });
+    m.userData.armatureHorizon = true; HORIZON.add(m); m.userData.armatureBackdrop = false; }
+  }
   /** Lighting and tone presets; exposure solved on the rendered pixels. */
   readonly look = {
     preset: (name: string) => { if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; } applyLook(this.arm, name); },
@@ -704,19 +732,16 @@ export class Kit {
       if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {};
       if (this.outdoor) removeOutdoor(this.arm, this.outdoor);
       const { ground, ...rest } = opts; this.outdoor = makeOutdoor(this.arm, rest, fail);
-      if (ground !== undefined) {
-        // Ground that runs to the horizon, so the scene has no edge: a disc a little below the scene's own ground, fading into the haze.
-        const g = typeof ground === 'string' ? { kind: ground } : ground; only('look.outdoor ground', g as object, ['kind', 'color', 'y']); if ((g as { kind?: unknown }).kind === undefined) (g as { kind: string }).kind = 'earth';
-        // The program's own land is the land: one laid under it would only be in its way.
-        const own = this.arm.scene.getObjectByName('land'); if (own) this.arm.notes.push('look.outdoor: the part named "land" is the ground, so none is laid under it');
-        else { const water = g.kind === 'water', disc = this.geo.cylinder(900, 0.2, { segments: 72, edge: 0 });
-        const skin = this.mat.surface(String(g.kind), { scale: 1, ...(g.color === undefined ? {} : { color: g.color }) });
-        const m = this.part('land', disc, water ? skin : farGround(skin), { at: [0, (g.y === undefined ? 0 : num(g.y, 'look.outdoor ground.y')) - 0.1 - (water ? 0 : 0.004), 0], fixed: true, finish: false });
-        m.userData.armatureHorizon = true; HORIZON.add(m); m.userData.armatureBackdrop = false; }
-      }
+      if (ground !== undefined) this.layGround(ground);
       fitOutdoor(this.arm, this.outdoor);
       if (this.arm.hands && !this.exposures.length) this.exposures.push({ shot: null, band: BY_TIME[this.outdoor.time] ?? [0.44, 0.58], card: true });
       return { time: this.outdoor.time, sun: { azimuth: this.outdoor.azimuth, elevation: this.outdoor.elevation } };
+    },
+    /** Light under water, in place of the light of day (wings/sea.ts); `floor` is laid as look.outdoor lays its ground. */
+    underwater: (opts: SeaOptions = {}) => {
+      void this.geo; if (this.outdoor) removeOutdoor(this.arm, this.outdoor); const o = opts && typeof opts === 'object' ? opts : {}, f = o.floor === undefined || o.floor === true ? 'sand' : o.floor; this.outdoor = makeSea(this.arm, o);
+      if (f && f !== 'none') this.layGround(typeof f === 'string' ? { kind: f, ...(f === 'sand' ? { color: 0xb9ad88 } : {}) } : f as { kind: string }); fitOutdoor(this.arm, this.outdoor);
+      if (this.arm.hands && !this.exposures.length) this.exposures.push({ shot: null, band: [0.34, 0.48], card: true });
     },
     /** The strength of the finished picture's colours and its contrast (1 and 1 leave it as it is). A guided build sets both by the reference. */
     grade: (opts: { saturation?: number; contrast?: number } = {}) => {
