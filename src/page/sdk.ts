@@ -33,7 +33,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID } from './marks.ts';
+import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
@@ -215,6 +215,10 @@ export class Kit {
   readonly mat = { ...mat, surface: (kind: string, opts: SurfaceOptions = {}) => (mat.presets().includes(kind) && !SURFACES.includes(kind) ? (() => { mended(`mat.surface: "${kind}" has no pattern; it is a preset, mat.preset('${kind}'), which is used`); const m = mat.preset(kind); if (opts?.color !== undefined) m.color.set(opts.color); return m; })() : surface(kind, opts, this.arm.seed, fail)), surfaces: () => [...SURFACES] };
   /** The outdoor light, if the program asked for one. */
   outdoor: Outdoor | null = null;
+  /** What the ground of look.outdoor was asked to be. */
+  private groundKind: string | null = null;
+  /** A street or a room makes its own place. */
+  private lined = false;
   /** The studio, if the program asked for that. */
   lit: Studio | null = null;
   /** Relations the program declared, in order. */
@@ -541,7 +545,20 @@ export class Kit {
   }
   /** What was put down before the thing it stands on was made: tried again when everything is there. */
   private readonly putDown: { group: THREE.Object3D; again(): void }[] = [];
-  settleDown(): void { for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); }
+  /** Whether anything in the scene was described, not modelled by hand. */
+  describes(): boolean { let any = false; this.arm.scene.traverse(o => { any ||= o.userData.armatureDescribed !== undefined; }); return any || !!this.natureInstance; }
+  private carried = false;
+  /** Somebody described a subject under the open sky and no place for it: an empty plain with a blurred edge is no place. The ground that was asked for goes on
+   * out to the horizon, with something growing on it, trees or a rise far off, and haze between. */
+  carryOn(): void {
+    const day = this.outdoor; if (this.carried || !day || this.natureInstance || this.lined || !this.arm.hands) return; const told: THREE.Object3D[] = []; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'subject') told.push(o); }); if (!told.length) return;
+    // A program that laid a floor of its own, or a sea, has its place.
+    let own = false; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || own || HORIZON.has(m) || !this.ids.has(m.name) || wholeOf(m)) return; for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p.userData.armatureDescribed) return; const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3()); own = Math.min(s.x, s.z) > 9 && s.y < 0.6 && b.max.y < 0.5; }); if (own) return;
+    const kind = this.groundKind ?? 'grass', cover = ({ grass: ['grass', 'meadow'], foliage: ['meadow', 'grass'], earth: ['earth', 'grass'], bark: ['leaves', 'earth'], sand: 'sand', snow: 'snow', gravel: ['gravel', 'grass'], rock: ['rock', 'grass'], moss: ['moss', 'leaves'] } as Record<string, NonNullable<LandSpec['cover']>>)[kind]; if (!cover) return; this.carried = true;
+    const cold = kind === 'snow', bare = kind === 'sand' || kind === 'rock'; this.nature.land({ relief: 'rolling', cover, far: { kind: bare ? 'mesas' : 'hills' } }); if (!bare) this.nature.trees('trees-beyond', { leaf: cold ? 'needle' : 'broad', height: [8, 14], where: 'behind', from: 38, to: 170, amount: 0.34, ...(cold ? { snow: 0.5 } : {}) });
+    mended('nothing was said of the place: the ground goes on to the horizon, with trees far off (land() and trees() say it your own way)');
+  }
+  settleDown(): void { this.carryOn(); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); }
   /** A place in nature (nature/site.ts): the ground out to the horizon, and what grows, lies and flows there. What is said is kept, and made when the camera is known. */
   private natureInstance: Nature | null = null;
   private get nature(): Nature {
@@ -592,7 +609,7 @@ export class Kit {
   }
   /** The camera a street or a room was looked at with when it was made: along the street, or from inside the room. */
   private brought: { by: 'street' | 'room'; camera: THREE.PerspectiveCamera } | null = null;
-  private bringing<T>(by: 'street' | 'room', make: () => T): T { const had = new Set([...this.arm.cameras.values()].map(e => e.camera)), made = make(); for (const e of this.arm.cameras.values()) if (!had.has(e.camera) && (e.camera as THREE.PerspectiveCamera).isPerspectiveCamera) this.brought = { by, camera: e.camera as THREE.PerspectiveCamera }; return made; }
+  private bringing<T>(by: 'street' | 'room', make: () => T): T { this.lined = true; const had = new Set([...this.arm.cameras.values()].map(e => e.camera)), made = make(); for (const e of this.arm.cameras.values()) if (!had.has(e.camera) && (e.camera as THREE.PerspectiveCamera).isPerspectiveCamera) this.brought = { by, camera: e.camera as THREE.PerspectiveCamera }; return made; }
   /** Whatever a call puts into the scene belongs together: a house with its shutters, a street with its houses, its pavement and its lamps. */
   private together<T>(as: 'subject' | 'setting', make: () => T): T {
     const had = new Set(this.arm.scene.children), made = make(); let first: THREE.Object3D | null = null;
@@ -883,6 +900,7 @@ export class Kit {
     /** A studio for one thing: soft boxes that show in chrome, paint and glass, a plain ground without a horizon, a soft shadow (studio.ts). */
     studio: (opts: StudioOptions = {}) => { if (typeof opts === 'string') opts = { background: opts }; this.darken(); this.lit = makeStudio(this.arm, opts); },
     outdoor: (opts: OutdoorOptions = {}) => {
+      if (opts && typeof opts === 'object') this.groundKind = typeof opts.ground === 'string' ? opts.ground : opts.ground?.kind ?? null;
       if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {};
       this.darken();
       const { ground, ...rest } = opts; this.outdoor = makeOutdoor(this.arm, rest, fail);
