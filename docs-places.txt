@@ -1,8 +1,8 @@
-PLACES: buildings, streets, rooms. Never make walls, roofs, windows or furniture from boxes. c: a colour. Say what this place has, leave out the rest. After // other words.
+PLACES: buildings, streets, rooms. Never make walls, roofs or furniture from boxes. c: a colour. Say what this place has, leave out the rest. After // other words.
 
 INDOORS: room() first. It brings light, view and camera: no look, no photo, no own camera.
   room({ size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high; viewer at +z, far wall at -z; morning golden dusk night; rain snow; hills sea forest street city
-    floor: { made: 'boards', color: c },   // parquet tiles stone carpet mats; colors: [c, c] chequers tiles
+    floor: { made: 'boards', color: c },   // parquet tiles stone carpet mats; colors: [c, c] chequers
     walls: { made: 'plaster', color: c, lower: { made, color } },   // paper panels boards brick stone tiles framed logs shoji; paper has pattern: stripes flowers leaves; lower: to the waist
     ceiling: 'plaster', trim: c,   // beams boards coffers sloped
     windows: [{ wall: 'left', along: 0, width, height, sill, kind, curtains: c }],   // along -1 to 1; curtains 'drawn' 'none'
@@ -11,7 +11,7 @@ Each piece takes width, depth, height, made, color and against: a wall, with alo
   seat(id, { made: 'leather', back: { shape: 'square', height: 0.5 }, arms: 'rolled', tufted: true, cushions: [c], throw: c })   // velvet linen: round wing tub; wood: spindles ladder cross; back: 0 a stool, width: 2 a sofa; around: 'table', count
   table(id, { shape: 'rect', made: 'wood', legs: 'turned', drawers, cloth: c, holds: [...] })   // round; planks painted marble glass; tapered square trestle
   shelf(id, { doors: 0.3, drawers, holds: [...], top: [...] })   // doors: share closed; in a kitchen counter: 'marble', sink, hob, oven: true
-  basin(id, { width: 1.7, made: 'enamel', stand: 'feet' })   // a bath; china copper stone; pedestal
+  basin(id, { width: 1.7, made: 'enamel', stand: 'feet' })   // bath; china copper stone; pedestal
   bed(id, { cover: c, pattern: 'quilted', pillows: 2, throw: c })
   lamp(id, { kind: 'table', shade: c, lit: true })   // off by day unless lit; floor desk hanging chandelier wall candles string street
   rug(id, { shape, pattern: 'medallion', colors: [c] })   // stripes diamonds check
@@ -28,10 +28,10 @@ OUTDOORS, with look.outdoor and photo:
     door: { at: 0, made: 'panels', color: c, porch: 'hood' },   // at -1 to 1; boards glass paper barn portcullis; gable columns veranda
     roof: { kind: 'gable', made: 'slate', color: c, pitch: 42, gables: 'sides' },   // hip gambrel mansard shed flat battlements spire cone dome pagoda; tiles shingles straw metal copper; ends: stepped bell coping
     trim: c, age: 0.35, green: 0.35, ground: 'grass',   // green above 0.6: ivy; earth gravel paving snow
-    plan: 'round', corners: 'quoins', jetty, dormers, chimneys, balcony, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })   // only what it has
+    plan: 'round', corners: 'quoins', jetty, dormers, chimneys, balcony, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })   // what it has
   street(id, { houses: 10, sides: 2, house: { as building }, colors: [c], road: 'cobbles', width: 5,
     rails: true, washing: 3, bunting: 4, trees: 4, parked: 2 })   // no two alike; brings its camera. sides: 2 runs from the viewer along z, middle x = 0; sides: 1, a row seen from the front, along x
 What stands in it takes in: its id, along: -1 (near; in a row left) to 1, side: -1 (left; in a row the houses) to 1: vehicle('tram', { in: 'lane', along: 0 })
   fence(id, { points: [[x, z], ...], made: 'stone', height, gate: 0.5 })   // brick pickets boards rails iron hedge
   way(id, { points, made: 'cobbles', width: 2 })   // flags rails; arches: 2 a bridge
-Pitch 24 tiles, 40 slate, 50 straw; terrace house 5 wide.
+Pitch 24 tiles, 40 slate, 50 straw; town house 5 wide.
