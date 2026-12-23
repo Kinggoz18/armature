@@ -70,7 +70,8 @@ const TABLES: Form[] = [
   ['butcher block', /\bbutcher'?s? ?(block|table)\b|\bchopping ?block\b/, { width: 0.8, depth: 0.62, height: 0.88, thick: 0.2, made: 'planks', legs: 'square' }],
   ['workbench', /\b(work|carpenter'?s?|joiner'?s?|tool) ?bench\b/, { made: 'planks', thick: 0.085, height: 0.88, width: 1.9, depth: 0.7, legs: 'square', shelf: true }],
   ['potting bench', /\b(potting|garden|greenhouse) ?(bench|table)\b/, (_n, w) => ({ made: 'planks', width: 1.4, depth: 0.6, height: w.outdoors ? 0.75 : 0.85, legs: 'square', shelf: true, color: '#9a8466' })],
-  ['steel table', /\b(prep|preparation|steel|stainless|operating|autopsy|lab|laboratory) ?(table|bench)\b/, { made: 'metal', width: 1.8, depth: 0.7, height: 0.9, legs: 'metal', shelf: true, color: '#b9bec1' }],
+  ['lab bench', /\b(lab|laboratory|science|chemistry) ?(bench|table|counter)\b/, { made: 'stone', color: '#3b4145', width: 2.6, depth: 0.8, height: 0.9, front: '#e4e8e6' }],
+  ['steel table', /\b(prep|preparation|steel|stainless|operating|autopsy) ?(table|bench)\b/, { made: 'metal', width: 1.8, depth: 0.7, height: 0.9, legs: 'metal', shelf: true, color: '#b9bec1' }],
   ['coffee table', /\b(coffee|low|tea|cocktail|lounge) ?table\b/, { height: 0.42, width: 1.1, depth: 0.6 }],
   ['bedside table', /\b(bed ?side|night)( ?(table|stand|cabinet))?\b/, { width: 0.45, depth: 0.38, height: 0.58, drawers: 1 }],
   ['side table', /\b(side|lamp|end|occasional|telephone|plant) ?table\b/, { width: 0.48, depth: 0.42, height: 0.56 }],
@@ -153,7 +154,7 @@ function under(d: Say, s: Say, like: Record<string, string>): Say {
   for (const [k, v] of Object.entries(s)) { if (v === undefined) continue; const q = d[k]; out[k] = q && typeof q === 'object' && !Array.isArray(q) ? (v === true ? q : typeof v === 'number' && v > 0.12 ? { ...q, height: v } : v && typeof v === 'object' && !Array.isArray(v) ? { ...q, ...v } : v) : v; } return out;
 }
 /** Who has nothing said of the chairs at a table gets those that stand at such a one. */
-const SITS: Record<string, string> = { 'dining table': 'dining chair', 'round table': 'dining chair', 'kitchen table': 'kitchen chair', 'bistro table': 'bistro chair', 'garden table': 'bistro chair', 'conference table': 'office chair', 'kitchen island': 'bar stool', bar: 'bar stool', 'high table': 'bar stool', 'school desk': 'school chair', desk: 'desk chair', 'writing desk': 'desk chair' };
+const SITS: Record<string, string> = { 'dining table': 'dining chair', 'round table': 'dining chair', 'kitchen table': 'kitchen chair', 'bistro table': 'bistro chair', 'garden table': 'bistro chair', 'conference table': 'office chair', 'kitchen island': 'kitchen stool', bar: 'bar stool', 'high table': 'bar stool', 'school desk': 'school chair', desk: 'desk chair', 'writing desk': 'desk chair', 'lab bench': 'bar stool' };
 export const sitsAt = (name: string, kind: unknown): string | null => { const k = heardIn(kind), n = heardIn(name), f = (k && TABLES.find(q => q[1].test(k) || q[0] === k || q[0] === `${k} table`)) || TABLES.find(q => q[1].test(n)); return f ? SITS[f[0]] ?? null : null; };
 /** The words that a piece's kind, or else its name, brings with it. `like`: other words for what can be said of it. */
 export function formed(call: string, name: string, s: Say, w: Where, like: Record<string, string> = {}): Say {

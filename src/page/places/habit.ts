@@ -5,6 +5,8 @@ import type { Foot, Plan } from './plan.ts';
 import type { Say } from './words.ts';
 
 const PLACE = ['at', 'position', 'against', 'wall', 'along', 'on', 'around', 'from', 'y', 'in'] as const;
+/** On a description whose place was thought of here and not said by anybody: nothing is taken to have been put by its numbers. */
+export const AUTO = Symbol('its place was not said');
 /** Whether nothing was said of where it goes. */
 export const unsaid = (s: Say): boolean => PLACE.every(k => s[k] === undefined);
 const num = (x: unknown, d: number): number => (typeof x === 'number' && Number.isFinite(x) ? x : d), has = (x: unknown): boolean => x !== undefined && x !== false && x !== 'none' && x !== null, deg = (r: number): number => (r * 180) / Math.PI;
@@ -32,7 +34,7 @@ export function habit(plan: Plan, kind: string, name: string, spec: Say): Say {
     else { const deep = w > 1.9 && R.d > R.w * 1.3, busy = !!sofa; put = { at: [busy ? -R.w * 0.2 : 0, busy ? -R.d * 0.12 : deep ? 0 : R.d * 0.02], ...(spec.facing === undefined && spec.yaw === undefined && spec.rotation === undefined && deep ? { facing: 90 } : {}) }; }
   } else if (kind === 'seat') {
     // A stool, or whatever is drawn up to an easel, stands before it, a little to one side.
-    const stand = of('easel')[0]; if (stand && num(spec.width, 0.5) < 0.9 && !of('seat').some(q => Math.hypot(q.x - stand.x, q.z - stand.z) < 1.3)) { const c = Math.cos(stand.yaw), S = Math.sin(stand.yaw), u = 0.5, v = stand.hd + 0.34; return { ...spec, at: [stand.x + u * c + v * S, stand.z - u * S + v * c], facing: deg(stand.yaw) + 200 }; }
+    const stand = of('easel')[0]; if (stand && num(spec.width, 0.5) < 0.9 && !of('seat').some(q => Math.hypot(q.x - stand.x, q.z - stand.z) < 1.3)) { const c = Math.cos(stand.yaw), S = Math.sin(stand.yaw), u = 0.5, v = stand.hd + 0.34; return { ...spec, at: [stand.x + u * c + v * S, stand.z - u * S + v * c], facing: deg(stand.yaw) + 200, [AUTO]: true } as Say; }
     const w = num(spec.width, has(spec.arms) || /sofa|couch|settee/.test(n) ? (/sofa|couch|settee/.test(n) ? 1.9 : 0.8) : 0.45), stuffed = w > 0.62 || /arm ?chair|easy|club|wing|reading chair|leather|velvet/.test(n), desk = of('table').find(t => /desk|writing|bureau|dressing|vanity/i.test(t.as ?? t.name) && !of('seat').some(q => Math.hypot(q.x - t.x, q.z - t.z) < 0.9));
     if (w > 1.15) put = hearth ? { ...(along(['right', 'left'], w, 0.92, 0.85, -0.12) ?? { against: 'right' }) } : along(['back', 'right', 'left'], w, 0.92, 0.85, 0) ?? { against: 'back' };
     else if (stuffed) { const x = hearth ? hearth[0] - 1.25 : -R.w * 0.28, z = hearth ? hearth[2] + 0.35 : -R.d * 0.22, turn = hearth ? (Math.atan2(hearth[0] - x + 0.6, 1.5) * 180) / Math.PI : 28; put = { at: [x, z], facing: Math.max(18, Math.min(50, turn)) }; if (of('seat').some(q => Math.hypot(q.x - x, q.z - z) < 0.8)) put = { at: [hearth ? hearth[0] + 1.25 : R.w * 0.28, z], facing: -36 }; }
@@ -46,7 +48,7 @@ export function habit(plan: Plan, kind: string, name: string, spec: Say): Say {
   } else if (kind === 'hanging') { if (/\bpans?\b|\bpots\b|utensil|ladle/.test(n) && kitchen) { const wall: Wall = Math.abs(kitchen.z + R.d / 2) < 0.8 ? 'back' : kitchen.x < 0 ? 'left' : 'right', c = wall === 'back' ? kitchen.x : kitchen.z, half = (wall === 'back' ? R.w : R.d) / 2, side = c > 0 ? -1 : 1; put = { against: wall, along: Math.max(-0.95, Math.min(0.95, (c + side * (kitchen.hw + 0.55)) / half)) }; } else if (/mirror/.test(n)) { const f = of('basin').find(q => q.hw < 0.5) ?? of('table').find(t => /dressing|vanity|console/i.test(t.as ?? t.name)); if (f) { const wall: Wall = Math.abs(f.z + R.d / 2) < 0.6 ? 'back' : f.x < 0 ? 'left' : 'right'; put = { against: wall, at: wall === 'back' ? [f.x, 0] : [0, f.z] }; } else if (R.mantel) put = { on: 'mantel' }; } }
   else if (kind === 'easel') put = { at: [-R.w * 0.14, -R.d * 0.06], ...(spec.facing === undefined ? { facing: 24 } : {}) };
   else if (kind === 'potted') { const h = num(spec.height, 0.9); if (h < 0.5 && R.sills.length) put = { on: 'sill' }; else if (h < 0.5 && dining) put = { on: dining.name }; else { const right = !of('shelf').some(f => f.x > R.w * 0.25 && f.z < -R.d * 0.2); const out = Math.max(0.3, Math.min(0.6, 0.06 + h * 0.52)); put = { at: [(right ? 1 : -1) * (R.w / 2 - out), -R.d / 2 + out] }; } }
-  return put ? { ...spec, ...put } : spec;
+  return put ? { ...spec, ...put, [AUTO]: true } as Say : spec;
 }
 
 /** How large a table may be: as deep as two can reach across, and with room to walk round it. One that is longer from front to back is turned, so that its long side is its width. `less` is by how much each side came in, along its width and its depth. */

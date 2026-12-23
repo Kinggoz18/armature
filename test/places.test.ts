@@ -1,7 +1,7 @@
 // Buildings, streets, rooms and furniture from their descriptions: each test runs a short program in the page and asserts what came of it.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Harness } from '../src/host/harness.ts';
@@ -19,7 +19,7 @@ export default async function (arm) {
   const triangles = g => { let t = 0; g.traverse(o => { if (o.isMesh) t += o.geometry.index.count / 3; }); return t; };
   const sum = g => { let s = 0; g.traverse(o => { if (o.isMesh) { const p = o.geometry.attributes.position.array, c = o.geometry.attributes.color.array; for (let i = 0; i < p.length; i += 7) s += p[i] * (i % 13 + 1); for (let i = 0; i < c.length; i += 11) s += c[i]; } }); return s; };
   ${body}
-  out.notes = arm.notes.filter(t => t.startsWith('put right')); globalThis.__out = out;
+  out.notes = arm.notes.filter(t => t.startsWith('put right')); out.told = [...arm.notes]; globalThis.__out = out;
 }`;
 async function inPage(body: string): Promise<{ out: Out; error?: string }> {
   const url = `/programs/places-${++n}.js`; h.server.put(url, source(body)); const page = await openRunPage(h.launched.browser, h.server.origin, { seed: 1 }), load = await page.call('load', url, 1, null), out = (await page.page.evaluate(() => (globalThis as unknown as { __out?: Out }).__out)) ?? {}; await page.close(); return { out, error: load.error };
@@ -129,7 +129,7 @@ test('a wheel, an easel or a range written as a thing() of its own is made as wh
 
 test('a room of which only the middle was said is dressed round its walls, one that is to be bare is not, and nothing stands in anything', async () => {
   const run = (more: string) => inPage(`const r = room({ size: [5.2, 4.6, 2.8], windows: [{ wall: 'left' }]${more} }); table('desk', { made: 'oak', width: 1.4, drawers: 2 }); await arm.sdk.solve(); out.made = arm.scene.children.filter(o => /^room-(books|shel|map|picture|clock|rug|radiator|plant|more|pictures|side)/.test(o.name)).map(o => [o.name, box(o)]);`), { out, error } = await run('');
-  assert.equal(error, undefined); assert.ok(out.made.length >= 4, `${out.made.map((q: [string]) => q[0])}`); assert.match(out.notes.join('\n'), /dressed as a study.*bare: true/); const solid = out.made.filter(([n]: [string]) => !/rug/.test(n)); for (const [n, b] of solid) assert.ok(b[0] > -2.62 && b[3] < 2.62 && b[2] > -2.32 && b[1] > -0.01, `${n} is in the room: ${b}`);
+  assert.equal(error, undefined); assert.ok(out.made.length >= 4, `${out.made.map((q: [string]) => q[0])}`); assert.match(out.told.join('\n'), /dressed as a study.*bare: true/); assert.ok(!/dressed as/.test(out.notes.join('\n')), 'which is nothing to put right'); const solid = out.made.filter(([n]: [string]) => !/rug/.test(n)); for (const [n, b] of solid) assert.ok(b[0] > -2.62 && b[3] < 2.62 && b[2] > -2.32 && b[1] > -0.01, `${n} is in the room: ${b}`);
   for (const [i, [n, a]] of solid.entries()) for (const [m, b] of solid.slice(i + 1)) assert.ok([0, 1, 2].some(k => a[k] > b[k + 3] - 0.03 || b[k] > a[k + 3] - 0.03), `${n} stands in ${m}`); const o = await run(', bare: true'); assert.equal(o.error, undefined); assert.deepEqual(o.out.made, []);
 });
 
@@ -142,4 +142,66 @@ test('an attic has its sloping roof and a window in it, and what is said to lie 
 test('the same seed makes the same thing, another a different one', async () => {
   const make = (s: number) => `out.s = sum(building('b', { seed: ${s}, towers: [{ plan: 'round' }] })) + sum(shelf('s', { seed: ${s}, holds: ['books', 'jars'] }));`, [a, b, c] = [await inPage(make(5)), await inPage(make(5)), await inPage(make(6))];
   assert.equal(a.error, undefined); assert.equal(a.out.s, b.out.s); assert.notEqual(a.out.s, c.out.s);
+});
+
+test('what was put where the fire burns goes along the wall, what was put by its numbers goes with it, and what was only set down there gives way', async () => {
+  const { out, error } = await inPage(`room('parlour', { size: [6, 4.6, 2.7], fireplace: { wall: 'back' } }); const s = shelf('sideboard', { at: [0, 0, -2.1], top: ['cloth', 'clock', 'vases'] }), t = thing('box', { at: [0, 1, -2.1], parts: [{ part: 'case', id: 'a', size: [0.7, 0.3, 0.3] }] }); await arm.sdk.solve(); out.s = box(s); out.t = box(t);
+    const q = new THREE.Box3().setFromObject(t).expandByScalar(-0.006), p = new THREE.Vector3(); let inside = 0; s.updateMatrixWorld(true); s.traverse(m => { if (!m.isMesh || /linen/.test(m.name)) return; const a = m.geometry.attributes.position, i = m.geometry.index; for (let k = 0; k < i.count; k++) { p.fromBufferAttribute(a, i.getX(k)).applyMatrix4(m.matrixWorld); if (q.containsPoint(p)) inside++; } }); out.inside = inside;`);
+  assert.equal(error, undefined); assert.ok(out.s[0] > 0.6 || out.s[3] < -0.6, `the sideboard stands beside the breast: ${out.s}`); assert.ok(out.t[0] > out.s[0] - 0.02 && out.t[3] < out.s[3] + 0.02 && out.t[1] > 0.75, `the box stands on it: ${out.t}`); assert.equal(out.inside, 0, 'nothing stands in the box'); assert.match(out.notes.join('\n'), /thing "box" was put by the same numbers as sideboard/);
+});
+
+test('stairs climb away from the viewer on either wall, a counter keeps its stools before it, and rows of desks have their chairs behind them', async () => {
+  const { out, error } = await inPage(`room('r', { size: [4.4, 5.4, 2.7], windows: [{ wall: 'left', width: 3.4 }] }); const s = stairs('stairs', { against: 'left' }); out.s = [s.places.foot, s.places.top];`);
+  assert.equal(error, undefined); assert.ok(out.s[1][0] > 1, 'the window keeps its wall'); assert.ok(out.s[1][2] < out.s[0][2] - 2, `they go up to the back: ${out.s}`); assert.match(out.notes.join('\n'), /stairs "stairs": there is no room/);
+  const o = await inPage(`room('bar', { size: [6, 5, 2.8] }); const b = table('bar', { at: [0, -1], width: 3 }), q = seat('stool', { around: 'bar', count: 4 }); out.b = box(b); out.q = q.all.map(g => box(g)); await arm.sdk.solve();`);
+  assert.equal(o.error, undefined); assert.equal(o.out.q.length, 4); for (const q of o.out.q) assert.ok(q[2] > o.out.b[5] - 0.09, `a stool stands before the counter: ${q}`);
+  const d = await inPage(`room('school', { size: [6, 6, 3] }); const t = table('desk', { kind: 'school desk', rows: [2, 2], chairs: 1 }); out.t = t.all.map(g => box(g)); out.c = arm.scene.children.filter(g => /^desk.*-chair$/.test(g.name)).map(g => box(g));`);
+  assert.equal(d.error, undefined); assert.equal(d.out.t.length, 4); assert.equal(d.out.c.length, 4); assert.deepEqual(d.out.notes, []); for (const [i, c] of d.out.c.entries()) assert.ok((c[2] + c[5]) / 2 > (d.out.t[i][2] + d.out.t[i][5]) / 2 + 0.2, 'its pupil looks at the board');
+});
+
+test('a room with no window has a lamp lit in it, by day as well, and one with a window has not', async () => {
+  const run = (more: string) => inPage(`room('cell', { size: [4, 4, 2.6], bare: true${more} }); await arm.sdk.solve(); let on = 0; arm.scene.traverse(o => { if ((o.isPointLight || o.isSpotLight) && o.intensity > 0.05 && /light/.test(o.name)) on++; }); out.on = on;`), a = await run(', windows: false'), b = await run('');
+  assert.equal(a.error, undefined); assert.ok(a.out.on > 0); assert.match(a.out.notes.join('\n'), /no window and nothing was said of a lamp/); assert.equal(b.error, undefined); assert.equal(b.out.on, 0);
+});
+
+test('a fence past a front door has a gate, a house up in a tree stands on posts, and a glass house is seen from inside when that is what it is to show', async () => {
+  const { out, error } = await inPage(`arm.sdk.look.outdoor({ time: 'day' }); building('house', { width: 8, depth: 6, storeys: 1 }); const with1 = fence('a', { points: [[-6, 6], [6, 6]], made: 'pickets' }), without = fence('b', { points: [[-6, 8], [6, 8]], made: 'pickets', gate: 'none' }); out.n = [triangles(with1), triangles(without)];`);
+  assert.equal(error, undefined); assert.match(out.notes.join('\n'), /fence "a" ran past the door of house/); assert.ok(!/fence "b"/.test(out.notes.join('\n'))); assert.notEqual(out.n[0], out.n[1]);
+  const t = await inPage(`arm.sdk.look.outdoor({ time: 'day' }); arm.sdk.land({ relief: 'level', cover: 'grass' }); arm.sdk.trees('oak', { at: [0, -4], height: 14, trunk: 0.5 }); const h = building('hut', { at: [0, 7, -4], width: 3.2, depth: 2.6, storeys: 1, height: 2.2 }); await arm.sdk.solve(); out.h = box(h); out.rise = !!arm.scene.getObjectByName('hut-rise'); out.door = h.places.door;`);
+  assert.equal(t.error, undefined); assert.match(t.out.notes.join('\n'), /stands up in oak/); assert.equal(t.out.rise, false, 'no hill of its own'); assert.ok(t.out.h[1] < 0.2 && t.out.h[4] > 4, `from the ground up: ${t.out.h}`); assert.ok(t.out.h[2] > -4.2, 'before the trunk, not in it');
+  const g = await inPage(`arm.sdk.look.outdoor({ time: 'day' }); building('greenhouse', { width: 5, depth: 8, storeys: 1, height: 2.4, walls: 'glass', roof: { kind: 'gable', made: 'glass', gables: 'front' } }); const c = thing('can', { at: [0.3, 0, 0.6], parts: [{ part: 'vessel', id: 'a', width: 0.2, height: 0.3 }] }), cam = arm.sdk.photo({ of: 'greenhouse', shows: ['rows of plants inside'] }); await arm.sdk.solve(); out.cam = cam.getWorldPosition(new THREE.Vector3()).toArray(); out.c = box(c);`);
+  assert.equal(g.error, undefined); assert.ok(Math.abs(g.out.cam[0]) < 2.5 && Math.abs(g.out.cam[2]) < 4 && g.out.cam[1] > 1 && g.out.cam[1] < 2.6, `the camera is in the house: ${g.out.cam}`); assert.ok(g.out.c[1] > 0.02, `the can stands on its floor: ${g.out.c}`); assert.match(g.out.notes.join('\n'), /taken from in there/);
+});
+
+test('a place covered with asphalt is paved and no meadow, and a town goes on round it', async () => {
+  const { out, error } = await inPage(`arm.sdk.look.outdoor({ time: 'night' }); const l = arm.sdk.land({ cover: [{ kind: 'asphalt', color: '#4a4a4a' }] }); out.at = l.at(3, 5); building('shop', { width: 7, depth: 6, storeys: 2 }); await arm.sdk.solve(); const land = arm.scene.getObjectByName('land'); out.kind = land && land.material.userData.armatureSurface ? land.material.userData.armatureSurface.kind : null; out.town = !!arm.scene.getObjectByName('town-beyond');`);
+  assert.equal(error, undefined); assert.equal(out.at, 0); assert.match(String(out.kind), /concrete|paving|cobbles/); assert.ok(out.town, 'houses round about'); assert.match(out.notes.join('\n'), /is no ground that things grow on/);
+});
+
+test('a skirting and the rail over a panelled wall stand before the wall and not in it, and what hangs in an alcove hangs in it', async () => {
+  const { out, error } = await inPage(`const r = room('r', { size: [4, 4, 2.6], bare: true, walls: { lower: { made: 'panels', height: 0.95 } }, alcove: { wall: 'back', along: 0.6, width: 0.9 } }); arm.scene.updateMatrixWorld(true); const hit = (x, y) => new THREE.Raycaster(new THREE.Vector3(x, y, 0), new THREE.Vector3(0, 0, -1)).intersectObject(r, true)[0].point.z + 2; out.foot = hit(-1, 0.05); out.rail = hit(-1, 0.965); out.wall = hit(-1, 1.6);
+    const s = hanging('scroll', { kind: 'scroll', against: 'alcove' }), b = potted('blossom-branch', { on: 'alcove', height: 0.6 }); out.s = box(s); out.b = [triangles(b), box(b)];`);
+  assert.equal(error, undefined); assert.deepEqual(out.notes, []); assert.ok(out.foot > out.wall + 0.02, `the skirting: ${out.foot} before ${out.wall}`); assert.ok(out.rail > out.wall + 0.04, `the rail: ${out.rail}`); assert.ok(out.s[2] < -2.02 && out.s[0] > 0.6, `the scroll hangs in the alcove: ${out.s}`); assert.ok(out.b[0] > 800 && out.b[1][4] - out.b[1][1] > 0.4, `${out.b}`);
+});
+
+test('two houses put by their walls stand beside the lane between them, washing hangs across it, and the picture is taken in it', async () => {
+  const { out, error } = await inPage(`arm.sdk.look.outdoor({ time: 'day' }); way('lane', { points: [[0, 0], [0, -20]], width: 2.2, made: 'cobbles' }); const a = building('left', { at: [-1.75, 0, -8], width: 3.5, depth: 14, storeys: 2, windows: { across: 1, sides: 1 } }), b = building('right', { at: [1.75, 0, -8], width: 4, depth: 14, storeys: 3 }), l = hanging('washing', { kind: 'laundry', at: [0, 3, -40] }), cam = arm.sdk.photo({ of: ['left', 'right', 'lane'], side: 0 }); await arm.sdk.solve(); out.l = box(l); out.cam = cam.getWorldPosition(new THREE.Vector3()).toArray();`);
+  assert.equal(error, undefined); const told = out.notes.join('\n'); assert.match(told, /"left" stood .* over lane/); assert.match(told, /windows\.sides: 1 in 14 m of wall leaves it blank; there are 4/); assert.match(told, /hangs across lane, from house to house/); assert.ok(!/"picture" is used/.test(told));
+  assert.ok(out.l[0] > -1.4 && out.l[3] < 1.4 && out.l[3] - out.l[0] > 1.9 && out.l[2] > -15.5, `the line goes from wall to wall: ${out.l}`); assert.ok(Math.abs(out.cam[0]) < 0.6 && out.cam[1] > 1.2 && out.cam[1] < 2, `the camera stands in the lane: ${out.cam}`);
+  const o = await inPage(`arm.sdk.look.outdoor({ time: 'day' }); const l = hanging('line', { kind: 'laundry', at: [0, 0], width: 4 }), h = building('house', { at: [0, -12], width: 8, depth: 6, storeys: 2, windows: { across: 3 } }), s = hanging('clock', { kind: 'clock', at: [0, 4.2, -9], width: 0.6 }); await arm.sdk.solve(); out.l = box(l); const c = box(s), ray = new THREE.Raycaster(), hits = []; for (const [x, y] of [[c[0], c[1]], [c[3], c[1]], [c[0], c[4]], [c[3], c[4]]]) { ray.set(new THREE.Vector3(x, y, -7), new THREE.Vector3(0, 0, -1)); hits.push(ray.intersectObject(h, true)[0].point.z); } out.hits = hits;`);
+  assert.equal(o.error, undefined); assert.ok(o.out.l[1] < 0.05 && o.out.l[4] > 1.9 && o.out.l[3] - o.out.l[0] > 3.9, `between two posts: ${o.out.l}`); assert.ok(Math.max(...o.out.hits) - Math.min(...o.out.hits) < 0.05, `the clock hangs on the wall and over no window: ${o.out.hits}`);
+});
+
+// The book of worked lines (docs-book-places.txt), a quarter of it at a time: a line that a reader copies has nothing in it to put right.
+const BOOK = readFileSync(new URL('../docs-book-places.txt', import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('  ')).map(l => { const m = /^ {2}([^\n:(]+?) \(([^)]*)\): (.+)$/.exec(l); return { name: m?.[1] ?? '', code: m?.[3] ?? '', line: l }; });
+test('every line of the book reads as a name, a few words and a call, short, and no two have one name', () => {
+  assert.ok(BOOK.length >= 55, `${BOOK.length} lines`); for (const q of BOOK) { assert.ok(q.name && q.code, `cannot be read: ${q.line.slice(0, 90)}`); assert.ok(q.code.length <= 460, `${q.name}: ${q.code.length} characters`); assert.ok(!/\b(kingfisher|horse|fox|lantern|camera|library|lighthouse|harbour|blacksmith|smithy|fisherman)\b/i.test(q.line), q.name); } assert.equal(new Set(BOOK.map(q => q.name)).size, BOOK.length);
+});
+for (const part of [0, 1, 2, 3]) test(`the lines of the book, part ${part + 1} of 4: each is made as it is printed, stands, and keeps to its cost`, async () => {
+  const wrong: string[] = []; for (const q of BOOK.filter((_, i) => Math.floor((i * 4) / BOOK.length) === part)) {
+    const inside = /\broom\(/.test(q.code), url = `/programs/places-book-${++n}.js`; h.server.put(url, `export default async function (arm) { const { ${['room', 'building', 'street', 'fence', 'way', 'table', 'seat', 'shelf', 'bed', 'basin', 'lamp', 'rug', 'hanging', 'potted', 'stairs', 'thing', 'land', 'trees', 'plants', 'vehicle', 'look', 'photo', 'solve'].join(', ')} } = arm.sdk; ${inside || /look\./.test(q.code) ? '' : "look.outdoor({ time: 'morning' });"} ${q.code}; ${inside || /\bstreet\(/.test(q.code) ? '' : 'photo();'} await solve(); let t = 0; for (const o of arm.scene.children) if (!/^(land|town-beyond|trees?|wood|tomatoes)\\b/.test(o.name)) o.traverse(m => { if (m.isMesh && m.geometry.index) t += (m.geometry.index.count / 3) * (m.isInstancedMesh ? m.count : 1); }); globalThis.__out = { t, notes: arm.notes.filter(x => x.startsWith('put right')) }; }`);
+    const page = await openRunPage(h.launched.browser, h.server.origin, { seed: 1 }), load = await page.call('load', url, 1, null), out = (await page.page.evaluate(() => (globalThis as unknown as { __out?: Out }).__out)) ?? {}, gates = load.error ? [] : (await page.call('check')).gates.filter(g => !g.ok && g.gate !== 'frame'); await page.close();
+    if (load.error) wrong.push(`${q.name}: ${String((load.error as { message?: string }).message ?? load.error).slice(0, 200)}`); for (const x of out.notes ?? []) wrong.push(`${q.name}: ${x.slice(0, 200)}`); for (const g of gates) wrong.push(`${q.name}: ${g.gate}: ${String(g.message).slice(0, 200)}`); if (!(out.t < 150000)) wrong.push(`${q.name}: ${Math.round(out.t)} triangles`);
+  }
+  assert.deepEqual(wrong, []);
 });
