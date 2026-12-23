@@ -327,7 +327,7 @@ const api = {
    * them with the measured page's, taken in another order, in a page of its own). */
   /** `thinned`: what the first page drew only as fine as its picture shows it is as fine here, or every such mesh would seem to have changed. */
   async motionFingerprints(times: number[], thinned: Thinned[] = []) {
-    const s = need(), kit = s.arm.usedKit(); if (!kit) return []; if (thinned.length) await thinAs(s.arm.scene, thinned);
+    const s = need(), kit = s.arm.usedKit(); if (!kit) return []; if (thinned.length) { await thinAs(s.arm.scene, thinned); kit.settleLight(); }   // and what shines is given its reflections as they were there, after it
     const cams = [...s.arm.cameras.values()].map(e => e.camera);
     const out = times.map(t => { kit.motion.renderAt(t); return { t, parts: fingerprint(s.arm.scene, cams).parts }; });
     kit.motion.renderAt(0); return out;
