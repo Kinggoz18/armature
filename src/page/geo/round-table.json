@@ -1,0 +1,135 @@
+{
+ "about": "Edge radius reached by Manifold smoothOut(60, smoothness) on a cube, as a share of its side. Written by scripts/calibrate-round.ts; do not edit.",
+ "manifold": "3.5.5",
+ "side": 0.1,
+ "sharpAngle": 60,
+ "pieces": 32,
+ "rows": [
+  {
+   "smoothness": 0.05,
+   "ratio": 0.03038,
+   "maxTurn": 65.7,
+   "resolved": false,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.1,
+   "ratio": 0.007631,
+   "maxTurn": 49.4,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.15,
+   "ratio": 0.01286,
+   "maxTurn": 38.6,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.2,
+   "ratio": 0.01951,
+   "maxTurn": 31.1,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.25,
+   "ratio": 0.02723,
+   "maxTurn": 25.6,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.3,
+   "ratio": 0.03593,
+   "maxTurn": 21.5,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.35,
+   "ratio": 0.04561,
+   "maxTurn": 18.3,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.4,
+   "ratio": 0.0565,
+   "maxTurn": 15.8,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.45,
+   "ratio": 0.06857,
+   "maxTurn": 13.7,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.5,
+   "ratio": 0.08147,
+   "maxTurn": 12,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.55,
+   "ratio": 0.09462,
+   "maxTurn": 10.9,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.6,
+   "ratio": 0.107,
+   "maxTurn": 10.5,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.65,
+   "ratio": 0.1172,
+   "maxTurn": 10.1,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.7,
+   "ratio": 0.1301,
+   "maxTurn": 9.7,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.75,
+   "ratio": 0.1392,
+   "maxTurn": 9.5,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.8,
+   "ratio": 0.1504,
+   "maxTurn": 9.2,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.85,
+   "ratio": 0.1612,
+   "maxTurn": 9,
+   "resolved": true,
+   "triangles": 12288
+  },
+  {
+   "smoothness": 0.9,
+   "ratio": 0.1739,
+   "maxTurn": 8.8,
+   "resolved": true,
+   "triangles": 12288
+  }
+ ]
+}

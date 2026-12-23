@@ -1,0 +1,63 @@
+{
+  "name": "armature",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Helps language models build 3D scenes in three.js: it runs the model's program, measures the live scene, says what is wrong and by how much, and is not done until every check passes.",
+  "type": "module",
+  "license": "PolyForm-Noncommercial-1.0.0",
+  "author": "Chigozie Muonagolu",
+  "homepage": "https://github.com/Kinggoz18/armature#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kinggoz18/armature.git"
+  },
+  "bugs": {
+    "url": "https://github.com/Kinggoz18/armature/issues"
+  },
+  "keywords": [
+    "threejs",
+    "3d",
+    "llm",
+    "ai-agents",
+    "mcp-server",
+    "procedural-generation",
+    "webgl",
+    "3d-modeling"
+  ],
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "node scripts/build-page.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node scripts/build-page.ts && node --test --test-concurrency=1 \"test/**/*.test.ts\"",
+    "acceptance": "node scripts/build-page.ts && node test/acceptance/run.ts",
+    "mcp": "node scripts/build-page.ts && node bin/armature-mcp.ts",
+    "audit": "npm audit --audit-level=low",
+    "check": "npm run typecheck && npm run hygiene && npm test && npm run audit",
+    "hygiene": "node scripts/hygiene.ts",
+    "hooks": "node scripts/hygiene.ts --install"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.17.0",
+    "@dimforge/rapier3d-deterministic-compat": "0.21.0",
+    "@modelcontextprotocol/server": "2.4.0",
+    "esbuild": "0.28.2",
+    "gltf-validator": "2.0.0-dev.3.10",
+    "playwright": "1.65.1",
+    "three": "0.187.0",
+    "three-mesh-bvh": "0.10.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/node": "22.20.7",
+    "@types/three": "0.187.0",
+    "typescript": "7.0.2"
+  },
+  "bin": {
+    "armature": "bin/armature.ts",
+    "armature-mcp": "bin/armature-mcp.ts"
+  }
+}

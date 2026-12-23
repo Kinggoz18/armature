@@ -1,0 +1,1151 @@
+{
+ "about": "The reference group of the fidelity calibration set: professional CC0 models that fit the web-desktop-item tier. Chosen 2026-12-20 from the Poly Haven listing: most downloaded first, 2,000 to 150,000 triangles, at most four per top category, 1k glTF files of at most 12 MB. The owner fetches them with: node scripts/fetch-calibration.ts. The md5 and size of each file are those Poly Haven publishes; the fetch checks both and records a SHA-256 of what it wrote.",
+ "licence": "CC0-1.0 (polyhaven.com/license)",
+ "host": "dl.polyhaven.org",
+ "items": [
+  {
+   "id": "camera-01",
+   "name": "Camera 01",
+   "source": "https://polyhaven.com/a/Camera_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Rajil Jose Macatangay"
+   ],
+   "category": "Electronics & Appliances/Audio & Video/Cameras",
+   "triangles": 26987,
+   "dimensionsMm": [
+    213.9,
+    262.8,
+    77.8
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Camera_01/Camera_01_1k.gltf",
+     "md5": "c3fa6a2e13db2b6c6802725306089139",
+     "bytes": 9886
+    },
+    {
+     "path": "textures/Camera_01_lens_body_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_lens_body_arm_1k.jpg",
+     "md5": "41a93d1239e491fc29349ff73d72436c",
+     "bytes": 163109
+    },
+    {
+     "path": "textures/Camera_01_body_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_body_diff_1k.jpg",
+     "md5": "1ceb37036b60b4231c93d0cf383de3da",
+     "bytes": 175778
+    },
+    {
+     "path": "textures/Camera_01_strap_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_strap_arm_1k.jpg",
+     "md5": "c9421b18be3daa84224f8856ddfab5d7",
+     "bytes": 159433
+    },
+    {
+     "path": "textures/Camera_01_lens_body_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_lens_body_nor_gl_1k.jpg",
+     "md5": "1098e1261b17084d081f32a6a05239de",
+     "bytes": 147816
+    },
+    {
+     "path": "Camera_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/Camera_01/Camera_01.bin",
+     "md5": "055c3af4c5dca45bfa4a3d9348563b88",
+     "bytes": 845028
+    },
+    {
+     "path": "textures/Camera_01_lens_body_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_lens_body_diff_1k.jpg",
+     "md5": "45854840be875f1ea86cf8d830023922",
+     "bytes": 106198
+    },
+    {
+     "path": "textures/Camera_01_body_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_body_nor_gl_1k.jpg",
+     "md5": "51f1e690a469baddcbae1ee941a6acb4",
+     "bytes": 271892
+    },
+    {
+     "path": "textures/Camera_01_body_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_body_arm_1k.jpg",
+     "md5": "1476ee36f1af6b22f2b509963b710f9a",
+     "bytes": 228449
+    },
+    {
+     "path": "textures/Camera_01_strap_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_strap_diff_1k.jpg",
+     "md5": "c8bf1a037fddbc8447ce491059a4e443",
+     "bytes": 132449
+    },
+    {
+     "path": "textures/Camera_01_strap_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Camera_01/Camera_01_strap_nor_gl_1k.jpg",
+     "md5": "5e35df574e5ec7ef76f34a803c7bd847",
+     "bytes": 199844
+    }
+   ]
+  },
+  {
+   "id": "potted-plant-02",
+   "name": "Potted Plant 02",
+   "source": "https://polyhaven.com/a/potted_plant_02",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Rico Cilliers"
+   ],
+   "category": "Nature/Plants/Potted Plants",
+   "triangles": 69806,
+   "dimensionsMm": [
+    701.2,
+    657.4,
+    841.2
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_02/potted_plant_02_1k.gltf",
+     "md5": "9999d7e6c51018a85551840e1bdae656",
+     "bytes": 6653
+    },
+    {
+     "path": "textures/potted_plant_02_leaves_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_diff_1k.jpg",
+     "md5": "e8a026bd7bfa6497729d855c59da03ce",
+     "bytes": 167700
+    },
+    {
+     "path": "potted_plant_02.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_02/potted_plant_02.bin",
+     "md5": "cdbd4619b2596c9c469ad34676085fa8",
+     "bytes": 1852244
+    },
+    {
+     "path": "textures/potted_plant_02_pot_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_rough_1k.jpg",
+     "md5": "68ed80fa32791fb0e81df61a75de40b4",
+     "bytes": 114886
+    },
+    {
+     "path": "textures/potted_plant_02_leaves_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_rough_1k.jpg",
+     "md5": "ba934a78cc6496d934c014eb8a33af37",
+     "bytes": 102396
+    },
+    {
+     "path": "textures/potted_plant_02_pot_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_diff_1k.jpg",
+     "md5": "97e149c93eb0d962e491d4c82d3ce477",
+     "bytes": 155244
+    },
+    {
+     "path": "textures/potted_plant_02_leaves_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_leaves_nor_gl_1k.jpg",
+     "md5": "2420d5c0ab87426f5318a5e91d1ea3bb",
+     "bytes": 127232
+    },
+    {
+     "path": "textures/potted_plant_02_pot_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_02/potted_plant_02_pot_nor_gl_1k.jpg",
+     "md5": "fbb44ccc1c6564b2837b79a11ed45d58",
+     "bytes": 108343
+    }
+   ]
+  },
+  {
+   "id": "marble-bust-01",
+   "name": "Marble Bust 01",
+   "source": "https://polyhaven.com/a/marble_bust_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Rico Cilliers"
+   ],
+   "category": "Decor & Art/Sculptures & Figurines/Busts & Human Figures",
+   "triangles": 17456,
+   "dimensionsMm": [
+    271.7,
+    299.7,
+    514.9
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/marble_bust_01/marble_bust_01_1k.gltf",
+     "md5": "599d6dd71c2dcdffa064b1c1d85882f4",
+     "bytes": 2793
+    },
+    {
+     "path": "marble_bust_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/marble_bust_01/marble_bust_01.bin",
+     "md5": "1c62c1189a0e8985618c1662e1bd25a3",
+     "bytes": 416608
+    },
+    {
+     "path": "textures/marble_bust_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_nor_gl_1k.jpg",
+     "md5": "134149a7e8f142fcb605f0bde52b3ff6",
+     "bytes": 124627
+    },
+    {
+     "path": "textures/marble_bust_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_diff_1k.jpg",
+     "md5": "aede40cc2b092d91a5f72598c911da4f",
+     "bytes": 160337
+    },
+    {
+     "path": "textures/marble_bust_01_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/marble_bust_01/marble_bust_01_rough_1k.jpg",
+     "md5": "9fdff7b2b17d12fcc478de3021f561dd",
+     "bytes": 193918
+    }
+   ]
+  },
+  {
+   "id": "rock-moss-set-02",
+   "name": "Rock Moss Set 02",
+   "source": "https://polyhaven.com/a/rock_moss_set_02",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Kless Gyzen"
+   ],
+   "category": "Nature/Rocks & Stone/Stone Sets",
+   "triangles": 57647,
+   "dimensionsMm": [
+    8278.2,
+    3410.4,
+    1368.4
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_02/rock_moss_set_02_1k.gltf",
+     "md5": "257569e8c064d0cf198ff866446a5f96",
+     "bytes": 11608
+    },
+    {
+     "path": "textures/rock_moss_set_02_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_02/rock_moss_set_02_nor_gl_1k.jpg",
+     "md5": "936601de53528f15a12d16a7e187a4f1",
+     "bytes": 273527
+    },
+    {
+     "path": "textures/rock_moss_set_02_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_02/rock_moss_set_02_diff_1k.jpg",
+     "md5": "50a31622ba7d6f3b8157035ce375de4d",
+     "bytes": 194307
+    },
+    {
+     "path": "textures/rock_moss_set_02_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_02/rock_moss_set_02_rough_1k.jpg",
+     "md5": "5de4c0669f19304230fa550a8f3ac0f4",
+     "bytes": 146226
+    },
+    {
+     "path": "rock_moss_set_02.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_02/rock_moss_set_02.bin",
+     "md5": "a63878339f14feceab7347cc28110eaa",
+     "bytes": 1316572
+    }
+   ]
+  },
+  {
+   "id": "potted-plant-04",
+   "name": "Potted Plant 04",
+   "source": "https://polyhaven.com/a/potted_plant_04",
+   "licence": "CC0-1.0",
+   "authors": [
+    "James Ray Cock"
+   ],
+   "category": "Nature/Plants/Potted Plants",
+   "triangles": 6097,
+   "dimensionsMm": [
+    170.3,
+    185.9,
+    267.6
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/potted_plant_04/potted_plant_04_1k.gltf",
+     "md5": "077d481764145f6e5e256593aab427bb",
+     "bytes": 7081
+    },
+    {
+     "path": "potted_plant_04.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/potted_plant_04/potted_plant_04.bin",
+     "md5": "03774ca8e28e2aa30fb26cb68d5e0093",
+     "bytes": 241800
+    },
+    {
+     "path": "textures/potted_plant_04_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_nor_gl_1k.jpg",
+     "md5": "1c0b87906fd92c7b7ce5508110976474",
+     "bytes": 817786
+    },
+    {
+     "path": "textures/potted_plant_04_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_arm_1k.jpg",
+     "md5": "ed0030c6085bba45b6f63f3043b0b237",
+     "bytes": 478413
+    },
+    {
+     "path": "textures/potted_plant_04_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/potted_plant_04/potted_plant_04_diff_1k.jpg",
+     "md5": "4a72fb3667fd3686ca4014f6676f59c4",
+     "bytes": 577545
+    }
+   ]
+  },
+  {
+   "id": "rock-moss-set-01",
+   "name": "Rock Moss Set 01",
+   "source": "https://polyhaven.com/a/rock_moss_set_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Kless Gyzen"
+   ],
+   "category": "Nature/Rocks & Stone/Stone Sets",
+   "triangles": 63127,
+   "dimensionsMm": [
+    8004.6,
+    6948.8,
+    1768.3
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rock_moss_set_01/rock_moss_set_01_1k.gltf",
+     "md5": "75113cc1c21806cca5d8badad4737af7",
+     "bytes": 9987
+    },
+    {
+     "path": "textures/rock_moss_set_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_nor_gl_1k.jpg",
+     "md5": "eb7ebd31ad08e78d0497900652ff1568",
+     "bytes": 209975
+    },
+    {
+     "path": "rock_moss_set_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/rock_moss_set_01/rock_moss_set_01.bin",
+     "md5": "207a51c9f56d34732e9814bbf9cc07b1",
+     "bytes": 1466380
+    },
+    {
+     "path": "textures/rock_moss_set_01_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_rough_1k.jpg",
+     "md5": "ed9d8a2c863262f76f881346e8047c6a",
+     "bytes": 82624
+    },
+    {
+     "path": "textures/rock_moss_set_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rock_moss_set_01/rock_moss_set_01_diff_1k.jpg",
+     "md5": "b8742301e6b4bc5683d2de712e83f772",
+     "bytes": 168099
+    }
+   ]
+  },
+  {
+   "id": "sofa-02",
+   "name": "Sofa 02",
+   "source": "https://polyhaven.com/a/sofa_02",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Kirill Sannikov"
+   ],
+   "category": "Furniture/Seating/Sofas & Couches",
+   "triangles": 2728,
+   "dimensionsMm": [
+    1807.2,
+    817.8,
+    709.5
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/sofa_02/sofa_02_1k.gltf",
+     "md5": "ec2590dc8433a523d0fe9e507766c16f",
+     "bytes": 4183
+    },
+    {
+     "path": "textures/sofa_02_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_diff_1k.jpg",
+     "md5": "0452c7d8dd3ef414d5ed3055085028a1",
+     "bytes": 86514
+    },
+    {
+     "path": "textures/sofa_02_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_arm_1k.jpg",
+     "md5": "78799d978a1117ba83dbffed9af0fa33",
+     "bytes": 121752
+    },
+    {
+     "path": "textures/sofa_02_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_02/sofa_02_nor_gl_1k.jpg",
+     "md5": "968528a369bced172d34275dba5aebf1",
+     "bytes": 139858
+    },
+    {
+     "path": "sofa_02.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/sofa_02/sofa_02.bin",
+     "md5": "024d6f57a7c2ee7915430cd6e1c2651e",
+     "bytes": 74864
+    }
+   ]
+  },
+  {
+   "id": "lantern-01",
+   "name": "Lantern 01",
+   "source": "https://polyhaven.com/a/Lantern_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Rajil Jose Macatangay"
+   ],
+   "category": "Lighting/Portable/Lanterns",
+   "triangles": 33902,
+   "dimensionsMm": [
+    122.1,
+    97.2,
+    294.2
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Lantern_01/Lantern_01_1k.gltf",
+     "md5": "61fbf9f6e215ab4ff1123d6cbfd337a6",
+     "bytes": 4866
+    },
+    {
+     "path": "textures/Lantern_01_brass_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Lantern_01/Lantern_01_brass_arm_1k.jpg",
+     "md5": "cad411a300663678f546ed8b1c9b97f1",
+     "bytes": 229054
+    },
+    {
+     "path": "Lantern_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/Lantern_01/Lantern_01.bin",
+     "md5": "857a868798e7e5f40d78c2d09e6f8ea0",
+     "bytes": 864852
+    },
+    {
+     "path": "textures/Lantern_01_brass_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Lantern_01/Lantern_01_brass_nor_gl_1k.jpg",
+     "md5": "6d6805ac7932d9927f7ec817db77b5d5",
+     "bytes": 180646
+    },
+    {
+     "path": "textures/Lantern_01_brass_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Lantern_01/Lantern_01_brass_diff_1k.jpg",
+     "md5": "e8abf88b7ac60649c54c8d0a639f0713",
+     "bytes": 140998
+    }
+   ]
+  },
+  {
+   "id": "wine-bottles-01",
+   "name": "Wine Bottles 01",
+   "source": "https://polyhaven.com/a/wine_bottles_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Jurita Burger",
+    "Rico Cilliers"
+   ],
+   "category": "Food & Kitchen/Drinks/Bottles & Wine",
+   "triangles": 28848,
+   "dimensionsMm": [
+    676.3,
+    80.6,
+    331.4
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/wine_bottles_01/wine_bottles_01_1k.gltf",
+     "md5": "56ed090c274714cccafefe08f5b9c1a8",
+     "bytes": 29107
+    },
+    {
+     "path": "textures/wine_bottles_01_label_ftero_vinea_02_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_ftero_vinea_02_arm_1k.jpg",
+     "md5": "45938162f0a40c5336a13020f260833a",
+     "bytes": 152387
+    },
+    {
+     "path": "textures/wine_bottles_01_label_ftero_vinea_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_ftero_vinea_01_diff_1k.jpg",
+     "md5": "030a590777a7d7da9aa4b5b3b4b9014a",
+     "bytes": 323568
+    },
+    {
+     "path": "textures/wine_bottles_01_label_intertwine_01_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_intertwine_01_arm_1k.jpg",
+     "md5": "8fd5a9a2a55346b04fb7131708d32bd5",
+     "bytes": 104730
+    },
+    {
+     "path": "textures/wine_bottles_01_label_clearwater_crystals_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_clearwater_crystals_01_diff_1k.jpg",
+     "md5": "3120c575d3b241e49805a5e6b7f0dcf1",
+     "bytes": 148172
+    },
+    {
+     "path": "textures/wine_bottles_01_label_ftero_vinea_01_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_ftero_vinea_01_arm_1k.jpg",
+     "md5": "1ab2d2ae76354374153f197319087e4b",
+     "bytes": 214807
+    },
+    {
+     "path": "textures/wine_bottles_01_label_clearwater_crystals_01_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_clearwater_crystals_01_arm_1k.jpg",
+     "md5": "961b508053ef1efa61fad81c28938cbb",
+     "bytes": 148023
+    },
+    {
+     "path": "textures/wine_bottles_01_label_ftero_vinea_02_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_ftero_vinea_02_diff_1k.jpg",
+     "md5": "866fdd9058077ebd52f57e9725ccc05e",
+     "bytes": 207588
+    },
+    {
+     "path": "textures/wine_bottles_01_paper_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_paper_nor_gl_1k.jpg",
+     "md5": "4e2db4d9272da914123d244f3f81eb32",
+     "bytes": 980529
+    },
+    {
+     "path": "wine_bottles_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/wine_bottles_01/wine_bottles_01.bin",
+     "md5": "3b85db3b871a0392cfcb49ae501e3293",
+     "bytes": 688000
+    },
+    {
+     "path": "textures/wine_bottles_01_label_intertwine_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_label_intertwine_01_diff_1k.jpg",
+     "md5": "a94f8a59cdc95725bfa40efbe10fe22c",
+     "bytes": 143130
+    },
+    {
+     "path": "textures/wine_bottles_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_diff_1k.jpg",
+     "md5": "e84ada778c6479c2abdd8087fb8eee19",
+     "bytes": 110230
+    },
+    {
+     "path": "textures/wine_bottles_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_nor_gl_1k.jpg",
+     "md5": "dc89329d642d0d11c4d4dd5340608342",
+     "bytes": 194721
+    },
+    {
+     "path": "textures/wine_bottles_01_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/wine_bottles_01/wine_bottles_01_arm_1k.jpg",
+     "md5": "8e5cb44e88727fe72ca05e171d93ceb1",
+     "bytes": 464325
+    }
+   ]
+  },
+  {
+   "id": "barrel-01",
+   "name": "Barrel_01",
+   "source": "https://polyhaven.com/a/Barrel_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Jorge Camacho"
+   ],
+   "category": "Containers & Storage/Barrels & Drums/Metal Drums",
+   "triangles": 2682,
+   "dimensionsMm": [
+    563.0,
+    563.0,
+    880.0
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Barrel_01/Barrel_01_1k.gltf",
+     "md5": "45c109401126ea3e5df2fe2c6b6f6d39",
+     "bytes": 2711
+    },
+    {
+     "path": "Barrel_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/Barrel_01/Barrel_01.bin",
+     "md5": "e9f1036a183a1747aea6d40c556d7410",
+     "bytes": 81756
+    },
+    {
+     "path": "textures/Barrel_01_explosive_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Barrel_01/Barrel_01_explosive_diff_1k.jpg",
+     "md5": "a36cd738a17cab52dc4c264a03b2848b",
+     "bytes": 179308
+    },
+    {
+     "path": "textures/Barrel_01_explosive_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Barrel_01/Barrel_01_explosive_nor_gl_1k.jpg",
+     "md5": "f49be8d1ab465c944380b9d565c6ab47",
+     "bytes": 185578
+    },
+    {
+     "path": "textures/Barrel_01_explosive_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Barrel_01/Barrel_01_explosive_arm_1k.jpg",
+     "md5": "ccfe5da162b909fe98f4780e41cc1233",
+     "bytes": 243594
+    }
+   ]
+  },
+  {
+   "id": "food-apple-01",
+   "name": "Food Apple 01",
+   "source": "https://polyhaven.com/a/food_apple_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Oliver Harries"
+   ],
+   "category": "Food & Kitchen/Produce/Fruit",
+   "triangles": 7012,
+   "dimensionsMm": [
+    97.6,
+    95.9,
+    85.4
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/food_apple_01/food_apple_01_1k.gltf",
+     "md5": "222a8e136b40f36c1acb87a6036c1106",
+     "bytes": 2705
+    },
+    {
+     "path": "textures/food_apple_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_apple_01/food_apple_01_diff_1k.jpg",
+     "md5": "3ddf2b8313f20c95f3e04fb057b32d7b",
+     "bytes": 183791
+    },
+    {
+     "path": "food_apple_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/food_apple_01/food_apple_01.bin",
+     "md5": "26b23e40de43097b0185a0d93cd72d3b",
+     "bytes": 170680
+    },
+    {
+     "path": "textures/food_apple_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_apple_01/food_apple_01_nor_gl_1k.jpg",
+     "md5": "e456cb63d6a4c298c826b63be0adfaf7",
+     "bytes": 63513
+    },
+    {
+     "path": "textures/food_apple_01_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/food_apple_01/food_apple_01_rough_1k.jpg",
+     "md5": "e46e242f52a3c2138a1e8c6ce0d82438",
+     "bytes": 53123
+    }
+   ]
+  },
+  {
+   "id": "sofa-03",
+   "name": "Sofa 03",
+   "source": "https://polyhaven.com/a/sofa_03",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Fran Calvente"
+   ],
+   "category": "Furniture/Seating/Sofas & Couches",
+   "triangles": 8004,
+   "dimensionsMm": [
+    2731.2,
+    925.1,
+    1118.3
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/sofa_03/sofa_03_1k.gltf",
+     "md5": "27f31e0500c2dd83a21fd3339ade7821",
+     "bytes": 4465
+    },
+    {
+     "path": "textures/sofa_03_rough_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_03/sofa_03_rough_1k.jpg",
+     "md5": "c3fe733eb2cef0424d5530e067518d60",
+     "bytes": 170206
+    },
+    {
+     "path": "sofa_03.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/sofa_03/sofa_03.bin",
+     "md5": "aeebfb9aed3b40300b0fb73f0e27830e",
+     "bytes": 228984
+    },
+    {
+     "path": "textures/sofa_03_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_03/sofa_03_diff_1k.jpg",
+     "md5": "1f33a1431d98e1560a04b661e786b45b",
+     "bytes": 151815
+    },
+    {
+     "path": "textures/sofa_03_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/sofa_03/sofa_03_nor_gl_1k.jpg",
+     "md5": "dec3ec9d5d1ad2abf260e58b67e5cd0e",
+     "bytes": 112563
+    }
+   ]
+  },
+  {
+   "id": "chess-set",
+   "name": "Chess Set",
+   "source": "https://polyhaven.com/a/chess_set",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Riley Queen"
+   ],
+   "category": "Leisure/Games & Toys/Board Games",
+   "triangles": 76920,
+   "dimensionsMm": [
+    553.2,
+    553.2,
+    112.4
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/chess_set/chess_set_1k.gltf",
+     "md5": "ceac1016348f797f3db112e3e70a96a4",
+     "bytes": 53740
+    },
+    {
+     "path": "textures/chess_set_pieces_white_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_white_nor_gl_1k.jpg",
+     "md5": "4cacfbb2e652cd1fd68ad599fda9c7b7",
+     "bytes": 443642
+    },
+    {
+     "path": "textures/chess_set_pieces_black_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_black_nor_gl_1k.jpg",
+     "md5": "c0a6bf5918cc47fbc7ef70e7bcd44b1a",
+     "bytes": 421230
+    },
+    {
+     "path": "textures/chess_set_pieces_black_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_black_arm_1k.jpg",
+     "md5": "5bd1040c1f5b9155c4a857084f8fae9b",
+     "bytes": 833327
+    },
+    {
+     "path": "textures/chess_set_board_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_board_diff_1k.jpg",
+     "md5": "6387bd6ddb53994016f0463e83e2c50a",
+     "bytes": 602985
+    },
+    {
+     "path": "textures/chess_set_board_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_board_nor_gl_1k.jpg",
+     "md5": "521b8b19abf4f1aa3cc20105f00eac97",
+     "bytes": 227381
+    },
+    {
+     "path": "textures/chess_set_board_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_board_arm_1k.jpg",
+     "md5": "dbd91f4091f0eccadbde324cae25c159",
+     "bytes": 756404
+    },
+    {
+     "path": "chess_set.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/chess_set/chess_set.bin",
+     "md5": "815ae6d5becbcdd836b29b0d644bba95",
+     "bytes": 1732220
+    },
+    {
+     "path": "textures/chess_set_pieces_white_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_white_arm_1k.jpg",
+     "md5": "fda5fe9413f4ab708a25eb425b1bdd37",
+     "bytes": 841156
+    },
+    {
+     "path": "textures/chess_set_pieces_black_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_black_diff_1k.jpg",
+     "md5": "cc4bbdc39ed8877c74dfad206284a106",
+     "bytes": 480796
+    },
+    {
+     "path": "textures/chess_set_pieces_white_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/chess_set/chess_set_pieces_white_diff_1k.jpg",
+     "md5": "d71daf8e6465bf04c63992eaa185e1d1",
+     "bytes": 590948
+    }
+   ]
+  },
+  {
+   "id": "concrete-cat-statue",
+   "name": "Concrete Cat Statue",
+   "source": "https://polyhaven.com/a/concrete_cat_statue",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Rico Cilliers",
+    "Riley Queen"
+   ],
+   "category": "Decor & Art/Sculptures & Figurines/Animal Figures",
+   "triangles": 11950,
+   "dimensionsMm": [
+    153.0,
+    250.0,
+    283.0
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/concrete_cat_statue/concrete_cat_statue_1k.gltf",
+     "md5": "18b2270606be6fdca04c2f876274e673",
+     "bytes": 2853
+    },
+    {
+     "path": "concrete_cat_statue.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/concrete_cat_statue/concrete_cat_statue.bin",
+     "md5": "100da2074e7461c81898146f0da2a821",
+     "bytes": 291316
+    },
+    {
+     "path": "textures/concrete_cat_statue_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/concrete_cat_statue/concrete_cat_statue_arm_1k.jpg",
+     "md5": "94cc77ffa6977477ab1873277efe92cb",
+     "bytes": 796684
+    },
+    {
+     "path": "textures/concrete_cat_statue_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/concrete_cat_statue/concrete_cat_statue_nor_gl_1k.jpg",
+     "md5": "7f87b8c08f651b7d90e9b9273420c811",
+     "bytes": 1121259
+    },
+    {
+     "path": "textures/concrete_cat_statue_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/concrete_cat_statue/concrete_cat_statue_diff_1k.jpg",
+     "md5": "dbff9567dc512d338c2857fb03709d01",
+     "bytes": 886225
+    }
+   ]
+  },
+  {
+   "id": "tea-set-01",
+   "name": "Tea Set 01",
+   "source": "https://polyhaven.com/a/tea_set_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "James Ray Cock",
+    "Jurita Burger",
+    "Rico Cilliers"
+   ],
+   "category": "Food & Kitchen/Tableware/Tea & Coffee Sets",
+   "triangles": 40296,
+   "dimensionsMm": [
+    918.5,
+    483.9,
+    165.0
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/tea_set_01/tea_set_01_1k.gltf",
+     "md5": "157b3a5ace1f2dfd4419789ff4180c59",
+     "bytes": 15836
+    },
+    {
+     "path": "tea_set_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/tea_set_01/tea_set_01.bin",
+     "md5": "9f26672d452e5d155da484951b6277ae",
+     "bytes": 941776
+    },
+    {
+     "path": "textures/tea_set_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tea_set_01/tea_set_01_nor_gl_1k.jpg",
+     "md5": "5618e35b021585a23b2e2f04faa92f9b",
+     "bytes": 255598
+    },
+    {
+     "path": "textures/tea_set_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tea_set_01/tea_set_01_diff_1k.jpg",
+     "md5": "e6a77ef283da8541a67cddc2ff698830",
+     "bytes": 509631
+    },
+    {
+     "path": "textures/tea_set_01_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/tea_set_01/tea_set_01_arm_1k.jpg",
+     "md5": "119115b0c556d85ec257f480b0dc58a6",
+     "bytes": 559750
+    }
+   ]
+  },
+  {
+   "id": "horse-statue-01",
+   "name": "Horse Statue 01",
+   "source": "https://polyhaven.com/a/horse_statue_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Rico Cilliers"
+   ],
+   "category": "Decor & Art/Sculptures & Figurines/Animal Figures",
+   "triangles": 22388,
+   "dimensionsMm": [
+    163.8,
+    107.8,
+    220.0
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/horse_statue_01/horse_statue_01_1k.gltf",
+     "md5": "3cca65f1d964c30947ca3c473ddbadff",
+     "bytes": 5858
+    },
+    {
+     "path": "textures/horse_statue_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/horse_statue_01/horse_statue_01_diff_1k.jpg",
+     "md5": "a0aa4ddcc70e6223279cbbb4e031c1a6",
+     "bytes": 143564
+    },
+    {
+     "path": "textures/horse_statue_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/horse_statue_01/horse_statue_01_nor_gl_1k.jpg",
+     "md5": "5d39dedc6a58786c9d68f80037fb9513",
+     "bytes": 125167
+    },
+    {
+     "path": "horse_statue_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/horse_statue_01/horse_statue_01.bin",
+     "md5": "f240dd187e04807481bc422b5a9596c3",
+     "bytes": 839480
+    },
+    {
+     "path": "textures/horse_statue_01_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/horse_statue_01/horse_statue_01_arm_1k.jpg",
+     "md5": "5e5f6cfaa0d8c8b7394f82b31951f9ac",
+     "bytes": 169527
+    }
+   ]
+  },
+  {
+   "id": "modern-arm-chair-01",
+   "name": "Modern Arm Chair 01",
+   "source": "https://polyhaven.com/a/modern_arm_chair_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Vibrant Nordic"
+   ],
+   "category": "Furniture/Seating/Chairs",
+   "triangles": 8916,
+   "dimensionsMm": [
+    820.3,
+    986.6,
+    1022.9
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/modern_arm_chair_01/modern_arm_chair_01_1k.gltf",
+     "md5": "a5ce303bc2962fe98b733fcdfa5a842b",
+     "bytes": 5121
+    },
+    {
+     "path": "textures/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_pillow_nor_gl_1k.jpg",
+     "md5": "6804f34108fcc755f0c84dd3c638270c",
+     "bytes": 302377
+    },
+    {
+     "path": "textures/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_legs_nor_gl_1k.jpg",
+     "md5": "7cece7eccf75588af5b5df9b095d2c97",
+     "bytes": 560864
+    },
+    {
+     "path": "textures/modern_arm_chair_01_pillow_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_pillow_arm_1k.jpg",
+     "md5": "772495ddbf26ca3de4b31298f10113b9",
+     "bytes": 321223
+    },
+    {
+     "path": "textures/modern_arm_chair_01_legs_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_legs_diff_1k.jpg",
+     "md5": "778f1897e07ff81b2bc338f3d463ad1f",
+     "bytes": 460937
+    },
+    {
+     "path": "textures/modern_arm_chair_01_legs_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_legs_arm_1k.jpg",
+     "md5": "9c69cb001df175bddf6d1c2436567fb7",
+     "bytes": 577931
+    },
+    {
+     "path": "modern_arm_chair_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/modern_arm_chair_01/modern_arm_chair_01.bin",
+     "md5": "5a8f2ea1c79ea484140e484b2a621670",
+     "bytes": 240728
+    },
+    {
+     "path": "textures/modern_arm_chair_01_pillow_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/modern_arm_chair_01/modern_arm_chair_01_pillow_diff_1k.jpg",
+     "md5": "2e4f64c633c3cb1656ad3eabdb3f0607",
+     "bytes": 228851
+    }
+   ]
+  },
+  {
+   "id": "rubber-duck-toy",
+   "name": "Rubber Duck Toy",
+   "source": "https://polyhaven.com/a/rubber_duck_toy",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Plat251"
+   ],
+   "category": "Leisure/Games & Toys/Toys",
+   "triangles": 4288,
+   "dimensionsMm": [
+    213.5,
+    300.0,
+    285.5
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/rubber_duck_toy/rubber_duck_toy_1k.gltf",
+     "md5": "da655b3c5bd4dcf29bc60a7b7bfe903c",
+     "bytes": 3180
+    },
+    {
+     "path": "textures/rubber_duck_toy_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rubber_duck_toy/rubber_duck_toy_diff_1k.jpg",
+     "md5": "49b9676f8d253baf6c054771fd023608",
+     "bytes": 231027
+    },
+    {
+     "path": "rubber_duck_toy.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/rubber_duck_toy/rubber_duck_toy.bin",
+     "md5": "2ab5ea380067b76e3ba7e8db8ad0844a",
+     "bytes": 105376
+    },
+    {
+     "path": "textures/rubber_duck_toy_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rubber_duck_toy/rubber_duck_toy_arm_1k.jpg",
+     "md5": "6128a89af1c8e20e432b54abf30c9371",
+     "bytes": 346707
+    },
+    {
+     "path": "textures/rubber_duck_toy_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/rubber_duck_toy/rubber_duck_toy_nor_gl_1k.jpg",
+     "md5": "fb224351ee15cb9c0607d3a28a49ce1d",
+     "bytes": 48768
+    }
+   ]
+  },
+  {
+   "id": "sofa-01",
+   "name": "Sofa 01",
+   "source": "https://polyhaven.com/a/Sofa_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "Kirill Sannikov"
+   ],
+   "category": "Furniture/Seating/Sofas & Couches",
+   "triangles": 4101,
+   "dimensionsMm": [
+    1571.5,
+    658.0,
+    796.5
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/Sofa_01/Sofa_01_1k.gltf",
+     "md5": "b5f8106d38a9e8dcb52b883663bbeed1",
+     "bytes": 2636
+    },
+    {
+     "path": "textures/Sofa_01_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Sofa_01/Sofa_01_diff_1k.jpg",
+     "md5": "a4d07c6c0fd696cb6fa4bd5bad1debc3",
+     "bytes": 134925
+    },
+    {
+     "path": "textures/Sofa_01_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Sofa_01/Sofa_01_nor_gl_1k.jpg",
+     "md5": "7e4aca2b86e09375d25182c7bd4580db",
+     "bytes": 154517
+    },
+    {
+     "path": "Sofa_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/4k/Sofa_01/Sofa_01.bin",
+     "md5": "77b6d42bd17eed825d5d65c769c71f0c",
+     "bytes": 111264
+    },
+    {
+     "path": "textures/Sofa_01_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/Sofa_01/Sofa_01_arm_1k.jpg",
+     "md5": "c7b757edd1f5fb506341be0063b9a3eb",
+     "bytes": 114593
+    }
+   ]
+  },
+  {
+   "id": "book-encyclopedia-set-01",
+   "name": "Book Encyclopedia Set 01",
+   "source": "https://polyhaven.com/a/book_encyclopedia_set_01",
+   "licence": "CC0-1.0",
+   "authors": [
+    "John Malcolm"
+   ],
+   "category": "Office & Stationery/Books & Documents/Books",
+   "triangles": 67306,
+   "dimensionsMm": [
+    551.3,
+    163.1,
+    237.4
+   ],
+   "files": [
+    {
+     "path": "model.gltf",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/1k/book_encyclopedia_set_01/book_encyclopedia_set_01_1k.gltf",
+     "md5": "d0a77d421a6ea2c9d82bcaaa64e8479b",
+     "bytes": 55011
+    },
+    {
+     "path": "textures/book_encyclopedia_set_01_cover_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/book_encyclopedia_set_01/book_encyclopedia_set_01_cover_diff_1k.jpg",
+     "md5": "00a10b1b5a28efa4670d68a089a64ef3",
+     "bytes": 126794
+    },
+    {
+     "path": "book_encyclopedia_set_01.bin",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/gltf/8k/book_encyclopedia_set_01/book_encyclopedia_set_01.bin",
+     "md5": "ac617be6503e537c5d1a16a94313e866",
+     "bytes": 2547932
+    },
+    {
+     "path": "textures/book_encyclopedia_set_01_paper_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/book_encyclopedia_set_01/book_encyclopedia_set_01_paper_nor_gl_1k.jpg",
+     "md5": "816a51a0b6520cf5e08751089722fc46",
+     "bytes": 193390
+    },
+    {
+     "path": "textures/book_encyclopedia_set_01_cover_arm_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/book_encyclopedia_set_01/book_encyclopedia_set_01_cover_arm_1k.jpg",
+     "md5": "0e5788b0ee9ce810823356e187c31a8c",
+     "bytes": 189997
+    },
+    {
+     "path": "textures/book_encyclopedia_set_01_cover_nor_gl_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/book_encyclopedia_set_01/book_encyclopedia_set_01_cover_nor_gl_1k.jpg",
+     "md5": "488fa9696ad4f1773a2d81f3af7b6c76",
+     "bytes": 19941
+    },
+    {
+     "path": "textures/book_encyclopedia_set_01_paper_diff_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/book_encyclopedia_set_01/book_encyclopedia_set_01_paper_diff_1k.jpg",
+     "md5": "7798b8e38721a4fc1ed45319ecc81b67",
+     "bytes": 115297
+    },
+    {
+     "path": "textures/book_encyclopedia_set_01_paper_roughness_1k.jpg",
+     "url": "https://dl.polyhaven.org/file/ph-assets/Models/jpg/1k/book_encyclopedia_set_01/book_encyclopedia_set_01_paper_roughness_1k.jpg",
+     "md5": "b8e5b8431b0c53b20d83ec0bcff51747",
+     "bytes": 12684
+    }
+   ]
+  }
+ ]
+}

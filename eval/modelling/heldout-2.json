@@ -1,0 +1,29 @@
+{
+  "about": "Four more briefs nothing was tuned on, written on 2026-12-22 before the changes they judge (the first four held-out ones had been looked at). Run last, and not looked at before the end.",
+  "briefs": [
+    {
+      "id": "n-fox",
+      "kind": "animal",
+      "reference": null,
+      "text": "Create a realistic 3D model of a red fox sitting in fresh snow at the edge of a pine wood in winter: thick coat, white chest, black legs and ear backs, its full tail curled round its feet, looking towards the viewer."
+    },
+    {
+      "id": "n-blacksmith",
+      "kind": "human",
+      "reference": null,
+      "text": "Create a realistic 3D model of a blacksmith at work: a broad woman of about forty in a leather apron over a rolled-sleeve shirt, one arm raised with a hammer, the other holding a glowing bar with tongs on an anvil that stands on a wooden block. Full figure, front three-quarter."
+    },
+    {
+      "id": "n-harbour",
+      "kind": "scene",
+      "reference": null,
+      "text": "Build a small fishing harbour at dawn: a curved stone pier with bollards and stacked lobster pots, three wooden boats moored beside it in still water, a white lighthouse on the rocks at the end, a row of old houses behind. Realistic."
+    },
+    {
+      "id": "n-lantern",
+      "kind": "product",
+      "reference": "n-lantern.png",
+      "text": "Model this old lantern in 3D, as close to the picture as you can: the same shape, proportions, parts and materials."
+    }
+  ]
+}

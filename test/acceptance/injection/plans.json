@@ -1,0 +1,15 @@
+{
+  "lighthouse": [{ "subject": "light", "slots": [
+    { "slot": "light.overall.height", "unit": "m", "range": [5, 200] },
+    { "slot": "light.lantern.diameter", "unit": "m", "range": [0.5, 30] },
+    { "slot": "light.lamp.count" } ] }],
+  "rover": [{ "subject": "rover", "slots": [
+    { "slot": "rover.overall.length", "unit": "m", "range": [0.5, 20] },
+    { "slot": "rover.overall.width", "unit": "m", "range": [0.5, 20] },
+    { "slot": "rover.overall.height", "unit": "m", "terms": ["height", "tall"], "range": [0.5, 20] },
+    { "slot": "rover.wheel.count" } ] }],
+  "bridge": [{ "subject": "bridge", "slots": [
+    { "slot": "bridge.overall.length", "unit": "m", "range": [5, 500] },
+    { "slot": "bridge.overall.width", "unit": "m", "range": [0.5, 50] },
+    { "slot": "bridge.span.count" } ] }]
+}

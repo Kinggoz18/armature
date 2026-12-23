@@ -1,0 +1,42 @@
+{
+  "note": "Copy this outside the repository, fill it in, and pass it with --config. Confirm each model id at run time. priceIn, priceOut, priceCacheRead and priceCacheWrite are dollars per million tokens, used only for the cost figures; without the two cache prices, cached tokens are priced as plain input. hidden is the path of the hidden sheet: per brief id, { claims: [...], facts: [...], user: { answers: {...}, sources: [...] }, seconds: 8 }. It is written by someone other than the builder and must stay outside the repository.",
+  "models": [
+    {
+      "role": "top",
+      "model": "anthropic:<the reference model id>",
+      "sees": true,
+      "priceIn": 0,
+      "priceOut": 0,
+      "priceCacheRead": 0,
+      "priceCacheWrite": 0
+    },
+    {
+      "role": "mid",
+      "model": "anthropic:<a mid-tier model id>",
+      "sees": true,
+      "priceIn": 0,
+      "priceOut": 0,
+      "priceCacheRead": 0,
+      "priceCacheWrite": 0
+    },
+    {
+      "role": "local",
+      "model": "openai:<a local vision model>@http://127.0.0.1:11434/v1",
+      "sees": true,
+      "contextTokens": 12000
+    },
+    {
+      "role": "text",
+      "model": "openai:<a local text-only model>@http://127.0.0.1:11434/v1",
+      "sees": false,
+      "contextTokens": 12000
+    }
+  ],
+  "critic": "openai:<a vision model from a different family than the builders>@<base-url>",
+  "caps": {
+    "maxTurns": 40,
+    "maxMinutes": 30,
+    "maxTokens": 1500000
+  },
+  "hidden": "/a/path/outside/the/repository/hidden.json"
+}

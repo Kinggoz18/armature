@@ -1,0 +1,525 @@
+// The sense: measured facts about the live scene. Geometry queries use three-mesh-bvh with
+// the patched closest-point search; visibility uses the object-ID pass.
+import * as THREE from 'three';
+import { provenance } from './geo/check.ts';
+import { HORIZON, LAID, WATER, SCATTER } from './marks.ts';
+import { MeshBVH, ExtendedTriangle, StaticGeometryGenerator } from 'three-mesh-bvh';
+import type { Passes } from './passes.ts';
+import type { Arm, OrbitRange } from './arm.ts';
+
+export const CONTACT = 0.002; // metres: closer than this counts as touching
+/** Ids as the program may write them: trimmed, lower case, spaces as hyphens. */
+export const normaliseId = (s: string) => s.trim().toLowerCase().replace(/\s+/g, '-');
+
+/** Why a group was unwrapped and its children judged one by one. */
+export type Unwrapped = { group: string; why: 'ground' | 'wrapper' | 'only' };
+
+export interface Body {
+  id: string; assembly: string; mesh: THREE.Mesh; instance: number; geometry: THREE.BufferGeometry; bvh: MeshBVH;
+  matrix: THREE.Matrix4; box: THREE.Box3; tris: number; finite: boolean;
+  /** A sky dome or surrounding shell: left out of overlap, support, bounds and framing. */
+  backdrop: boolean;
+  /** The innermost group above it that was unwrapped, if any. */
+  unwrapped?: Unwrapped;
+}
+export type V3 = [number, number, number];
+export interface ObjectFact {
+  id: string; assembly: string; type: string; tris: number; finite: boolean; scale: V3;
+  size: V3; centre: V3; min: V3; max: V3; facing: { axis: string; offDeg: number };
+  /** restsOn: touching supports below it; leansOn: touching neighbours beside or above it. */
+  restsOn: string[]; leansOn: string[]; gap: number | null; support: 'ground' | 'below' | 'side' | 'none' | 'backdrop';
+}
+export interface PairFact { a: string; b: string; distance: number; depth?: number; direction?: string }
+export interface ViewObject { id: string; inFrame: number; unoccluded: number; frameShare: number; position: string; occluders: { id: string; share: number }[] }
+export interface ViewFact {
+  camera: string; type: string; fovDeg?: number; near: number; far: number; position: V3; lookDir: string;
+  objects: ViewObject[]; depthOrder: string[]; objectShare: number;
+  /** Measured on pixels covered by objects; the empty background is excluded. */
+  exposure: { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number };
+}
+export interface Facts {
+  objects: ObjectFact[]; contacts: PairFact[]; penetrations: PairFact[]; views: ViewFact[]; stage: { ground: boolean; bounds?: V3 };
+  /** Per object id and assembly id: its longer and shorter sides in plan, whichever way it is
+   * turned, and its height (the facts gate compares these with researched sizes). */
+  spans?: Record<string, V3>;
+}
+
+const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+const v3 = (v: THREE.Vector3): V3 => [r4(v.x), r4(v.y), r4(v.z)];
+const AXES: [string, THREE.Vector3][] = [['+X', new THREE.Vector3(1, 0, 0)], ['-X', new THREE.Vector3(-1, 0, 0)], ['+Y', new THREE.Vector3(0, 1, 0)], ['-Y', new THREE.Vector3(0, -1, 0)], ['+Z', new THREE.Vector3(0, 0, 1)], ['-Z', new THREE.Vector3(0, 0, -1)]];
+export function axisWord(d: THREE.Vector3): { axis: string; offDeg: number } {
+  let best = AXES[0], dot = -2;
+  for (const a of AXES) { const k = a[1].dot(d); if (k > dot) { dot = k; best = a; } }
+  return { axis: best[0], offDeg: Math.round(THREE.MathUtils.radToDeg(Math.acos(Math.min(1, dot)))) };
+}
+/** In raw three.js a group is one assembly (the parts of one object), except a container, which
+ * is unwrapped so its children are judged separately: a group holding a ground-like mesh; a
+ * wrapper, whose only mesh-holding child is another group; or the only mesh-holding group at its
+ * level with two or more mesh-holding children (one group around the whole scene). A group the
+ * program marks with arm.assembly(group) is never unwrapped. */
+export function assemblyRoot(mesh: THREE.Object3D, ground: Set<THREE.Object3D>, marked: Set<THREE.Object3D>): { root: THREE.Object3D; unwrapped?: Unwrapped } {
+  if (ground.has(mesh)) return { root: mesh };
+  const path: THREE.Object3D[] = [];
+  for (let o: THREE.Object3D | null = mesh; o && o.type !== 'Scene'; o = o.parent) path.unshift(o);
+  const isMesh = (o: THREE.Object3D) => !!(o as THREE.Mesh).isMesh;
+  const holdsMeshes = (o: THREE.Object3D) => { let n = false; o.traverse(c => { if (isMesh(c)) n = true; }); return n; };
+  const why = (o: THREE.Object3D): Unwrapped['why'] | null => {
+    if (isMesh(o) || marked.has(o)) return null;
+    let g = false; o.traverse(c => { if (ground.has(c)) g = true; });
+    if (g) return 'ground';
+    const kids = o.children.filter(holdsMeshes);
+    if (kids.length === 1 && !isMesh(kids[0])) return 'wrapper';
+    // Every level above this one was a container, so "only at its level" means the whole scene.
+    const siblings = o.parent ? o.parent.children.filter(holdsMeshes) : [];
+    return siblings.length === 1 && kids.length >= 2 ? 'only' : null;
+  };
+  let i = 0, unwrapped: Unwrapped | undefined;
+  for (let w; i < path.length - 1 && (w = why(path[i])); i++) unwrapped = { group: path[i].name, why: w };
+  return { root: path[i], unwrapped };
+}
+
+/** Backdrops surround the scene instead of standing in it: a mesh the program declares with
+ * arm.backdrop(mesh), one drawn only from inside (BackSide), or one whose box holds every other
+ * object and every camera. A sky sphere broke three gates. */
+function markBackdrops(all: Body[], arm: Arm, declared: Set<THREE.Object3D>): void {
+  const live = all.filter(b => b.finite), members = new Map<string, number>(); for (const b of live) members.set(b.assembly, (members.get(b.assembly) ?? 0) + 1);
+  const cams = [...arm.cameras.values()].map(c => c.camera.getWorldPosition(new THREE.Vector3()));
+  for (const b of live) {
+    const mats = Array.isArray(b.mesh.material) ? b.mesh.material : [b.mesh.material];
+    const rest = new THREE.Box3(); for (const o of live) if (o !== b) rest.union(o.box);
+    const surrounds = !rest.isEmpty() && b.box.containsBox(rest) && cams.length > 0 && cams.every(p => b.box.containsPoint(p));
+    // A valley whose hills stand above the houses holds everything in its box too, and is the ground.
+    b.backdrop = declared.has(b.mesh) || mats.every(m => m.side === THREE.BackSide) || (surrounds && !isLand(b.mesh));
+    if (b.backdrop) b.mesh.userData.armatureBackdrop = true;
+  }
+}
+
+/** Drawn only from inside, or declared or measured a backdrop: left out of framing as well. */
+export function isBackdropMesh(o: THREE.Object3D): boolean {
+  const m = (o as THREE.Mesh).material; if (!m) return false;
+  return o.userData.armatureBackdrop === true || (Array.isArray(m) ? m : [m]).every(x => x.side === THREE.BackSide);
+}
+
+/** Objects named in arm.assembly or arm.backdrop, by reference or by id. */
+function resolveNamed(arm: Arm, list: Iterable<THREE.Object3D | string>): Set<THREE.Object3D> {
+  const out = new Set<THREE.Object3D>();
+  for (const t of list) { if (typeof t !== 'string') out.add(t); else { const id = normaliseId(t); arm.scene.traverse(o => { if (o.name === id) out.add(o); }); } }
+  return out;
+}
+/** A THREE.LOD holds every level in the scene graph. The harness measures an LOD as one object, at
+ * its most detailed level: that level is shown, the others are hidden and marked, and the LOD no
+ * longer switches by distance while it is measured. */
+// Kept by the harness, not on the object: a program that writes the mark itself hides nothing from measurement.
+const offLevels = new WeakSet<THREE.Object3D>();
+export function pinLods(scene: THREE.Object3D): void {
+  scene.traverse(o => {
+    const lod = o as THREE.LOD; if (!lod.isLOD || !lod.levels.length) return;
+    lod.autoUpdate = false;
+    // three keeps levels sorted by distance, nearest first.
+    lod.levels.forEach((l, i) => { l.object.visible = i === 0; l.object.userData.armatureLodLevel = i; if (i > 0) offLevels.add(l.object); else offLevels.delete(l.object); });
+  });
+}
+/** Whether an object belongs to a level of detail other than the most detailed one. */
+export function offLevel(o: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (offLevels.has(p)) return true; return false; }
+export function shown(o: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; }
+const finiteMatrix = (m: THREE.Matrix4) => m.elements.every(Number.isFinite);
+
+/** One body per visible mesh, and per instance of an InstancedMesh. Skinned meshes are posed. */
+export function bodies(meshes: THREE.Mesh[]): Body[] {
+  const out: Body[] = [];
+  const bvhs = new Map<THREE.BufferGeometry, MeshBVH>();
+  const bvhOf = (g: THREE.BufferGeometry) => { let b = bvhs.get(g); if (!b) { b = new MeshBVH(g); g.boundsTree = b; bvhs.set(g, b); } return b; };
+  for (const mesh of meshes) {
+    if (!shown(mesh)) continue;
+    let geometry = mesh.geometry;
+    if ((mesh as THREE.SkinnedMesh).isSkinnedMesh || mesh.morphTargetInfluences?.length) {
+      const gen = new StaticGeometryGenerator(mesh); gen.applyWorldTransforms = false; gen.attributes = ['position'];
+      geometry = gen.generate();
+    }
+    const pos = geometry.attributes.position;
+    if (!pos || pos.count < 3) continue;
+    const okGeometry = (pos.array as ArrayLike<number>).length > 0 && Array.prototype.every.call(pos.array, Number.isFinite);
+    const tris = (geometry.index ? geometry.index.count : pos.count) / 3;
+    const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
+    const n = inst ? inst.count : 1;
+    const bvh = okGeometry ? bvhOf(geometry) : null;
+    for (let i = 0; i < n; i++) {
+      const matrix = mesh.matrixWorld.clone();
+      if (inst) { const im = new THREE.Matrix4(); inst.getMatrixAt(i, im); matrix.multiply(im); }
+      const finite = okGeometry && finiteMatrix(matrix);
+      const box = new THREE.Box3();
+      if (finite) { const v = new THREE.Vector3(); for (let k = 0; k < pos.count; k++) box.expandByPoint(v.fromBufferAttribute(pos, k).applyMatrix4(matrix)); }
+      out.push({ id: inst ? `${mesh.name}#${i}` : mesh.name, assembly: inst ? `${mesh.name}#${i}` : mesh.name, mesh, instance: inst ? i : -1, geometry, bvh: bvh!, matrix, box, tris, finite: finite && !!bvh, backdrop: false });
+    }
+  }
+  return out;
+}
+
+/** Closed (watertight) meshes: every edge shared by exactly two triangles after welding by
+ * position. Ray parity only tells inside from outside for these; an open lampshade has no inside. */
+const closedCache = new WeakMap<THREE.BufferGeometry, boolean>();
+export function isClosed(g: THREE.BufferGeometry): boolean {
+  let c = closedCache.get(g); if (c !== undefined) return c;
+  const p = g.attributes.position, idx = g.index, n = idx ? idx.count : p.count, key = new Map<string, number>(), id = (i: number) => { const k = `${Math.round(p.getX(i) * 1e5)},${Math.round(p.getY(i) * 1e5)},${Math.round(p.getZ(i) * 1e5)}`; let v = key.get(k); if (v === undefined) { v = key.size; key.set(k, v); } return v; };
+  const edges = new Map<string, number>();
+  for (let t = 0; t < n; t += 3) { const v = [0, 1, 2].map(k => id(idx ? idx.getX(t + k) : t + k)); for (let e = 0; e < 3; e++) { const a = v[e], b = v[(e + 1) % 3]; if (a === b) continue; const k = a < b ? `${a}_${b}` : `${b}_${a}`; edges.set(k, (edges.get(k) ?? 0) + 1); } }
+  c = edges.size > 0 && [...edges.values()].every(x => x === 2); closedCache.set(g, c); return c;
+}
+
+const rel = (a: Body, b: Body) => new THREE.Matrix4().copy(b.matrix).invert().multiply(a.matrix);
+const RAY = new THREE.Vector3(0.31, 0.53, 0.79).normalize();
+export function inside(b: Body, worldPoint: THREE.Vector3): boolean {
+  if (!isClosed(b.geometry)) return false;
+  const p = worldPoint.clone().applyMatrix4(new THREE.Matrix4().copy(b.matrix).invert());
+  return b.bvh.raycast(new THREE.Ray(p, RAY), THREE.DoubleSide).length % 2 === 1;
+}
+function firstVertex(a: Body): THREE.Vector3 { return new THREE.Vector3().fromBufferAttribute(a.geometry.attributes.position, 0).applyMatrix4(a.matrix); }
+
+/** Triangles intersect, or one body is wholly inside the other. */
+export function overlaps(a: Body, b: Body, offset?: THREE.Vector3): boolean {
+  const am = offset ? { ...a, matrix: new THREE.Matrix4().makeTranslation(offset.x, offset.y, offset.z).multiply(a.matrix) } as Body : a;
+  if (b.bvh.intersectsGeometry(am.geometry, rel(am, b))) return true;
+  return inside(b, firstVertex(am)) || inside(am, firstVertex(b));
+}
+const apart = (a: Body, b: Body): number => Math.hypot(...(['x', 'y', 'z'] as const).map(k => Math.max(0, a.box.min[k] - b.box.max[k], b.box.min[k] - a.box.max[k])));
+/** Two fine meshes far apart: about how far, and the way across. The points of each nearest the other's box are put on the other, and the best pair is walked
+ * back and forth until it settles. The exact search opens both meshes whole when nothing is near: 177 seconds for the tiers of one round hall, for a line of advice. */
+const FINE = 1e6, FAR = 0.15;
+function roughGap(a: Body, b: Body): { distance: number; way: THREE.Vector3 } | null {
+  const onto = (t: Body) => { const inv = new THREE.Matrix4().copy(t.matrix).invert(), hit = {} as { point: THREE.Vector3 }; return (w: THREE.Vector3) => (t.bvh.closestPointToPoint(w.clone().applyMatrix4(inv), hit as never) ? hit.point.clone().applyMatrix4(t.matrix) : null); };
+  const some = (t: Body, box: THREE.Box3) => { const p = t.geometry.getAttribute('position'), step = Math.max(1, Math.floor(p.count / 6000)), all: { v: THREE.Vector3; d: number }[] = []; for (let i = 0; i < p.count; i += step) { const v = new THREE.Vector3().fromBufferAttribute(p, i).applyMatrix4(t.matrix); all.push({ v, d: box.distanceToPoint(v) }); } const near = [...all].sort((x, y) => x.d - y.d).slice(0, 40), each = Math.max(1, Math.floor(all.length / 40)); return [...near, ...all.filter((_, i) => i % each === 0)].map(x => x.v); };
+  const onA = onto(a), onB = onto(b); let best: { p: THREE.Vector3; q: THREE.Vector3; d: number } | null = null;
+  const see = (p: THREE.Vector3 | null, q: THREE.Vector3 | null) => { if (p && q) { const d = p.distanceTo(q); if (!best || d < best.d) best = { p, q, d }; } };
+  for (const v of some(a, b.box)) see(v, onB(v)); for (const v of some(b, a.box)) see(onA(v), v);
+  for (let i = 0; i < 12 && best; i++) { const was: number = (best as { d: number }).d, q = onB((best as { p: THREE.Vector3 }).p), p = q && onA(q); see(p, q); if (was - (best as { d: number }).d < 1e-6) break; }
+  const f = best as { p: THREE.Vector3; q: THREE.Vector3; d: number } | null; return f ? { distance: f.d, way: f.q.clone().sub(f.p) } : null;
+}
+/** The nearest of several bodies and how far it is: nearest boxes first, and none looked at that cannot be nearer. The
+ * same answer as measuring every pair, which took minutes for a street of tiled houses. */
+export function nearestOf(a: Body, others: Body[], from = Infinity): { distance: number; body: Body | null } {
+  let best = from, body: Body | null = null;
+  for (const [o, d] of others.map(o => [o, apart(a, o)] as const).sort((x, y) => x[1] - y[1])) { if (d >= best) break; const rough = a.tris * o.tris > FINE ? roughGap(a, o) : null, e = rough && rough.distance > FAR ? rough.distance : distance(a, o, rough ? Math.min(best, rough.distance * (1 + 1e-6) + 1e-7) : best); if (e < best) { best = e; body = o; } if (best <= 0) break; }
+  return { distance: best, body };
+}
+/** How far a thing would fall before it met one of these: from its lowest points straight down. What an exact distance between two meshes of tens of thousands of triangles took seconds to say. */
+function straightDown(a: Body, others: Body[]): number {
+  if (!others.length) return Infinity; const p = a.geometry.getAttribute('position'), low = a.box.min.y + (a.box.max.y - a.box.min.y) * 0.1, v = new THREE.Vector3(), pts: THREE.Vector3[] = []; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(a.matrix); if (v.y <= low) pts.push(v.clone()); }
+  let best = Infinity; const step = Math.max(1, Math.floor(pts.length / 80)); for (const t of others) { const inv = new THREE.Matrix4().copy(t.matrix).invert(), down = new THREE.Vector3(0, -1, 0).transformDirection(inv); for (let i = 0; i < pts.length; i += step) { const q = pts[i]; if (q.x < t.box.min.x || q.x > t.box.max.x || q.z < t.box.min.z || q.z > t.box.max.z) continue; const hit = t.bvh.raycastFirst(new THREE.Ray(q.clone().applyMatrix4(inv), down), THREE.DoubleSide); if (hit) best = Math.min(best, hit.point.clone().applyMatrix4(t.matrix).distanceTo(q)); } }
+  return best;
+}
+let pair: [ExtendedTriangle, ExtendedTriangle] | null = null;   // made when first asked for, so an export that never measures does not carry it
+/** The distance between two surfaces if it is under `within` (a few millimetres), else Infinity: only triangles whose
+ * boxes come that near are measured. For parts that touch or nearly do, which most pairs in a built object are asked. */
+export function closeBy(a: Body, b: Body, within: number): number {
+  const [q, t] = a.tris <= b.tris ? [a, b] : [b, a], inv = new THREE.Matrix4().copy(q.matrix).invert(), toT = new THREE.Matrix4().copy(t.matrix).invert();
+  const [triA, triB] = (pair ??= [new ExtendedTriangle(), new ExtendedTriangle()]);
+  const region = q.box.clone().expandByScalar(within).applyMatrix4(toT), local = new THREE.Box3(), world = new THREE.Box3(); let best = Infinity;
+  t.bvh.shapecast({
+    intersectsBounds: box => box.intersectsBox(region),
+    intersectsTriangle: tt => {
+      triA.a.copy(tt.a).applyMatrix4(t.matrix); triA.b.copy(tt.b).applyMatrix4(t.matrix); triA.c.copy(tt.c).applyMatrix4(t.matrix); triA.needsUpdate = true;
+      world.makeEmpty().expandByPoint(triA.a).expandByPoint(triA.b).expandByPoint(triA.c).expandByScalar(Math.min(within, best)); if (!world.intersectsBox(q.box)) return false; local.copy(world).applyMatrix4(inv);
+      q.bvh.shapecast({ intersectsBounds: box => box.intersectsBox(local), intersectsTriangle: qt => {
+        triB.a.copy(qt.a).applyMatrix4(q.matrix); triB.b.copy(qt.b).applyMatrix4(q.matrix); triB.c.copy(qt.c).applyMatrix4(q.matrix); triB.needsUpdate = true;
+        const d = triA.distanceToTriangle(triB); if (d < best) best = d; return best < 1e-6; } });
+      return best < 1e-6;
+    },
+  });
+  return best <= within ? best : Infinity;
+}
+/** Closest surface distance, exact up to `within`; anything farther comes back as some larger number. The smaller mesh is the query (patched path). */
+export function distance(a: Body, b: Body, within = Infinity): number {
+  const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];
+  // The search runs in the target's own space: in a scaled one its answer is put back into metres from the two points it found.
+  const k = [0, 1, 2].map(i => new THREE.Vector3().setFromMatrixColumn(t.matrix, i).length()), plain = k.every(v => Math.abs(v - 1) < 1e-6), p = {} as { point: THREE.Vector3 }, r = {} as { point: THREE.Vector3 };
+  // A first bound from a few of its points, each found at once, keeps the search from opening the whole of a large target.
+  const P = q.geometry.attributes.position, m = rel(q, t), v = new THREE.Vector3(), near = {} as { distance: number }; let first = plain ? within : within / Math.max(1e-9, Math.min(...k));
+  if (q.tris + t.tris > 200) for (let i = 0; i < 24; i++) { const h = t.bvh.closestPointToPoint(v.fromBufferAttribute(P, Math.floor((i * P.count) / 24)).applyMatrix4(m), near as never, 0, first); if (h) first = Math.min(first, h.distance * (1 + 1e-6) + 1e-7); }
+  const hit = t.bvh.closestPointToGeometry(q.geometry, rel(q, t), p as never, r as never, 0, first);
+  if (!hit) return Infinity; return plain || !p.point || !r.point ? hit.distance : p.point.clone().applyMatrix4(t.matrix).distanceTo(r.point.clone().applyMatrix4(q.matrix));
+}
+/** The shortest way from one body's surface to another's, as a move in the scene's axes; null when it cannot be told. */
+export function wayTo(a: Body, b: Body): THREE.Vector3 | null {
+  const rough = a.tris * b.tris > FINE ? roughGap(a, b) : null; if (rough && rough.distance > FAR) return rough.way;
+  const p = {} as { point: THREE.Vector3 }, r = {} as { point: THREE.Vector3 }, hit = b.bvh.closestPointToGeometry(a.geometry, rel(a, b), p as never, r as never);
+  if (!hit || !p.point || !r.point) return null;
+  const v = p.point.clone().applyMatrix4(b.matrix).sub(r.point.clone().applyMatrix4(a.matrix)); return Number.isFinite(v.x + v.y + v.z) ? v : null;
+}
+const DIRS: THREE.Vector3[] = (() => {
+  const d: THREE.Vector3[] = [];
+  for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const z of [-1, 0, 1]) if (x || y || z) d.push(new THREE.Vector3(x, y, z).normalize());
+  const n = 64, g = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < n; i++) { const y = 1 - (2 * i + 1) / n, r = Math.sqrt(1 - y * y); d.push(new THREE.Vector3(Math.cos(g * i) * r, y, Math.sin(g * i) * r)); }
+  return d;
+})();
+/** Penetration depth: the smallest translation of `a` that separates it from `b`. Coarse looks along the axes and the line
+ * between the two only, to a millimetre: enough to say which way to move a detailed part, at a tenth of the work. */
+export function penetration(a: Body, b: Body, tol = 1e-5, coarse = false): { depth: number; dir: THREE.Vector3 } {
+  const ca = a.box.getCenter(new THREE.Vector3()), cb = b.box.getCenter(new THREE.Vector3());
+  const dirs = [ca.clone().sub(cb).normalize(), ...(coarse ? DIRS.filter(d => Math.abs(d.x) + Math.abs(d.y) + Math.abs(d.z) < 1.0001) : DIRS)].filter(v => Number.isFinite(v.x) && v.lengthSq() > 0.5);
+  let best = a.box.getSize(new THREE.Vector3()).length() + b.box.getSize(new THREE.Vector3()).length(), bestDir = new THREE.Vector3(0, 1, 0);
+  const off = new THREE.Vector3();
+  for (const u of dirs) {
+    if (overlaps(a, b, off.copy(u).multiplyScalar(best))) continue;
+    let lo = 0, hi = best;
+    while (hi - lo > tol) { const mid = (lo + hi) / 2; if (overlaps(a, b, off.copy(u).multiplyScalar(mid))) lo = mid; else hi = mid; }
+    if (hi < best) { best = hi; bestDir = u.clone(); }
+  }
+  return { depth: best, dir: bestDir };
+}
+
+/** Ground-like: the lowest, flat object spanning at least half the scene's footprint, and (with
+ * the stage ground on) sitting at y = 0. A lone object at 3 m is not the ground. */
+export function groundBodies(all: Body[], arm: Arm): Set<Body> {
+  const live = all.filter(b => b.finite && b.instance < 0);
+  if (!live.length) return new Set();
+  const lowest = Math.min(...live.map(b => b.box.min.y));
+  const foot = new THREE.Box3(); for (const b of all.filter(x => x.finite)) foot.union(b.box);
+  const footArea = Math.max(1e-9, (foot.max.x - foot.min.x) * (foot.max.z - foot.min.z));
+  const atZero = (b: Body) => arm.stageOptions.ground === false || b.box.min.y <= CONTACT;
+  // Flat as well: a 30 m wall is not the ground, however wide its footprint.
+  // Inside a named group only something as flat as a floor: a pair of shoes was taken for the ground its wearer stood on.
+  const grouped = (b: Body) => { for (let o = b.mesh.parent; o; o = o.parent) if (o !== arm.scene && ((o as THREE.Group).isGroup || arm.assemblies.has(o.name))) return true; return false; };
+  const flat = (b: Body) => b.box.max.y - b.box.min.y < (grouped(b) ? 0.12 : 0.5) * Math.min(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z);
+  // Land made as such is ground, wherever it lies and however hilly it is.
+  const land = live.filter(b => isLand(b.mesh));
+  if (land.length) {
+    // A floor of one's own is still ground beside a distant range: judged among what is not land.
+    const rest = live.filter(b => !land.includes(b) && !laid(b) && !SCATTER.has(b.mesh)), own = new THREE.Box3(); for (const b of rest) own.union(b.box); const area = Math.max(1e-9, (own.max.x - own.min.x) * (own.max.z - own.min.z)), low = Math.min(...rest.map(b => b.box.min.y));
+    return new Set([...land, ...rest.filter(b => b.box.min.y <= low + CONTACT && atZero(b) && flat(b) && ((b.box.max.x - b.box.min.x) * (b.box.max.z - b.box.min.z)) / area >= 0.5)]);
+  }
+  return new Set(live.filter(b => b.box.min.y <= lowest + CONTACT && atZero(b) && flat(b) && ((b.box.max.x - b.box.min.x) * (b.box.max.z - b.box.min.z)) / footArea >= 0.5));
+}
+
+/** A touching partner supports from below when its top is under the object's middle and it
+ * reaches lower than the object by more than the contact distance; otherwise the object leans on
+ * it. Without that margin a nightstand against a 2.6 m wall counted as holding the wall up: the
+ * wall's bottom sat a float32 hair above 0. Something lying within the
+ * object's bounds (fruit in a bowl) never supports it. */
+const supportsFromBelow = (p: Body, a: Body) => !a.box.clone().expandByScalar(CONTACT).containsBox(p.box) &&
+  (p.box.max.y <= a.box.min.y + 0.01 || (p.box.max.y < (a.box.min.y + a.box.max.y) / 2 && p.box.min.y < a.box.min.y - CONTACT));
+
+function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching: Map<string, Set<string>>, ground: Set<Body>): ObjectFact[] {
+  const stageGround = arm.stageOptions.ground !== false, mem = memory(arm), scene = all.map(b => `${b.id}@${stampOf(b)}`).join(';'); if (mem.scene !== scene) { mem.scene = scene; mem.gaps.clear(); }
+  const key = (a: Body, b: Body) => (a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`);
+  const byId = new Map(all.map(b => [b.id, b]));
+  return all.map(a => {
+    const geoBox = a.geometry.boundingBox ?? (a.geometry.computeBoundingBox(), a.geometry.boundingBox!);
+    // Scale from the matrix columns: three r187 decompose() returns (1, 1, 1) when the determinant is 0.
+    const s = new THREE.Vector3(...[0, 1, 2].map(i => new THREE.Vector3().setFromMatrixColumn(a.matrix, i).length()) as V3);
+    if (a.matrix.determinant() < 0) s.x = -s.x;
+    const q = new THREE.Quaternion(); if (a.matrix.determinant() !== 0) a.matrix.decompose(new THREE.Vector3(), q, new THREE.Vector3());
+    const size = geoBox.getSize(new THREE.Vector3()).multiply(new THREE.Vector3(Math.abs(s.x), Math.abs(s.y), Math.abs(s.z)));
+    const centre = geoBox.getCenter(new THREE.Vector3()).applyMatrix4(a.matrix);
+    const facing = axisWord(new THREE.Vector3(0, 0, 1).applyQuaternion(q));
+    let restsOn: string[] = [], leansOn: string[] = [], gap: number | null = null, support: ObjectFact['support'] = 'none';
+    if (a.backdrop) support = 'backdrop';
+    else if (ground.has(a) || laid(a)) { gap = 0; support = 'ground'; }
+    else if (a.finite) {
+      // Objects resting on it (a mug on a table) are neither its support nor something it leans on.
+      for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
+      // Gap: the nearest surface among objects below it (including the stage ground at y = 0).
+      const cands = all.filter(b => b !== a && b.finite && !b.backdrop && b.box.min.y <= a.box.min.y + CONTACT &&
+        b.box.min.x <= a.box.max.x + 0.01 && b.box.max.x >= a.box.min.x - 0.01 && b.box.min.z <= a.box.max.z + 0.01 && b.box.max.z >= a.box.min.z - 0.01);
+      let least = Infinity;
+      if (stageGround && a.box.min.y >= -CONTACT) { least = a.box.min.y; if (a.box.min.y <= CONTACT && !restsOn.length) restsOn.push('ground'); }
+      const known = cands.map(b => pairs.get(key(a, b))).filter((d): d is number => d !== undefined); least = Math.min(least, ...known); if (!SCATTER.has(a.mesh) && (all.length <= 80 || !touching.get(a.id)?.size)) { const had = mem.gaps.get(a.id); if (had !== undefined) least = Math.min(least, had); else { const heavy = cands.filter(b => a.tris + b.tris > 12_000), light = cands.filter(b => a.tris + b.tris <= 12_000); mem.gaps.set(a.id, least = Math.min(nearestOf(a, light, least).distance, straightDown(a, heavy))); } }   // in a large scene, only for what touches nothing; a strewn copy was stood on its ground by the kit
+      gap = Number.isFinite(least) ? r4(least) : null;
+      support = restsOn.length ? 'below' : leansOn.length ? 'side' : 'none';
+    }
+    return {
+      id: a.id, assembly: a.assembly, type: a.mesh.type, tris: a.tris, finite: a.finite, scale: v3(s),
+      size: v3(size), centre: v3(centre), min: v3(a.box.min), max: v3(a.box.max), facing, restsOn, leansOn, gap, support,
+    };
+  });
+}
+
+/** Land and what is strewn over it: a terrain, a scatter. Things are rooted in land and pushed into it by its slope, so a
+ * depth of overlap there means nothing, and working one out between two meshes of 100,000 triangles took the whole time
+ * a check is given (a hillside with trees timed out). Meeting land counts as touching it. */
+export const isLand = (o: THREE.Object3D): boolean => provenance((o as THREE.Mesh).geometry)?.op === 'terrain' || LAID.has(o);
+/** A flat part of water: a boat floats in it, a post, a rock or an animal's legs stand in it. Meeting it is not a collision, and it holds up what is in it. */
+export const isWater = (o: THREE.Object3D): boolean => WATER.has(o);
+/** The ground the kit lays out to the horizon: feet and foundations sink into it as into any land. */
+const laid = (b: Body) => HORIZON.has(b.mesh);
+const rooted = (a: Body, b: Body) => laid(a) || laid(b) || isWater(a.mesh) || isWater(b.mesh) || isLand(a.mesh) || isLand(b.mesh) || (SCATTER.has(a.mesh) && SCATTER.has(b.mesh));
+const opOf = (b: Body) => provenance(b.mesh.geometry)?.op;
+/** Land holds up what is rooted in it, however steep; a wall holds the frames and panes set in its openings, and carries the roof laid on it. */
+const holds = (p: Body, a: Body): boolean => (isLand(p.mesh) && !isLand(a.mesh)) || (isWater(p.mesh) && !isLand(a.mesh) && !isWater(a.mesh)) || (opOf(p) === 'wall' && ['frames', 'panes', 'roof'].includes(opOf(a) ?? '')) || (opOf(p) === 'frames' && opOf(a) === 'panes');
+/** Above this many triangles between them, two parts of one object are only asked whether they meet, not how deeply. */
+const DEEP_MAX = 3000, CROWD = 60, MANY = 24;
+/** One of many: placed by scatter, or a copy in a large InstancedMesh. Two trees of a wood may touch; nobody asks how deeply. */
+const strewn = (b: Body) => SCATTER.has(b.mesh) || (b.instance >= 0 && (b.mesh as THREE.InstancedMesh).count > CROWD);
+function between(a: Body, b: Body, one: boolean, many: boolean, had: number | undefined): Between {
+  if ((rooted(a, b) || holds(a, b) || holds(b, a)) && overlaps(a, b)) return { contact: 0 };
+  // How deep two parts of one object sit in each other is allowed and never reported: that they do is enough, and a car of 35 parts
+  // spent its whole 90 s on it. (Simple shapes are still measured, so touching faces are told from an overlap.)
+  const cross = overlaps(a, b); if (one && (a.tris + b.tris > DEEP_MAX || many) && cross) return { into: { a: a.id, b: b.id, distance: 0, depth: 0, direction: '+Y' } };
+  const big = a.tris + b.tris > DEEP_MAX;
+  if (cross) {
+    const [x, y] = a.tris <= b.tris ? [a, b] : [b, a], { depth, dir } = penetration(x, y, big ? 1e-3 : 1e-5, big);
+    // Touching faces register as intersecting; a separating move under 0.1 mm is a contact.
+    return depth <= 1e-4 ? { contact: 0 } : { into: { a: x.id, b: y.id, distance: 0, depth: r4(depth), direction: axisWord(dir).axis } };
+  }
+  // The ground the kit lays out to the horizon lies a few millimetres low, so that it never flickers against a floor: what stands on it touches it.
+  const reach = laid(a) || laid(b) ? 0.006 : CONTACT, d = had ?? (a.tris + b.tris > 200 ? closeBy : distance)(a, b, reach * 1.01);
+  return d <= reach ? { contact: r4(d), near: d } : null;
+}
+/** What two bodies are to each other, kept while neither moves: a scene is measured again after a few of its parts were put right, and again
+ * by the checks, and nothing between the others has changed. */
+type Between = { contact?: number; into?: PairFact; near?: number } | null;
+const remembered = new WeakMap<Arm, { pairs: Map<string, Between>; gaps: Map<string, number>; scene: string }>();
+const memory = (arm: Arm) => remembered.get(arm) ?? remembered.set(arm, { pairs: new Map(), gaps: new Map(), scene: '' }).get(arm)!;
+const stampOf = (b: Body): string => `${b.geometry.uuid}.${(b.geometry.getAttribute('position') as THREE.BufferAttribute | undefined)?.version ?? 0}/${b.matrix.elements.map(x => Math.fround(x)).join(',')}`;
+export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): { contacts: PairFact[]; penetrations: PairFact[] } {
+  const sections = arm?.sections ?? [], part = new Map<Body, string>(); if (sections.length) for (const b of all) if (b.instance < 0) { const n = sections.find(s => b.id === s || b.id.startsWith(`${s}-`)); if (n) part.set(b, n); }
+  const known = arm ? memory(arm).pairs : null, stamps = new Map<Body, string>(), stamp = (b: Body) => stamps.get(b) ?? stamps.set(b, `${b.id}@${stampOf(b)}`).get(b)!; if (known && known.size > 60_000) known.clear();
+  const contacts: PairFact[] = [], penetrations: PairFact[] = [];
+  const live = all.filter(b => b.finite), members = new Map<string, number>(); for (const b of live) members.set(b.assembly, (members.get(b.assembly) ?? 0) + 1);
+  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+    const a = live[i], b = live[j];
+    if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
+    if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue;
+    // Copies in a crowd (grass, leaves, gravel as one InstancedMesh) are not judged against each other.
+    if (a.mesh === b.mesh && a.instance >= 0 && (a.mesh as THREE.InstancedMesh).count > CROWD) continue;
+    const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`, one = a.assembly === b.assembly || (part.has(a) && part.get(a) === part.get(b)), key = known ? `${stamp(a)}|${stamp(b)}|${one ? (a.assembly !== b.assembly || members.get(a.assembly)! > MANY ? 2 : 1) : 0}` : '';
+    let w = known?.get(key); if (w === undefined) { w = between(a, b, one, a.assembly !== b.assembly || members.get(a.assembly)! > MANY, pairs.get(k)); known?.set(key, w); }
+    if (w?.near !== undefined && !pairs.has(k)) pairs.set(k, w.near); if (w?.contact !== undefined) contacts.push({ a: a.id, b: b.id, distance: w.contact }); if (w?.into) penetrations.push({ ...w.into });
+  }
+  // Surfaces that meet are no distance apart; nothing asks again (the gap under each object is read from these).
+  for (const p of [...contacts, ...penetrations]) { const k = p.a < p.b ? `${p.a}|${p.b}` : `${p.b}|${p.a}`; if (!pairs.has(k)) pairs.set(k, p.distance); }
+  return { contacts, penetrations };
+}
+
+function positionWord(cx: number, cy: number, size: number): string {
+  const h = cx < size / 3 ? 'left' : cx > (2 * size) / 3 ? 'right' : 'centre';
+  const v = cy < size / 3 ? 'upper' : cy > (2 * size) / 3 ? 'lower' : 'middle';
+  return v === 'middle' && h === 'centre' ? 'centre' : `${v} ${h}`.replace('middle ', '');
+}
+
+function viewFacts(name: string, camera: THREE.Camera, arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, number>, byId: Map<number, { mesh: THREE.Object3D; instance: number }>, all: Body[], size = 256): ViewFact {
+  const full = passes.ids(arm.scene, camera, idOf, size);
+  const key = (id: number) => { const h = byId.get(id); return h ? (h.instance >= 0 ? `${h.mesh.name}#${h.instance}` : h.mesh.name) : null; };
+  const visible = new Map<string, number>(), sx = new Map<string, number>(), sy = new Map<string, number>();
+  let objectPixels = 0;
+  for (let i = 0; i < full.length; i++) {
+    const k = full[i] ? key(full[i]) : null; if (!k) continue;
+    objectPixels++; visible.set(k, (visible.get(k) ?? 0) + 1);
+    sx.set(k, (sx.get(k) ?? 0) + (i % size)); sy.set(k, (sy.get(k) ?? 0) + Math.floor(i / size));
+  }
+  const depth = passes.depth(arm.scene, camera, size);
+  const meshes = [...idOf.keys()];
+  const objects: ViewObject[] = [];
+  const medianDepth = new Map<string, number>();
+  for (const mesh of meshes) {
+    if (!shown(mesh)) continue;
+    // Projected pixels: the mesh alone; occluders: what covers those pixels in the full pass.
+    const saved = meshes.map(m => [m, m.visible] as const);
+    for (const m of meshes) if (m !== mesh) m.visible = false;
+    let alone: Uint32Array;
+    try { alone = passes.ids(arm.scene, camera, new Map([[mesh, idOf.get(mesh)!]]), size); } finally { for (const [m, v] of saved) m.visible = v; }
+    const projected = new Map<string, number>(), occ = new Map<string, Map<string, number>>(), depths = new Map<string, number[]>();
+    for (let i = 0; i < alone.length; i++) {
+      if (!alone[i]) continue;
+      const k = key(alone[i])!; projected.set(k, (projected.get(k) ?? 0) + 1);
+      if (full[i] !== alone[i]) { const o = full[i] ? key(full[i]) : null; if (o && o !== k) { if (!occ.has(k)) occ.set(k, new Map()); occ.get(k)!.set(o, (occ.get(k)!.get(o) ?? 0) + 1); } }
+      else if (depth[i] > 0) { if (!depths.has(k)) depths.set(k, []); depths.get(k)!.push(depth[i]); }
+    }
+    for (const b of all.filter(x => x.mesh === mesh)) {
+      const proj = projected.get(b.id) ?? 0, vis = visible.get(b.id) ?? 0;
+      const d = depths.get(b.id); if (d && d.length) { d.sort((x, y) => x - y); medianDepth.set(b.id, d[d.length >> 1]); }
+      objects.push({
+        id: b.id, inFrame: r4(inFrame(b, camera)), unoccluded: proj ? r4(vis / proj) : 0, frameShare: r4(vis / (size * size)),
+        position: vis ? positionWord((sx.get(b.id)! / vis), (sy.get(b.id)! / vis), size) : 'not visible',
+        occluders: [...(occ.get(b.id) ?? new Map()).entries()].sort((x, y) => y[1] - x[1]).slice(0, 2).map(([id, n]) => ({ id, share: r4(n / proj) })),
+      });
+    }
+  }
+  const n = size * size;
+  const cam = camera as THREE.PerspectiveCamera;
+  return {
+    camera: name, type: camera.type, fovDeg: cam.isPerspectiveCamera ? cam.fov : undefined, near: cam.near, far: cam.far,
+    position: v3(camera.getWorldPosition(new THREE.Vector3())), lookDir: axisWord(camera.getWorldDirection(new THREE.Vector3())).axis,
+    objects, depthOrder: [...medianDepth.entries()].sort((x, y) => x[1] - y[1]).map(e => e[0]), objectShare: r4(objectPixels / n),
+    exposure: exposureStats(passes.beauty(arm.scene, camera, size).rgba, full),
+  };
+}
+
+/** Exposure on the pixels objects cover (the empty background is excluded): mean luminance of the
+ * sRGB-encoded image with Rec. 709 weights, and the shares at or above 0.98 and at or below 0.02.
+ * The digest and the exposure solver both use this. */
+export function exposureStats(rgba: Uint8Array, ids: Uint32Array): { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number } {
+  let lum = 0, hi = 0, lo = 0, px = 0;
+  for (let i = 0; i < ids.length; i++) {
+    if (!ids[i]) continue;
+    const y = (0.2126 * rgba[4 * i] + 0.7152 * rgba[4 * i + 1] + 0.0722 * rgba[4 * i + 2]) / 255;
+    px++; lum += y; if (y >= 0.98) hi++; if (y <= 0.02) lo++;
+  }
+  const e = Math.max(1, px);
+  return { meanLuminance: r4(lum / e), clippedHigh: r4(hi / e), clippedLow: r4(lo / e), pixels: px };
+}
+
+/** Share of the body's projected bounding-box rectangle that lies inside the frame (approximate). */
+function inFrame(b: Body, camera: THREE.Camera): number {
+  if (!b.finite) return 0;
+  const pts: THREE.Vector3[] = [];
+  for (const x of [b.box.min.x, b.box.max.x]) for (const y of [b.box.min.y, b.box.max.y]) for (const z of [b.box.min.z, b.box.max.z]) {
+    const v = new THREE.Vector3(x, y, z).applyMatrix4(camera.matrixWorldInverse);
+    if (v.z < 0) pts.push(new THREE.Vector3(x, y, z).project(camera));
+  }
+  if (!pts.length) return 0;
+  const minX = Math.min(...pts.map(p => p.x)), maxX = Math.max(...pts.map(p => p.x)), minY = Math.min(...pts.map(p => p.y)), maxY = Math.max(...pts.map(p => p.y));
+  const area = Math.max(1e-9, (maxX - minX) * (maxY - minY));
+  const ix = Math.max(0, Math.min(1, maxX) - Math.max(-1, minX)), iy = Math.max(0, Math.min(1, maxY) - Math.max(-1, minY));
+  return Math.min(1, (ix * iy) / area) * (pts.length / 8);
+}
+
+export function measure(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, number>, byId: Map<number, { mesh: THREE.Object3D; instance: number }>, cameras: string[]): { facts: Facts; bodies: Body[] } {
+  const all = bodies([...idOf.keys()] as THREE.Mesh[]);
+  markBackdrops(all, arm, resolveNamed(arm, arm.backdrops));
+  const solid = all.filter(b => !b.backdrop);
+  const ground = groundBodies(solid, arm);
+  const groundMeshes = new Set<THREE.Object3D>([...ground].map(b => b.mesh));
+  const marked = resolveNamed(arm, arm.assemblies.keys());
+  for (const b of solid) if (b.instance < 0) { const { root, unwrapped } = assemblyRoot(b.mesh, groundMeshes, marked); b.assembly = root === b.mesh ? b.mesh.name : root.name; b.unwrapped = unwrapped; const t = arm.together.get(b.mesh); if (t && b.assembly === b.mesh.name) b.assembly = t; }
+  const pairs = new Map<string, number>();
+  const { contacts, penetrations } = pairFacts(solid, pairs, arm);
+  const touching = new Map<string, Set<string>>();
+  for (const p of [...contacts, ...penetrations]) { if (!touching.has(p.a)) touching.set(p.a, new Set()); if (!touching.has(p.b)) touching.set(p.b, new Set()); touching.get(p.a)!.add(p.b); touching.get(p.b)!.add(p.a); }
+  const objects = objectFacts(all, arm, pairs, touching, ground);
+  const views = cameras.map(n => viewFacts(n, arm.cameras.get(n)!.camera, arm, passes, idOf, byId, all));
+  return { facts: { objects, contacts, penetrations, views, stage: { ground: arm.stageOptions.ground !== false, bounds: arm.stageOptions.bounds }, spans: planSpans(solid) }, bodies: all };
+}
+
+/** The smallest rectangle in plan around each object and each assembly, from the corners of its
+ * meshes' own boxes: a car turned 30 degrees still measures its own length. */
+function planSpans(solid: Body[]): Record<string, V3> {
+  const points = new Map<string, THREE.Vector3[]>();
+  const im = new THREE.Matrix4(), m = new THREE.Matrix4();
+  for (const b of solid) {
+    const g = (b.mesh as THREE.Mesh).geometry; if (!g) continue;
+    if (!g.boundingBox) g.computeBoundingBox();
+    const box = g.boundingBox!; if (box.isEmpty()) continue;
+    m.copy(b.mesh.matrixWorld);
+    if (b.instance >= 0) { (b.mesh as THREE.InstancedMesh).getMatrixAt(b.instance, im); m.multiply(im); }
+    const corners: THREE.Vector3[] = [];
+    for (let k = 0; k < 8; k++) corners.push(new THREE.Vector3(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).applyMatrix4(m));
+    if (!corners.every(c => Number.isFinite(c.x + c.y + c.z))) continue;
+    for (const key of new Set([b.id, b.assembly])) { let list = points.get(key); if (!list) points.set(key, (list = [])); list.push(...corners); }
+  }
+  const out: Record<string, V3> = {};
+  for (const [key, pts] of points) {
+    let minY = Infinity, maxY = -Infinity; for (const p of pts) { minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y); }
+    let best: [number, number] = [Infinity, Infinity], area = Infinity;
+    for (let d = 0; d < 90; d++) {
+      const c = Math.cos((d * Math.PI) / 180), s = Math.sin((d * Math.PI) / 180);
+      let a0 = Infinity, a1 = -Infinity, b0 = Infinity, b1 = -Infinity;
+      for (const p of pts) { const u = p.x * c + p.z * s, v = p.z * c - p.x * s; a0 = Math.min(a0, u); a1 = Math.max(a1, u); b0 = Math.min(b0, v); b1 = Math.max(b1, v); }
+      const w = a1 - a0, h = b1 - b0;
+      if (w * h < area - 1e-12) { area = w * h; best = [Math.max(w, h), Math.min(w, h)]; }
+    }
+    out[key] = [r4(best[0]), r4(best[1]), r4(maxY - minY)];
+  }
+  return out;
+}
+export type { OrbitRange };

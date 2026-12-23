@@ -1,0 +1,23 @@
+# Armature
+
+> Armature helps language models build 3D scenes in three.js. The model writes a program; Armature runs it in a closed browser page, measures the live scene, says what is wrong and by how much, and is not done until every check passes. It works with hosted APIs and local models, from an app, a command line, an MCP client or HTTP. It is source-available under the PolyForm Noncommercial License 1.0.0: free for non-commercial use; commercial use needs written permission.
+
+It helps small models most. In a blind test on fourteen briefs, Claude Haiku 5.5 went from 2.0 to 3.3 of 10 (3.6 with a deep build), and Claude Sonnet 5.6 from 7.2 to 7.6 (7.8).
+
+## Start here
+
+- [README.md](https://github.com/Kinggoz18/armature/blob/main/README.md): what it does, results, set-up, every command
+- [skill/SKILL.md](https://github.com/Kinggoz18/armature/blob/main/skill/SKILL.md): how to build a scene with the eleven tools
+- MCP server: `node /path/to/armature/bin/armature.ts mcp`, over stdio, after `npm ci --ignore-scripts` and `npm run build`
+
+## Working on the code
+
+- [AGENTS.md](https://github.com/Kinggoz18/armature/blob/main/AGENTS.md): commands, where things live, standing rules
+- [docs/architecture.md](https://github.com/Kinggoz18/armature/blob/main/docs/architecture.md): what each part does and what happens in a run
+- [docs/evaluation.md](https://github.com/Kinggoz18/armature/blob/main/docs/evaluation.md): how results are measured
+- [CONTRIBUTING.md](https://github.com/Kinggoz18/armature/blob/main/CONTRIBUTING.md): issues first, the contributor agreement, what is not accepted
+
+## License and policies
+
+- [LICENSE](https://github.com/Kinggoz18/armature/blob/main/LICENSE), [COMMERCIAL.md](https://github.com/Kinggoz18/armature/blob/main/COMMERCIAL.md), [SECURITY.md](https://github.com/Kinggoz18/armature/blob/main/SECURITY.md)
+- [Showcase](https://github.com/Kinggoz18/armature-showcase): the same briefs with and without Armature

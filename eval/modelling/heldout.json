@@ -1,0 +1,9 @@
+{
+  "about": "Briefs of kinds the reference pages were not written from. Run once a cycle's changes are frozen, to see whether a gain on the ten carries over. Never tune against these.",
+  "briefs": [
+    { "id": "h-elephant", "kind": "animal", "reference": null, "text": "Create a realistic 3D model of an African elephant walking across dry savannah, seen from the front three-quarter, ears half open, trunk hanging, long tusks." },
+    { "id": "h-tractor", "kind": "vehicle", "reference": null, "text": "Create a realistic 3D model of an old farm tractor from the 1950s: big ribbed rear tyres, small front wheels, a long narrow bonnet with a grille, an upright exhaust, an open metal seat and a steering wheel. Parked on a farm track." },
+    { "id": "h-castle", "kind": "scene", "reference": null, "text": "Build a small medieval stone castle on a rocky hill above a river: a square keep, round corner towers, battlements, a gatehouse with a bridge, trees around it. Realistic, late afternoon." },
+    { "id": "h-violinist", "kind": "human", "reference": null, "text": "Create a realistic 3D model of a young woman playing the violin, standing, in a long dark dress, her hair tied back, bow drawn across the strings, eyes on her hand. Full figure." }
+  ]
+}

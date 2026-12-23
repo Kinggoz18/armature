@@ -1,0 +1,1064 @@
+// The SDK: parts, shapes, materials, assemblies, anchors and
+// relations, reached through the context a program already receives:
+//   export default async function (arm) {
+//     const { part, shapes, mat, assembly, attach, rel, solve, look } = arm.sdk;
+//   }
+// Everything it builds is an ordinary three.js mesh or group, so the sense and every gate apply.
+import * as THREE from 'three';
+import type { Arm, OrbitRange } from './arm.ts';
+import { solveLayout, type Relation, type SolveReport } from './solve.ts';
+import { MotionSystem, type Ease, type Loop, type PoseValues } from './motion.ts';
+import { bakePhysics, bakeMover, type BodySpec } from './bake.ts';
+import { Ledger } from './claims.ts';
+import { Meter, meshesUnder } from './meter.ts';
+import { FRAMINGS, defaultPose, solveShot, subjectOf, subjectLabel, measureShot, type Framing, type ShotSpec, type ShotTerms, type Axis } from './shot.ts';
+import { makeRig, placeRig, balanceRig, prepareRig, solveExposure, relieveClipping, RATIOS, type Rig, type RigKind, type Mood, type Contrast, type ExposureSpec, type ExposureView } from './light.ts';
+import { solveParams, sweep, metricText, viewMetric, type Param, type Objective, type MetricSpec, type MetricName } from './params.ts';
+import { liveRelations } from './solve.ts';
+import { makePicture, type Picture, type PictureOptions } from './picture.ts';
+import { densePlaces, Near, outline, sightOf } from './dense.ts';
+import { makeGeo, provenance, levelsOf, manifoldUsed, PartLOD, READY, lighter, type Geo, type FinishOptions } from './geo/index.ts';
+import { TIER_LIMITS, type Tier } from '../shared/tiers.ts';
+import { restamp } from './geo/check.ts';
+import { makeFigure, POSES, type FigureOptions } from './figure.ts';
+import { loadPerson, type PersonOptions } from './person.ts';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { isBackdropMesh } from './sense.ts';
+import { mirrorWater } from './water.ts';
+import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
+import { HORIZON, WATER, SCATTER } from './marks.ts';
+import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
+
+const deg = THREE.MathUtils.degToRad;
+const fail = (msg: string): never => { throw new Error(msg); };
+const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** What was passed, in a few words: an object is shown as its keys, since [object Object] says nothing. */
+const got = (x: unknown): string => (x === undefined ? 'nothing' : x === null ? 'null' : Array.isArray(x) ? `an array of ${x.length}` : typeof x === 'object' ? `an object { ${Object.keys(x as object).slice(0, 4).join(', ').replace(/[^\x20-\x7e]/g, '?').slice(0, 60)} } (pass plain numbers, in order)` : typeof x === 'string' ? `the text "${x.replace(/[^\x20-\x7e]/g, '?').slice(0, 24)}"` : String(x));
+const num = (x: unknown, what: string): number => (typeof x === 'number' && Number.isFinite(x) ? x : fail(`${what} must be a finite number, got ${got(x)}`));
+/** A segment count: a whole number in range. A fraction here is nearly always a size passed one argument too late. */
+const seg = (x: unknown, what: string, min = 3): number => (typeof x === 'number' && Number.isInteger(x) && x >= min && x <= 256 ? x : fail(`${what} must be a whole number from ${min} to 256, got ${got(x)}; check the order of the arguments`));
+const pos = (x: unknown, what: string): number => (num(x, what) > 0 ? (x as number) : fail(`${what} must be greater than 0, got ${got(x)}`));
+/** Unknown option keys are errors: { position: ... } or { distance: ... } were silently ignored,
+ * leaving parts at the origin and defaults in force. */
+const only = (where: string, opts: unknown, allowed: string[]) => {
+  if (opts === undefined) return;
+  if (opts === null || typeof opts !== 'object' || Array.isArray(opts)) fail(`${where}: options must be an object such as { ${allowed[0] ?? ''} }`);
+  for (const k of Object.keys(opts as object)) if (!allowed.includes(k)) fail(`${where}: unknown option "${k}"; ${allowed.length ? `use ${allowed.join(', ')}` : 'it takes no options'}`);
+};
+
+/** Shapes, in metres, centred on their own bounding box. */
+export const shapes = {
+  box: (w: number, h: number, d: number) => new THREE.BoxGeometry(pos(w, 'box width'), pos(h, 'box height'), pos(d, 'box depth')),
+  cylinder: (radius: number, height: number, segments = 32) => new THREE.CylinderGeometry(pos(radius, 'cylinder radius'), radius, pos(height, 'cylinder height'), seg(segments, 'cylinder segments')),
+  /** A cylinder with different radii at the top and bottom (a lampshade, a cup). */
+  frustum: (radiusTop: number, radiusBottom: number, height: number, segments = 32) => new THREE.CylinderGeometry(num(radiusTop, 'top radius'), num(radiusBottom, 'bottom radius'), pos(height, 'frustum height'), seg(segments, 'frustum segments')),
+  cone: (radius: number, height: number, segments = 32) => new THREE.ConeGeometry(pos(radius, 'cone radius'), pos(height, 'cone height'), seg(segments, 'cone segments')),
+  sphere: (radius: number, segments = 32) => new THREE.SphereGeometry(pos(radius, 'sphere radius'), seg(segments, 'sphere segments'), Math.max(8, segments >> 1)),
+  capsule: (radius: number, length: number) => new THREE.CapsuleGeometry(pos(radius, 'capsule radius'), pos(length, 'capsule length'), 8, 16),
+  torus: (radius: number, tube: number) => new THREE.TorusGeometry(pos(radius, 'torus radius'), pos(tube, 'torus tube'), 16, 48),
+  /** Revolve a profile of [radius, height] points about +Y (a vase, a bowl, a bottle). */
+  lathe: (profile: [number, number][], segments = 48) => {
+    if (!Array.isArray(profile) || profile.length < 2) fail('lathe needs at least two [radius, height] points');
+    const g = new THREE.LatheGeometry(profile.map(([r, h]) => new THREE.Vector2(num(r, 'lathe radius'), num(h, 'lathe height'))), segments);
+    g.computeBoundingBox(); g.translate(0, -(g.boundingBox!.min.y + g.boundingBox!.max.y) / 2, 0); return g;
+  },
+  /** Extrude a 2D outline of [x, y] points by `depth` along +Z, centred. */
+  extrude: (outline: [number, number][], depth: number) => {
+    if (!Array.isArray(outline) || outline.length < 3) fail('extrude needs at least three [x, y] points');
+    const g = new THREE.ExtrudeGeometry(new THREE.Shape(outline.map(([x, y]) => new THREE.Vector2(num(x, 'outline x'), num(y, 'outline y')))), { depth: pos(depth, 'extrude depth'), bevelEnabled: false });
+    g.computeBoundingBox(); const c = g.boundingBox!.getCenter(new THREE.Vector3()); g.translate(-c.x, -c.y, -c.z); return g;
+  },
+};
+
+/** Material presets (physically based, roughness and metalness by eye; guesses). */
+const PRESETS: Record<string, THREE.MeshStandardMaterialParameters> = {
+  oak: { color: 0xa0784a, roughness: 0.6 }, walnut: { color: 0x5c3b24, roughness: 0.55 }, pine: { color: 0xc9a36b, roughness: 0.65 },
+  steel: { color: 0x9aa0a6, roughness: 0.35, metalness: 1 }, brass: { color: 0xc9a14a, roughness: 0.3, metalness: 1 }, chrome: { color: 0xe8e8e8, roughness: 0.08, metalness: 1 },
+  'plastic-black': { color: 0x1c1c1e, roughness: 0.4 }, 'plastic-white': { color: 0xf2f2f0, roughness: 0.4 }, rubber: { color: 0x222222, roughness: 0.9 },
+  'fabric-grey': { color: 0x7d8085, roughness: 0.95 }, 'fabric-blue': { color: 0x3c5a8c, roughness: 0.95 }, leather: { color: 0x6b3a22, roughness: 0.5 },
+  concrete: { color: 0x9b9b96, roughness: 0.9 }, marble: { color: 0xe9e6e0, roughness: 0.2 }, ceramic: { color: 0xf4f1ea, roughness: 0.25 },
+  glass: { color: 0xd8e6ef, roughness: 0.05, transparent: true, opacity: 0.35 }, paper: { color: 0xf7f5ef, roughness: 0.85 }, plaster: { color: 0xe6e1d8, roughness: 0.85 },
+};
+export const mat = {
+  preset: (name: string) => {
+    const p = PRESETS[name] ?? fail(`unknown material preset "${name}"; use one of ${Object.keys(PRESETS).join(', ')}, or mat.pbr({ color, roughness, metalness })`);
+    return new THREE.MeshStandardMaterial(p);
+  },
+  pbr: (p: { color?: THREE.ColorRepresentation; roughness?: number; metalness?: number; emissive?: THREE.ColorRepresentation; opacity?: number } = {}) =>
+    new THREE.MeshStandardMaterial({ color: p.color ?? 0xcccccc, roughness: p.roughness ?? 0.6, metalness: p.metalness ?? 0, emissive: p.emissive ?? 0x000000, transparent: p.opacity !== undefined && p.opacity < 1, opacity: p.opacity ?? 1 }),
+  presets: () => Object.keys(PRESETS),
+};
+
+export interface PartOptions {
+  /** Starting position in metres; the solver starts from it (the model's guess). */
+  at?: [number, number, number];
+  /** Turn about +Y, in degrees. */
+  yaw?: number;
+  /** Keep it where it is: the solver never moves it. */
+  fixed?: boolean;
+  /** For geometry from geo.*: options for the finishing pass (normals, uv, tangents, lod), or false to skip it. */
+  finish?: false | FinishOptions;
+}
+
+/** The part contract: what the program says it will build, checked when it has. */
+export interface PlanPart { id: string; size: [number, number, number]; tolerance: number; material?: string; finish?: string; rounded?: boolean; attach?: { to: string; at: string } }
+export interface Plan { parts: PlanPart[]; symmetry: { parts: string[]; axis: 'x' | 'y' | 'z'; kind: 'rotational' | 'mirror' }[] }
+const normalId = (id: unknown) => String(id ?? '').trim().toLowerCase().replace(/\s+/g, '-');
+const ID = /^[a-z0-9][a-z0-9._~-]{0,47}$/;
+
+/** Named points on a part's or group's box, in its own frame: centre; the six face centres top,
+ * bottom, left (-X), right (+X), back (-Z), front (+Z); edges such as 'top-edge:+z'; corners such
+ * as 'bottom-corner:-x-z'; and custom sockets. */
+export function anchorPoint(o: THREE.Object3D, name: string): THREE.Vector3 {
+  const sockets = o.userData.armatureSockets as Record<string, [number, number, number]> | undefined;
+  if (sockets?.[name]) return new THREE.Vector3(...sockets[name]);
+  const box = localBox(o), c = box.getCenter(new THREE.Vector3());
+  const face: Record<string, [number, number]> = { top: [1, 1], bottom: [1, -1], right: [0, 1], left: [0, -1], front: [2, 1], back: [2, -1] };
+  const at = (axis: number, sign: number, p: THREE.Vector3) => p.setComponent(axis, sign > 0 ? box.max.getComponent(axis) : box.min.getComponent(axis));
+  if (name === 'center' || name === 'centre') return c;
+  if (face[name]) return at(face[name][0], face[name][1], c.clone());
+  const m = /^(top|bottom|left|right|front|back)-(edge|corner):((?:[+-][xyz]){1,2})$/.exec(name);
+  if (m) {
+    const p = at(face[m[1]][0], face[m[1]][1], c.clone());
+    const parts = m[3].match(/[+-][xyz]/g)!;
+    if ((m[2] === 'edge') !== (parts.length === 1)) fail(`anchor "${name}": an edge names one axis (top-edge:+z), a corner two (bottom-corner:-x-z)`);
+    for (const s of parts) { const axis = 'xyz'.indexOf(s[1]); if (axis === face[m[1]][0]) fail(`anchor "${name}": ${s} is the face's own axis`); at(axis, s[0] === '+' ? 1 : -1, p); }
+    return p;
+  }
+  return fail(`unknown anchor "${name}" on ${o.name}; use center, top, bottom, left, right, front, back, an edge such as top-edge:+z, a corner such as bottom-corner:-x-z${sockets ? `, or a socket: ${Object.keys(sockets).join(', ')}` : ''}`);
+}
+
+/** The box of an object in its own frame (children included, in the object's frame). */
+export function localBox(o: THREE.Object3D): THREE.Box3 {
+  const box = new THREE.Box3();
+  o.updateMatrixWorld(true);
+  const inv = new THREE.Matrix4().copy(o.matrixWorld).invert();
+  o.traverse(c => {
+    const g = (c as THREE.Mesh).geometry; if (!g) return;
+    if (!g.boundingBox) g.computeBoundingBox();
+    box.union(g.boundingBox!.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, c.matrixWorld)));
+  });
+  return box;
+}
+
+const world = (o: THREE.Object3D, p: THREE.Vector3) => { o.updateMatrixWorld(true); return p.clone().applyMatrix4(o.matrixWorld); };
+
+/** Values the harness solved and measured in its own run, replayed by an export instead of being
+ * searched for again: the search reads pixels, which differ a little between
+ * graphics cards, and an export must show what the harness checked. */
+export interface Frozen {
+  /** Addresses of the files the program loaded from the harness (a base body): an export carries them. */
+  assets?: string[];
+  seed: number;
+  params: Record<string, number>;
+  cameras: Record<string, { position: number[]; quaternion: number[]; fov?: number; near?: number; far?: number; zoom?: number; aim?: number[] }>;
+  lights: { intensity: number; color: number; position: number[]; target?: number[]; ground?: number }[];
+  renderer: { toneMapping: number; exposure: number };
+  /** The size of the reference picture the program was run with: picture() places things by its shape. */
+  reference?: { width: number; height: number } | null;
+  physics: boolean;
+  /** Whether the program used the solid kernel (geo booleans, rounding, SDF): an export carries it only then. */
+  solids?: boolean;
+  /** What the harness put right after the program had run (assist.ts): replayed by an export. */
+  moved?: { path: number[]; by: [number, number, number] }[]; /** The camera the harness placed: its own lens holds, not that of the picture() it was made by, and it is turned about what it looks at now. */ refit?: { camera: string; orbit?: OrbitRange }; grade?: { saturation: number; contrast: number; gain?: [number, number, number] } | null; /** How strong the darkening where things meet is (creases.ts). */ creases?: number; batch?: boolean; /** Strewn things that gave up their shadows (places in the scene tree). */ unshadowed?: number[][]; background?: string;
+  /** Whether the program reached for arm.sdk.geo at all: an export carries the geometry helpers only then. */
+  geo?: boolean;
+}
+
+const hash01 = (i: number, k: number) => { let h = Math.imul(i + 1, 374761393) ^ Math.imul(k + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+/** The height and steepness of a mesh under a point, from above. Its triangles are put in a grid once. */
+export function heightOn(mesh: THREE.Mesh): (x: number, z: number) => { y: number; slope: number } | null {
+  mesh.updateWorldMatrix(true, false); const g = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone(); g.applyMatrix4(mesh.matrixWorld); g.computeBoundingBox();
+  const P = g.getAttribute('position').array, b = g.boundingBox!, n = Math.max(1, Math.min(400, Math.round(Math.sqrt(P.length / 18)))), w = (b.max.x - b.min.x || 1) / n, d = (b.max.z - b.min.z || 1) / n, cells: number[][] = Array.from({ length: n * n }, () => []);
+  const at = (v: number, lo: number, s: number) => Math.max(0, Math.min(n - 1, Math.floor((v - lo) / s)));
+  for (let t = 0; t < P.length; t += 9) { const xs = [P[t], P[t + 3], P[t + 6]], zs = [P[t + 2], P[t + 5], P[t + 8]]; for (let i = at(Math.min(...xs), b.min.x, w); i <= at(Math.max(...xs), b.min.x, w); i++) for (let j = at(Math.min(...zs), b.min.z, d); j <= at(Math.max(...zs), b.min.z, d); j++) cells[i + n * j].push(t); }
+  return (x, z) => {
+    if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z) return null; let best: { y: number; slope: number } | null = null;
+    for (const t of cells[at(x, b.min.x, w) + n * at(z, b.min.z, d)]) {
+      const ax = P[t], az = P[t + 2], bx = P[t + 3] - ax, bz = P[t + 5] - az, cx = P[t + 6] - ax, cz = P[t + 8] - az, det = bx * cz - cx * bz; if (Math.abs(det) < 1e-14) continue;
+      const u = ((x - ax) * cz - cx * (z - az)) / det, v = (bx * (z - az) - (x - ax) * bz) / det; if (u < -1e-6 || v < -1e-6 || u + v > 1 + 1e-6) continue;
+      const by = P[t + 4] - P[t + 1], cy = P[t + 7] - P[t + 1], y = P[t + 1] + u * by + v * cy; if (best && best.y >= y) continue;
+      const nx = by * cz - bz * cy, ny = bz * cx - bx * cz, nz = bx * cy - by * cx; best = { y, slope: THREE.MathUtils.radToDeg(Math.acos(Math.min(1, Math.abs(ny) / (Math.hypot(nx, ny, nz) || 1)))) };
+    }
+    return best;
+  };
+}
+/** The material for a geometry that carries colours: a copy that multiplies them in, on white where they are the colours. */
+function withVertexColours(m: THREE.Material, painted: boolean, again: (s: { kind: string; opts: SurfaceOptions }) => THREE.Material): THREE.Material {
+  const made = m.userData.armatureSurface as { kind: string; opts?: SurfaceOptions } | undefined;
+  const c = (painted && made?.opts ? again({ kind: made.kind, opts: { ...made.opts, color: 0xffffff } }) : m.clone()) as THREE.MeshStandardMaterial;
+  c.vertexColors = true; if (painted && !made && c.color) c.color.set(0xffffff); return c;
+}
+
+/** The SDK bound to one run. */
+export class Kit {
+  readonly shapes = shapes;
+  /** Materials: presets and plain colours, and surfaces that carry a pattern and relief sized in metres (surface.ts). */
+  readonly mat = { ...mat, surface: (kind: string, opts: SurfaceOptions = {}) => (mat.presets().includes(kind) && !SURFACES.includes(kind) ? fail(`mat.surface: "${kind}" has no pattern; it is a preset: mat.preset('${kind}')`) : surface(kind, opts, this.arm.seed, fail)), surfaces: () => [...SURFACES] };
+  /** The outdoor light, if the program asked for one. */
+  outdoor: Outdoor | null = null;
+  /** Relations the program declared, in order. */
+  readonly relations: Relation[] = [];
+  /** Attachments in the order they were made; attached objects move together in solve(). */
+  readonly joints: { child: THREE.Object3D; childAnchor: string; parent: THREE.Object3D; parentAnchor: string; inset: number; gap: number }[] = [];
+  readonly fixed = new Set<THREE.Object3D>();
+  lastSolve: SolveReport | null = null;
+  readonly arm: Arm;
+  /** Set by an export's player before the program runs: solve() applies these and searches nothing. */
+  frozen: Frozen | null = null;
+
+  /** Motion: poses, timelines, animate, clips, baked physics and the mover. */
+  readonly motion: MotionSystem;
+  /** Claims, the exposed state, click handlers and features. */
+  readonly ledger: Ledger;
+  pose: (name: string, values: Record<string, PoseValues>) => void;
+  timeline: (name: string) => ReturnType<MotionSystem['timeline']>;
+  animate: (name: string, fn: (t: number) => void, opts?: { duration?: number; loop?: Loop; objects?: THREE.Object3D[] }) => void;
+  clip: (object: THREE.Object3D, clip: THREE.AnimationClip, opts?: { loop?: Loop }) => void;
+  duration: (seconds: number) => void;
+  bake: { physics: (spec: { name?: string; bodies: (THREE.Object3D | BodySpec)[]; duration?: number; fps?: number }) => Promise<unknown> };
+  mover: (object: THREE.Object3D, spec: { path: [number, number][]; speed?: number; name?: string; face?: boolean }) => Promise<unknown>;
+  claim: Ledger['claim'];
+  onClick: Ledger['onClick'];
+  feature: Ledger['feature'];
+  state: { define: <T extends Record<string, unknown>>(initial: T) => T };
+  readonly eases: Ease[] = ['linear', 'in', 'out', 'inOut', 'smooth', 'step'];
+
+  constructor(arm: Arm) {
+    this.arm = arm;
+    const motion = (this.motion = new MotionSystem(arm.scene)), ledger = (this.ledger = new Ledger());
+    motion.cameras = () => [...arm.cameras.values()].map(e => e.camera);
+    this.pose = (name, values) => motion.pose(name, values);
+    this.timeline = name => motion.timeline(name);
+    this.animate = (name, fn, opts) => motion.animate(name, fn, opts);
+    this.clip = (object, clip, opts) => motion.clip(object, clip, opts);
+    this.duration = seconds => { motion.declared = pos(seconds, 'duration'); };
+    this.bake = { physics: spec => bakePhysics(arm, motion, spec) };
+    this.mover = (object, spec) => bakeMover(arm, motion, object, spec);
+    this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
+    this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
+  }
+
+  private geoInstance: Geo | null = null;
+  /** The geometry vocabulary: bevelled primitives, booleans, rounding, SDF blends, deformers, finishing. */
+  get geo(): Geo { return (this.geoInstance ??= makeGeo(this.arm.seed, t => { if (this.arm.notes.filter(n => n.startsWith('geo.form:')).length < 4) this.arm.notes.push(t); })); }
+  /** Whether the program reached for geo or sdf (read when the scene is frozen for export). */
+  get geoUsed(): boolean { return !!this.geoInstance; }
+  /** Shapes for geo.sdf: sdf.sphere, sdf.union and the rest. */
+  get sdf(): Geo['sdf'] { return this.geo.sdf; }
+
+  private ids = new Set<string>();
+  /** Blockout boxes standing in for planned parts: a part() with the same id replaces one. */
+  private blockouts = new Map<string, THREE.Mesh>();
+  private takeId(id: string): string {
+    const n = normalId(id);
+    if (!ID.test(n)) fail(`id "${id}": use a short lowercase name (letters, digits, dashes)`);
+    // Ground laid to the horizon first and the program's own land after it: the program's is the land.
+    if (n === 'land' && this.ids.has(n)) { const disc = this.arm.scene.getObjectByName('land'); if (disc && HORIZON.has(disc)) { disc.removeFromParent(); this.ids.delete(n); this.arm.notes.push('look.outdoor: the part named "land" is the ground, so the one laid before it is taken away'); } }
+    if (this.ids.has(n) && !this.blockouts.has(n)) fail(`id "${n}" is already used; every part and assembly needs its own id`);
+    this.ids.add(n); return n;
+  }
+  /** Levels of detail are made when the brief's asset tier asks for them, or in a scene with a device profile. */
+  private lodWanted(): 'auto' | boolean { return this.arm.tier && TIER_LIMITS[this.arm.tier as Tier]?.lods ? true : this.arm.profile ? 'auto' : false; }
+
+  /** A part: a shape and a material, added to the scene. Geometry from geo.* is finished first
+   * (welded, given normals and UVs, and tangents and levels of detail when they are needed);
+   * shapes.* and raw three.js geometry are added exactly as given. */
+  part = (id: string, shape: THREE.BufferGeometry, material?: THREE.Material, opts: PartOptions = {}): THREE.Mesh => {
+    if (!(shape instanceof THREE.BufferGeometry)) fail(`part "${id}": the shape must come from shapes.* or geo.*`);
+    if (material !== undefined && !(material instanceof THREE.Material)) fail(`part "${id}": the third argument is the material (mat.preset(...) or mat.pbr(...)); options go fourth: part(id, shape, material, { at, yaw, fixed })`);
+    only(`part "${id}"`, opts, ['at', 'yaw', 'fixed', 'finish']);
+    const lod = this.lodWanted(); let made = provenance(shape);
+    const ready = !!made && READY.has(made.op) && !made.finished;
+    if (made && opts.finish !== false && !made.finished && !ready) {
+      const m = material as (THREE.MeshPhysicalMaterial | undefined), bumped = !!m && (!!m.normalMap || (m.anisotropy ?? 0) > 0);
+      // A surface lays its own UVs out in metres afterwards, so the unwrap (the slow part of finishing) is not made for it.
+      shape = this.geo.finish(shape, { tangents: bumped, lod, ...(isSurface(material) ? { uv: 'box' as const } : {}), ...(opts.finish ?? {}) }); made = provenance(shape);
+      for (const n of made?.finished?.notes ?? []) this.arm.notes.push(`part ${normalId(id).slice(0, 48)}: ${n}`);
+    }
+    // A surface is sized in metres: the part's UVs are laid out in metres to match, on every level of detail.
+    const metric = isSurface(material);
+    // On something hundreds of metres across, a pattern a few metres wide repeats into stripes; without a scale asked for it grows with the part.
+    const laid = material?.userData.armatureSurface as { kind: string; tile: number; opts: SurfaceOptions } | undefined;
+    if (laid && laid.opts.scale === undefined && ['rock', 'grass', 'earth', 'sand', 'gravel', 'foliage'].includes(laid.kind)) { if (!shape.boundingBox) shape.computeBoundingBox(); const wide = Math.max(...shape.boundingBox!.getSize(new THREE.Vector3()).toArray()), times = wide / laid.tile / 48; if (times > 1.2) material = this.mat.surface(laid.kind, { ...laid.opts, scale: Math.min(50, times) }); }
+    const levels0 = made && lod !== false && opts.finish !== false ? levelsOf(shape) : [];
+    // The new geometry keeps the record of what made it: the settle test and the export read it.
+    const inMetres = (g: THREE.BufferGeometry) => { const out = metricUV(g), p = provenance(g); if (p) restamp(out, p); return out; };
+    if (metric) shape = inMetres(shape);
+    // A form carries its own colours and the shading in its hollows in its vertices. Where it was painted, those are its
+    // colours and the material gives only the finish; where it was not, the material's colour stands and is shaded.
+    if (made?.args.painted === true && shape.getAttribute('own')) {
+      // On a copy: the same geometry may be given to another part, in another colour.
+      const whole = shape; shape = whole.clone(); shape.userData = { ...whole.userData }; const made0 = provenance(whole); if (made0) restamp(shape, made0);
+      const m = (material ?? mat.pbr()) as THREE.MeshStandardMaterial, kind = m.userData.armatureSurface as { kind: string; base?: number } | undefined, c = kind ? new THREE.Color(kind.base ?? 0xffffff) : (m.color ?? new THREE.Color(0xffffff)), k = [c.r, c.g, c.b], col = shape.getAttribute('color') as THREE.BufferAttribute, own = shape.getAttribute('own');
+      if (shape.userData.armatureMixed !== true) { for (let v = 0; v < col.count; v++) { const u = own.getX(v); if (u > 0) for (let q = 0; q < 3; q++) col.setComponent(v, q, col.getComponent(v, q) * (1 - u + u * k[q])); } shape.userData.armatureMixed = true; }
+    }
+    if (made && shape.getAttribute('color')) material = withVertexColours(material ?? mat.pbr({ color: 0xffffff }), made.args.painted === true, c => this.mat.surface(c.kind, c.opts));
+    const mesh = new THREE.Mesh(shape, material ?? mat.pbr());
+    mesh.name = this.takeId(id);
+    // Water lying flat mirrors what is round it. The part gets its own copy of the material: two waters at two heights mirror differently.
+    if ((mesh.material as THREE.Material).userData.armatureSurface?.kind === 'water') { const b = new THREE.Box3().setFromBufferAttribute(mesh.geometry.getAttribute('position') as THREE.BufferAttribute), z = b.getSize(new THREE.Vector3()); if (z.y < 0.2 * Math.min(z.x, z.z)) { mesh.userData.armatureWater = true; WATER.add(mesh); mesh.material = (mesh.material as THREE.Material).clone(); mirrorWater(mesh, Number((mesh.material as THREE.Material).userData.armatureSurface.opts?.relief ?? 1)); } }
+    if (opts.at) mesh.position.set(num(opts.at[0], 'at x'), num(opts.at[1], 'at y'), num(opts.at[2], 'at z'));
+    if (opts.yaw !== undefined) mesh.rotation.y = deg(num(opts.yaw, 'yaw'));
+    if (opts.fixed) this.fixed.add(mesh);
+    mesh.userData.armaturePart = true;
+    const levels = metric ? levels0.map(l => ({ ...l, geometry: inMetres(l.geometry) })) : levels0;
+    // With levels of detail the part's mesh is the first level of a THREE.LOD; the harness measures that level.
+    let carrier: THREE.Object3D = mesh;
+    if (levels.length) { carrier = new PartLOD(mesh, levels); carrier.name = `${mesh.name}~lod`; }
+    const stood = this.blockouts.get(mesh.name);
+    if (stood) this.replaceBlockout(stood, mesh, carrier, !!opts.at); else this.arm.scene.add(carrier);
+    return mesh;
+  };
+
+  // ---------- the part contract ----------
+  contract: Plan | null = null;
+  private attached = new Set<string>();
+  /** Say what will be built: each part's id and size, what it attaches to, and symmetries. Nothing
+   * is added to the scene. When the program ends every planned id must exist at its planned size
+   * (the relations gate says which does not). */
+  plan = (spec: { parts: Partial<PlanPart>[]; symmetry?: Plan['symmetry'] }): Plan => {
+    if (this.contract) fail('plan() may be called once per program');
+    only('plan', spec, ['parts', 'symmetry']);
+    if (!Array.isArray(spec?.parts) || !spec.parts.length || spec.parts.length > 200) fail('plan: parts must be a list of 1 to 200 parts such as { id, size: [w, h, d] }');
+    const text = (v: unknown) => String(v).replace(/[^\x20-\x7e]/g, '?').slice(0, 40), seen = new Set<string>();
+    const parts = spec.parts.map((p, i): PlanPart => {
+      only(`plan parts[${i}]`, p, ['id', 'size', 'tolerance', 'material', 'finish', 'rounded', 'attach']);
+      const id = normalId(p?.id); if (!ID.test(id)) fail(`plan parts[${i}]: id must be a short lowercase name (letters, digits, dashes)`);
+      if (seen.has(id)) fail(`plan: id "${id}" appears twice`); seen.add(id);
+      if (!Array.isArray(p.size) || p.size.length !== 3) fail(`plan "${id}": size must be [w, h, d] in metres`);
+      const size = p.size!.map((v, k) => { const x = pos(v, `plan "${id}" size[${k}]`); return x <= 1000 ? x : fail(`plan "${id}": size[${k}] must be at most 1000 m, got ${x}`); }) as [number, number, number];
+      const tolerance = p.tolerance === undefined ? 0.1 : num(p.tolerance, `plan "${id}" tolerance`);
+      if (!(tolerance > 0 && tolerance <= 1)) fail(`plan "${id}": tolerance is the allowed relative difference per axis, more than 0 and at most 1; got ${tolerance}`);
+      let attach: PlanPart['attach'];
+      if (p.attach !== undefined) {
+        only(`plan "${id}" attach`, p.attach, ['to', 'at']);
+        const to = normalId(p.attach?.to); if (!ID.test(to) || to === id) fail(`plan "${id}": attach.to must be the id of another part`);
+        if (typeof p.attach.at !== 'string' || !/^[a-z][a-z0-9:+-]{0,39}$/.test(p.attach.at)) fail(`plan "${id}": attach.at must be an anchor of the other part, such as 'top'`);
+        attach = { to, at: p.attach.at };
+      }
+      if (p.rounded !== undefined && typeof p.rounded !== 'boolean') fail(`plan "${id}": rounded must be true or false`);
+      return { id, size, tolerance, ...(p.material !== undefined ? { material: text(p.material) } : {}), ...(p.finish !== undefined ? { finish: text(p.finish) } : {}), ...(p.rounded !== undefined ? { rounded: p.rounded } : {}), ...(attach ? { attach } : {}) };
+    });
+    // An attachment chain must end: a loop could not be placed.
+    for (const p of parts) { let at: PlanPart | undefined = p, steps = 0; while (at?.attach && steps++ <= parts.length) at = parts.find(q => q.id === at!.attach!.to); if (steps > parts.length) fail(`plan: the attachments of "${p.id}" form a loop`); }
+    if (spec.symmetry !== undefined && (!Array.isArray(spec.symmetry) || spec.symmetry.length > 50)) fail('plan: symmetry must be a list of at most 50 entries such as { parts, axis, kind }');
+    const symmetry = (spec.symmetry ?? []).map((y, i) => {
+      only(`plan symmetry[${i}]`, y, ['parts', 'axis', 'kind']);
+      if (!Array.isArray(y?.parts) || !y.parts.length || y.parts.length > 200) fail(`plan symmetry[${i}]: parts must be a list of part ids`);
+      const ids = y.parts.map(q => { const id = normalId(q); return ID.test(id) ? id : fail(`plan symmetry[${i}]: "${text(q)}" is not a part id`); });
+      if (!['x', 'y', 'z'].includes(y.axis)) fail(`plan symmetry[${i}]: axis must be 'x', 'y' or 'z'`);
+      if (y.kind !== 'rotational' && y.kind !== 'mirror') fail(`plan symmetry[${i}]: kind must be 'rotational' or 'mirror'`);
+      return { parts: ids, axis: y.axis, kind: y.kind };
+    });
+    return (this.contract = { parts, symmetry });
+  };
+  /** Make the plan's attachments that can be made now (both ends exist), parents before children.
+   * solve() and the end of the program call this, so a planned attachment holds without attach(). */
+  applyPlan(): void {
+    const c = this.contract; if (!c) return;
+    const depth = (p: PlanPart): number => { let n = 0, at: PlanPart | undefined = p; while (at?.attach && n <= c.parts.length) { n++; at = c.parts.find(q => q.id === at!.attach!.to); } return n; };
+    for (const p of [...c.parts].sort((a, b) => depth(a) - depth(b))) {
+      if (!p.attach || this.attached.has(p.id)) continue;
+      const child = this.arm.scene.getObjectByName(p.id), parent = this.arm.scene.getObjectByName(p.attach.to); if (!child || !parent) continue;
+      this.attach(child, 'bottom').to(parent, p.attach.at); this.attached.add(p.id);
+    }
+  }
+  /** A grey box of the planned size for every planned part that is not built yet, attached as the
+   * plan says, then solve(). A later part() with the same id takes the box's place and its relations. */
+  blockout = async (): Promise<void> => {
+    const c = this.contract ?? fail('blockout(): call plan({ parts: [...] }) first');
+    for (const p of c.parts) {
+      if (this.ids.has(p.id)) continue;
+      const box = this.part(p.id, this.geo.box(p.size[0], p.size[1], p.size[2], { radius: 0 }), mat.pbr({ color: 0x9a9a9a, roughness: 0.8 }), { at: [0, p.size[1] / 2, 0] });
+      box.userData.armatureBlockout = true; this.blockouts.set(p.id, box);
+    }
+    this.applyPlan();
+    if (this.arm.hands) await this.solve();
+  };
+  /** The new part stands where the box stood, in the same group, and every attachment and relation that named the box names it. */
+  private replaceBlockout(box: THREE.Mesh, mesh: THREE.Mesh, carrier: THREE.Object3D, placed: boolean): void {
+    this.blockouts.delete(mesh.name);
+    const parent = box.parent ?? this.arm.scene;
+    if (!placed) { mesh.position.copy(box.position); if (mesh.rotation.y === 0) mesh.quaternion.copy(box.quaternion); }
+    parent.remove(box); parent.add(carrier);
+    for (const j of this.joints) { if (j.child === box) j.child = mesh; if (j.parent === box) j.parent = mesh; }
+    for (const r of this.relations) { if (r.a === box) r.a = mesh; if (r.b === box) r.b = mesh; if (r.c === box) r.c = mesh; if (r.items) r.items = r.items.map(o => (o === box ? mesh : o)); }
+    if (this.fixed.delete(box)) this.fixed.add(mesh);
+    // Its size may differ from the box's: put each attachment it is part of back in place, in the order they were made.
+    if (!placed) for (const j of this.joints) if (j.child === mesh || j.parent === mesh) this.place(j);
+  }
+  /** What the scene does not keep of the plan, as it stands now (read by the relations gate). */
+  planProblems(): { msg: string; ids: string[] }[] {
+    const c = this.contract; if (!c) return [];
+    const out: { msg: string; ids: string[] }[] = [], dims = ['wide', 'tall', 'deep'], cm = (x: number) => `${+x.toFixed(x < 0.1 ? 4 : 3)} m`;
+    for (const p of c.parts) {
+      const o = this.arm.scene.getObjectByName(p.id);
+      if (!o) { out.push({ msg: `${p.id} is in the plan but was not built: add part('${p.id}', ...) or an assembly with that id`, ids: [] }); continue; }
+      const size = localBox(o).getSize(new THREE.Vector3()).toArray();
+      for (let k = 0; k < 3; k++) if (Math.abs(size[k] - p.size[k]) > p.tolerance * p.size[k] + 1e-9) out.push({ msg: `${p.id} is ${cm(size[k])} ${dims[k]}; the plan says ${cm(p.size[k])} \u00b1 ${+(p.tolerance * 100).toFixed(1)}%`, ids: [p.id] });
+      if (!p.attach) continue;
+      const parent = this.arm.scene.getObjectByName(p.attach.to);
+      if (!parent) { out.push({ msg: `${p.id} attaches to ${p.attach.to} in the plan, but ${p.attach.to} was not built`, ids: [p.id] }); continue; }
+      let gap = Infinity; try { gap = world(o, anchorPoint(o, 'bottom')).distanceTo(world(parent, anchorPoint(parent, p.attach.at))); } catch { /* an anchor the parent does not have */ }
+      if (!Number.isFinite(gap)) out.push({ msg: `${p.id} attaches to ${p.attach.to} at "${p.attach.at}" in the plan, which is not an anchor of ${p.attach.to}`, ids: [p.id, p.attach.to] });
+      else if (gap > 0.001) out.push({ msg: `${p.id}'s bottom is ${cm(gap)} from the ${p.attach.at} of ${p.attach.to}; the plan attaches them. Call await solve() after building, or attach(${p.id}, 'bottom').to(${p.attach.to}, '${p.attach.at}')`, ids: [p.id, p.attach.to] });
+    }
+    return out;
+  }
+
+  /** A named point on a part, in its own frame, usable as an anchor. */
+  socket = (o: THREE.Object3D, name: string, at: [number, number, number]): THREE.Object3D => {
+    if (!/^[a-z][a-z0-9-]*$/.test(name)) fail(`socket "${name}": use a lowercase name`);
+    (o.userData.armatureSockets ??= {})[name] = [num(at[0], 'socket x'), num(at[1], 'socket y'), num(at[2], 'socket z')];
+    return o;
+  };
+
+  /** Parts that make one object. They move together and must stay connected (the connected gate). */
+  /** Many copies of a thing, standing on the ground where nothing else stands, as one mesh per layer: trees, bushes,
+   * rocks, posts. Filling a scene is most of what makes it look lived in, and one mesh per layer keeps it to one draw
+   * call. Each copy is turned and scaled a little, from the run's seed. Layers share the placements (a trunk and its
+   * crown); each layer's lowest point stands at y plus its `lift` (scaled with the copy). Copies keep clear of every other part
+   * (or of `avoid`), except what covers most of the area (the ground). */
+  /** A person from proportions, posed and dressed (figure.ts): one call where a model would otherwise stack blobs. The
+   * group it returns carries `joints`: named points (hand-r, elbow-l, head, top ...) in the scene's own coordinates. */
+  figure = (id: string, opts: FigureOptions = {}): THREE.Group & { joints: Record<string, [number, number, number]> } => {
+    const f = makeFigure({
+      part: (pid, g, m, o) => this.part(pid, g, m, { ...(o as PartOptions), finish: false }), assembly: (aid, parts) => this.assembly(aid, parts),
+      geo: this.geo as never, sdf: this.sdf as never, surface: (kind, o) => this.mat.surface(kind, o as SurfaceOptions), pbr: o => mat.pbr(o as never),
+      floating: (fid, reason) => { this.arm.allow.floating(fid, reason); }, note: t => { this.arm.notes.push(t); },
+    }, id, opts, fail);
+    return Object.assign(f.group, { joints: f.joints });
+  };
+  /** The camera of the reference picture, and the places in the scene that places in the picture stand for (picture.ts). */
+  picture = (name: string, opts: PictureOptions = {}): Picture => {
+    if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9._~-]{0,39}$/.test(name)) fail(`picture "${name}": the first argument is the camera's name, such as 'hero'`);
+    if (this.arm.cameras.has(name)) fail(`picture "${name}": a camera with that name is already registered: shot(), picture() and arm.camera() each make one, so keep only one of them for "${name}"`);
+    return makePicture(this.arm, name, opts, this.arm.reference, fail, (t, eye, to) => this.geo.seen(t, eye, to));
+  };
+  figurePoses = () => Object.keys(POSES);
+  /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
+  person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
+    const p = await loadPerson(this.arm.assets, opts, POSES, fail);
+    const parts = p.meshes.map(b => this.part(`${id}-${b.name}`, b.geometry, b.material ?? this.mat.surface(b.surface!.kind, { color: b.surface!.color }), { fixed: true, finish: false }));
+    // What is worn stands off the skin by design, so it touches nothing.
+    for (const b of p.meshes) if (b.surface || b.name === 'hair' || b.name === 'beard') this.arm.allow.detached(`${id}-${b.name}`, 'worn on the body');
+    return Object.assign(this.assembly(id, parts), { joints: p.joints });
+  };
+  private scattered: { x: number; z: number; r: number }[] = [];
+  scatter = (id: string, layers: { shape: THREE.BufferGeometry; material?: THREE.Material; lift?: number }[] | THREE.BufferGeometry, optsOrMaterial?: unknown, maybeOpts?: unknown): THREE.Object3D => {
+    const where = `scatter "${String(id).slice(0, 40)}"`;
+    // scatter(id, shape, material, opts) is the one-layer form.
+    const one = layers instanceof THREE.BufferGeometry;
+    const list = one ? [{ shape: layers as THREE.BufferGeometry, material: optsOrMaterial as THREE.Material | undefined }] : layers as { shape: THREE.BufferGeometry; material?: THREE.Material; lift?: number }[];
+    const opts = ((one ? maybeOpts : optsOrMaterial) ?? {}) as { count?: number | 'dense'; within?: number[]; avoid?: (THREE.Object3D | string)[]; gap?: number; scale?: number[]; turn?: boolean; y?: number; seed?: number; on?: THREE.Object3D | string; slope?: number; between?: number[]; colors?: THREE.ColorRepresentation[] };
+    if (!Array.isArray(list) || !list.length || list.length > 6 || list.some(l => !(l?.shape instanceof THREE.BufferGeometry))) fail(`${where}: give a shape, or 1 to 6 layers [{ shape, material, lift }], then { count, within: [xMin, zMin, xMax, zMax] }`);
+    if (opts === null || typeof opts !== 'object') fail(`${where}: the options are { count, within, avoid, gap, scale, turn, y, seed }`);
+    only(where, opts, ['count', 'within', 'avoid', 'gap', 'scale', 'turn', 'y', 'seed', 'on', 'slope', 'between', 'colors']);
+    const dense = opts.count === 'dense'; let count = dense ? 1 : num(opts.count, `${where} count`); if (!Number.isInteger(count) || count < 1 || count > 2000) fail(`${where}: count is a whole number from 1 to 2000, or 'dense' for as many as close over the area`);
+    let w = opts.within; if (Array.isArray(w) && w.length === 4) w = [Math.min(w[0], w[2]), Math.min(w[1], w[3]), Math.max(w[0], w[2]), Math.max(w[1], w[3])];   // far before near is the same area
+    if (!Array.isArray(w) || w.length !== 4 || w.some(v => typeof v !== 'number' || !Number.isFinite(v)) || !(w[2] > w[0]) || !(w[3] > w[1])) fail(`${where}: within is the area on the ground, [xMin, zMin, xMax, zMax] in metres`);
+    const gap = opts.gap === undefined ? 0.3 : num(opts.gap, `${where} gap`), sc = opts.scale ?? [0.8, 1.25];
+    if (!Array.isArray(sc) || sc.length !== 2 || !(sc[0] > 0) || !(sc[1] >= sc[0]) || sc[1] > 20) fail(`${where}: scale is [smallest, largest], such as [0.8, 1.25]`);
+    const y = opts.y === undefined ? 0 : num(opts.y, `${where} y`);
+    // The copies' footprint: the widest layer, about its own middle.
+    const shapes = list.map(l => { const g = l.shape.index ? l.shape.toNonIndexed() : l.shape.clone(); if (!g.getAttribute('normal')) g.computeVertexNormals(); for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'color') g.deleteAttribute(n); g.computeBoundingBox(); return g; });
+    const all = new THREE.Box3(); for (const g of shapes) all.union(g.boundingBox!);
+    // The footprint is a circle about the shape's own origin, wide enough for a shape modelled off its centre.
+    const radius = Math.max(Math.abs(all.min.x), Math.abs(all.max.x), Math.abs(all.min.z), Math.abs(all.max.z));
+    // A shape with thousands of triangles, copied, is the whole budget: said here, where the count is known.
+    let heavy = shapes.map(g => g.getAttribute('position').count / 3), total = heavy.reduce((t, n) => t + n, 0) * count; const LIMIT = 400_000;
+    // A little over is the kit's to put right: the heavier shapes are thinned, then fewer copies stood. Far over is a mistake to be told of.
+    if (total > LIMIT && total < LIMIT * 6) {
+      void this.geo;   // the simplifier comes with the geometry helpers: an export must carry them too
+      const room = Math.max(300, (LIMIT / count) * 0.9); shapes.forEach((g, i) => { if (heavy[i] < 900) return; const thin = lighter(g, Math.floor(room * (heavy[i] / heavy.reduce((t, n) => t + n, 0)))); if (thin && areaOf(thin) > areaOf(g) * 0.75) { const flat = thin.index ? thin.toNonIndexed() : thin; for (const n of Object.keys(flat.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'color') flat.deleteAttribute(n); flat.userData = { ...g.userData }; flat.computeBoundingBox(); shapes[i] = flat; } });
+      heavy = shapes.map(g => g.getAttribute('position').count / 3); const each = heavy.reduce((t, n) => t + n, 0), fits = Math.floor(LIMIT / each); if (fits < count && fits >= count * 0.35) { this.arm.notes.push(`${where}: ${fits} copies stand, not ${count}: the shape is ${Math.round(each)} triangles and 400,000 is the most for one scatter. A lighter shape lets more stand.`); count = fits; } total = each * count;
+    }
+    if (total > LIMIT) fail(`${where}: ${count} copies of ${heavy.map(n => Math.round(n)).join(' + ')} triangles is ${Math.round(total)} triangles; give the shape fewer (a lower subdivision, fewer segments, no geo.displace on a small thing) or lower count, to stay under 400,000`);
+    // On a surface (a terrain, a roof): each copy stands where the surface is, and not where it is steeper than \`slope\`.
+    const on = opts.on === undefined ? null : typeof opts.on === 'string' ? this.arm.scene.getObjectByName(normalId(opts.on)) ?? fail(`${where}: on names "${opts.on.slice(0, 40)}", which is not a part yet${/^land$/i.test(opts.on) ? '; look.outdoor({ ground }) lays it, so call that before scatter' : '; make the ground with part() before scattering on it'}`) : opts.on, steep = opts.slope === undefined ? 40 : num(opts.slope, `${where} slope`);
+    if (on && !(on as THREE.Mesh).isMesh) fail(`${where}: on must be one part, such as the ground`);
+    const span = opts.between; if (span !== undefined && (!Array.isArray(span) || span.length !== 2 || span.some(v => typeof v !== 'number' || !Number.isFinite(v)) || !(span[1] > span[0]))) fail(`${where}: between is [lowest, highest], the heights in metres they grow between (a tree line)`);
+    const surface = on ? heightOn(on as THREE.Mesh) : null, land = surface && ((x: number, z: number) => { const h = surface(x, z); return h && (!span || (h.y >= span[0] && h.y <= span[1] - (span[1] - span[0]) * 0.18 * (1 + Math.sin(x * 0.031 + z * 0.017) * Math.cos(x * 0.011)))) ? h : null; }); let bare = 0;
+    // What to keep clear of: the footprints of the parts named, or of every part but those covering most of the area.
+    this.arm.scene.updateMatrixWorld(true);
+    const area = (w![2] - w![0]) * (w![3] - w![1]), boxes: THREE.Box3[] = [];
+    const add = (o: THREE.Object3D) => { const b = new THREE.Box3().setFromObject(o); if (!b.isEmpty()) boxes.push(b); };
+    if (opts.avoid !== undefined) { if (!Array.isArray(opts.avoid)) fail(`${where}: avoid is a list of parts, assemblies or their ids`); for (const t of opts.avoid) { const o = typeof t === 'string' ? this.arm.scene.getObjectByName(normalId(t)) : t; if (!(o instanceof THREE.Object3D)) fail(`${where}: avoid names "${String(t).slice(0, 40)}", which is not a part`); add(o as THREE.Object3D); } }
+    else this.arm.scene.traverse(o => { if (!(o as THREE.Mesh).isMesh || !o.userData.armaturePart || o.userData.armatureScatter || isBackdropMesh(o)) return; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty() || b.max.y < y - 0.01) return; /* the ground: wide and flat, or what they stand on */ if (o === on || ((b.max.x - b.min.x) * (b.max.z - b.min.z) > area * 0.5 && b.max.y <= y + 0.5)) return; boxes.push(b); });
+    let x0 = ((opts.seed ?? this.arm.seed) * 2654435761 + [...String(id)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)) >>> 0 || 1;
+    const rnd = () => (x0 = (Math.imul(x0, 1664525) + 1013904223) >>> 0) / 4294967296;
+    const placed: { x: number; y: number; z: number; r: number; s: number; turn: number }[] = [];
+    // A wood, a hedge: how many it takes, and how light the far ones have to be, is worked out from the camera.
+    const levels: THREE.BufferGeometry[][] = [shapes]; let level: number[] = [], clumps: number[] = [];
+    if (dense) {
+      void this.geo; const heavyAll = heavy.reduce((t, n) => t + n, 0), flatten = (g: THREE.BufferGeometry) => { const f = g.index ? g.toNonIndexed() : g; for (const n of Object.keys(f.attributes)) if (n !== 'position' && n !== 'normal' && n !== 'color') f.deleteAttribute(n); f.computeBoundingBox(); return f; };
+      const mid = shapes.map((g, i) => { const thin = heavy[i] > 260 ? lighter(g, 220) : null; return thin && areaOf(thin) > areaOf(g) * 0.6 ? flatten(thin) : g; }), far = shapes.map(g => (g.getAttribute('position').count / 3 > 60 ? outline(g) : g)); for (const l of [mid, far]) if (shapes.some(g => g.getAttribute('color'))) l.forEach((g, i) => { if (!shapes[i].getAttribute('color')) g.deleteAttribute('color'); }); else for (const g of l) g.deleteAttribute('color');
+      const midAll = mid.reduce((t, g) => t + g.getAttribute('position').count / 3, 0), farAll = far.reduce((t, g) => t + g.getAttribute('position').count / 3, 0), taken = new Near(Math.max(1, radius * 4)); if (opts.avoid === undefined) for (const p of this.scattered) taken.add(p);
+      const tall = all.max.y - all.min.y, heights = new Map<string, number>(), key = (x: number, z: number) => `${x},${z}`, places = densePlaces({ area: w!, radius, height: tall, scale: sc, gap: opts.gap === undefined ? -0.7 * radius : gap, sight: sightOf([...this.arm.cameras.values()][0]?.camera ?? [...this.arm.cameras.values()][0]), triangles: [heavyAll, midAll, farAll], most: 7000, limit: 150_000, rnd,
+        free: (x, z, r) => !boxes.some(b => x + r * 0.6 > b.min.x && x - r * 0.6 < b.max.x && z + r * 0.6 > b.min.z && z - r * 0.6 < b.max.z) && !taken.hits(x, z, q => (q + r) * 0.6),
+        ground: (x, z) => { if (!land) return y; const h = land(x, z); if (!h || h.slope > steep) { bare++; return null; } heights.set(key(x, z), h.y); return h.y; } });
+      levels.push(mid, far); for (const p of places) for (let k = 0; k < p.clump; k++) { const a = p.turn + k * 2.4, d = k ? p.r * 1.15 : 0, x = p.x + Math.cos(a) * d, z = p.z + Math.sin(a) * d, h = !k ? heights.get(key(p.x, p.z)) ?? y : land ? land(x, z)?.y ?? heights.get(key(p.x, p.z))! : y; placed.push({ x, y: h, z, r: p.r, s: p.s * (k ? 0.75 + 0.35 * rnd() : 1), turn: a }); level.push(p.level); clumps.push(p.clump); }
+      count = placed.length; this.arm.notes.push(`${where}: ${count} copies close over the area, ${level.filter(l => l === 2).length} of them far off and drawn light`);
+    }
+    for (let tries = 0; !dense && tries < count * (land ? 60 : 40) && placed.length < count; tries++) {
+      const s0 = sc[0] + (sc[1] - sc[0]) * rnd(), r = radius * s0, x = w![0] + r + rnd() * (w![2] - w![0] - 2 * r), z = w![1] + r + rnd() * (w![3] - w![1] - 2 * r), turn = opts.turn === false ? 0 : rnd() * Math.PI * 2;
+      if (w![2] - w![0] < 2 * r || w![3] - w![1] < 2 * r) continue;   // this copy is wider than the area
+      if (boxes.some(b => x + r + gap > b.min.x && x - r - gap < b.max.x && z + r + gap > b.min.z && z - r - gap < b.max.z)) continue;
+      if (placed.some(p => Math.hypot(p.x - x, p.z - z) < p.r + r + gap)) continue;
+      // Copies from earlier scatters are kept clear of one by one (their mesh's box would cover the whole area).
+      if (opts.avoid === undefined && this.scattered.some(p => Math.hypot(p.x - x, p.z - z) < p.r + r + gap)) continue;
+      let py = y; if (land) { const h = land(x, z); if (!h || h.slope > steep) { bare++; continue; } py = h.y; }
+      placed.push({ x, y: py, z, r, s: s0, turn });
+    }
+    if (!placed.length) fail(`${where}: no copy fits in the area clear of the other parts; widen within, lower gap or scale, or name what to avoid${bare ? ` (${bare} places were off the surface or steeper than ${steep} degrees)` : ''}`);
+    this.scattered.push(...placed);
+    if (placed.length < count) this.arm.notes.push(`${where}: ${placed.length} of ${count} copies fit clear of the other parts`);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    const parts = list.map((l, k) => {
+      const copies = placed.map((p, i) => levels[level[i] ?? 0][k].clone().applyMatrix4(m.compose(new THREE.Vector3(p.x, p.y + ((l.lift ?? 0) - shapes[k].boundingBox!.min.y) * p.s, p.z), q.setFromAxisAngle(up, p.turn), new THREE.Vector3(p.s, p.s, p.s))));
+      // Each copy a little lighter or darker, and in one of the colours given: a wood of identical trees reads as stamped.
+      const own = !!shapes[k].getAttribute('color'), tint = opts.colors?.map(c => new THREE.Color(c).toArray());
+      copies.forEach((g, i) => { const n = g.getAttribute('position').count, c = new Float32Array(n * 3), a = g.getAttribute('color'), t = tint ? tint[Math.floor(hash01(i, k) * tint.length)] : null, l = 0.84 + 0.32 * hash01(i, 7 + k); for (let v = 0; v < n; v++) for (let q = 0; q < 3; q++) c[3 * v + q] = l * (a ? a.getComponent(v, q) : 1) * (t ? t[q] : 1); g.setAttribute('color', new THREE.BufferAttribute(c, 3)); });
+      const merged = mergeGeometries(copies, false) ?? fail(`${where}: the copies could not be merged into one mesh`);
+      for (const c of copies) c.dispose();
+      const mesh = this.part(list.length > 1 ? `${id}-${k + 1}` : id, merged, withVertexColours(l.material ?? mat.pbr(), own || !!tint, c => this.mat.surface(c.kind, c.opts)), { fixed: true, finish: false });
+      mesh.userData.armatureScatter = { copies: placed.length }; SCATTER.add(mesh);
+      return mesh;
+    });
+    for (const l of levels) for (const g of l) g.dispose();
+    return parts.length > 1 ? this.assembly(id, parts) : parts[0];
+  };
+
+  assembly = (id: string, parts: (THREE.Object3D | string)[]): THREE.Group => {
+    if (!Array.isArray(parts) || !parts.length) fail(`assembly "${id}" needs at least one part`);
+    const g = new THREE.Group(); g.name = this.takeId(id);
+    this.arm.scene.add(g);
+    // A part with levels of detail is carried by its THREE.LOD: the whole of it joins the assembly.
+    // An id names the part made with it: assembly('table', ['table-top', 'table-leg-1']) means the same as passing the parts.
+    const given: unknown[] = parts.map((p, i) => {
+      if (typeof p !== 'string') return p;
+      const found = this.arm.scene.getObjectByName(p.trim().toLowerCase().replace(/\s+/g, '-'));
+      return found ?? fail(`assembly "${id}": part ${i + 1} is the id "${p.replace(/[^\x20-\x7e]/g, '?').slice(0, 40)}", and no part has that id yet; make it with part() first, or pass the part itself`);
+    });
+    for (const [i, p] of given.entries()) { if (!(p instanceof THREE.Object3D)) fail(`assembly "${id}": part ${i + 1} is ${p === undefined ? 'undefined' : p === null ? 'null' : `a ${typeof p}`}; pass what part() or assembly() returned, or a part's id`); }
+    for (const p of given as THREE.Object3D[]) { g.attach(p.parent?.userData.armatureLodOf === p ? p.parent : p); }
+    this.arm.assembly(g, 'declared with sdk.assembly');
+    g.userData.armatureAssembly = true;
+    return g;
+  };
+
+  /** Level 1: exact placement. attach(child, 'bottom').to(parent, 'top', { inset, gap }). */
+  attach = (child: THREE.Object3D, childAnchor: string) => ({
+    to: (parent: THREE.Object3D, parentAnchor: string, opts: { inset?: number; gap?: number } = {}) => {
+      if (!(child instanceof THREE.Object3D) || !(parent instanceof THREE.Object3D)) fail('attach(child, anchor).to(parent, anchor): both must be parts or assemblies');
+      only('attach().to', opts, ['inset', 'gap']);
+      if (child === parent) fail(`attach: ${child.name} cannot attach to itself`);
+      anchorPoint(child, childAnchor); anchorPoint(parent, parentAnchor);
+      const j = { child, childAnchor, parent, parentAnchor, inset: opts.inset === undefined ? 0 : num(opts.inset, 'inset'), gap: opts.gap === undefined ? 0 : num(opts.gap, 'gap') };
+      this.joints.push(j); this.place(j);
+      return child;
+    },
+  });
+
+  /** Move a child so its anchor lands on the parent's: `inset` pulls the parent's point in from
+   * its edges, `gap` pushes it out along the parent's face. */
+  place(j: Kit['joints'][number]): void {
+    const box = localBox(j.parent), c = box.getCenter(new THREE.Vector3());
+    const p = anchorPoint(j.parent, j.parentAnchor), out = p.clone().sub(c);
+    if (j.inset) for (let a = 0; a < 3; a++) { const half = (box.max.getComponent(a) - box.min.getComponent(a)) / 2; const d = out.getComponent(a); if (half > 1e-9 && Math.abs(Math.abs(d) - half) < 1e-9 && !this.isFaceAxis(j.parentAnchor, a)) p.setComponent(a, p.getComponent(a) - Math.sign(d) * j.inset); }
+    if (j.gap) { const axis = this.faceAxis(j.parentAnchor); if (axis) p.setComponent(axis.axis, p.getComponent(axis.axis) + axis.sign * j.gap); }
+    const target = world(j.parent, p), have = world(j.child, anchorPoint(j.child, j.childAnchor));
+    const delta = target.sub(have);
+    const parentInv = new THREE.Matrix4().copy(j.child.parent!.matrixWorld).invert();
+    const wp = j.child.getWorldPosition(new THREE.Vector3()).add(delta);
+    j.child.position.copy(wp.applyMatrix4(parentInv));
+    j.child.updateMatrixWorld(true);
+  }
+  private faceAxis(anchor: string): { axis: number; sign: number } | null {
+    const f = /^(top|bottom|left|right|front|back)/.exec(anchor)?.[1];
+    return f ? { axis: { top: 1, bottom: 1, right: 0, left: 0, front: 2, back: 2 }[f]!, sign: { top: 1, bottom: -1, right: 1, left: -1, front: 1, back: -1 }[f]! } : null;
+  }
+  private isFaceAxis(anchor: string, a: number): boolean { return this.faceAxis(anchor)?.axis === a; }
+
+  /** Level 2 relations; each is solved by solve() and checked on the live scene by the relations gate. */
+  readonly rel = makeRelations(this);
+
+  /** Solve everything declared, in order: relations (layout), parameters, shots, light rigs, then
+   * exposure. Returns the layout report; the digest shows every part's report. */
+  /** In a run without the hands (the evaluation's conditions C and D) the solver's calls are errors that say so. */
+  private needHands(what: string): void { if (!this.arm.hands) fail(`${what} is not available in this run: place parts yourself (attach and positions), register your own camera with arm.camera, and add your own lights`); }
+
+  solve = async (opts: { budget?: number } = {}): Promise<SolveReport & { levelThree: ReturnType<Kit['levelThreeResults']> }> => {
+    this.needHands('solve()');
+    only('solve', opts, ['budget']);
+    const budget = opts.budget === undefined ? undefined : Math.round(pos(opts.budget, 'solve budget'));
+    this.applyPlan();
+    // Attached parts are in one rigid unit, so no attachment needs placing again; doing so undid
+    // adjustments made after attaching (a mirror raised on its wall).
+    // A program with only shots, rigs or parameters keeps its layout as it is.
+    const levelThree = this.params.length || this.shots.length || this.rigs.length || this.exposures.length;
+    if (this.relations.length || !levelThree) this.lastSolve = solveLayout(this);
+    this.solveLevelThree(false, budget);
+    return { ...(this.lastSolve ?? { relations: [], hard: [], evaluations: 0, moved: [], lines: [] }), levelThree: this.levelThreeResults() };
+  };
+  /** What solve() did beyond the layout, for the program to read: each shot's camera
+   * position and aim, the exposure, parameter values, and every report line. */
+  levelThreeResults() {
+    const v = (p: THREE.Vector3): [number, number, number] => [p.x, p.y, p.z];
+    return {
+      shots: Object.fromEntries(this.shots.filter(s => s.solved).map(s => [s.name, { position: v(s.solved!.position), aim: v(s.solved!.aim), fov: s.camera.fov, met: !s.solved!.problems.length }])),
+      exposure: this.exposures[0]?.solved?.exposure ?? null,
+      params: Object.fromEntries(this.params.map(p => [p.name, p.value])),
+      lines: this.reportLines().filter(l => !(this.lastSolve?.lines ?? []).includes(l)),
+    };
+  }
+
+  /** Lighting and tone presets; exposure solved on the rendered pixels. */
+  readonly look = {
+    preset: (name: string) => { if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; } applyLook(this.arm, name); },
+    presets: () => Object.keys(LOOKS),
+    /** A sky to see and be lit by, a sun that casts shadows, haze for depth; exposure is solved unless one is declared. */
+    outdoor: (opts: OutdoorOptions = {}) => {
+      if (opts === null || typeof opts !== 'object') fail('look.outdoor takes options: look.outdoor({ time, sun: { azimuth, elevation }, clouds, haze, shadows, ground })');
+      if (this.outdoor) removeOutdoor(this.arm, this.outdoor);
+      const { ground, ...rest } = opts; this.outdoor = makeOutdoor(this.arm, rest, fail);
+      if (ground !== undefined) {
+        // Ground that runs to the horizon, so the scene has no edge: a disc a little below the scene's own ground, fading into the haze.
+        const g = typeof ground === 'string' ? { kind: ground } : ground; only('look.outdoor ground', g, ['kind', 'color', 'y']); 
+        // The program's own land is the land: one laid under it would only be in its way.
+        const own = this.arm.scene.getObjectByName('land'); if (own) this.arm.notes.push('look.outdoor: the part named "land" is the ground, so none is laid under it');
+        else { const water = g.kind === 'water', disc = this.geo.cylinder(900, 0.2, { segments: 72, edge: 0 });
+        const skin = this.mat.surface(String(g.kind), { scale: 1, ...(g.color === undefined ? {} : { color: g.color }) });
+        const m = this.part('land', disc, water ? skin : farGround(skin), { at: [0, (g.y === undefined ? 0 : num(g.y, 'look.outdoor ground.y')) - 0.1 - (water ? 0 : 0.004), 0], fixed: true, finish: false });
+        m.userData.armatureHorizon = true; HORIZON.add(m); m.userData.armatureBackdrop = false; }
+      }
+      fitOutdoor(this.arm, this.outdoor);
+      if (this.arm.hands && !this.exposures.length) this.exposures.push({ shot: null, band: BY_TIME[this.outdoor.time] ?? [0.44, 0.58], card: true });
+      return { time: this.outdoor.time, sun: { azimuth: this.outdoor.azimuth, elevation: this.outdoor.elevation } };
+    },
+    /** The strength of the finished picture's colours and its contrast (1 and 1 leave it as it is). A guided build sets both by the reference. */
+    grade: (opts: { saturation?: number; contrast?: number } = {}) => {
+      only('look.grade', opts, ['saturation', 'contrast']); const v = (k: 'saturation' | 'contrast') => { const x = opts[k] ?? 1; return num(x, `look.grade ${k}`) >= 0.2 && x <= 3 ? x : fail(`look.grade: ${k} is from 0.2 to 3 (1 changes nothing); got ${x}`); };
+      this.graded = { saturation: v('saturation'), contrast: v('contrast') };
+    },
+    times: () => [...TIMES_OF_DAY],
+    /** Solve the renderer's exposure so the shot's object pixels land in `band`. */
+    exposure: (opts: { shot?: string; band?: [number, number] } = {}) => {
+      this.needHands('look.exposure()');
+      only('look.exposure', opts, ['shot', 'band']);
+      const band = opts.band ?? [0.35, 0.5];
+      if (!Array.isArray(band) || band.length !== 2 || !(num(band[0], 'band low') >= 0) || !(num(band[1], 'band high') <= 1) || band[0] >= band[1] - 0.04) fail('look.exposure: band must be [low, high] mean luminance with 0 <= low, high <= 1 and at least 0.04 apart, such as [0.35, 0.5]');
+      if (opts.shot !== undefined && typeof opts.shot !== 'string') fail('look.exposure: shot must be a camera name');
+      this.exposures.push({ shot: opts.shot ?? null, band: [band[0], band[1]] });
+    },
+  };
+
+  // ---------- Level 3: parameters, objectives, shots, light rigs, exposure ----------
+  readonly params: Param[] = [];
+  readonly objectives: Objective[] = [];
+  readonly shots: ShotSpec[] = [];
+  readonly rigs: Rig[] = [];
+  readonly exposures: ExposureSpec[] = [];
+  private paramsSolved = false;
+  private meterInstance: Meter | null = null;
+  get meter(): Meter { return (this.meterInstance ??= new Meter(this.arm)); }
+
+  /** A free parameter: the search sets it between min and max by calling apply(value), which must
+   * set everything it changes from the value alone. Returns the parameter; .value is the current value. */
+  param = (name: string, range: { min: number; max: number; init?: number }, apply: (value: number) => void): Param => {
+    this.needHands('param()');
+    if (typeof name !== 'string' || !/^[a-z][a-z0-9-]{0,39}$/.test(name)) fail(`param "${name}": use a short lowercase name`);
+    if (this.params.some(p => p.name === name)) fail(`param "${name}" is already declared`);
+    only(`param "${name}"`, range, ['min', 'max', 'init']);
+    const min = num(range?.min, `param "${name}" min`), max = num(range?.max, `param "${name}" max`);
+    if (!(max > min)) fail(`param "${name}": max must be greater than min`);
+    const init = range.init === undefined ? (min + max) / 2 : num(range.init, `param "${name}" init`);
+    if (init < min || init > max) fail(`param "${name}": init ${init} is outside ${min} to ${max}`);
+    if (typeof apply !== 'function') fail(`param "${name}": the third argument is apply(value), a function that sets the scene from the value`);
+    const p: Param = { name, min, max, init, value: init, apply };
+    apply(init); this.params.push(p); this.paramsSolved = false;
+    return p;
+  };
+
+  /** What the parameter search minimises, maximises or hits. Metrics: occlusion and frameShare
+   * ({ of, from: camera }), distance ({ a, b }), height ({ of }), or any name with { fn } (the
+   * program's own measure). Every term is reported before and after. */
+  readonly objective = {
+    minimize: (metric: string, opts: Record<string, unknown> = {}) => this.addObjective('minimize', metric, opts),
+    maximize: (metric: string, opts: Record<string, unknown> = {}) => this.addObjective('maximize', metric, opts),
+    target: (metric: string, value: number, opts: Record<string, unknown> = {}) => this.addObjective('target', metric, { ...opts, value: num(value, `objective.target(${metric}) value`) }),
+  };
+  private addObjective(kind: Objective['kind'], metric: string, opts: Record<string, unknown>): Objective {
+    this.needHands(`objective.${kind}()`);
+    only(`objective.${kind}(${metric})`, opts, ['of', 'from', 'a', 'b', 'fn', 'weight', 'value']);
+    const builtIn = ['occlusion', 'frameShare', 'distance', 'height'];
+    const m: MetricSpec = builtIn.includes(metric) ? { metric: metric as MetricName } : { metric: 'custom', label: String(metric) };
+    if (m.metric === 'custom' && typeof opts.fn !== 'function') fail(`objective.${kind}("${metric}"): unknown metric; use ${builtIn.join(', ')}, or give { fn: () => number } for your own measure`);
+    if ((m.metric === 'occlusion' || m.metric === 'frameShare') && (!opts.of || typeof opts.from !== 'string')) fail(`objective.${kind}("${metric}") needs { of: object, from: 'camera name' }`);
+    if (m.metric === 'distance' && (!opts.a || !opts.b)) fail(`objective.${kind}("distance") needs { a, b }`);
+    if (m.metric === 'height' && !opts.of) fail(`objective.${kind}("height") needs { of }`);
+    Object.assign(m, { of: opts.of, from: opts.from, a: opts.a, b: opts.b, fn: opts.fn });
+    const weight = opts.weight === undefined ? 1 : pos(opts.weight, 'objective weight');
+    const o: Objective = { ...m, kind, weight, value: opts.value as number | undefined, text: `${kind} ${metricText(m)}${kind === 'target' ? ` = ${+(opts.value as number).toPrecision(6)}` : ''}` };
+    this.objectives.push(o); this.paramsSolved = false;
+    return o;
+  }
+
+  /** A solved camera: name the subject, the framing and how much of the frame it fills; solve()
+   * places the camera. Returns the camera, registered under `name`. */
+  shot = (name: string, opts: { subject?: THREE.Object3D | string | (THREE.Object3D | string)[]; framing?: Framing; fill?: number; lens?: number; front?: Axis; from?: { side?: number; height?: number } } = {}): THREE.PerspectiveCamera => {
+    this.needHands('shot()');
+    if (typeof name !== 'string' || !/^[a-z0-9][a-z0-9._~-]{0,39}$/.test(name)) fail(`shot "${name}": use a short lowercase name`);
+    if (this.arm.cameras.has(name)) fail(`shot "${name}": a camera with that name is already registered: picture(), shot() and arm.camera() each make one, so keep only one of them for "${name}" (with a reference picture, picture())`);
+    only(`shot "${name}"`, opts, ['subject', 'framing', 'fill', 'lens', 'front', 'from']);
+    const front = opts.front ?? '+z';
+    if (!['+x', '-x', '+z', '-z'].includes(front)) fail(`shot "${name}": front is the subject's own axis it faces along: '+z' (default), '-z', '+x' or '-x'; got "${front}"`);
+    const framing = opts.framing ?? 'three-quarter';
+    if (!FRAMINGS[framing]) fail(`shot "${name}": unknown framing "${framing}"; use ${Object.keys(FRAMINGS).join(', ')}`);
+    const fill = opts.fill === undefined ? 0.6 : num(opts.fill, `shot "${name}" fill`);
+    if (fill < 0.05 || fill > 0.95) fail(`shot "${name}": fill is the share of the frame the subject spans, 0.05 to 0.95; got ${fill}`);
+    const lens = opts.lens === undefined ? 35 : num(opts.lens, `shot "${name}" lens`);
+    if (lens < 10 || lens > 300) fail(`shot "${name}": lens is a full-frame focal length in mm, 10 to 300; got ${lens}`);
+    const list = opts.subject === undefined ? null : (Array.isArray(opts.subject) ? opts.subject : [opts.subject]);
+    if (list) for (const o of list) if (!(o instanceof THREE.Object3D) && typeof o !== 'string') fail(`shot "${name}": subject must be parts, assemblies or their ids`);
+    const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 100); camera.name = name;
+    let from: ShotSpec['from'];
+    if (opts.from !== undefined) {
+      only(`shot "${name}" from`, opts.from, ['side', 'height']);
+      const angle = (k: 'side' | 'height', lo: number, hi: number) => { const v = opts.from![k]; if (v === undefined) return undefined; num(v, `shot "${name}" from.${k}`); return v >= lo && v <= hi ? v : fail(`shot "${name}": from.${k} is in degrees, ${lo} to ${hi}; got ${v}`); };
+      from = { side: angle('side', -180, 180), height: angle('height', -30, 89) };
+    }
+    const spec: ShotSpec = { name, camera, subject: list, framing, fill, lens, front, ...(from ? { from } : {}) };
+    // Until solve(), the camera stands where a model would put it by hand (the fixed default).
+    try { defaultPose(camera, subjectOf(this.arm, spec), lens); } catch { defaultPose(camera, [], lens); }
+    this.arm.camera(name, camera); this.shots.push(spec);
+    return camera;
+  };
+
+  /** Lights placed around a shot's subject relative to its camera; the fill is set by measuring the
+   * key-to-fill ratio, and exposure is solved after. */
+  readonly light = {
+    rig: (kind: RigKind = 'key-fill-rim', opts: { shot?: string; mood?: Mood; contrast?: Contrast; key?: 'screen-left' | 'screen-right'; exposure?: boolean; reflections?: boolean; tone?: 'agx' | 'keep'; shadows?: boolean } = {}): Rig => {
+      this.needHands('light.rig()');
+      if (kind !== 'key-fill-rim' && kind !== 'key-fill') fail(`light.rig: unknown rig "${kind}"; use key-fill-rim or key-fill`);
+      only('light.rig', opts, ['shot', 'mood', 'contrast', 'key', 'exposure', 'reflections', 'tone', 'shadows']);
+      if (opts.shadows !== undefined && typeof opts.shadows !== 'boolean') fail('light.rig: shadows is true or false');
+      if (opts.tone !== undefined && opts.tone !== 'agx' && opts.tone !== 'keep') fail(`light.rig: tone must be 'agx' (default) or 'keep' (leave renderer.toneMapping as you set it); got "${opts.tone}"`);
+      const mood = opts.mood ?? 'neutral', contrast = opts.contrast ?? 'medium', key = opts.key ?? 'screen-left';
+      if (!['warm', 'neutral', 'cool'].includes(mood)) fail(`light.rig: mood must be warm, neutral or cool; got "${mood}"`);
+      if (!RATIOS[contrast]) fail(`light.rig: contrast must be low, medium or high; got "${contrast}"`);
+      if (key !== 'screen-left' && key !== 'screen-right') fail(`light.rig: key must be 'screen-left' or 'screen-right' (view directions name the screen); got "${key}"`);
+      if (this.rigs.length) fail('light.rig: one rig per scene; it is placed for one shot');
+      const rig: Rig = { kind, shot: opts.shot ?? null, mood, contrast, key, exposure: opts.exposure !== false, reflections: opts.reflections !== false, tone: opts.tone ?? 'agx', shadows: opts.shadows === true, lights: makeRig(this.arm, kind, mood) };
+      this.rigs.push(rig);
+      if (rig.exposure) this.exposures.push({ shot: rig.shot, band: [0.4, 0.54], card: true });
+      return rig;
+    },
+  };
+
+  /** The shot (or camera) a rig or exposure is for: the named one, else the first shot, else the first camera. */
+  private cameraFor(name: string | null, what: string): { camera: THREE.Camera; name: string; spec?: ShotSpec } {
+    if (name) {
+      const spec = this.shots.find(s => s.name === name), entry = this.arm.cameras.get(name);
+      if (!entry) fail(`${what}: no shot or camera named "${name}"`);
+      return { camera: entry!.camera, name, spec };
+    }
+    if (this.shots.length) return { camera: this.shots[0].camera, name: this.shots[0].name, spec: this.shots[0] };
+    const first = this.arm.cameras.values().next().value;
+    if (!first) fail(`${what}: no camera yet; declare a shot or register a camera first`);
+    return { camera: first!.camera, name: first!.name };
+  }
+
+  /** Terms a shot's search must also respect: visible claims and objectives on this camera
+   * (soft), and relations drawn in its frame or visibleFrom it (hard). */
+  shotTerms(spec: ShotSpec): ShotTerms {
+    const name = spec.name, first = this.arm.cameras.keys().next().value === name;
+    const soft: ShotTerms['soft'] = [], hard: ShotTerms['hard'] = [];
+    // A visible claim on this camera must hold (as a soft term the search traded a
+    // claim for its framing preference and reported MET). The search asks a quarter more than the
+    // claim, since it reads 96 px and the claim 256.
+    for (const c of this.ledger.claims) if (c.kind === 'visible' && (c.camera === name || (!c.camera && first))) {
+      const o = this.arm.scene.getObjectByName(c.id), meshes = o ? meshesUnder([o]) : new Set<THREE.Object3D>();
+      const share = (m: { counts: Map<THREE.Object3D, number>; pixels: number }) => { let n = 0; for (const x of meshes) n += m.counts.get(x) ?? 0; return n / m.pixels; };
+      hard.push({
+        label: `claim visible(${c.id}, ${(c.minFrame * 100).toFixed(1)}%)`,
+        cost: m => Math.max(0, 1.25 * c.minFrame - share(m)) / c.minFrame,
+        unmet: m => (share(m) < c.minFrame ? `claim visible(${c.id}) needs ${(c.minFrame * 100).toFixed(1)}% of the frame and gets ${(share(m) * 100).toFixed(2)}% from the best camera found; move what hides it, or choose another framing` : null),
+      });
+    }
+    for (const o of this.objectives) if ((o.metric === 'occlusion' || o.metric === 'frameShare') && o.from === name && !this.params.length) {
+      const meshes = meshesUnder([o.of instanceof THREE.Object3D ? o.of : this.arm.scene.getObjectByName(String(o.of)) ?? new THREE.Object3D()]);
+      soft.push({ label: o.text, cost: m => { const v = viewMetric(this.meter, m.camera, meshes, o.metric as 'occlusion' | 'frameShare', Math.round(Math.sqrt(m.pixels))); return o.weight * (o.kind === 'minimize' ? v : o.kind === 'maximize' ? -v : Math.abs(v - o.value!)); } });
+    }
+    const rels = this.relations.filter(r => r.opts.frame === `camera:${name}` || (r.kind === 'visibleFrom' && r.opts.camera === name));
+    if (rels.length) hard.push({ label: `${rels.length} relation${rels.length > 1 ? 's' : ''} in camera ${name}'s frame`, cost: () => {
+      const view = Object.create(this, { relations: { value: rels } }) as Kit;
+      return liveRelations(view).reduce((a, r) => a + (r.met ? 0 : r.unit === 'm' ? r.residual : r.unit === 'deg' ? r.residual / 100 : r.residual), 0);
+    } });
+    return { soft, hard };
+  }
+
+  /** Parameters, shots, rigs and exposure. `pendingOnly` solves only what no solve() has covered
+   * (the runtime calls this when the program returns, with a note). */
+  solveLevelThree(pendingOnly: boolean, budget?: number): string[] {
+    // The outdoor light and a rig's shadows are fitted to the scene as it now stands: here, at every solve and when the
+    // program has finished (the harness and an exported scene both come through here), before anything is measured.
+    // A backdrop named by its id is marked now, so the sun, the haze and the shots leave it out as they do one passed itself.
+    for (const b of this.arm.backdrops) if (typeof b === 'string') { const o = this.arm.scene.getObjectByName(normalId(b)); if (o) o.userData.armatureBackdrop = true; }
+    // Colours a kit geometry carries show whoever made the mesh: a crowd of painted trees put in a plain InstancedMesh came out white.
+    this.arm.scene.traverse(o => { const m = o as THREE.Mesh, g = m.geometry; if (m.isMesh && g?.userData?.painted && g.getAttribute('color') && !Array.isArray(m.material) && m.material && !m.material.vertexColors) m.material = withVertexColours(m.material, true, c => this.mat.surface(c.kind, c.opts)); });
+    if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
+    for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
+    if (this.frozen) return this.applyFrozen(this.frozen);
+    const done: string[] = [];
+    if (this.params.length && (!pendingOnly || !this.paramsSolved)) {
+      const r = solveParams(this.arm, this.meter, this.params, this.objectives, this.joints, budget);
+      this.paramLines = r.lines; this.paramsSolved = true; done.push('parameters');
+    } else if (!this.params.length) {
+      // Without parameters, an objective can only steer a shot's camera.
+      const stray = this.objectives.find(o => !((o.metric === 'occlusion' || o.metric === 'frameShare') && this.shots.some(s => s.name === o.from)));
+      if (stray) fail(`objective ${stray.text}: declare param(...) for the search to change, or make it an occlusion or frameShare objective from a shot's camera`);
+    }
+    for (const spec of this.shots) if (!pendingOnly || !spec.solved) { spec.solved = solveShot(this.arm, this.meter, spec, this.shotTerms(spec), budget ?? 240); done.push(`shot "${spec.name}"`); }
+    for (const rig of this.rigs) if (!pendingOnly || !rig.solved) {
+      const at = this.cameraFor(rig.shot, 'light.rig');
+      let replaced = 0;
+      for (const o of [...this.arm.scene.children]) if (o.userData.armatureLook && (o as THREE.Light).isLight) { this.arm.scene.remove(o); replaced++; }
+      const subject = at.spec ? subjectOf(this.arm, at.spec) : (meshesUnder([this.arm.scene]).size ? [...meshesUnder([this.arm.scene])] : []);
+      placeRig(rig, at.camera, subject); this.rigShadows(rig);
+      balanceRig(this.arm, this.meter, rig, at.camera, subject, at.name, replaced); done.push('light rig');
+    }
+    if (this.outdoor && this.shots.length) fitOutdoor(this.arm, this.outdoor);   // the haze starts behind the subject as the solved cameras see it
+    // Exposure is one setting for the scene: solved once, for every shot.
+    // The default exposure follows what the program did after solve() (a lamp added, a wall moved), unless the program set its own.
+    const stale = pendingOnly && this.exposures.length > 0 && this.exposures.every(e => e.card && e.solved && Math.abs(e.solved.exposure - this.arm.renderer.toneMappingExposure) < 1e-9);
+    if (this.exposures.length && (!pendingOnly || stale || this.exposures.some(e => !e.solved))) {
+      const spec = this.exposureSpec(), views = this.exposureViews();
+      let res = solveExposure(this.arm, this.meter, spec, views);
+      if (this.rigs[0]) res = relieveClipping(this.arm, this.meter, this.rigs[0], spec, views, res);
+      for (const e of this.exposures) e.solved = res;
+      this.skyLevel(res.exposure);
+      if (!stale) done.push('exposure');
+    }
+    return done;
+  }
+  /** What look.grade set, if the program did. */
+  graded: { saturation: number; contrast: number } | null = null;
+  /** Light and exposure once more, after the harness moved something: nothing else is searched again. */
+  settleLight(): void {
+    if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
+    for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
+    if (this.exposures.length && this.arm.cameras.size) { const res = solveExposure(this.arm, this.meter, this.exposureSpec(), this.exposureViews()); for (const e of this.exposures) e.solved = res; this.skyLevel(res.exposure); }
+  }
+  /** Whether exposure is the harness's to choose: the program declared no band of its own. */
+  ownExposure(): boolean { return this.exposures.length > 0 && this.exposures.every(e => e.card); }
+  /** Exposure so that a reading of the picture comes to `want`, at most a stop from where it stands. */
+  expose(want: number, read: () => number): void {
+    const r = this.arm.renderer, e0 = Math.log2(r.toneMappingExposure); let lo = e0 - 1, hi = e0 + 1; const set = (e: number) => { r.toneMappingExposure = 2 ** e; this.skyLevel(2 ** e); };
+    for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2; set(m); if (read() < want) lo = m; else hi = m; }
+    set((lo + hi) / 2); for (const e of this.exposures) if (e.solved) e.solved = { ...e.solved, exposure: r.toneMappingExposure };
+  }
+  /** The exposure the harness chose, brighter by so many stops (darker below 0). */
+  brighten(stops: number): void { const r = this.arm.renderer; r.toneMappingExposure *= 2 ** stops; this.skyLevel(r.toneMappingExposure); for (const e of this.exposures) if (e.solved) e.solved = { ...e.solved, exposure: r.toneMappingExposure }; }
+  /** The painted sky is a picture, not a lamp: it is drawn as bright as it was painted whatever exposure the ground asks
+   * for. (Dimmed with the rest, a clear day came out as dusk.) */
+  private skyLevel(exposure: number): void { if (this.outdoor && exposure > 0) { const level = Math.min(20, 1.1 / exposure); this.arm.scene.backgroundIntensity = level; hazeToSky(this.outdoor, level); } }
+  /** The key light's shadow, fitted to the scene from where the rig has just put the light. */
+  private rigShadows(rig: Rig): void {
+    if (!rig.shadows) return;
+    const box = sceneBox(this.arm);
+    if (!box.isEmpty()) castShadows(this.arm, rig.lights.key, box);
+  }
+  /** In an export: parameters, cameras, the rig and exposure take the values the harness solved. */
+  private applyFrozen(f: Frozen): string[] {
+    for (const p of this.params) if (typeof f.params[p.name] === 'number') { p.value = f.params[p.name]; p.apply(p.value); }
+    this.arm.scene.updateMatrixWorld(true); this.paramsSolved = true;
+    for (const spec of this.shots) {
+      const c = f.cameras[spec.name]; if (!c) continue;
+      poseCamera(spec.camera, c);
+      const position = spec.camera.position.clone(), aim = c.aim ? new THREE.Vector3(...c.aim) : position.clone().add(spec.camera.getWorldDirection(new THREE.Vector3()));
+      spec.solved = { az: 0, el: 0, distance: position.distanceTo(aim), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 0, evaluations: 0, problems: [], lines: [], cost: 0, position, aim };
+    }
+    for (const rig of this.rigs) {
+      const at = this.cameraFor(rig.shot, 'light.rig');
+      for (const o of [...this.arm.scene.children]) if (o.userData.armatureLook && (o as THREE.Light).isLight) this.arm.scene.remove(o);
+      placeRig(rig, at.camera, at.spec ? subjectOf(this.arm, at.spec) : [...meshesUnder([this.arm.scene])]); this.rigShadows(rig);
+      prepareRig(this.arm, rig);
+      rig.solved = { ratio: RATIOS[rig.contrast], fill: rig.lights.fill.intensity, lines: [], problems: [] };
+    }
+    this.arm.renderer.toneMapping = f.renderer.toneMapping as THREE.ToneMapping; this.arm.renderer.toneMappingExposure = f.renderer.exposure; this.skyLevel(f.renderer.exposure);
+    for (const e of this.exposures) e.solved = { exposure: f.renderer.exposure, meanLuminance: 0, clippedHigh: 0, clippedLow: 0, problems: [], lines: [] };
+    return [];
+  }
+
+  /** Every declared exposure applies to the one renderer: their bands are intersected. */
+  private exposureSpec(): ExposureSpec {
+    // A band the program declared is about its subject; the harness's own default (a grey card) steps aside for it.
+    const own = this.exposures.filter(e => !e.card), given = own.length ? own : this.exposures;
+    const band: [number, number] = [Math.max(...given.map(e => e.band[0])), Math.min(...given.map(e => e.band[1]))];
+    if (band[0] >= band[1] - 0.04) fail(`look.exposure: the declared bands do not overlap by 0.04 (${given.map(e => `${e.band[0]} to ${e.band[1]}`).join(', ')}); exposure is one setting for the scene`);
+    return { shot: this.exposures[0].shot, band, ...(this.exposures.every(e => e.card) ? { card: true } : {}) };
+  }
+  /** Each shot's subject; without shots, every object pixel of the named or first camera. */
+  private exposureViews(): ExposureView[] {
+    if (this.shots.length) return this.shots.map(spec => { const objs = subjectOf(this.arm, spec); return { name: spec.name, camera: spec.camera, subject: meshesUnder(objs), label: subjectLabel(objs) }; });
+    const at = this.cameraFor(this.exposures[0].shot, 'exposure');
+    return [{ name: at.name, camera: at.camera, subject: null, label: 'all objects' }];
+  }
+  private paramLines: string[] = [];
+
+  /** Every solver report line, in solve order, for the digest. */
+  reportLines(): string[] {
+    return [
+      ...(this.lastSolve?.lines ?? []), ...this.paramLines,
+      ...this.shots.flatMap(s => s.solved?.lines ?? [`SOLVE shot "${s.name}": not solved; call await solve()`]),
+      ...this.rigs.flatMap(r => r.solved?.lines ?? []), ...(this.exposures[0]?.solved?.lines ?? []),
+    ];
+  }
+
+  /** Shots and declared exposure as they stand now, for the frame gate. */
+  levelThreeProblems(): { msg: string; ids: string[] }[] {
+    const out: { msg: string; ids: string[] }[] = [];
+    const wider = (spec: ShotSpec) => (spec.lens > 18 ? ` Try a wider lens (lens: ${spec.lens > 24 ? 24 : 18}) or a lower fill.` : ' Try a lower fill.');
+    for (const spec of this.shots) {
+      const m = measureShot(this.arm, this.meter, spec);
+      if (m.edge > 1.0) out.push({ msg: `shot "${spec.name}": ${m.subject} runs off the frame (${((m.edge - 1) * 50).toFixed(0)}% past the edge). Lower fill, or solve() again after moving things.`, ids: [] });
+      // Only a subject that is too small fails; a larger one that fits whole is fine.
+      if (m.fill < 0.75 * spec.fill) out.push({ msg: `shot "${spec.name}": ${m.subject} spans ${m.fill.toFixed(2)} of the frame, under three quarters of the ${spec.fill.toFixed(2)} asked.${spec.solved ? ' Something keeps the camera from coming closer.' + wider(spec) : ' Call await solve() after the layout is final.'}`, ids: [] });
+      if (m.occlusion > 0.5) out.push({ msg: `shot "${spec.name}": ${m.subject} is ${(m.occlusion * 100).toFixed(0)}% hidden. ${spec.solved?.occluders.length ? `Move ${spec.solved.occluders[0].id}, hide it, or choose another framing.` : 'Move what is in front of it.'}${wider(spec)}`, ids: spec.solved?.occluders.slice(0, 2).map(o => o.id) ?? [] });
+    }
+    // Only a band the program asked for can fail: the default is the harness's own business.
+    if (this.exposures.length && !this.exposureSpec().card) {
+      const spec = this.exposureSpec(), [lo, hi] = spec.band;
+      this.meter.refresh();
+      for (const v of this.exposureViews()) {
+        const st = this.meter.exposureOn(v.camera, 256, v.subject);
+        if (st.meanLuminance < lo || st.meanLuminance > hi) out.push({ msg: `exposure on "${v.name}": ${v.label} reads mean luminance ${st.meanLuminance.toFixed(2)}, outside the band ${lo.toFixed(2)} to ${hi.toFixed(2)}. ${cap(this.exposures[0].solved?.problems[0] ?? 'call await solve() after the lights are final.')}`, ids: [] });
+      }
+    }
+    return out;
+  }
+
+  /** Probe: metric values across one parameter's values (the parameter is restored). */
+  sweep = (name: string, values: number[], metrics: MetricSpec[]) => sweep(this.arm, this.meter, this.params, name, values, metrics);
+}
+
+/** What an export replays: parameter values, every camera, every light and the renderer's tone
+ * settings, as they stand after the program has run and everything is solved. */
+export function freezeState(arm: Arm, physics: boolean): Frozen {
+  const kit = arm.usedKit(), v = (p: THREE.Vector3) => [p.x, p.y, p.z];
+  const cameras: Frozen['cameras'] = {};
+  for (const [name, e] of arm.cameras) {
+    const c = e.camera as THREE.PerspectiveCamera, shot = kit?.shots.find(s => s.name === name);
+    cameras[name] = { position: v(c.position), quaternion: c.quaternion.toArray(), fov: c.fov, near: c.near, far: c.far, zoom: c.zoom, aim: shot?.solved ? v(shot.solved.aim) : undefined };
+  }
+  const lights: Frozen['lights'] = [];
+  arm.scene.traverse(o => {
+    const l = o as THREE.DirectionalLight & THREE.HemisphereLight; if (!l.isLight) return;
+    lights.push({ intensity: l.intensity, color: l.color.getHex(), position: v(l.position), target: l.target ? v(l.target.position) : undefined, ground: l.groundColor ? l.groundColor.getHex() : undefined });
+  });
+  return { assets: [...arm.assets], reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, ...(kit?.graded ? { grade: kit.graded } : {}) };
+}
+
+/** Surface area: a shape of separate blades that was thinned has lost blades, not detail. */
+function areaOf(g: THREE.BufferGeometry): number { const p = g.getAttribute('position'), n = g.index ? g.index.count : p.count, at = (i: number) => (g.index ? g.index.getX(i) : i), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let s = 0; for (let i = 0; i + 2 < n; i += 3) { a.fromBufferAttribute(p, at(i)); b.fromBufferAttribute(p, at(i + 1)).sub(a); c.fromBufferAttribute(p, at(i + 2)).sub(a); s += b.cross(c).length() / 2; } return s; }
+/** Put a camera where a frozen record says. */
+export function poseCamera(camera: THREE.Camera, c: Frozen['cameras'][string]): void {
+  camera.position.fromArray(c.position); camera.quaternion.fromArray(c.quaternion);
+  const pc = camera as THREE.PerspectiveCamera;
+  if (c.fov !== undefined && pc.isPerspectiveCamera) pc.fov = c.fov;
+  if (c.near !== undefined) pc.near = c.near; if (c.far !== undefined) pc.far = c.far; if (c.zoom !== undefined) pc.zoom = c.zoom;
+  pc.updateProjectionMatrix?.(); camera.updateMatrixWorld(true);
+}
+
+const FRAMES = /^(world|camera:[a-z0-9][a-z0-9._~-]*)$/;
+function makeRelations(kit: Kit) {
+  // Objects need names: relations, reports and the relations gate refer to them by name.
+  const obj = (o: unknown, role: string, kind: string): THREE.Object3D => (o instanceof THREE.Object3D ? (o.name.trim() ? o : fail(`rel.${kind}: ${role} has no name; set object.name first`)) : fail(`rel.${kind}: ${role} must be a part or an assembly, got ${typeof o}`));
+  // A camera frame is checked when declared: it must be registered and not look straight down.
+  const frame = (kind: string, f: unknown): string => {
+    if (typeof f !== 'string') return fail(`rel.${kind} needs a frame: { frame: 'world' } or { frame: 'camera:hero' } (directions always name their frame)`);
+    if (!FRAMES.test(f)) return fail(`rel.${kind}: unknown frame "${f}"; use 'world' or 'camera:<name>'`);
+    if (f !== 'world') {
+      const name = f.slice('camera:'.length), cam = kit.arm.cameras.get(name)?.camera;
+      if (!cam) fail(`rel.${kind}: no camera named ${name} is registered; register it with arm.camera before declaring relations in its frame`);
+      cam!.updateMatrixWorld(true);
+      if (cam!.getWorldDirection(new THREE.Vector3()).setY(0).length() < 1e-3) fail(`rel.${kind}: camera ${name} looks straight down or up, so left, right, in front and behind are undefined in its frame; use frame 'world'`);
+    }
+    return f;
+  };
+  const add = (r: Relation) => { if (!kit.arm.hands) fail(`rel.${r.kind} is not available in this run: place parts yourself (attach and positions)`); kit.relations.push(r); return r; };
+  const two = (kind: Relation['kind']) => (a: THREE.Object3D, b: THREE.Object3D, opts?: Record<string, unknown>) => {
+    only(`rel.${kind}`, opts, []);
+    return add({ kind, a: obj(a, 'the first object', kind), b: obj(b, 'the second object', kind), opts: {} });
+  };
+  const directional = (kind: Relation['kind']) => (a: THREE.Object3D, b: THREE.Object3D, opts: { frame?: string; gap?: number } = {}) => {
+    only(`rel.${kind}`, opts, ['frame', 'gap']);
+    const o: Record<string, unknown> = { frame: frame(kind, opts?.frame) }; if (opts.gap !== undefined) o.gap = num(opts.gap, `${kind} gap`);
+    return add({ kind, a: obj(a, 'the first object', kind), b: obj(b, 'the second object', kind), opts: o });
+  };
+  return {
+    on: two('on'),
+    against: two('against'),
+    near: (a: THREE.Object3D, b: THREE.Object3D, opts: { max?: number } = {}) => {
+      only('rel.near', opts, ['max']);
+      return add({ kind: 'near', a: obj(a, 'the first object', 'near'), b: obj(b, 'the second object', 'near'), opts: { max: opts.max === undefined ? 0.5 : pos(opts.max, 'near max') } });
+    },
+    far: (a: THREE.Object3D, b: THREE.Object3D, opts: { min?: number } = {}) => {
+      only('rel.far', opts, ['min']);
+      return add({ kind: 'far', a: obj(a, 'the first object', 'far'), b: obj(b, 'the second object', 'far'), opts: { min: opts.min === undefined ? 1 : pos(opts.min, 'far min') } });
+    },
+    facing: two('facing'),
+    aligned: (a: THREE.Object3D, b: THREE.Object3D, opts: { axis?: 'x' | 'z' | 'yaw' } = {}) => {
+      only('rel.aligned', opts, ['axis']);
+      const axis = opts.axis ?? 'yaw'; if (!['x', 'z', 'yaw'].includes(axis)) fail(`rel.aligned: axis must be 'x', 'z' or 'yaw', got "${axis}"`);
+      return add({ kind: 'aligned', a: obj(a, 'the first object', 'aligned'), b: obj(b, 'the second object', 'aligned'), opts: { axis } });
+    },
+    leftOf: directional('leftOf'), rightOf: directional('rightOf'), inFrontOf: directional('inFrontOf'), behind: directional('behind'),
+    inside: two('inside'),
+    evenly: (items: THREE.Object3D[], opts: { along?: 'x' | 'z' } = {}) => {
+      if (!Array.isArray(items) || items.length < 3) fail('rel.evenly needs at least three objects');
+      only('rel.evenly', opts, ['along']);
+      const along = opts.along ?? 'x'; if (along !== 'x' && along !== 'z') fail(`rel.evenly: along must be 'x' or 'z', got "${along}"`);
+      return add({ kind: 'evenly', a: obj(items[0], 'each object', 'evenly'), items: items.map(i => obj(i, 'each object', 'evenly')), opts: { along } });
+    },
+    symmetric: (a: THREE.Object3D, b: THREE.Object3D, opts: { about?: THREE.Object3D; axis?: 'x' | 'z' } = {}) => {
+      only('rel.symmetric', opts, ['about', 'axis']);
+      const axis = opts.axis ?? 'x'; if (axis !== 'x' && axis !== 'z') fail(`rel.symmetric: axis must be 'x' or 'z', got "${axis}"`);
+      return add({ kind: 'symmetric', a: obj(a, 'the first object', 'symmetric'), b: obj(b, 'the second object', 'symmetric'), c: obj(opts.about, 'about', 'symmetric'), opts: { axis } });
+    },
+    clear: (a: THREE.Object3D, opts: { front?: number; back?: number; left?: number; right?: number } = {}) => {
+      const sides = Object.entries(opts ?? {}); if (!sides.length) fail('rel.clear needs at least one side: { front, back, left, right } in metres');
+      for (const [k, v] of sides) { if (!['front', 'back', 'left', 'right'].includes(k)) fail(`rel.clear: unknown side "${k}"`); pos(v, `clear ${k}`); }
+      return add({ kind: 'clear', a: obj(a, 'the object', 'clear'), opts });
+    },
+    visibleFrom: (a: THREE.Object3D, camera: string) => {
+      if (typeof camera !== 'string') fail('rel.visibleFrom(a, cameraName): name a registered camera');
+      if (!kit.arm.cameras.has(camera)) fail(`rel.visibleFrom: no camera named ${camera} is registered; register it with arm.camera first`);
+      return add({ kind: 'visibleFrom', a: obj(a, 'the object', 'visibleFrom'), opts: { camera } });
+    },
+  };
+}
+
+/** How bright a grey card stands at each time of day: night is dark, and a sunny noon is brighter than a room. */
+const BY_TIME: Record<string, [number, number]> = { day: [0.46, 0.6], morning: [0.44, 0.58], golden: [0.4, 0.54], overcast: [0.42, 0.56], dusk: [0.24, 0.36], night: [0.1, 0.2] };
+/** Look presets: renderer tone mapping and exposure, a background, and a named light rig. */
+const LOOKS: Record<string, { tone: THREE.ToneMapping; exposure: number; background: number; hemi: [number, number, number]; key: [number, number, [number, number, number]]; fill?: [number, number, [number, number, number]] }> = {
+  'studio-soft': { tone: THREE.AgXToneMapping, exposure: 1.0, background: 0xe9e9ec, hemi: [0xffffff, 0x9a9a9a, 1.4], key: [0xffffff, 2.2, [3, 5, 4]], fill: [0xdfe8ff, 0.8, [-4, 3, 2]] },
+  'studio-hard': { tone: THREE.AgXToneMapping, exposure: 1.0, background: 0x2a2a2e, hemi: [0xffffff, 0x404040, 0.6], key: [0xffffff, 3.5, [4, 6, 2]] },
+  daylight: { tone: THREE.AgXToneMapping, exposure: 1.0, background: 0xbcd6ef, hemi: [0xcfe6ff, 0x7a6a55, 1.6], key: [0xfff2dd, 3.0, [6, 10, 4]] },
+  overcast: { tone: THREE.AgXToneMapping, exposure: 1.1, background: 0xc8ccd0, hemi: [0xf0f2f5, 0x8a8a8a, 2.2], key: [0xffffff, 0.8, [2, 8, 3]] },
+  sunset: { tone: THREE.AgXToneMapping, exposure: 1.0, background: 0xf0b48a, hemi: [0xffd2a8, 0x5a4a60, 1.2], key: [0xffa560, 3.0, [-8, 2.5, 3]] },
+  night: { tone: THREE.AgXToneMapping, exposure: 1.2, background: 0x0b0f1a, hemi: [0x5a6a9a, 0x101018, 0.6], key: [0xbfd0ff, 1.2, [-3, 6, -2]] },
+};
+function applyLook(arm: Arm, name: string): void {
+  const l = LOOKS[name] ?? fail(`unknown look preset "${name}"; use one of ${Object.keys(LOOKS).join(', ')}`);
+  arm.renderer.toneMapping = l.tone; arm.renderer.toneMappingExposure = l.exposure;
+  arm.scene.background = new THREE.Color(l.background);
+  for (const o of [...arm.scene.children]) if (o.userData.armatureLook) arm.scene.remove(o);
+  const add = (light: THREE.Light) => { light.userData.armatureLook = true; light.name = `look-${light.type.toLowerCase()}`; arm.scene.add(light); };
+  add(new THREE.HemisphereLight(l.hemi[0], l.hemi[1], l.hemi[2]));
+  const key = new THREE.DirectionalLight(l.key[0], l.key[1]); key.position.set(...l.key[2]); add(key);
+  if (l.fill) { const f = new THREE.DirectionalLight(l.fill[0], l.fill[1]); f.position.set(...l.fill[2]); add(f); }
+}

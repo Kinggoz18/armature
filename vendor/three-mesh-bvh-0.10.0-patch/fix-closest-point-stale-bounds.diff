@@ -1,0 +1,72 @@
+diff -ru .orig/closestPointToGeometry.generated.js three-mesh-bvh-0.10.0/closestPointToGeometry.generated.js
+--- .orig/closestPointToGeometry.generated.js	2026-12-05 22:36:31
++++ three-mesh-bvh-0.10.0/closestPointToGeometry.generated.js	2026-12-05 22:36:31
+@@ -91,7 +91,19 @@
+ 
+ 			},
+ 
+-			intersectsRange: ( offset, count ) => {
++			intersectsRange: ( offset, count, contained, depth, nodeIndex, box ) => {
++
++				// Set the pruning box for this range here. When the root node is itself a
++				// leaf, intersectsBounds never runs and obb2 would keep a stale box from an
++				// earlier query, pruning away the true closest triangles.
++				if ( box ) {
++
++					obb2.min.copy( box.min );
++					obb2.max.copy( box.max );
++					obb2.needsUpdate = true;
++
++				}
++
+ 
+ 				if ( otherGeometry.boundsTree ) {
+ 
+diff -ru .orig/closestPointToGeometry.template.js three-mesh-bvh-0.10.0/closestPointToGeometry.template.js
+--- .orig/closestPointToGeometry.template.js	2026-12-05 22:36:31
++++ three-mesh-bvh-0.10.0/closestPointToGeometry.template.js	2026-12-05 22:36:31
+@@ -87,7 +87,19 @@
+ 
+ 			},
+ 
+-			intersectsRange: ( offset, count ) => {
++			intersectsRange: ( offset, count, contained, depth, nodeIndex, box ) => {
++
++				// Set the pruning box for this range here. When the root node is itself a
++				// leaf, intersectsBounds never runs and obb2 would keep a stale box from an
++				// earlier query, pruning away the true closest triangles.
++				if ( box ) {
++
++					obb2.min.copy( box.min );
++					obb2.max.copy( box.max );
++					obb2.needsUpdate = true;
++
++				}
++
+ 
+ 				if ( otherGeometry.boundsTree ) {
+ 
+diff -ru .orig/closestPointToGeometry_indirect.generated.js three-mesh-bvh-0.10.0/closestPointToGeometry_indirect.generated.js
+--- .orig/closestPointToGeometry_indirect.generated.js	2026-12-05 22:36:31
++++ three-mesh-bvh-0.10.0/closestPointToGeometry_indirect.generated.js	2026-12-05 22:36:31
+@@ -91,7 +91,19 @@
+ 
+ 			},
+ 
+-			intersectsRange: ( offset, count ) => {
++			intersectsRange: ( offset, count, contained, depth, nodeIndex, box ) => {
++
++				// Set the pruning box for this range here. When the root node is itself a
++				// leaf, intersectsBounds never runs and obb2 would keep a stale box from an
++				// earlier query, pruning away the true closest triangles.
++				if ( box ) {
++
++					obb2.min.copy( box.min );
++					obb2.max.copy( box.max );
++					obb2.needsUpdate = true;
++
++				}
++
+ 
+ 				if ( otherGeometry.boundsTree ) {
+ 

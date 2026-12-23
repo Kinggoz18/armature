@@ -1,0 +1,255 @@
+// Solved shots: the program names a subject, a framing and a fill;
+// the harness searches the camera's direction and distance against measured terms.
+import * as THREE from 'three';
+import type { Arm } from './arm.ts';
+import { Meter, meshesUnder, silhouettePoints, defaultSubject } from './meter.ts';
+import { minimizeBox, bisect, rng } from '../shared/optim.ts';
+import { bodies, inside, isBackdropMesh, normaliseId, type Body } from './sense.ts';
+
+export type Framing = 'front' | 'three-quarter' | 'side' | 'back' | 'high' | 'low' | 'top';
+type Span = [number, number];
+/** Preferred and allowed angles in degrees: azimuth about the subject's front (+Z), positive towards
+ * its +X side; elevation above the horizontal through the aim point. Mirrored framings are searched
+ * on both sides. Guesses from common photographic practice. */
+export const FRAMINGS: Record<Framing, { pref: { az: Span; el: Span }; hard: { az: Span; el: Span }; mirror: boolean }> = {
+  front: { pref: { az: [-10, 10], el: [5, 20] }, hard: { az: [-35, 35], el: [-5, 40] }, mirror: false },
+  'three-quarter': { pref: { az: [30, 55], el: [10, 30] }, hard: { az: [15, 75], el: [0, 50] }, mirror: true },
+  side: { pref: { az: [80, 100], el: [5, 20] }, hard: { az: [60, 120], el: [-5, 40] }, mirror: true },
+  back: { pref: { az: [170, 190], el: [5, 25] }, hard: { az: [145, 215], el: [-5, 45] }, mirror: false },
+  high: { pref: { az: [25, 60], el: [40, 60] }, hard: { az: [0, 90], el: [30, 75] }, mirror: true },
+  low: { pref: { az: [20, 50], el: [-15, 0] }, hard: { az: [0, 80], el: [-30, 5] }, mirror: true },
+  // Seen from above, the subject's front faces the bottom of the frame unless something is in the way.
+  top: { pref: { az: [0, 0], el: [80, 88] }, hard: { az: [-180, 180], el: [65, 89] }, mirror: false },
+};
+/** The framing's angles, or the ones the program asked for in their place. */
+function framingOf(spec: ShotSpec): (typeof FRAMINGS)[Framing] {
+  const f = FRAMINGS[spec.framing], a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
+  const near = (v: number | undefined, d: number, was: Span): Span => (v === undefined ? was : [v - d, v + d]);
+  return { pref: { az: near(a.side, 1, f.pref.az), el: near(a.height, 1, f.pref.el) }, hard: { az: near(a.side, 6, f.hard.az), el: near(a.height, 4, f.hard.el) }, mirror: a.side === undefined && f.mirror };
+}
+/** Vertical field of view for a full-frame equivalent focal length (24 mm sensor height). */
+export const fovFor = (lens: number) => THREE.MathUtils.radToDeg(2 * Math.atan(12 / lens));
+const SEARCH_PX = 96, REPORT_PX = 256, CLEARANCE = 0.05;
+const v3 = (p: THREE.Vector3) => `${p.x.toFixed(3)}, ${p.y.toFixed(3)}, ${p.z.toFixed(3)}`;
+const deg = THREE.MathUtils.degToRad;
+
+export interface ShotSpec {
+  name: string; camera: THREE.PerspectiveCamera; subject: (THREE.Object3D | string)[] | null;
+  framing: Framing; fill: number; lens: number; solved?: ShotResult;
+  /** Which of the subject's own axes is its front (default +z); a model often builds facing -Z,
+   * the way three.js cameras look. */
+  front: Axis;
+  /** The direction the program asked for, in degrees: side round from the subject's front towards its +X, height above level. */
+  from?: { side?: number; height?: number };
+}
+export type Axis = '+x' | '-x' | '+z' | '-z';
+export interface ShotResult {
+  az: number; el: number; distance: number; fill: number; coverage: number; occlusion: number;
+  occluders: { id: string; share: number }[]; cropped: number; clearance: number; evaluations: number;
+  problems: string[]; lines: string[]; cost: number; position: THREE.Vector3; aim: THREE.Vector3;
+}
+/** Extra terms from the rest of the program: visible claims and objectives on this camera, and
+ * relations drawn in its frame. Each returns a cost of 0 when satisfied. */
+export interface ShotTerms {
+  soft: { label: string; cost: (m: { counts: Map<THREE.Object3D, number>; pixels: number; camera: THREE.Camera }) => number }[];
+  /** Must hold. `unmet` says, on the final camera, why it does not (null when it holds). */
+  hard: { label: string; cost: (m: { counts: Map<THREE.Object3D, number>; pixels: number; camera: THREE.Camera }) => number; unmet?: (m: { counts: Map<THREE.Object3D, number>; pixels: number; camera: THREE.Camera }) => string | null }[];
+}
+
+export function resolveObjects(arm: Arm, list: (THREE.Object3D | string)[], what: string): THREE.Object3D[] {
+  return list.map(t => {
+    if (t instanceof THREE.Object3D) return t;
+    const id = normaliseId(String(t)); let hit: THREE.Object3D | undefined;
+    arm.scene.traverse(o => { if (!hit && o.name === id) hit = o; });
+    if (!hit) throw new Error(`${what}: no object named "${id}"`);
+    return hit;
+  });
+}
+export function subjectOf(arm: Arm, spec: ShotSpec): THREE.Object3D[] { return spec.subject ? resolveObjects(arm, spec.subject, `shot "${spec.name}" subject`) : defaultSubject(arm); }
+export const subjectLabel = (objs: THREE.Object3D[]) => (objs.length === 1 ? objs[0].name || 'the subject' : objs.length <= 3 ? objs.map(o => o.name || '?').join(' + ') : `${objs.length} objects`);
+
+/** The subject's front: the given axis of its own frame when it is one object, else that world axis.
+ * Flattened to the ground. */
+function frontOf(objs: THREE.Object3D[], axis: Axis = '+z'): THREE.Vector3 {
+  const local = new THREE.Vector3(axis[1] === 'x' ? 1 : 0, 0, axis[1] === 'z' ? 1 : 0).multiplyScalar(axis[0] === '-' ? -1 : 1);
+  const f = objs.length === 1 ? local.transformDirection(objs[0].matrixWorld) : local;
+  f.y = 0; return f.lengthSq() < 1e-6 ? new THREE.Vector3(0, 0, 1) : f.normalize();
+}
+
+/** Projects a cloud of points for a camera at `eye` looking at `aim` (as Object3D.lookAt does). */
+class Projector {
+  readonly xs: Float64Array; readonly ys: Float64Array; readonly zs: Float64Array;
+  constructor(points: THREE.Vector3[]) { this.xs = new Float64Array(points.map(p => p.x)); this.ys = new Float64Array(points.map(p => p.y)); this.zs = new Float64Array(points.map(p => p.z)); }
+  /** Normalised device box of the points, or null when any point is behind the near plane. */
+  box(eye: THREE.Vector3, aim: THREE.Vector3, t: number) {
+    const z = eye.clone().sub(aim).normalize(), x = new THREE.Vector3(0, 1, 0).cross(z);
+    if (x.lengthSq() < 1e-12) x.set(1, 0, 0); x.normalize();
+    const y = z.clone().cross(x);
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (let i = 0; i < this.xs.length; i++) {
+      const qx = this.xs[i] - eye.x, qy = this.ys[i] - eye.y, qz = this.zs[i] - eye.z;
+      const depth = -(qx * z.x + qy * z.y + qz * z.z); if (depth < 1e-3) return null;
+      const u = (qx * x.x + qy * x.y + qz * x.z) / (depth * t), v = (qx * y.x + qy * y.y + qz * y.z) / (depth * t);
+      if (u < minX) minX = u; if (u > maxX) maxX = u; if (v < minY) minY = v; if (v > maxY) maxY = v;
+    }
+    return { fill: Math.max((maxX - minX) / 2, (maxY - minY) / 2), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, edge: Math.max(-minX, maxX, -minY, maxY), x, y };
+  }
+}
+
+function direction(front: THREE.Vector3, az: number, el: number): THREE.Vector3 {
+  const h = Math.atan2(front.x, front.z) + deg(az), e = deg(el);
+  return new THREE.Vector3(Math.sin(h) * Math.cos(e), Math.sin(e), Math.cos(h) * Math.cos(e));
+}
+
+/** Place the camera along `dir` from the subject so that it fills `fill` of the frame, centred.
+ * Distance by bisection on the projected points; aim moved to centre them (no renders). */
+function frame(P: Projector, centre: THREE.Vector3, radius: number, dir: THREE.Vector3, fill: number, t: number) {
+  const aim = centre.clone(), eye = new THREE.Vector3();
+  let d = radius / Math.max(0.05, Math.sin(Math.atan(t)));
+  for (let k = 0; k < 3; k++) {
+    // On the log of the distance: 26 halvings of a 1:20,000 range leave under 0.02% error.
+    d = Math.exp(bisect(ld => { const b = P.box(eye.copy(aim).addScaledVector(dir, Math.exp(ld)), aim, t); return b ? b.fill : 1e9; }, fill, Math.log(radius * 0.02), Math.log(radius * 400 + 1), false, 26));
+    const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t);
+    if (!b || (Math.abs(b.cx) < 0.003 && Math.abs(b.cy) < 0.003)) break;
+    aim.addScaledVector(b.x, b.cx * t * d).addScaledVector(b.y, b.cy * t * d);
+  }
+  const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t);
+  return { aim, eye: eye.clone(), d, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity };
+}
+
+/** Closest surface to a point, and whether it is inside a closed solid. */
+function clearance(solids: Body[], p: THREE.Vector3): { distance: number; inside: string | null } {
+  let best = Infinity; const target = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 } as never as { point: THREE.Vector3 };
+  const local = new THREE.Vector3(), inv = new THREE.Matrix4();
+  for (const b of solids) {
+    if (b.box.distanceToPoint(p) >= best) continue;
+    inv.copy(b.matrix).invert(); local.copy(p).applyMatrix4(inv);
+    const hit = b.bvh.closestPointToPoint(local, target as never) as { point: THREE.Vector3 } | null;
+    if (hit) best = Math.min(best, hit.point.clone().applyMatrix4(b.matrix).distanceTo(p));
+  }
+  for (const b of solids) if (b.box.containsPoint(p) && inside(b, p)) return { distance: best, inside: b.id };
+  return { distance: best, inside: null };
+}
+
+/** The camera a model types without the solver: the auto camera's world direction, aimed at the
+ * subject's box centre, at the distance where its bounding sphere fits the field of view. */
+export function defaultPose(camera: THREE.PerspectiveCamera, subject: THREE.Object3D[], lens: number): void {
+  const pts = silhouettePoints(meshesUnder(subject));
+  const box = new THREE.Box3().setFromPoints(pts.length ? pts : [new THREE.Vector3()]), c = box.getCenter(new THREE.Vector3());
+  const r = Math.max(0.01, ...pts.map(p => p.distanceTo(c)));
+  camera.fov = fovFor(lens); camera.aspect = 1;
+  const d = r / Math.sin(deg(camera.fov / 2));
+  camera.position.copy(c).add(new THREE.Vector3(1, 0.7, 1.2).normalize().multiplyScalar(d));
+  camera.near = Math.max(0.01, r / 100); camera.far = d + r * 20;
+  camera.up.set(0, 1, 0); camera.lookAt(c); camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
+}
+
+/** The aimed rule at the asked fill (review, question 2): the fixed default's world direction,
+ * aimed at the subject, at the distance that gives the shot's fill, centred. No search. */
+export function aimedAtFill(camera: THREE.PerspectiveCamera, subject: THREE.Object3D[], lens: number, fill: number): void {
+  const pts = silhouettePoints(meshesUnder(subject), 1500), P = new Projector(pts);
+  const box = new THREE.Box3().setFromPoints(pts.length ? pts : [new THREE.Vector3()]), c = box.getCenter(new THREE.Vector3());
+  const r = Math.max(0.005, ...pts.map(p => p.distanceTo(c)));
+  camera.fov = fovFor(lens); camera.aspect = 1;
+  const f = frame(P, c, r, new THREE.Vector3(1, 0.7, 1.2).normalize(), fill, Math.tan(deg(camera.fov / 2)));
+  camera.position.copy(f.eye); camera.near = Math.max(0.01, 0.25 * f.d); camera.far = f.d * 20 + r * 20;
+  camera.up.set(0, 1, 0); camera.lookAt(f.aim); camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
+}
+
+export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTerms, budget: number, search: 'cmaes' | 'random' = 'cmaes'): ShotResult {
+  const cam = spec.camera, objs = subjectOf(arm, spec), subject = meshesUnder(objs);
+  if (!subject.size) throw new Error(`shot "${spec.name}": the subject has no visible mesh`);
+  arm.scene.updateMatrixWorld(true);
+  meter.refresh();
+  const points = silhouettePoints(subject, 1500), P = new Projector(points);
+  const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
+  const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
+  const front = frontOf(objs, spec.front), F = framingOf(spec), t = Math.tan(deg(fovFor(spec.lens) / 2));
+  // A camera keeps 5 cm from every surface, or the subject's radius if that is smaller (a ring).
+  const room = Math.min(CLEARANCE, radius);
+  const all: THREE.Mesh[] = []; arm.scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !isBackdropMesh(o)) all.push(o as THREE.Mesh); });
+  const solids = bodies(all).filter(b => b.finite);
+  const ground = arm.stageOptions.ground !== false;
+  cam.fov = fovFor(spec.lens); cam.aspect = 1; cam.near = 0.01; cam.far = Math.max(100, radius * 400); cam.updateProjectionMatrix();
+
+  const outside = (v: number, [lo, hi]: Span) => (v < lo ? lo - v : v > hi ? v - hi : 0);
+  const unpack = (x: number[], side: number) => {
+    const az = F.hard.az[0] + x[0] * (F.hard.az[1] - F.hard.az[0]);
+    return { az: side * az, rawAz: az, el: F.hard.el[0] + x[1] * (F.hard.el[1] - F.hard.el[0]), s: 0.7 + 0.6 * x[2] };
+  };
+  const place = (az: number, el: number, s: number) => {
+    const f = frame(P, centre, radius, direction(front, az, el), spec.fill * s, t);
+    cam.position.copy(f.eye); cam.up.set(0, 1, 0); cam.lookAt(f.aim); cam.updateMatrixWorld(true);
+    return f;
+  };
+  let evaluations = 0;
+  const cost = (az: number, rawAz: number, el: number, s: number, px: number) => {
+    evaluations++;
+    const f = place(az, el, s);
+    const c = clearance(solids, f.eye);
+    const v = meter.view(cam, subject, px), counts = meter.counts(v.ids), m = { counts, pixels: px * px, camera: cam };
+    const hard = (c.inside ? 10 + 1 : 0) + (c.distance < room ? 10 + 100 * (room - c.distance) : 0)
+      + (ground && f.eye.y < room ? 10 + 100 * (room - f.eye.y) : 0)
+      + (f.edge > 0.97 ? 10 + 100 * (f.edge - 0.97) : 0)
+      + terms.hard.reduce((a, h) => { const x = h.cost(m); return a + (x > 0 ? 10 + 100 * x : 0); }, 0);
+    const pref = (outside(rawAz, F.pref.az) / 15) ** 2 + (outside(el, F.pref.el) / 15) ** 2;
+    const soft = terms.soft.reduce((a, s2) => a + s2.cost(m), 0);
+    return { total: Math.abs(f.fill / spec.fill - 1) + 2 * v.occlusion + 0.3 * pref + soft + hard, f, v, c, m };
+  };
+  const sides = F.mirror ? [1, -1] : [1];
+  const start = [F.hard.az[1] === F.hard.az[0] ? 0.5 : ((F.pref.az[0] + F.pref.az[1]) / 2 - F.hard.az[0]) / (F.hard.az[1] - F.hard.az[0]), ((F.pref.el[0] + F.pref.el[1]) / 2 - F.hard.el[0]) / (F.hard.el[1] - F.hard.el[0]), 0.5];
+  let best: { x: number[]; side: number; f: number } | null = null;
+  sides.forEach((side, k) => {
+    const f = (x: number[]) => { const u = unpack(x, side); return cost(u.az, u.rawAz, u.el, u.s, SEARCH_PX).total; };
+    const n = Math.floor(budget / sides.length), seed = arm.seed * 977 + k * 31 + spec.name.length;
+    // 'random' is the comparison search for the acceptance report: as many uniform samples.
+    const r = search === 'random' ? (() => { const R = rng(seed); let bx = start, bf = f(start); for (let i = 1; i < n; i++) { const x = [R(), R(), R()], v = f(x); if (v < bf) { bf = v; bx = x; } } return { x: bx, best: bf }; })()
+      : minimizeBox(f, start, { maxEvals: n, seed, sigma: 0.3 });
+    if (!best || r.best < best.f - 1e-12) best = { x: r.x, side, f: r.best };
+  });
+  const b = best!, u = unpack(b.x, b.side);
+  const fin = cost(u.az, u.rawAz, u.el, u.s, REPORT_PX); evaluations--;
+  // Near and far: clear of the nearest surface, and past the farthest point of the scene.
+  const sceneBox = new THREE.Box3(); for (const s of solids) sceneBox.union(s.box);
+  // What is behind the scene has to be drawn too: a range of hills declared a backdrop was cut off here.
+  arm.scene.traverse(o => { if ((o as THREE.Mesh).isMesh && isBackdropMesh(o) && o.visible) sceneBox.expandByObject(o); });
+  let far = 0; if (!sceneBox.isEmpty()) for (const x of [sceneBox.min.x, sceneBox.max.x]) for (const y of [sceneBox.min.y, sceneBox.max.y]) for (const z of [sceneBox.min.z, sceneBox.max.z]) far = Math.max(far, fin.f.eye.distanceTo(new THREE.Vector3(x, y, z)));
+  cam.near = Math.max(0.01, Math.min(0.5 * fin.c.distance, 0.25 * fin.f.d)); cam.far = Math.max(far * 1.5 + 1, fin.f.d * 4);
+  cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+
+  const occluders = [...fin.v.occluders.entries()].sort((a, b2) => b2[1] - a[1]).slice(0, 3).map(([m, n]) => ({ id: m.name || m.type, share: fin.v.projected ? n / fin.v.projected : 0 }));
+  const problems: string[] = [];
+  const name = subjectLabel(objs);
+  if (fin.c.inside) problems.push(`the camera is inside ${fin.c.inside}`);
+  else if (fin.c.distance < room) problems.push(`the camera is ${(fin.c.distance * 1000).toFixed(0)} mm from a surface; give it room`);
+  // A wider lens is the usual way out of a tight interior (an 18 mm lens solved a
+  // closed room that hid the sofa from 35 mm).
+  const wider = spec.lens > 18 ? `; try a wider lens (lens: ${spec.lens > 24 ? 24 : 18}) or a lower fill` : '; try a lower fill';
+  if (fin.f.edge > 1.0) problems.push(`${name} runs off the frame; lower fill`);
+  // Only a subject that is too small is a problem; larger and whole is noted.
+  if (fin.f.fill < 0.75 * spec.fill) problems.push(`${name} fills ${fin.f.fill.toFixed(2)} of the frame, under three quarters of ${spec.fill.toFixed(2)}; something keeps the camera from coming closer${wider}`);
+  if (fin.v.occlusion > 0.5) problems.push(`${name} is ${(fin.v.occlusion * 100).toFixed(0)}% hidden${occluders.length ? ` by ${occluders.map(o => o.id).join(', ')}` : ''} from every angle tried; move or hide the occluder, or choose another framing${wider}`);
+  for (const h of terms.hard) { const why = h.unmet ? h.unmet(fin.m) : h.cost(fin.m) > 0 ? `${h.label} is unmet from the solved camera` : null; if (why) problems.push(why); }
+  const notes = fin.f.fill > 1.25 * spec.fill && fin.f.edge <= 1.0 ? [` NOTE ${name} fills ${fin.f.fill.toFixed(2)}, more than the ${spec.fill.toFixed(2)} asked, and fits whole: the camera could not stand farther back`] : [];
+  const left: Record<Axis, [string, string]> = { '+z': ['+X', '-X'], '-z': ['-X', '+X'], '+x': ['-Z', '+Z'], '-x': ['+Z', '-Z'] };
+  const side = u.az === 0 ? '' : ` towards its ${left[spec.front][u.az > 0 ? 0 : 1]} side`;
+  const lines = [
+    `SOLVE shot "${spec.name}" (${spec.framing}, fill ${spec.fill.toFixed(2)}, ${spec.lens} mm) on ${name}: ${problems.length ? 'UNMET' : 'MET'}${terms.hard.length ? ` with ${terms.hard.map(h => h.label).join(', ')}` : ''} · ${evaluations} evaluations`,
+    ` camera at ${v3(fin.f.eye)} aiming at ${v3(fin.f.aim)}, vertical field of view ${fovFor(spec.lens).toFixed(1)} deg`,
+    ` camera ${Math.abs(u.az).toFixed(0)} deg round from ${name}'s front (its ${spec.front.toUpperCase()})${side}, ${u.el.toFixed(0)} deg ${u.el >= 0 ? 'above' : 'below'} its centre, ${fin.f.d.toFixed(2)} m away · fills ${fin.f.fill.toFixed(2)} · ${(fin.v.occlusion * 100).toFixed(0)}% hidden${occluders.length ? ` (by ${occluders.map(o => `${o.id} ${(o.share * 100).toFixed(0)}%`).join(', ')})` : ''} · ${(fin.v.coverage * 100).toFixed(1)}% of the frame`,
+    ...problems.map(p => ` UNMET ${p}`), ...notes,
+  ];
+  return { az: u.az, el: u.el, distance: fin.f.d, fill: fin.f.fill, coverage: fin.v.coverage, occlusion: fin.v.occlusion, occluders, cropped: Math.max(0, fin.f.edge - 1), clearance: fin.c.distance, evaluations, problems, lines, cost: b.f, position: fin.f.eye.clone(), aim: fin.f.aim.clone() };
+}
+
+/** Coverage and occlusion of a shot's subject from its camera now (for the frame gate and the
+ * acceptance comparison), plus how much of the subject is past the frame edge. */
+export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THREE.Camera = spec.camera, px = REPORT_PX) {
+  const objs = subjectOf(arm, spec), subject = meshesUnder(objs);
+  arm.scene.updateMatrixWorld(true); meter.refresh();
+  const v = meter.view(camera, subject, px);
+  const P = new Projector(silhouettePoints(subject)), eye = camera.getWorldPosition(new THREE.Vector3());
+  const aim = eye.clone().add(camera.getWorldDirection(new THREE.Vector3()));
+  const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)));
+  return { coverage: v.coverage, occlusion: v.occlusion, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity, subject: subjectLabel(objs) };
+}

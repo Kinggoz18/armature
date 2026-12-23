@@ -1,0 +1,49 @@
+# Dependencies and build output
+node_modules/
+# A symlink named node_modules is not a directory, so the line above does not cover it: one was committed
+# from a second working copy, and checking it out replaced the real folder (2026-12-20).
+/node_modules
+dist/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+
+# Harness working state and run evidence
+.armature/
+.artifacts/
+
+# Private plans and notes stay on your computer. In the maintainer's copy .internal is a link, so no slash at the end.
+/.internal
+internal/
+notes/
+scratch/
+planning/
+[Tt][Oo][Dd][Oo]*
+NOTES*
+SCRATCH*
+HANDOVER*
+HANDOFF*
+PROMPT.md
+*.plan.md
+*.notes.md
+*.draft.md
+
+# Agent and editor state
+.claude/
+.cursor/
+.vscode/
+.idea/
+*.mdc
+.cursorrules
+
+# OS and logs
+.DS_Store
+Thumbs.db
+*.log
+*.key
+*.pem
