@@ -133,6 +133,8 @@ export class Session {
   shape: number | null = null;
   /** The program describes its scene and is given no exceptions to write (described.ts); kept with each revision, so that a later change and an export run it the same way. */
   described = false;
+  /** What was asked for, where it is to move: who runs, flies or sails in it is set going where the program only says how they stand. Kept with each revision. */
+  goes: string | null = null;
   /** The sections that are the thing asked for, as the study of a guided build names them. */
   subject: string[] = [];
   private tones = new Map<string, { tone: Tone | null; plain: string | null }>();
@@ -263,6 +265,7 @@ export class Session {
     if (opts.assist === undefined && (this.assist || before?.options?.assist)) opts = { ...opts, assist: await this.assistFor(code, this.assist === true ? undefined : before?.taken ?? before?.options?.assist?.keep ?? {}) };
     if (opts.shape === undefined && (this.shape || before?.options?.shape)) opts = { ...opts, shape: this.shape ?? before?.options?.shape };
     if (opts.described === undefined && (this.described || before?.options?.described)) opts = { ...opts, described: true };
+    if (opts.goes === undefined && (this.goes || before?.options?.goes)) opts = { ...opts, goes: this.goes ?? before?.options?.goes };
     if (opts.reference === undefined) opts = { ...opts, reference: this.referenceSize() ?? null };   // kept with the revision, also when there was none
     // The revision this one was made from: the one the session stood at (an earlier one, after going back), else the newest.
     const parent = this.standing() ?? null;

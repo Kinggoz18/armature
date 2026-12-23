@@ -116,6 +116,8 @@ export interface LoadOptions { hands?: boolean; after?: string;
   shape?: number | null;
   /** A described build: the program says what is there, and the kit knows by itself what may hang or meet; a program has no exceptions of its own to give. */
   described?: boolean;
+  /** What was asked for, where the scene is to move. */
+  goes?: string | null;
   /** A guided build: what the harness puts right itself after the program has run (assist.ts). Kept with the revision. */
   assist?: AssistOptions | null }
 /** What a described program is handed: everything the scene has but the exceptions. A small model that is told a pot hangs in the air wrote that it may, and the pot
@@ -135,6 +137,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   const arm = new Arm(renderer, seed);
   onMend(t => arm.notes.push(`put right: ${t}`));
   // Fixed for the run: a program cannot switch the solver back on.
+  if (typeof opts.goes === 'string') arm.goes = opts.goes;
   if (opts.hands === false) Object.defineProperty(arm, 'hands', { value: false, writable: false, configurable: false });
   // The brief's target profile sets the default budget; arm.stage({ budget }) overrides it.
   if (profile && PROFILES[profile]) { arm.stageOptions = { ...arm.stageOptions, budget: { ...PROFILES[profile] } }; arm.profile = profile; arm.budgetFrom = 'profile'; }

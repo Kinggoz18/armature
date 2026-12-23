@@ -8,7 +8,7 @@ import type { Bones, Leg, V3 } from './bones.ts';
 /** What it holds on to, in the world: a point of its middle, which way it runs, how thick it is from there. A wall is a rod as thick as a house. */
 export interface Rod { at: THREE.Vector3; way: THREE.Vector3; r: number; /** Out of a wall, to the side it is climbed on. */ wall?: THREE.Vector3 }
 export const HOLDINGS = ['hang', 'cling'] as const;
-export type Holding = 'hang' | 'cling' | 'feet';
+export type Holding = 'hang' | 'cling' | 'feet' | /** Lying along what is level, its feet round it on both sides. */ 'along';
 /** Where the toes go: round a middle, from one angle to the next, `near` the way to the body and `side` the way out. */
 export interface Hook { o: THREE.Vector3; near: THREE.Vector3; side: THREE.Vector3; along: THREE.Vector3; r: number; from: number; to: number; /** How far along the rod it goes as it goes round. */ climb: number }
 const smooth = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
@@ -20,8 +20,8 @@ function joint(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, po
 }
 
 /** The bones of one that stands, made to hold on. `r`: how thick the rod is; what comes back with them is where the rod runs under it as it is built. */
-export function holding(b: Bones, how: Holding, r: number, o: { H: number; D: number; W: number; L: number; t: number; pad: number; /** How long its forelegs are, where that is told, in metres. */ arms?: number }): { bones: Bones; rod: THREE.Vector3 } {
-  const { H, D, W, L, t, pad } = o, long = (l: Leg): { a: number; b: number; c: number; k: number } => { const a = l.root.distanceTo(l.bend), e = l.bend.distanceTo(l.ankle), c = l.ankle.distanceTo(l.foot), told = o.arms && o.arms > 0 && o.arms < 8 ? Math.max(0.7, Math.min(3.2, o.arms / (a + e + c))) : 0, /* what hangs by its feet has long arms and legs for its size */ /* legs that come out sideways were measured round the corner */ flat = 1 / (1 + 0.9 * (b.build.legs.sprawl || 0)), k = flat * (how === 'hang' ? Math.max(1, told ? (l.fore ? told : 0.8 * told) : 1.3) : told && how === 'cling' ? Math.min(1.6, l.fore ? told : 0.85 * told) : 1); return { a: a * k, b: e * k, c: c * (1 + 0.35 * (k / flat - 1)), k: Math.sqrt(k / flat) }; }, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), ring = r + 0.62 * t;
+export function holding(b: Bones, how0: Holding, r: number, o: { H: number; D: number; W: number; L: number; t: number; pad: number; /** How long its forelegs are, where that is told, in metres. */ arms?: number }): { bones: Bones; rod: THREE.Vector3 } {
+  const how = how0 === 'along' ? 'cling' : how0, { H, D, W, L, t, pad } = o, long = (l: Leg): { a: number; b: number; c: number; k: number } => { const a = l.root.distanceTo(l.bend), e = l.bend.distanceTo(l.ankle), c = l.ankle.distanceTo(l.foot), told = o.arms && o.arms > 0 && o.arms < 8 ? Math.max(0.7, Math.min(3.2, o.arms / (a + e + c))) : 0, /* what hangs by its feet has long arms and legs for its size */ /* legs that come out sideways were measured round the corner */ flat = 1 / (1 + 0.9 * (b.build.legs.sprawl || 0)), k = flat * (how === 'hang' ? Math.max(1, told ? (l.fore ? told : 0.8 * told) : 1.3) : told && how === 'cling' ? Math.min(1.6, l.fore ? told : 0.85 * told) : 1); return { a: a * k, b: e * k, c: c * (1 + 0.35 * (k / flat - 1)), k: Math.sqrt(k / flat) }; }, X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3(0, 0, 1), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), ring = r + 0.62 * t;
   const legs = b.legs.filter(l => how !== 'feet' || !l.fore), wrap = (c: number): number => Math.min(2.5, (1.35 * c) / ring), at: { l: Leg; z: number; from: number; to: number }[] = [];
   if (how === 'feet') {
     // Straight up from the hips, the toes over the rod; the forelegs are folded on the breast, or carry wings.
@@ -46,6 +46,7 @@ export const clawsRound = (l: Leg, t: number, broad: boolean, color: number): { 
 
 /** How it is turned from how it was built to how it holds on, about the middle of the rod. `way`: the rod's own way in its own frame, whose +z it faces. */
 export function turned(how: Holding, rod: THREE.Vector3, way: THREE.Vector3, /** It climbs, whichever way its head is. */ climbs = how === 'cling'): THREE.Matrix4 {
+  if (how === 'along') { const to = way.clone(); if (to.z < 0) to.negate(); return new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), to.normalize())).multiply(new THREE.Matrix4().makeTranslation(-rod.x, -rod.y, -rod.z)); }
   const m = how === 'hang' ? new THREE.Matrix4().makeRotationZ(Math.PI) : how === 'cling' ? new THREE.Matrix4().makeRotationX(-Math.PI / 2) : new THREE.Matrix4().makeRotationY(Math.PI).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2)), from = how === 'hang' ? new THREE.Vector3(0, 0, 1) : climbs ? new THREE.Vector3(0, 1, 0) : new THREE.Vector3(1, 0, 0), to = way.clone(); if (to.dot(from) < 0) to.negate();
   return new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(from, to.normalize())).multiply(m).multiply(new THREE.Matrix4().makeTranslation(-rod.x, -rod.y, -rod.z));
 }
