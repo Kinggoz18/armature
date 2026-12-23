@@ -29,8 +29,10 @@ export interface CoatOptions {
   face?: number;
   /** Each stroke a strip with a whole tuft of fine hairs drawn on it (life/sleek.ts has the picture), and not one hair as broad as a ribbon. */
   tufts?: boolean;
+  /** How long the coat is for its wearer: 0 sleek, 1 shaggy (default: from the length and how thick the body is). */
+  shag?: number;
 }
-const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare', 'even', 'face', 'tufts'];
+const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare', 'even', 'face', 'tufts', 'shag'];
 const MOST = 60_000;
 
 /** The nearest first, for the walk over the skin. */
@@ -90,6 +92,8 @@ export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOpt
   let plain = 0; for (let t = 0; t < tris; t++) { const i = I[3 * t], j = I[3 * t + 1], k = I[3 * t + 2]; a.fromBufferAttribute(P, i); b.fromBufferAttribute(P, j); c.fromBufferAttribute(P, k); const own = b.sub(a).cross(c.sub(a)).length() / 2; plain += own; area += own * (feathers || close ? 1 : Math.min(4.5, Math.max(1, (longest / Math.max(1e-6, longAt((lie.away[i] + lie.away[j] + lie.away[k]) / 3, (lie.thick[i] + lie.thick[j] + lie.thick[k]) / 3))) ** 1.25))); sums[t] = area; }
   // Strands overlap several times over, or the skin shows between them.
   const count = opts.count === undefined ? Math.min(MOST, Math.max(4000, Math.round((plain / longest ** 2) * (feathers ? 26 : 210)))) : int(where, 'count', opts.count, 1, 200_000), rnd = seeded(seed ^ 0x5f3a);
+  // How long the coat is for the body it is on: 0 a cat's, 1 a sheepdog's.
+  const shag = opts.shag ?? smooth(0.09, 0.26, longest / Math.max(1e-6, lie.broad));
   const uv: number[] = [], pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [], p = new THREE.Vector3(), n = new THREE.Vector3(), d = new THREE.Vector3(), side = new THREE.Vector3(), q = new THREE.Vector3(), t1 = new THREE.Vector3();
   // Those furthest from the start come first and lie under those before them, as tiles do from the eaves up.
   for (let s = 0; s < count; s++) {
@@ -103,8 +107,11 @@ export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOpt
     const W0 = feathers ? L * 0.46 : close ? L * 0.085 : Math.max(L * 0.05, longest * 0.012), up = lift * (0.6 + 0.8 * rnd()) + (feathers ? 0.02 : 0.04), tone = 1 + (rnd() - 0.5) * 2 * vary, first = pos.length / 3;
     const put = (along: number, across: number, high: number, shade: number, belly = 0) => { q.copy(p).addScaledVector(d, L * along).addScaledVector(side, across).addScaledVector(n, L * high - belly + L * (close ? 0.1 : -0.02)); pos.push(q.x, q.y, q.z); t1.copy(n).addScaledVector(d, feathers ? 0.1 : close ? 0.05 : 0.18).addScaledVector(side, feathers ? across / Math.max(W0, 1e-9) * 0.35 : 0).normalize(); nor.push(t1.x, t1.y, t1.z); col.push(R * tone * shade, G * tone * shade, B * tone * shade); };
     if (opts.tufts && !feathers && !close) {
-      // Strips that lie like shingles, each rolled a little to one side or the other, so that the edge of the animal is made of hairs and not of sheets.
-      const cell = Math.floor(rnd() * 4), roll = (rnd() - 0.5) * 1.5, wide = L * 0.21; side.multiplyScalar(Math.cos(roll)).addScaledVector(n, Math.sin(roll)); for (const [f, w2, sh] of [[0, 0.8, 0.66], [0.5, 1, 0.98], [1, 0.9, 1.14]] as const) { put(f, -wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); put(f, wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); uv.push((cell + 0.02) / 4, f, (cell + 0.98) / 4, f); }
+      // Strips that lie like shingles, each rolled a little to one side or the other, so that the edge of the animal is made of hairs and not of sheets. A short coat is sleek: narrow
+      // strips close to the skin, hardly darker at the root than at the tip. Broad ones that stood off it were scraps of felt.
+      const cell = Math.floor(rnd() * 4), roll = (rnd() - 0.5) * (0.5 + shag), wide = L * (0.115 + 0.075 * shag), low = 0.86 - 0.2 * shag, high = 1.05 + 0.09 * shag; side.multiplyScalar(Math.cos(roll)).addScaledVector(n, Math.sin(roll));
+      if (shag < 0.35) { put(0, -wide, 0.012, low); put(0, wide, 0.012, low); put(1, -wide * 0.9, up, high); put(1, wide * 0.9, up, high); uv.push((cell + 0.02) / 4, 0, (cell + 0.98) / 4, 0, (cell + 0.02) / 4, 1, (cell + 0.98) / 4, 1); index.push(first, first + 1, first + 3, first, first + 3, first + 2); continue; }
+      for (const [f, w2, sh] of [[0, 0.8, low], [0.5, 1, 0.98], [1, 0.9, high]] as const) { put(f, -wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); put(f, wide * w2, up * (f < 1 ? f * 1.25 : 1), sh); uv.push((cell + 0.02) / 4, f, (cell + 0.98) / 4, f); }
       index.push(first, first + 1, first + 3, first, first + 3, first + 2, first + 2, first + 3, first + 5, first + 2, first + 5, first + 4);
     } else if (feathers) {
       // A feather: a rounded blade, a little hollow across, darker where the one above lies on it.
