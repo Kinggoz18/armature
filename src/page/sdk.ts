@@ -554,7 +554,7 @@ export class Kit {
   private readonly grown = new Set<string>();
   trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
   rocks = (id: string, spec: RocksSpec = {}): Grown => { this.grown.add('rocks'); return this.nature.rocks(id, spec); };
-  plants = (id: string, spec: PlantsSpec = {}): Grown => { this.grown.add('plants'); return this.nature.plants(id, spec); };
+  plants = (id: string, spec: PlantsSpec = {}): Grown => { this.grown.add('plants'); if (/pad|lil|lotus/i.test(String(spec?.form ?? ''))) this.arm.allow.floating(normalId(id), 'its leaves lie on the water'); return this.nature.plants(id, spec); };
   /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */
   private placed: Places | null = null;
   private get places(): Places { return (this.placed ??= makePlaces({ part: (id, g, m, o) => this.part(id, g, m, o), assembly: (id, parts) => this.assembly(id, parts), scene: this.arm.scene, seed: this.arm.seed, floating: (id, why) => { this.arm.allow.floating(id, why); }, overlap: (a, b, why) => { this.arm.allow.overlap(a, b, why); }, detached: (id, why) => { this.arm.allow.detached(id, why); }, decal: m => { const on = this.arm.scene.getObjectByName('land'); if (on) this.arm.decal(m, on); }, note: t => { this.arm.notes.push(t); }, heightOn, lands: () => { const l: THREE.Mesh[] = []; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !HORIZON.has(m) && (m.name === 'land' || provenance(m.geometry)?.op === 'terrain')) l.push(m); }); return l; }, time: () => this.outdoor?.time ?? null, renderer: this.arm.renderer, camera: (name, c) => { this.arm.camera(name, c); }, cameras: this.arm.cameras, backdrop: m => { this.arm.backdrop(m); }, outside: (id, why) => { this.arm.allow.outside(id, why); },
@@ -625,7 +625,7 @@ export class Kit {
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number];
     // Its skin lies close under its feathers, here and there in one plane with one of them: it is drawn a hair behind.
     { const by = (k: string) => parts[made.pieces.findIndex(p => p.name === k)] as THREE.Mesh | undefined, coat = by('feathers') ?? by('sheen'); for (const s of [by('skin'), by('wing-skin')]) if (s && coat) { Object.assign(s.material as THREE.Material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }); s.userData.armatureDecalOn = coat; this.arm.decals.add(s); } }
-    if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); this.whole(group, facing, true, /feather|down|plume/, places); return Object.assign(group, { places });
+    if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); else if (wet !== null && z.on === 'water') this.arm.allow.floating(group, 'it swims'); else if (lake) this.nature.meetAt(at.x, at.z, at.y); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); this.whole(group, facing, true, /feather|down|plume/, places); return Object.assign(group, { places });
   };
   /** Anything that swims, from its measures, its fins and the colours of its places (wings/fish.ts). `at` is its middle; one that lies is put down
    * on its side on what is there. */

@@ -121,6 +121,8 @@ export class Nature implements Stage {
   }
   /** The surface of the water at a place and the bed under it, before either is drawn: what wades or swims there is set by it. */
   waterAt(x: number, z: number): { top: number; bed: number } | null { const w = this.ground?.water; return w && w.edge(x, z) < 0 ? { top: w.level, bed: Math.min(w.level, this.ground.height(x, z)) } : null; }
+  /** The ground comes up, or goes down, to a height at a place: where something wades there is a shallow. */
+  meetAt(x: number, z: number, y: number): void { this.asked.push({ x, z, y }); }
   /** What the picture is of, if that is something in the place and not the place itself. */
   private about(): THREE.Object3D[] { const own = new Set<THREE.Object3D>([...this.groups.values(), ...this.made.values(), ...(this.mesh ? [this.mesh] : [])]); return this.lent.subject().filter(o => !own.has(o)); }
   /** The land comes up or goes down to what was stood on it. */
