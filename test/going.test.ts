@@ -37,6 +37,7 @@ test('an aircraft leans into its turn, keeps its height, and what turns on it tu
 test('the parts of a machine that are named turn, swing, open or slide, and all of it comes round together', () => {
   const disc = new THREE.Group(); disc.add(new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 0.004, 32))); const lid = wheel(0, 1, 0), m = partsGo('player', { disc: 33, lid: { open: 40, every: 4 }, nothing: 5 }, { disc, lid }, undefined, new THREE.Matrix4())!; assert.equal(m.objects.length, 2);
   m.at(0); const q = disc.quaternion.clone(); m.at(0.5); const up = new THREE.Vector3(0, 1, 0).applyQuaternion(disc.quaternion); assert.ok(up.y > 0.9999, 'a flat round thing turns about the way it is thinnest'); assert.ok(q.angleTo(disc.quaternion) > 1.2);
+  const face = { 'hour-hand': wheel(0, 0, 0), 'minute-hand': wheel(0, 0, 0) }, k = partsGo('clock', { hands: 2 }, face, undefined, new THREE.Matrix4())!; k.at(0); k.at(3); const turned = (g: THREE.Group) => THREE.MathUtils.radToDeg(g.quaternion.angleTo(new THREE.Quaternion())); assert.ok(Math.abs(turned(face['minute-hand']) - 36) < 1.5, `${turned(face['minute-hand'])}`); assert.ok(turned(face['hour-hand']) < 6, 'the short hand goes a twelfth of it');
   m.at(2); assert.ok(Math.abs(THREE.MathUtils.radToDeg(lid.quaternion.angleTo(new THREE.Quaternion())) - 40) < 0.5); m.at(m.seconds); assert.ok(q.angleTo(disc.quaternion) < 1e-3 && lid.quaternion.angleTo(new THREE.Quaternion()) < 1e-3);
 });
 
