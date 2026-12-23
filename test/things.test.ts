@@ -81,6 +81,28 @@ const g = thing('gate', { at: [4, 0, 0], parts: [{ part: 'vessel', id: 'post', a
   both(out.scales, 'pan', 2); near(out.scales['post-top'][1] - out.scales['pan-top'][1], 0.15, 0.012, 'the pans hang that far down'); near(out.gate.beam[0], 4, 0.004, 'the beam is in the middle between the posts'); near(out.wide[0], 0.8, 0.01, 'and as long as it was said to be');
 });
 
+test('three plain posts called legs, placed in metres, are a tripod that stands; a pipe narrows, and what is set on its end goes on the way it goes', async () => {
+  const { out, error } = await inPage(`const leg = (id, x, y) => ({ part: 'vessel', id, on: 'plate bottom', at: [x, y], solid: true, width: 0.04, height: 0.75 });
+const t = thing('scope', { parts: [{ part: 'case', id: 'plate', size: [0.16, 0.03, 0.16], material: 'brass' }, leg('leg1', 0.065, 0), leg('leg2', -0.0325, 0.0563), leg('leg3', -0.0325, -0.0563), { part: 'tube', id: 'tube', on: 'plate top', path: [[0, 0, 0], [0.4, 0.3, 0]], thick: [0.02, 0.05] }, { part: 'vessel', id: 'cell', on: 'tube end', solid: true, width: 0.06, height: 0.05 }] });
+out.p = t.places; out.box = box(t); out.said = arm.notes.filter(n => /put right/.test(n)).join(' | ');`);
+  assert.equal(error, undefined); const p = out.p; near(out.box.min[1], 0, 0.004, 'it stands on the ground'); near(p.plate[1] - 0.015, 0.75, 0.02, 'as high as its legs are long'); assert.ok(p.leg1[0] > 0.05 && p.leg2[0] < -0.02, 'the legs are apart, where the metres say'); assert.ok(-out.box.min[0] > 0.15, `they stand out to the left as well: ${out.box.min[0]}`);
+  const run = [p.cell[0] - p['tube'][0], p.cell[1] - p['tube'][1]]; near(run[1] / run[0], 0.75, 0.12, 'what is on the end of the pipe goes on along it'); for (const w of ['the kit has a leg', 'was given in metres']) assert.ok(out.said.includes(w), `${w} is said: ${out.said}`);
+});
+
+test('a back higher than the seat it is on rises from it, arms at its sides look forward as the seat does, and what is round a post looks outwards', async () => {
+  const { out, error } = await inPage(`const t = thing('chair', { parts: [{ part: 'case', id: 'seat', size: [0.5, 0.1, 0.5] }, { part: 'case', id: 'rest', on: 'seat back', at: [0, 1], size: [0.46, 0.6, 0.1] }, { part: 'case', id: 'arm', on: 'seat right', at: [0, 1], size: [0.06, 0.2, 0.48], mirror: true }, { part: 'vessel', id: 'post', on: 'seat bottom', solid: true, width: 0.06, height: 0.3 }, { part: 'cast', id: 'spoke', on: 'post bottom', around: 5, path: [[0, 0, 0], [0, -0.02, 0.3]], thick: 0.03 }] }); out.p = t.places; out.box = box(t);`);
+  assert.equal(error, undefined); const p = out.p, seat = p.seat[1]; near(p.rest[1], seat + 0.3, 0.02, 'the back begins at the level of the seat'); assert.ok(p.rest[2] < -0.25, 'behind it'); near(p.arm[0], 0.28, 0.01, 'an arm lies along the side, not across it'); near(p['arm-2'][0], -0.28, 0.01, 'and one at the other'); near(out.box.size[1], 0.3 + 0.05 + 0.6 + 0.035, 0.05, 'how high it is'); assert.ok(out.box.max[0] > 0.27 && out.box.max[2] > 0.27, 'the spokes reach out all round');
+});
+
+test('a word that is not the kit\'s own is made as what it means, an unknown one by the size it has, and a size that dwarfs the whole is brought down', async () => {
+  const { out, error } = await inPage(`const t = thing('machine', { parts: [{ part: 'case', id: 'box', size: [0.3, 0.1, 0.25] }, { part: 'bail', id: 'bail', on: 'box top', at: [0, 0.3], size: [0.28, 0.015] }, { part: 'lever', on: 'box top', at: [-0.4, 0.2], size: 0.05 }, { part: 'ribbon', on: 'box top', at: [0, 0.5], size: [0.2, 0.008] }] }); out.box = box(t);
+const u = thing('bench', { at: [2, 0, 0], parts: [{ part: 'base', id: 'base', size: [0.3, 0.05, 0.2] }, { part: 'column', id: 'column', on: 'base top', size: [0.5, 0.04] }, { part: 'gubbins', id: 'gubbins', on: 'base front', size: [0.2, 0.01] }, { part: 'knob', id: 'knob', on: 'base top', at: [0.6, 0], size: 5 }, { part: 'handel', on: 'base right' }] }); out.u = box(u);
+out.said = arm.notes.filter(n => /put right/.test(n)).join(' | ');`);
+  assert.equal(error, undefined); assert.ok(out.box.size[1] < 0.18, `a bail is a thin bar over the box, no ball: ${out.box.size[1]} m high`); assert.ok(out.box.size[0] < 0.33); near(out.u.size[1], 0.55, 0.06, 'a column stands up as long as it is, and nothing is higher');
+  for (const w of ['bail: a thin bar on two posts 0.28 long is made', 'ribbon: a flat band 0.2 long is made', 'column: a round post 0.5 long and 0.04 thick is made', 'there is no part "gubbins"; by its size a round bar 0.2 long and 0.01 thick', 'is more than the whole it is on']) assert.ok(out.said.includes(w), `"${w}" is said: ${out.said}`); assert.ok(!/handel/.test(out.said) || /handle/.test(out.said));
+  const { KNOWN, meaning } = await import('../src/page/things/words.ts'); assert.ok(KNOWN > 300, `${KNOWN} words are known`); for (const w of ['hob', 'oven', 'door', 'pedal', 'hopper', 'platen', 'spool', 'funnel', 'axle', 'shelf', 'hook']) assert.ok(meaning(w, ['door', 'hob', 'hook', 'pedal', 'spool']), `${w} means something`); assert.equal(meaning('bal', ['ball', 'dial']), null, 'a short word is not matched by its spelling');
+});
+
 /** The patterns a page prints, as programs: `kind 'id' option value ...; kind ...`, an option without a value being true. */
 function patterns(page: string): { name: string; spec: string }[] {
   const words = (s: string) => [...s.matchAll(/'[^']*'|-?\d*\.?\d+(?![\w])|[A-Za-z][\w-]*|(\[(?:[^[\]]|\[(?:[^[\]]|\[[^[\]]*\])*\])*\]|\{[^}]*\})/g)].map(m => m[0]), options = (w: string[]) => { const out: string[] = []; for (let i = 0; i < w.length; i++) if (w[i + 1] !== undefined && !/^[A-Za-z]/.test(w[i + 1])) { out.push(`${w[i]}: ${w[i + 1]}`); i++; } else out.push(`${w[i]}: true`); return out; };
