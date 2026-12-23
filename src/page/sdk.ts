@@ -495,7 +495,7 @@ export class Kit {
     // "hold: { part: 'ball', width: 0.02 }": a thing told on the spot, and not one that is there already. It is made, and then held.
     const told = (v: unknown, side: string): unknown => { const q = v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? v as Record<string, unknown> : null; if (!q) return v; const parts = Array.isArray(q.parts) ? q.parts : typeof q.part === 'string' && !this.there(q.part) && ['width', 'size', 'height', 'material', 'color', 'path', 'thick', 'profile'].some(k => q[k] !== undefined) ? [Object.fromEntries(Object.entries(q).filter(([k]) => !['to', 'at', 'across', 'by', 'thing'].includes(k)))] : null; if (!parts) return v; const made = this.thing(`held-${side}-${this.heldCount++}`, { parts } as ThingSpec); return q.to === undefined && q.across === undefined && q.by === undefined ? made : { ...Object.fromEntries(Object.entries(q).filter(([k]) => ['to', 'at', 'across', 'by'].includes(k))), part: made }; };
     if (g.hold && typeof g.hold === 'object' && !(g.hold instanceof THREE.Object3D)) { const h = g.hold as Record<string, unknown>; g.hold = ['left', 'right', 'both'].some(k => h[k] !== undefined) ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, told(v, k)])) : told(h, 'paws'); } if (g.mouth && typeof g.mouth === 'object' && !(g.mouth instanceof THREE.Object3D)) g.mouth = told(g.mouth, 'mouth');
-    for (const k of ['hold', 'doing']) if (g[k] !== undefined) g[k] = inner(g[k]); if (typeof g.mouth === 'string') g.mouth = own(g.mouth); if (typeof g.seat === 'string') g.seat = own(g.seat); return g;
+    for (const k of ['hold', 'doing', 'tongue']) if (g[k] !== undefined) g[k] = inner(g[k]); if (typeof g.mouth === 'string') g.mouth = own(g.mouth); if (typeof g.seat === 'string') g.seat = own(g.seat); return g;
   }
   private heldCount = 1;
   /** Those whose things have come are made; with `all` the rest as well, without what they named. */
@@ -853,7 +853,7 @@ export class Kit {
       lifted.by = by; group.position.y += by; for (const p of Object.values(places)) p[1] += by; for (const list of [group.userData.armatureWay, group.userData.armatureTurns] as (THREE.Vector3[] | undefined)[]) for (const p of list ?? []) p.y += by; group.updateMatrixWorld(true);
     } });
     this.whole(group, made.facing, !bare, null, places);
-    Object.assign(group, { places }); for (const h of made.holds) this.takes(group, h.thing, h.at, made.rig ? made.rig.rig.bones[made.rig.rig.names.indexOf(h.at === 'mouth' ? 'head' : 'chest')] : undefined);
+    if (made.meets) this.arm.allow.overlap(group, made.meets, 'its tongue sticks to it'); Object.assign(group, { places }); for (const h of made.holds) this.takes(group, h.thing, h.at, made.rig ? made.rig.rig.bones[made.rig.rig.names.indexOf(h.at === 'mouth' ? 'head' : 'chest')] : undefined);
     return Object.assign(group, { places });
   };
   /** What an animal holds comes to where its paws or its teeth are, or into its bill: crosswise when it is long, its middle there, and it goes along with them. */
