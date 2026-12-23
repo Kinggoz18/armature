@@ -1,6 +1,7 @@
 // The host: one browser and one local server, any number of sessions. A session holds
 // revisions on disk; each run is a new revision loaded into a fresh browser context,
 // which stays open for queries until the next run.
+import { pagesOf } from '../shared/describe.ts';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 /** A claim's outcome, as the page reports it (src/page/claims.ts). */
 type ClaimLine = { text: string; ok: boolean; detail: string; pending?: boolean };
@@ -377,7 +378,8 @@ export class Session {
   }
   private async openOnce(code: string, seed: number, opts: LoadOptions, ranBefore: boolean): Promise<Opened> {
     // A program that has run once is known to end. Opened again on a busier machine it may need longer than it did, and was then said not to load.
-    const limit = this.harness.loadMs * (ranBefore ? 3 : 1);
+    // What a program describes and the kit makes (a person dressed, a wood) takes the kit longer than parts a program places, and no line of the program can be made quicker.
+    const limit = this.harness.loadMs * (ranBefore || pagesOf(code).length ? 3 : 1);
     await this.harness.makeRoom(this); const page = await this.harness.newPage({ seed });
     // A revision opened again is given the picture's shape it was built with, not that of a reference attached since.
     const shape = opts.reference !== undefined ? opts.reference : this.referenceSize();

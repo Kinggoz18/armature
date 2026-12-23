@@ -155,7 +155,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   if (arm.cameras.size === 0) { arm.camera('auto', autoCamera(arm.scene)); auto = true; }
   // Shots, rigs, exposure and parameters that no solve() covered are solved now, so a
   // camera never stays at its starting guess unnoticed.
-  const level3 = arm.usedKit(); level3?.settleDown();
+  const level3 = arm.usedKit(); level3?.settleDown(); if (level3 && !arm.cameras.size) level3.photoIfNone();
   if (level3) {
     try {
       // Attachments the plan names and nothing has made yet.
