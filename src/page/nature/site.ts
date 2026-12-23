@@ -44,7 +44,7 @@ export type Grown = THREE.Group & { /** where each stands. */ at: V3[]; /** Plac
 export type Branch = THREE.Group & { places: Record<string, V3>; at(u: number): V3; /** What of it is held up by nothing in the scene. */ hangs: THREE.Object3D[] };
 const took = (l: { geometry: THREE.BufferGeometry }[]): number => l.reduce((n, q) => n + q.geometry.index!.count / 3, 0);
 export class Nature implements Stage {
-  clear = 2.5; tall = 1; private skyFor: THREE.Texture | null = null; private readonly noted: { id: string; /** Gives how many triangles it took. */ make: (budget: number, salt: number) => number }[] = []; private lean = false; private stood: Stood[] = []; private canopy: { x: number; z: number; r: number; dark: number }[] = [];
+  clear = 2.5; tall = 1; private skyFor: THREE.Texture | null = null; private readonly noted: { id: string; /** Far off, and small: it takes next to nothing. */ light?: boolean; /** Gives how many triangles it took. */ make: (budget: number, salt: number) => number }[] = []; private lean = false; private stood: Stood[] = []; private canopy: { x: number; z: number; r: number; dark: number }[] = [];
   readonly lent: Lent; ground!: Ground; eye!: Eye; readonly seed: number; things = new Things(); taken = new Taken(); private readonly made = new Map<string, THREE.Mesh>(); private mesh: THREE.Mesh | null = null; private spec: LandSpec = {}; covers: [Cover, Cover | null] = [coverOf('land cover', undefined, 'grass'), null]; readonly air: Air = newAir(); private sun: SunLight | null = null; private grown = '';
   constructor(lent: Lent) { this.lent = lent; this.seed = lent.seed; }
   get landed(): boolean { return !!this.mesh; }
@@ -62,10 +62,24 @@ export class Nature implements Stage {
       if (!more.length || this.grown) return this.standing; spec = { ...this.spec, ...Object.fromEntries(more) }; this.lent.forget(this.mesh);
     }
     known(w, spec, ['relief', 'cover', 'rock', 'bands', 'path', 'water', 'far', 'clear', 'seed']); this.spec = spec; const seed = held('land seed', spec.seed, 0, 1e6, this.lent.seed);
-    this.ground = new Ground({ relief: spec.relief, water: spec.water, path: spec.path, clear: spec.clear, far: spec.far as FarSpec | undefined }, seed);
+    this.ground = new Ground({ relief: spec.relief, water: spec.water, path: spec.path, clear: spec.clear, far: (spec.far === undefined ? this.yonder(spec) : spec.far) as FarSpec | undefined }, seed);
     const list = (Array.isArray(spec.cover) ? spec.cover : [spec.cover]).slice(0, 2); this.covers = [coverOf('land cover', list[0], 'grass'), list[1] === undefined ? null : coverOf('land cover[1]', list[1], 'earth')]; const l = lumpsOf(this.covers[0].kind); this.ground.lumps = { high: l[0], wide: l[1] };
     this.mesh = this.lent.part('land', stamp(groundMesh((x, z) => this.ground.height(x, z), { at: [0, 3, 12], way: [0, -1], up: -0.1, tan: 0.4, wide: 2 }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, seed), new THREE.MeshStandardMaterial({ color: new THREE.Color(...this.covers[0].tints[0]), roughness: 1 })); LAID.add(this.mesh); COUNTRY.set(this.mesh, Object.assign((x: number, z: number) => this.ground.height(x, z), { reach: (x: number, z: number) => this.ground.reach(x, z), alone: () => { this.ground.bare = true; }, drop: () => (this.ground.kind === 'headland' ? { tall: this.ground.tall, show: this.ground.tall * (this.ground.water?.kind === 'sea' ? 1.42 : 0.75), set: this.ground.set } : null), over: (x: number, z: number) => { const w = this.ground.water, y = this.ground.height(x, z); return w && y < w.level ? w.level : y; } }));
     return this.standing = { at: (x, z) => { const y = this.ground.height(x, z); if (!this.grown && Number.isFinite(y) && this.asked.length < 80 && !this.asked.some(q => q.x === x && q.z === z)) this.asked.push({ x, z, y }); return y; }, water: this.ground.water?.level ?? null, mesh: this.mesh };
+  }
+
+  /** What is far off where nobody said: low hills in the haze, of what the land is made of. */
+  private yonder(spec: LandSpec): FarSpec { const c = coverOf('land cover', (Array.isArray(spec.cover) ? spec.cover : [spec.cover])[0], 'grass').kind; return c === 'sand' ? { kind: 'hills', height: 30, from: 380 } : { kind: 'hills', height: 85, from: 900, snow: c === 'snow' ? 1 : 0, forest: ['stones', 'gravel', 'rock', 'earth', 'mud', 'heath', 'snow'].includes(c) ? 0 : 0.55 }; }
+  private yond = false;
+  /** Nobody said what lies behind: the ground rises a little there, and trees stand on it. A floor of fallen leaves has the wood they fell from; open land a line of trees and bushes; sand and stones have the rise alone. */
+  private carryOn(eye: Eye, subject: THREE.Box3): void {
+    const g = this.ground; g.swell = null; if (this.spec.far !== undefined || !['level', 'rolling', 'hills', 'dunes'].includes(g.kind)) return; const sea = g.water?.kind === 'sea', c = this.covers.map(q => q?.kind), H = g.height(eye.at[0], eye.at[2]), E = Math.max(0.1, eye.at[1] - H); let S = 6, from = 70;
+    if (!subject.isEmpty()) { const m = subject.getCenter(new THREE.Vector3()), z = subject.getSize(new THREE.Vector3()), at: V2 = [m.x, m.z]; S = clamp(Math.max(z.x, z.y, z.z), 0.05, 40); from = 8 * S + 1; for (const b of this.things.boxes) if (b.max.x - b.min.x < 80 && b.max.z - b.min.z < 80) for (const [x, y] of [[b.min.x, b.min.z], [b.max.x, b.min.z], [b.min.x, b.max.z], [b.max.x, b.max.z]]) from = Math.max(from, (x - at[0]) * eye.way[0] + (y - at[1]) * eye.way[1] + 0.6 * S + 1);
+      if (!sea && !(g.water && g.water.edge(m.x + eye.way[0] * from, m.z + eye.way[1] * from) < 2) && from < 12 * S + 40) { const high = clamp(1.1 * E + 0.2 * S, 0.2, 5); g.swell = { at, way: eye.way, from, high, long: 3.4 * high + 0.6 }; } }
+    if (this.yond || sea) return; this.yond = true; const snow = c[0] === 'snow', bare = c.some(k => k === 'sand' || k === 'rock' || k === 'stones' || k === 'gravel' || k === 'heath') || c[0] === 'mud'; if (this.wooded || this.noted.length > 5 || (bare && !snow)) return;
+    // Where leaves lie there is a wood; needles and moss lie under dark trees.
+    if (c.includes('leaves') || c.includes('needles') || (c[0] === 'moss' && c[1] !== 'snow')) { const dark = c.includes('needles'); this.trees('land-wood', { where: 'behind', from: Math.max(3.2, 5 * S + 2), to: Math.max(80, 9 * S + 60), leaf: dark ? 'needle' : 'broad', height: [9, 17], bare: 0.42, season: c.includes('leaves') ? 'autumn' : 'summer', amount: 0.6 }); return; }
+    const D = clamp(46 / (eye.tan * 1.0), 70, 330), was = this.wooded; this.trees('land-trees', { where: 'behind', from: D * 0.85, to: D * 1.7, count: 130, height: [5, 13], leaf: snow ? 'needle' : 'broad', ...(snow ? { snow: 0.7 } : {}) }); this.trees('land-hedge', { where: 'behind', from: D * 0.8, to: D * 1.2, count: 120, height: [1.6, 3.6], bare: 0, crown: 'round', leaf: snow ? 'needle' : 'broad', ...(snow ? { snow: 0.7 } : {}) }); this.wooded = was; for (const q of this.noted) if (q.id === 'land-trees' || q.id === 'land-hedge') q.light = true;
   }
 
   private handle(id: string): Grown { const g = new THREE.Group(); g.name = id.toLowerCase(); return Object.assign(g, { at: [], perches: [] }); }
@@ -199,11 +213,11 @@ export class Nature implements Stage {
     // Without land of its own a wood stands on level ground, which the program laid itself.
     if (!this.ground) { this.ground = new Ground({ relief: { kind: 'level', height: 0 } }, this.seed); this.ground.lumps = { high: 0, wide: 1 }; }
     const g = this.ground; let eye = this.eyeOf(cam); const subject = reachOf(this.about()); this.things = new Things(); this.taken = new Taken(); this.canopy = []; for (const o of this.others()) this.things.add(o);
-    this.facing(eye, subject); g.promised = []; for (const q of this.asked) if (Math.abs(g.height(q.x, q.z) - q.y) > 0.015) g.promised.push(q);
+    g.swell = null; this.facing(eye, subject); g.promised = []; for (const q of this.asked) if (Math.abs(g.height(q.x, q.z) - q.y) > 0.015) g.promised.push(q);
     // The land meets what was stood about where the land is, and keeps below the line from the eye to what the picture is of.
     this.meet();
     if (!subject.isEmpty()) { const c = subject.getCenter(new THREE.Vector3()), s = subject.getSize(new THREE.Vector3()); g.sight.push({ eye: eye.at, to: [c.x, subject.min.y + 0.12 * s.y, c.z], half: Math.max(s.x, s.z) * 0.6 }); const reach = g.out(c.x, c.z) + Math.max(s.x, s.z) * 0.55 + 0.04; this.clear = this.spec.clear === undefined ? reach : Math.max(g.clear, reach); this.tall = subject.max.y; } else { this.clear = this.spec.clear === undefined ? 0.2 : g.clear; this.tall = 1; }
-    this.towards(eye);
+    this.towards(eye); this.carryOn(eye, subject); for (const q of this.asked) if (!g.promised.includes(q) && Math.abs(g.height(q.x, q.z) - q.y) > 0.015) g.promised.push(q);
     // Room under the eye, in keeping with how near it is to what it looks at: beside a beetle a hand's breadth is far.
     const under = g.height(eye.at[0], eye.at[2]), off = subject.isEmpty() ? 12 : subject.distanceToPoint(new THREE.Vector3(...eye.at)), need = clamp(0.3 * off, 0.02, 0.2); if (eye.at[1] < under + need) g.pads.unshift({ x: eye.at[0], z: eye.at[2], rx: Math.min(0.4, 0.2 * off), rz: Math.min(0.4, 0.2 * off), y: eye.at[1] - (subject.isEmpty() ? 0.5 : 1.5 * need), soft: Math.min(6, 0.6 * off) }); eye = this.eye = this.eyeOf(cam);
     // Rock comes first: the land is drawn back behind its beds.
@@ -216,7 +230,7 @@ export class Nature implements Stage {
     if (this.mesh && rock?.heap.triangles) this.put('land-rock', rock.heap.geometry(), this.mesh.material as THREE.Material, true, true);
     this.trunks(cam);
     // What the program itself draws comes first; what grows is fitted into what is left, trees and plants before the grass.
-    const free = this.left(), n = this.noted.length, twice = 2 + (g.water ? 1 : 0), dear = free < 330_000; this.lean = dear; let pool = clamp((free * 0.62) / (dear ? twice + 0.7 : twice + 2), 9000, 115_000); this.noted.forEach((q, i) => { const used = q.make(pool / (n - i), 200 + i * 31); pool = Math.max(3000, pool - used); });
+    const free = this.left(), n = this.noted.filter(q => !q.light).length, twice = 2 + (g.water ? 1 : 0), dear = free < 330_000; this.lean = dear; let pool = clamp((free * 0.62) / (dear ? twice + 0.7 : twice + 2), 9000, 115_000); this.noted.forEach((q, i) => { const used = q.make(q.light ? 3000 : pool / (n - i), 200 + i * 31); pool = Math.max(3000, pool - used); });
     const grass = clamp(((n ? 0.38 : 0.94) * free) / 2.15, 9000, 100_000);
     if (this.mesh && g.water) { for (const q of waters(this, g.water.ice, () => ['land-blades', 'land-sprays', 'land-stones'].map(n => this.made.get(n)).filter((m): m is THREE.Mesh => !!m))) { const m = this.put(q.name, q.geometry, q.material, false, false); if (q.water) WATER.add(m); q.after?.(m); m.receiveShadow = false; } }
     if (this.mesh) { for (const b of bed(this, grass)) { this.put(b.name, b.geometry, b.material, true, !!b.casts); } this.mesh.material = this.groundSkin(eye); const beds = this.made.get('land-rock'); if (beds) beds.material = this.mesh.material; } this.afford(); this.lens(cam, eye); const o = this.lent.outdoor(); o.wide = () => this.light(eye); this.light(eye);
@@ -264,7 +278,7 @@ export class Nature implements Stage {
     // Shade out of doors is lit by the whole sky and by the sunlit ground round it, and is not as blue as the sky overhead: the painted sky gives less of it, the soft light more, and paler.
     const soft = this.lent.scene.getObjectByName('look-sky') as THREE.HemisphereLight | undefined; if (soft && soft.userData.armatureWas === undefined) { const k = soft.intensity; soft.userData.armatureWas = k; soft.color.lerp(new THREE.Color(1, 0.97, 0.93), 0.5); soft.groundColor.lerp(new THREE.Color(...this.covers[0].tints[0]), 0.6).multiplyScalar(1.4); soft.intensity = k * 1.15; this.lent.scene.environmentIntensity *= 0.5; }
     // Nothing near is touched by the haze; a range on the horizon keeps about a third of its own colour on an ordinary day.
-    const f = this.ground.far, clear = Math.max(2500 * (1 - o.haze) ** 2 + 120, f ? f.from * (f.kind === 'mountains' ? 3.6 : 3) * (1.3 - o.haze) : 0); this.air.thick.value.set(1 / clear, 1.05); if (o.fog) { o.fog.near = near * 2.5 + 8; o.fog.far = clear * 1.8; }
+    const f = this.spec.far ? this.ground.far : null, clear = Math.max(2500 * (1 - o.haze) ** 2 + 120, f ? f.from * (f.kind === 'mountains' ? 3.6 : 3) * (1.3 - o.haze) : 0); this.air.thick.value.set(1 / clear, 1.05); if (o.fog) { o.fog.near = near * 2.5 + 8; o.fog.far = clear * 1.8; }
     // Between trunks the air is full of light; over open ground a little lies low.
     this.air.mist.value.set(this.wooded ? 1 / 48 : 1 / 170, this.wooded ? 1 / 16 : 1 / 11, clamp((this.wooded ? 0.1 : 0.05) + 0.38 * o.haze, 0, 0.5), this.ground.height(eye.at[0] + eye.way[0] * 20, eye.at[2] + eye.way[1] * 20));
   }

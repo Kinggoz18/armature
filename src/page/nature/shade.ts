@@ -12,7 +12,7 @@ export const newAir = (): Air => ({ thick: { value: new THREE.Vector2(1 / 900, 1
 const AIR_PARS = `#include <fog_pars_fragment>
 uniform vec2 gAir; uniform vec3 gHigh; uniform vec4 gMist;`;
 const AIR = `#ifdef USE_FOG
-{ float airD = length( vViewPosition ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airD; airF = 1.0 - ( 1.0 - airF ) * ( 1.0 - gMist.z * ( 1.0 - exp( - airD * gMist.x ) ) * exp( - max( 0.0, cameraPosition.y + airUp * airD - gMist.w ) * gMist.y ) );
+{ float airD = length( vViewPosition ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airD; airF = 1.0 - ( 1.0 - airF ) * ( 1.0 - gMist.z * ( 1.0 - exp( - pow( airD * gMist.x, 1.8 ) ) ) * exp( - max( 0.0, cameraPosition.y + airUp * airD - gMist.w ) * gMist.y ) );
 gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), gHigh, smoothstep( 0.0, 0.22, airUp ) ), airF ); }
 #endif`;
 const HASH = `
