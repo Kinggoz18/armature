@@ -49,3 +49,23 @@ test('a describing call by another name is taken for the one it means; a name th
   const { said, out } = await built(`look.studio(); const { people, animal } = kit; people('chef', { sex: 'male' }); animal('cat', { length: 0.45, height: 0.25, at: [1, 0, 0] }); photo({ of: 'chef' });`, `out.high = box('chef').max.y;`); assert.ok(out.high > 1.5); assert.match(said, /people: the call is human\(\)/); assert.match(said, /animal: the call is body\(\)/);
   const s = h.session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
 });
+
+test('everything is drawn only as fine as the picture shows it, and an export does the same', async () => {
+  // Two of the same thing, one before the lens and one forty metres off.
+  const { said, out } = await built(`look.studio(); const spec = { parts: [{ part: 'vessel', width: 0.6, height: 0.9, profile: [[0.7, 0], [1, 0.3], [0.8, 0.7], [0.5, 0.9], [0.6, 1]] }, { part: 'handle', style: 'loop', on: 'vessel right', size: 0.3 }] }; thing('near', { ...spec }); thing('far', { ...spec, at: [3, 0, -40] }); photo({ of: 'near', side: 0 });`,
+    `out.count = id => 0; const n = id => { let k = 0; arm.scene.getObjectByName(id).traverse(m => { if (m.isMesh) k += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return k; }; out.near = n('near'); out.far = n('far'); globalThis.__count = n; delete out.count;`);
+  assert.equal(out.near, out.far, 'made alike'); void said;
+  const s = h.session(`meaning-${n}`), page = await s.ensurePage(), now = await page.page.evaluate(() => { const c = (globalThis as unknown as { __count(id: string): number }).__count; return { near: c('near'), far: c('far') }; }); assert.ok(now.far < 0.5 * now.near, `far ${now.far}, near ${now.near} of ${out.near}`); assert.ok(now.far > 40, 'and it is still there');
+});
+
+test('ground that is wet, by the street, the day or what the picture is to show, mirrors; dry ground does not', async () => {
+  const count = `let k = 0; arm.scene.traverse(m => { if (m.isMesh && [m.material].flat().some(q => /wet/.test(q.customProgramCacheKey?.() ?? ''))) k++; }); out.wet = k;`, thing1 = `thing('box', { parts: [{ part: 'case', size: [1, 1, 1] }] });`;
+  const a = await built(`look.outdoor({ time: 'dusk', ground: 'paving', wet: true }); ${thing1} photo({ of: 'box' });`, count); assert.ok(a.out.wet > 0); assert.doesNotMatch(a.said, /it has no "wet"/);
+  const b = await built(`look.outdoor({ time: 'dusk', ground: 'paving' }); ${thing1} photo({ of: 'box', shows: ['wet paving reflects the box'] });`, count); assert.ok(b.out.wet > 0);
+  const c = await built(`look.outdoor({ time: 'dusk', ground: 'paving' }); ${thing1} photo({ of: 'box' });`, count); assert.equal(c.out.wet, 0);
+});
+
+test('on a land that falls away a thing stands on the land and not on the height it was given', async () => {
+  const { out } = await built(`look.outdoor(); land({ relief: 'rolling', cover: 'sand', water: { kind: 'sea', side: 'front', from: 9 } }); thing('crate', { at: [0.5, 1.4, 1], parts: [{ part: 'case', size: [0.6, 0.5, 0.5], material: 'oak' }] }); photo({ of: 'crate' });`, ``); void out;
+  const s = h.session(`meaning-${n}`), rec = s.record(s.revisions().at(-1)!); assert.deepEqual(rec.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const page = await s.ensurePage(), f = await page.call('facts', []), o = f.objects.filter((x: { id: string }) => x.id.startsWith('crate')); assert.ok(o.some((x: { restsOn: string[] }) => x.restsOn.some(q => /land/.test(q))), `it rests on ${o.map((x: { restsOn: string[] }) => x.restsOn.join('+')).join(', ')}`); assert.ok(Math.min(...o.map((x: { min: number[] }) => x.min[1])) < 0.6);
+});

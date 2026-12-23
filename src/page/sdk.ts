@@ -183,6 +183,7 @@ export interface Frozen {
   /** Whether the program used the solid kernel (geo booleans, rounding, SDF): an export carries it only then. */
   solids?: boolean;
   /** What the harness put right after the program had run (assist.ts): replayed by an export. */
+  /** What was drawn coarser, as fine as the picture shows it (thin.ts). */ thinned?: { path: number[]; error: number }[];
   moved?: { path: number[]; by: [number, number, number] }[]; /** The camera the harness placed: its own lens holds, not that of the picture() it was made by, and it is turned about what it looks at now. */ refit?: { camera: string; orbit?: OrbitRange }; grade?: { saturation: number; contrast: number; gain?: [number, number, number] } | null; /** How strong the darkening where things meet is (creases.ts). */ creases?: number; batch?: boolean; /** Strewn things that gave up their shadows (places in the scene tree). */ unshadowed?: number[][]; background?: string;
   /** Whether the program reached for arm.sdk.geo at all: an export carries the geometry helpers only then. */
   geo?: boolean;
