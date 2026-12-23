@@ -42,6 +42,12 @@ test('what is small was measured sitting up, and what stands upright to the top 
   const small = measured('squirrel', { body: 0.2, height: 0.15, weight: 0.3 }, 'claws', {})!; assert.ok(small.height < 0.11, `at the shoulder ${small.height}`);
   const up = measured('kangaroo', { body: 1.3, height: 1.45, weight: 60 }, 'paws', { upright: 58 })!; assert.ok(up.height < 1.1 && up.height > 0.4, `its shoulder would be at ${up.height}`);
 });
+test('what is small may be round: a hamster is no weasel, and a squirrel is no ball', () => {
+  // Its height is a good half of its length, and it weighs what a ball of that size weighs: neither was measured sitting up. In shares of its height.
+  fresh(); const hamster = measured('it', { body: 0.1, height: 0.06, weight: 0.12 }, 'paws', {})!; assert.deepEqual(told, []); assert.ok(Math.abs(hamster.height! - 0.06) < 1e-9 && hamster.torso!.deep! > 0.62 && hamster.torso!.length! < 1.3 && hamster.neck!.length! < 0.25, JSON.stringify(hamster)); const squirrel = measured('it', { body: 0.22, height: 0.12, weight: 0.33 }, 'paws', {})!; assert.ok(squirrel.torso!.deep! < 0.5);
+  // Too small for its weight: the weight stands, and it is made larger all round, not longer.
+  fresh(); const small = measured('it', { body: 0.09, height: 0.045, weight: 0.14 }, 'paws', {})!; assert.match(told[0], /more than fits/); near(small.height! / 0.045, 1.24, 0.05, 'how much larger it is'); assert.ok(small.kg === 0.14 && small.torso!.length! < 2);
+});
 test('none is none, and the words for what an animal does and wears are understood', () => {
   const h = heard('b', { horns: 'none', mane: false, tail: 'none', pose: 'curled asleep', antlers: undefined }) as { given: Record<string, unknown>; act: string; shut: boolean; curled: boolean };
   assert.equal(h.given.horns, undefined); assert.equal(h.given.mane, undefined); assert.equal(h.given.tail, 'none'); assert.deepEqual([h.act, h.shut, h.curled], ['sleep', true, true]);
