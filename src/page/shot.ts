@@ -258,10 +258,18 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
       }
       return n / 96;
     };
-    const worth = (az: number, el: number): number => { const q = cost(az, az, el, u.s, SEARCH_PX), wrong = q.c.inside !== null || q.c.distance < room || (ground && q.f.eye.y < room), away = faces === null ? 0 : Math.abs(((az - faces + 540) % 360) - 180); return 2.2 * Math.max(0, q.v.occlusion - 0.04) + 1.8 * Math.max(0, barred(q.f) - 0.08) + (wrong ? 5 : 0) + 0.0035 * Math.abs(az - u.az) + 0.009 * Math.max(0, el - u.el) + (away > 105 ? 0.3 : 0); };
+    // What else was described is to be seen with it: a street, a wood, a row of houses that lies behind the viewer is not in the picture.
+    const with0 = new Set<THREE.Object3D>(), mine = new Set(objs); arm.scene.traverse(o => { if (o.userData.armatureDescribed && !mine.has(o) && !objs.some(q => { for (let p: THREE.Object3D | null = q; p; p = p.parent) if (p === o) return true; return false; })) with0.add(o); });
+    const company = [...with0].filter(o => !o.parent || !with0.has(o.parent)).map(o => new THREE.Box3().setFromObject(o)).filter(q => !q.isEmpty() && !q.containsPoint(centre)).map(q => q.getCenter(new THREE.Vector3())), seenWith = (f: { eye: THREE.Vector3 }): number => {
+      if (company.length < 2) return 1; const m = cam.matrixWorld, x = new THREE.Vector3().setFromMatrixColumn(m, 0), y = new THREE.Vector3().setFromMatrixColumn(m, 1), z = new THREE.Vector3().setFromMatrixColumn(m, 2).negate(), v = new THREE.Vector3(); let n = 0;
+      for (const q of company) { v.copy(q).sub(f.eye); const deep = v.dot(z); if (deep > 0 && Math.abs(v.dot(x)) < 1.15 * deep * t * Math.max(1, ph.shape) && Math.abs(v.dot(y)) < (1.3 * deep * t) / Math.min(1, ph.shape)) n++; } return n / company.length;
+    };
+    // Whoever photographs a house stands on the ground: from high up it is a roof.
+    const steep = objs.every(o => Array.isArray(o.userData.armatureSeen)) || box.max.y - box.min.y > 4 ? 0.03 : 0.009;
+    const worth = (az: number, el: number): number => { const q = cost(az, az, el, u.s, SEARCH_PX), wrong = q.c.inside !== null || q.c.distance < room || (ground && q.f.eye.y < room), away = faces === null ? 0 : Math.abs(((az - faces + 540) % 360) - 180); return 2.2 * Math.max(0, q.v.occlusion - 0.04) + 1.8 * Math.max(0, barred(q.f) - 0.08) + (wrong ? 5 : 0) + 0.0035 * Math.abs(az - u.az) + steep * Math.max(0, el - u.el) + (away > 105 ? 0.3 : 0) + 1.1 * Math.max(0, 0.6 - seenWith(q.f)); };
     const asked = worth(u.az, u.el); if (asked > 0.2) {
-      let at = { az: u.az, el: u.el }, least = asked; for (const up of [0, 8, 18, 30]) for (const round of [0, 12, -12, 25, -25, 40, -40, 58, -58, 80, -80, 110, -110, 150, -150]) { if (!up && !round) continue; if (0.0035 * Math.abs(round) + 0.009 * up >= least) continue; const w = worth(u.az + round, u.el + up); if (w < least - 0.03) { least = w; at = { az: u.az + round, el: u.el + up }; } }
-      if (at.az !== u.az || at.el !== u.el) { mended(`photo "${spec.name}": from side ${Math.round(u.az)} something stands before ${subjectLabel(objs)}; the camera has gone round to side ${Math.round(((at.az + 540) % 360) - 180)}${at.el > u.el ? `, ${Math.round(at.el)} degrees up` : ''}`); u.az = at.az; u.rawAz = at.az; u.el = at.el; }
+      let at = { az: u.az, el: u.el }, least = asked; for (const up of [0, 8, 18, 30]) for (const round of [0, 12, -12, 25, -25, 40, -40, 58, -58, 80, -80, 110, -110, 150, -150, 180]) { if (!up && !round) continue; if (0.0035 * Math.abs(round) + steep * up >= least) continue; const w = worth(u.az + round, u.el + up); if (w < least - 0.03) { least = w; at = { az: u.az + round, el: u.el + up }; } }
+      if (at.az !== u.az || at.el !== u.el) { mended(`photo "${spec.name}": from side ${Math.round(u.az)} something stands before ${subjectLabel(objs)}, or what is round it lies behind the viewer; the camera has gone round to side ${Math.round(((at.az + 540) % 360) - 180)}${at.el > u.el ? `, ${Math.round(at.el)} degrees up` : ''}`); u.az = at.az; u.rawAz = at.az; u.el = at.el; }
     }
   }
   const fin = cost(u.az, u.rawAz, u.el, u.s, REPORT_PX); evaluations--;

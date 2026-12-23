@@ -8,24 +8,24 @@ export const FRAME = `ARMATURE: you write one ES module that describes a scene; 
     photo({ of: subject, fill: 0.65 });
     await solve();
   }
-Metres, +Y up, the ground at y = 0, a thing faces +Z (towards the viewer); facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
+Metres, the ground at y = 0. The viewer stands at +z and looks towards -z: +x is right, +z is nearer, -z is farther away. The back wall, the far end of a street, the wood behind the subject have a negative z; the subject is at 0, and nothing stands between it and the viewer. A thing faces +z, the viewer; facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
 Describe, do not model. Whatever a call below can make is made by that call and never put together from part() and geo: a few numbers and words become finished detail there. Give the numbers thought: they are what makes it this thing and no other. Only what no call describes is built from the shapes at the end.
 Colours are what things are by daylight; the hour and the light change them. Say '#rrggbb'.`;
 
 export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
 export const PAGES: Record<string, Page> = {
-  bodies: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature that stands on legs, with its flesh, eyes, coat and markings. It knows no species: your numbers make it one. All lengths but height are shares of the height. Leave out what does not matter; every member has a default.
+  bodies: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature that stands on legs, with its flesh, eyes, coat and markings. It knows no species: what you say makes it one. Leave out what does not matter; every member has a default.
   const b = body('beast', {
-    height: 0.62,                     // at the top of the shoulder when standing, metres
+    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38 },   // FIRST, the facts a reference book gives: nose to root of the tail, height at the shoulder, tail, in metres; weight in kg (an invented creature: what it would measure and weigh). Its chest, legs, neck and head follow from them, so it comes out right without the numbers below
     at: [0, 0, 0], facing: 55,        // 0 faces the viewer, 90 is a plain side view with the head to the right, -90 to the left; 40 to 65 shows an animal best
     pose: 'stand',                    // stand walk trot gallop sit lie crouch rear graze; or { name: 'stand', raise: 'fore-left', by: 0.2 }
-    torso: { length: 1.05, deep: 0.46, wide: 0.3, waist: 0.8, rump: 0, hump: 0, belly: 0, pitch: 0 },   // chest to buttock; depth and width of the chest; depth at the waist against the chest; rump higher (+) or lower (-) than the shoulder; a hump; a hanging belly; pitch: degrees nose up, 70 for one that stands upright like a meerkat
-    neck: { length: 0.35, thick: 0.26, rise: 40 },          // rise: degrees it is carried above level
-    head: { length: 0.36, wide: 0.18, deep: 0.19, muzzle: 0.5, snout: 0.6, stop: 0.4, jaw: 1, brow: 1, look: 'viewer' },   // muzzle: its share of the head's length; snout: how thick its end is (0.5 pointed, 0.8 blunt, 1.1 square and heavy); stop: the step from forehead to muzzle; look: 'viewer' or [x, y, z] turns the head there, or give turn and nod in degrees
+    torso: { waist: 0.8, rump: 0, hump: 0, belly: 0, pitch: 0 },   // depth at the waist against the chest; rump higher (+) or lower (-) than the shoulder; a hump; a hanging belly; pitch: degrees nose up, 70 for one that stands upright like a meerkat. Without real also length 1.05, deep 0.46, wide 0.3, shares of the height, as all lengths below are
+    neck: { rise: 40 },          // degrees it is carried above level; length: 0.35 and thick: 0.26 for one unlike others of its weight (0.65 a giraffe's)
+    head: { muzzle: 0.5, snout: 0.6, stop: 0.4, jaw: 1, brow: 1, look: 'viewer' },   // muzzle: its share of the head's length, 0.3 a cat's flat face, 0.45 a bear's, 0.5 a dog's, 0.6 a cow's; snout: how thick its end is (0.5 pointed, 0.8 blunt, 1.1 square and heavy); stop: the step from forehead to muzzle; look: 'viewer' or [x, y, z] turns the head there, or give turn and nod in degrees
     mouth: 'closed',                                         // open (panting, calling), wide (roaring)
     ears: { shape: 'pointed', length: 0.14, wide: 0.1, out: 20 },    // pointed round leaf long hanging fan (broad sheets at the sides of the head, as an elephant's, length and wide 0.4 and more), or ears: 'none'; out: degrees from upright
     eyes: { color: '#8a5a1c', size: 1, pupil: 'round', side: 38 },   // size 1 for a dog, 1.6 for a cat, 0.7 for a bear; round slit bar all (all dark); side: 25 looks ahead like a hunter, 75 sideways like prey
-    legs: { thick: 0.09, feet: 'paws', pairs: 2, fore: 1, sprawl: 0 },   // paws hooves cloven pads claws; pairs: 1 to 5; fore: 0.3 gives small arms, and the animal walks on its hind legs with its torso level (pitch 0 to 15), balanced by a thick tail; sprawl: 1 puts them out sideways like a lizard's
+    legs: { feet: 'paws', pairs: 2, fore: 1, sprawl: 0 },   // paws hooves cloven pads claws; pairs: 1 to 5; fore: 0.3 gives small arms, and the animal walks on its hind legs with its torso level (pitch 0 to 15), balanced by a thick tail; sprawl: 1 puts them out sideways like a lizard's
     tail: { length: 0.5, thick: 0.1, shape: 'brush', hold: 'down' }, // thin brush tuft hair stub thick (as heavy as the body it grows from), or 'none'; hold: down level up curled round (round: about the feet of one that sits)
     coat: { kind: 'fur', length: 0.05 },                             // fur (long) hair (short, close, as on a cow) wool bare scales
     color: '#9a7b52',
@@ -37,19 +37,18 @@ export const PAGES: Record<string, Page> = {
     wings: { span: 3, color: '#7a2a20', hold: 'raised' },            // wings of skin: spread raised folded
     nose: 'leather',                                                 // leather, skin, or one that hangs, as an elephant's: { length: 0.9, thick: 0.14, hold: 'down' }
   });
-b is one assembly; b.places.back, .withers, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z] where other things can be put. For a statue or a toy give material: mat.pbr({...}) with coat: 'bare'.
-Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.45, head 0.35, legs 0.085; a cat torso 1.3, deep 0.4, a short round head 0.32 with muzzle 0.35; cattle torso 1.25, deep 0.55, wide 0.42; deer legs 0.05, neck 0.45, a stag's antlers horns curve 'branched', length 0.6; heavy beasts deep 0.6, legs 0.16.` },
+b is one assembly; b.places.back, .withers, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z] where other things can be put. For a statue or a toy give material: mat.pbr({...}) with coat: 'bare'.` },
 
   birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(), makes anything with feathers. It knows no species: your numbers and colours make it one. Only length and height are in metres: every other measure is a share of its BODY (breast to root of the tail; 0.4 is four tenths of it). Leave out what it does not have.
   const b = bird('bird', {
     length: 0.3,                      // tip of the bill to end of the tail, metres; or height: as it stands
-    on: branch,                       // the part it sits on (branch, post, wire, wall): its toes close round it; at: [x, y, z] picks the place on it. Without on, at is where it stands, swims or flies
+    on: branch,                       // the part it sits or lands on (branch, post, wire, wall): its toes close round it; at: [x, y, z] picks the place on it. Without on, at is where it stands, swims or flies
     facing: 60,                       // 0 faces the viewer, 90 a plain side view with the head to the right, -90 to the left; 30 to 65 is best
     pose: 'perched',                  // perched standing one-leg walking wading sitting swimming pecking calling sleeping; in the air gliding flapping hovering diving landing
     upright: 44,                      // degrees the body is raised: 5 to 20 for most birds on the ground or on water, long-legged ones too; 45 a songbird on a twig, 75 an owl, 82 a penguin; bank: 25 leans a flying one
     body: { deep: 0.56, wide: 0.52, plump: 1 },
     neck: { length: 0.12, thick: 0.3, hold: 's' },   // hold: s up tucked forward down; hackles: 1 gives a cock's long neck feathers
-    head: { size: 0.4, wide: 0.86, deep: 0.86, look: 'viewer' },   // size: how long it is; wide, deep: against that; look: 'viewer' or [x, y, z], or give turn and nod in degrees; flat: 1 a broad flat face with both eyes in front, an owl's; brow: 1 stern
+    head: { size: 0.4, wide: 0.86, deep: 0.86, look: 'viewer' },   // size: how long it is; wide, deep: against that; look: 'viewer' or [x, y, z], or turn and nod in degrees; flat: 1 a broad flat face with both eyes in front, an owl's; brow: 1 stern
     bill: { length: 0.22, deep: 0.08, wide: 0.06, shape: 'straight', color: '#3a3432' },   // straight down up hooked flat (duck) spoon bent (flamingo); color: one, or a list from root to tip; lower: another colour; open: 1
     eyes: { color: '#241a14', size: 1 },             // ring: a colour round it
     legs: { length: 0.45, thick: 0.034, feet: 'perching', color: '#5a4a40', feathered: 0.4 },   // feet: perching webbed wading talons running; feathered: 0.4 to the heel, 0.95 to the toes
@@ -59,7 +58,7 @@ Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.
     paint: { breast: '#d8742a', belly: '#f0ece2' },   // upperparts underparts head crown forehead face cheek throat chin nape eye-stripe eyebrow moustache lores disc disc-rim neck collar breast breast-band belly flanks vent back shoulders rump wings coverts greater-coverts wing-bar flight primaries speculum wing-tips underwing tail tail-tip tail-edges tail-coverts undertail thighs crest
     fluff: 0.4,                       // 0 sleek, 1 puffed up
   });
-Only where the bird has them: crest: { shape: 'swept', length: 0.7, raise: 34, color } (swept plumes fan rays ears puff; its length in heads); comb: { height: 0.5, points: 5 }; wattle: { length: 0.5 }; bare: ['face'] (skin, no feathers); gloss: { on: ['head', 'back'], color: '#2a4ab0' } (shines, and turns to this colour seen from the side); pattern: { kind: 'bars', color: '#2a2018', size: 0.07, amount: 0.4, on: ['tail', 'flight'] } or a list (bars spots streaks scales speckles tips patches, eyes for a peacock's).
+Only where the bird has them: crest: { shape: 'swept', length: 0.7, raise: 34, color } (swept plumes fan rays ears puff; its length in heads); comb: { height: 0.5, points: 5 }; wattle: { length: 0.5 }; bare: ['face'] (skin, no feathers); gloss: { on: ['head', 'back'], color: '#2a4ab0' } (shines, turning to this colour from the side); pattern: { kind: 'bars', color: '#2a2018', size: 0.07, amount: 0.4, on: ['tail', 'flight'] } or a list (bars spots streaks scales speckles tips patches, eyes for a peacock's).
 b is one assembly; b.places.head, ['bill-tip'], .back, .breast, ['tail-tip'], ['foot-left'] ... are [x, y, z].
 Real ones, to start from: robin length 0.14, head 0.43, bill 0.2, tail 0.85, legs 0.5. Crow 0.47, head 0.36, bill 0.3. Barn owl 0.34, upright 74, neck 0.02, head 0.52 wide 1.1 flat 1, bill 0.13 hooked, wings 2.6. Duck 0.58, neck 0.4, head 0.3, bill 0.23, legs 0.26, tail 0.3, wings 1.7. Swan 1.5, neck 1.05 thick 0.13, head 0.2, bill 0.19. Heron 0.94, neck 1.25 thick 0.12, head 0.22, bill 0.36, legs 1.1. Flamingo height 1.35, upright 14, neck 1.8 thick 0.11, head 0.24, bill 0.32 deep 0.15, legs 2.1, tail 0.2. Eagle 0.88, neck 0.24, head 0.3, bill 0.2 deep 0.14, talons, wings 2.7 fingered. Hummingbird 0.1, head 0.5, bill 0.8 deep 0.05. Cock height 0.6, upright 34, neck 0.5, head 0.24, legs 0.7, tail 1.1. Parrot 0.85, bill 0.24 deep 0.24 hooked, tail 2 wedge.` },
 
