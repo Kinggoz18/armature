@@ -1,6 +1,5 @@
 // Page runtime: loads one program into a fresh scene and answers the host's calls.
 // Exposed as window.__armature; every return value is plain data.
-import { thinAs, type Thinned } from './thin.ts';
 import * as THREE from 'three';
 import { mended, onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
@@ -14,7 +13,7 @@ import { exportGlb } from './glb.ts';
 import { Passes } from './passes.ts';
 import { measure, groundBodies, isBackdropMesh, offLevel, pinLods, type Facts } from './sense.ts';
 import { respond as respondClaim } from './claims.ts';
-import { fingerprint } from './motion.ts';
+import { labelled, fingerprint } from './motion.ts';
 import { check, type GateResult } from './gates.ts';
 import { sheet, closer, framed, type Sheet } from './views.ts';
 import { subjectMask } from '../shared/mask.ts';
@@ -325,13 +324,14 @@ const api = {
   renderAt(t: number) { const s = need(), kit = s.arm.usedKit(); if (kit) kit.motion.renderAt(t); s.last = undefined; return { t, duration: kit ? kit.motion.duration() : 0, moves: !!kit && kit.motion.motions.length > 0 }; },
   /** Fingerprints of the scene at the given times, sampled in the given order (the host compares
    * them with the measured page's, taken in another order, in a page of its own). */
-  /** `thinned`: what the first page drew only as fine as its picture shows it is as fine here, or every such mesh would seem to have changed. */
-  async motionFingerprints(times: number[], thinned: Thinned[] = []) {
-    const s = need(), kit = s.arm.usedKit(); if (!kit) return []; if (thinned.length) { await thinAs(s.arm.scene, thinned); kit.settleLight(); }   // and what shines is given its reflections as they were there, after it
+  motionFingerprints(times: number[]) {
+    const s = need(), kit = s.arm.usedKit(); if (!kit) return [];
     const cams = [...s.arm.cameras.values()].map(e => e.camera);
     const out = times.map(t => { kit.motion.renderAt(t); return { t, parts: fingerprint(s.arm.scene, cams).parts }; });
     kit.motion.renderAt(0); return out;
   },
+  /** What a named object is like at a time, by the names of its properties; without a name, the background, the fog and the cameras. */
+  motionLabels(at: number, names: string[]): Record<string, Record<string, string>> { const s = need(); s.arm.usedKit()?.motion.renderAt(at); const out = Object.fromEntries(names.map(n => [n, labelled(s.arm.scene, n)])); s.arm.usedKit()?.motion.renderAt(0); return out; },
   /** Run one responds claim (by its index among responds claims); the host calls this in a fresh page. */
   async respond(i: number) { const s = need(), kit = s.arm.usedKit(); if (!kit) return { text: 'responds', ok: false, detail: 'no claims' }; return respondClaim({ arm: s.arm, passes: s.passes, idOf: s.idOf, byId: s.byId, motion: kit.motion, ledger: kit.ledger }, i); },
   async check(): Promise<{ facts: Facts; gates: GateResult[]; notes: string[]; declared: string[]; solve: string[]; claims: import('./claims.ts').ClaimResult[]; responds: number; measures: import('../shared/quality.ts').Measure[] }> {
