@@ -142,6 +142,18 @@ test('the example on the page of boats ends on the water: no meadow is laid over
   assert.ok(r.facts, `it runs: ${r.notes.join(' | ').slice(0, 400)}`); assert.ok(!r.notes.some(n => /nothing was said of the place/.test(n)), 'the water is the place'); const low = Math.min(...r.facts!.objects.filter(o => /trawler/.test(`${o.id} ${o.assembly}`)).map(o => o.min[1])); assert.ok(low < -0.3, `its keel is ${low} under the water`);
 });
 
+test('what is put at the middle of something of wire is in it, on its floor, and is no overlap; what the picture says is in it is put there', async () => {
+  const s = h.session('wire') as ReturnType<Harness['session']> & { described?: boolean }; s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {
+  const { thing, look, photo, solve } = arm.sdk; look.studio({ background: '#d8d7d3' });
+  const basket = thing('wire-basket', { at: [0, 0, 0], material: 'steel', parts: [{ part: 'vessel', id: 'walls', width: 0.6, height: 0.5, profile: [[1, 0], [1, 1]], bars: 18, rings: 2, open: false }] });
+  thing('loaf', { at: [0.05, 0, 0], parts: [{ part: 'case', id: 'crust', size: [0.2, 0.1, 0.12], material: 'bread' }] });
+  thing('apple', { at: [1.1, 0, 0.2], parts: [{ part: 'ball', id: 'fruit', size: 0.09, material: 'fruit' }] });
+  photo({ of: basket, shows: ['apple in wire basket'] }); await solve();\n}`);
+  assert.ok(r.facts, `it runs: ${r.notes.join(' | ').slice(0, 400)}`); const all = r.facts!.objects, of = (n: string) => { const l = all.filter(o => o.assembly === n || o.id.startsWith(n)); assert.ok(l.length, `${n} is there`); return { min: [0, 1, 2].map(k => Math.min(...l.map(o => o.min[k]))), max: [0, 1, 2].map(k => Math.max(...l.map(o => o.max[k]))) }; };
+  const loaf = of('loaf'), apple = of('apple'); assert.ok(loaf.min[1] > 0.004 && loaf.min[1] < 0.03, `the loaf stands on the floor of it, at ${loaf.min[1]}`); assert.ok(Math.abs((apple.min[0] + apple.max[0]) / 2) < 0.25 && apple.min[1] > 0.004 && apple.max[1] < 0.5, `the apple is in it, at ${apple.min}`);
+  assert.deepEqual(r.gates.filter(g => !g.ok && /overlap|supported/.test(g.gate)).map(g => g.message), [], 'and nothing is said to stand in anything');
+});
+
 test('the same seed makes the same thing, and all of it is within the cost of a thing', async () => {
   const program = `const t = Date.now(), a = vehicle('a', { length: 7, width: 2.4, height: 3.2, box: { from: 0.3, style: 'planks' }, body: { to: 0.27 } }), b = thing('b', { parts: [{ part: 'case', id: 'c', size: [0.3, 0.2, 0.2], material: 'worn oak', screws: true }, { part: 'cord', from: 'c back', to: [0.4, 0, 0.2] }] }); out.sum = [sum(a), sum(b)]; out.tris = count(a) + count(b);`;
   const [a, b] = [await inPage(program, 7), await inPage(program, 7)]; assert.equal(a.error, undefined); assert.deepEqual(a.out.sum, b.out.sum); assert.ok(a.out.tris < 330000, `${a.out.tris} triangles`);
