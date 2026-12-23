@@ -96,3 +96,14 @@ test('flowers nobody gave a place stand side by side, one on a pond floats on it
   assert.equal(b.error, undefined); const feet = b.out.feet as number[][]; for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(feet[i][0] - feet[j][0], feet[i][2] - feet[j][2]) > 0.03, `${i} and ${j} stand apart`); assert.ok(b.out.hang, 'the bells hang'); assert.ok(b.notes.some(q => /a bell hangs/.test(q)) && b.notes.some(q => /nothing is said of where/.test(q)), 'and it is said');
   assert.ok(b.out.soil[4] > 0.1 && b.out.soil[4] < 0.2, `earth in the pot, under its edge: ${b.out.soil[4]}`);
 });
+
+test('shallow water stands over the bed all round, weed rises no higher than its surface, and what stands in it wets the water and is wetted', async () => {
+  const { out, error } = await inPage(`const g = land({ relief: 'level', cover: ['sand', 'stones'], water: { kind: 'shallows', deep: 0.5 } }); plants('kelp', { form: 'kelp', height: 2, where: 'around', from: 1, to: 8 }); plants('grass', { form: 'eelgrass', where: 'around', from: 1, to: 8 }); rocks('stones', { size: [0.3, 0.8], from: 1, to: 6, count: 6 }); plants('wrack', { form: 'wrack', on: 'stones' }); part('post', geo.cylinder(0.1, 1.4), mat.surface('planks'), { at: [0, 0.7, 0] }); look.outdoor(); eye(0, 1.4, 5); out.water = g.water; out.bed = g.at(0, 0);`,
+    `out.kelp = box('kelp-plants'); out.wrack = count('wrack-plants'); out.grass = count('grass-plants'); out.post = mesh('post').material.customProgramCacheKey(); const w = mesh('land-water'); out.rings = !!w;`);
+  assert.equal(error, undefined); assert.ok(Math.abs(out.water - 0.5) < 0.01 && Math.abs(out.bed) < 0.1, `the bed is where the land is, ${out.bed}, and the water ${out.water} over it`); assert.ok(out.kelp[4] < 0.56, `the kelp lies over at the surface: ${out.kelp[4]}`); assert.ok(out.kelp[4] > 0.45, 'and comes up to it'); assert.ok(out.wrack > 100 && out.grass > 100, `weed on the stones ${out.wrack}, grass ${out.grass}`); assert.ok(out.rings); assert.match(out.post, /\|air\|wet$/, 'the post is wet at its foot');
+});
+
+test('behind something dark the air is pale, behind something light the wood is dark', async () => {
+  const at = (c: string) => `land({ cover: 'grass' }); trees('wood', { where: 'behind', from: 8, to: 40 }); part('crate', geo.box(1, 1, 1), mat.pbr({ color: '${c}' }), { at: [0, 0.5, 0] }); look.outdoor({ time: 'day', haze: 0.3 }); photo({ of: 'crate' });`, later = `const m = mesh('wood-leaves') ?? mesh('wood-far'); out.leaf = m.material.color.g;`, dark = await inPage(at('#1c1612'), later), light = await inPage(at('#f2eee6'), later), mid = await inPage(at('#8a8478'), later);
+  assert.ok(light.out.leaf < 0.7 * mid.out.leaf, `the wood behind the white crate is darker: ${light.out.leaf} to ${mid.out.leaf}`); assert.ok(dark.out.leaf >= mid.out.leaf, 'behind the black one it is not');
+});

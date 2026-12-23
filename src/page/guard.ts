@@ -43,7 +43,7 @@ export const USAGE: Record<string, string> = {
   scatter: "scatter(id, [{ shape, material, lift }], { count, within: [xMin, zMin, xMax, zMax] }): copies standing clear of the other parts, one mesh per layer",
   land: "land({ relief: 'rolling', cover: ['grass', 'stones'], path, water: { kind: 'river', side: 'left' }, far: 'hills' }): the ground out to the horizon; .at(x, z) is its height",
   trees: "trees(id, { leaf: 'broad', crown: 'round', height: [9, 13], where: 'behind', from: 12, to: 90 }), or at: [x, z] for one",
-  plants: "plants(id, { form: 'flower', head: 'daisy', height: 0.4, where: 'near' }); form: flower tuft reed fern bush mushroom cactus rosette pads vine",
+  plants: "plants(id, { form: 'flower', head: 'daisy', height: 0.4, where: 'near' }); form: flower tuft reed fern bush mushroom cactus rosette pads vine kelp eelgrass wrack duckweed",
   flower: "flower(id, { form: 'rays', height: 0.3, size: 0.06, petals: { count: 21, color: '#f4f2ea' }, disc: { size: 0.3, color: '#e0aa22' } }): one seen from close by; form is rays rings cup star trumpet bell spike umbel or ball; count makes a bed, in: vase a bunch",
   branch: "branch(id, { from: [x, y, z], to: [x, y, z], thick: 0.12, leaf: 'broad', twigs: 0.5, moss: 0.3 }): what stands on it takes on: branch; lying: true is a log, stump: true a stump",
   rocks: "rocks(id, { shape: 'boulder', size: [0.3, 2], where: 'around' }), or at: [x, z] for one",
