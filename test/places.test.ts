@@ -14,7 +14,7 @@ after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true 
 type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const source = (body: string) => `import * as THREE from 'three';
 export default async function (arm) {
-  const { building, street, fence, way, stairs, room, seat, table, shelf, bed, lamp, rug, hanging, potted, vehicle, thing } = arm.sdk, out = {};
+  const { building, street, fence, way, stairs, room, seat, table, shelf, bed, lamp, rug, hanging, potted, vehicle, thing, aircraft, monument, trees, smoke } = arm.sdk, out = {};
   const box = g => { const b = new THREE.Box3().setFromObject(g); return [...b.min.toArray(), ...b.max.toArray()]; };
   const triangles = g => { let t = 0; g.traverse(o => { if (o.isMesh) t += (o.geometry.index ?? o.geometry.attributes.position).count / 3; }); return t; };
   const sum = g => { let s = 0; g.traverse(o => { if (o.isMesh) { const p = o.geometry.attributes.position.array, c = o.geometry.attributes.color.array; for (let i = 0; i < p.length; i += 7) s += p[i] * (i % 13 + 1); for (let i = 0; i < c.length; i += 11) s += c[i]; } }); return s; };
@@ -270,6 +270,18 @@ test('a room known by its name is high, lit and laid as such a room is, and says
   const o = await inPage(`room('chapel', { size: [5, 7, 3], windows: false, ceiling: 'plaster', bare: true }); await arm.sdk.solve(); out.box = box(arm.scene.getObjectByName('chapel')); out.pews = arm.scene.children.filter(o => /-pew-/.test(o.name)).length;`); assert.equal(o.error, undefined); assert.ok(o.out.box[4] < 3.5); assert.equal(o.out.pews, 0);
   const m = await inPage(`room('museum', { size: [14, 20, 8] }); thing('skeleton', { at: [0, 4.5, 0], parts: [{ part: 'case', size: [0.3, 0.3, 5], material: 'ivory bone' }] }); fence('rail', { points: [[-3, 3], [3, 3]], made: 'stanchions' }); table('case', { kind: 'glass case', at: [4, 5], holds: ['fossils', 'minerals'] }); await arm.sdk.solve(); out.y = box(arm.scene.getObjectByName('skeleton'))[1]; out.cords = arm.scene.children.filter(o => /skeleton-cord/.test(o.name)).length;`);
   assert.equal(m.error, undefined); assert.ok(m.out.y > 4, `it hangs where it was put, and not at ${m.out.y}`); assert.ok(m.out.cords >= 2, `${m.out.cords} cords`);
+});
+
+test('what is painted lies flat on what is under it: a ring on a roof takes along what was put over it, a crossing lies on the road', async () => {
+  const { out, error } = await inPage(`const b = building('hospital', { at: [-8, -20], width: 24, depth: 18, storeys: 8, height: 3.2, roof: 'flat' }), ring = Array.from({ length: 16 }, (_, i) => [Math.sin(i / 16 * 6.283) * 6, 8 + Math.cos(i / 16 * 6.283) * 6]), w = way('helipad', { points: ring, made: 'paint', width: 0.3 }), a = aircraft('rescue', { kind: 'helicopter', at: [0, 2, 3], flying: 2 }); out.roof = b.places.roof; out.front = b.places['roof-front']; out.door = b.places.entrance; out.pad = box(w); out.air = box(a);`);
+  assert.equal(error, undefined); assert.ok(out.roof && out.front && out.door, 'a flat roof has its places, and a building its entrance'); assert.ok(out.pad[4] - out.pad[1] < 0.05 && Math.abs(out.pad[1] - out.roof[1]) < 0.1 && out.roof[1] > 24, `the ring lies on the roof: ${out.pad}, ${out.roof}`); assert.ok(out.air[1] > out.roof[1] + 1 && Math.abs((out.air[0] + out.air[3]) / 2 - out.roof[0]) < 1.5 && Math.abs((out.air[2] + out.air[5]) / 2 - out.roof[2]) < 1.5, `and what lands is over it: ${out.air}`); assert.ok(out.notes.some((n: string) => /painted on the roof/.test(n)));
+  const s = await inPage(`street('road', { houses: 4 }); const z = way('zebra crossing', { made: 'paint', at: [0, 4] }), t = way('letters', { made: 'paint', text: 'SLOW', at: [1.4, -4] }), p = way('bays', { made: 'paint', count: 4, at: [0, 30] }); out.z = box(z); out.t = box(t); out.p = box(p);`);
+  assert.equal(s.error, undefined); assert.deepEqual(s.out.notes, []); for (const k of ['z', 't', 'p']) { assert.ok(s.out[k][4] - s.out[k][1] < 0.2 && Math.abs(s.out[k][1]) < 0.3, `${k} lies on the ground: ${s.out[k]}`); } assert.ok(s.out.z[3] - s.out.z[0] > 2.5 || s.out.z[5] - s.out.z[2] > 2.5, `${s.out.z}`); assert.ok(s.out.p[3] - s.out.p[0] > 9.5, 'four bays side by side');
+});
+
+test('stones stand in rows, each a little out of true, and a gate stands in the railings beside it', async () => {
+  const { out, error } = await inPage(`const m = monument('graves', { kind: 'mixed', rows: [3, 6] }), o = monument('needle', { kind: 'obelisk', height: 4, at: [12, 0] }), g = fence('cemetery gate', { points: [[-1.6, 12], [1.6, 12]], made: 'iron' }); out.m = box(m); out.o = box(o); out.g = box(g); out.t = triangles(m);`);
+  assert.equal(error, undefined); assert.ok(out.notes.length === 1 && /it is a gate/.test(out.notes[0]), out.notes.join('\n')); assert.ok(out.m[3] - out.m[0] > 6 && out.m[5] - out.m[2] > 3 && out.m[4] < 2.6, `${out.m}`); assert.ok(out.t < 60000, `${out.t} triangles`); assert.ok(Math.abs(out.o[4] - 4) < 0.5, `${out.o}`); assert.ok(out.g[3] - out.g[0] > 12, `railings to both sides of it: ${out.g}`);
 });
 
 test('every line of the book reads as a name, a few words and a call, short, and no two have one name', () => {
