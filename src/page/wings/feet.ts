@@ -33,12 +33,13 @@ export function layFeet(legs: Leg[], s: FeetSpec, under: Under | null, seed: num
     toes.forEach(([yaw0, share], ti) => {
       const hind = ti === 3, yaw = deg(yaw0 * (l.mode === 'fist' || l.mode === 'limp' ? 0.4 : l.mode === 'open' ? 1.1 : 1)) * l.side, long = s.toes * share, r0 = R * stout * (hind ? 0.92 : 1), dir = ahead.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(side, Math.sin(yaw)), n = 7, path: THREE.Vector3[] = [joint.clone().addScaledVector(up, -R * 0.1)], ups: THREE.Vector3[] = [up.clone()], step = long / n; let p = at.clone().addScaledVector(dir, R * 0.5), d = dir.clone(), nn = up.clone();
       const bend = l.mode === 'fist' ? 34 : l.mode === 'limp' ? 7 : l.mode === 'lifted' ? (hind ? 9 : 0) : l.mode === 'open' ? (hind ? 16 : 11) : 0; let was = p.clone();
+      // One that holds on stands up a little over its joints.
       for (let i = 0; i < n; i++) {
         p = was.clone().addScaledVector(d, step); const h = under && (l.mode === 'grip' || l.mode === 'flat') ? under(p) : null;
         // Round what it holds: the next place is the nearest on it, and the toe goes on from there the way it was going.
         if (h && h.p.distanceTo(p) < long * 1.2) { const q = h.p; d = q.clone().sub(was); d.addScaledVector(h.n, -d.dot(h.n)); if (d.lengthSq() < 1e-12) d.copy(dir); d.normalize(); p = was.clone().addScaledVector(d, step); const g = under!(p); if (g) { p = g.p.clone(); nn = g.n.clone(); } was = p.clone(); }
         else { if (bend) { const ax = new THREE.Vector3().crossVectors(d, nn).normalize(), a = -deg(bend * (0.6 + 0.6 * (i / n))); d.applyAxisAngle(ax, a); nn.applyAxisAngle(ax, a); p = was.clone().addScaledVector(d, step); } if (l.floor !== undefined && p.y < l.floor) { d.copy(dir).setY(0).normalize(); p = was.clone().addScaledVector(d, step).setY(l.floor); nn.set(0, 1, 0); } was = p.clone(); }
-        const f = (i + 1) / n, r = r0 * lerp(1, 0.62, f); path.push(p.clone().addScaledVector(nn, r * (h ? 0.88 : 1.18))); ups.push(nn.clone());
+        const f = (i + 1) / n, r = r0 * lerp(1, 0.62, f); path.push(p.clone().addScaledVector(nn, r * (h ? 0.88 + (l.mode === 'grip' ? 0.95 * Math.sin(Math.PI * clamp(f * 1.04)) : 0) : 1.18))); ups.push(nn.clone());
       }
       paths.push(path); const joints = hind ? 2 : 3; out.push(tube(path, f => r0 * lerp(1.02, 0.6, f) * (1 + 0.15 * Math.cos(f * joints * 2 * Math.PI + 3.4) * smooth(0.12, 0.3, f)), 10, 34, (f, an) => { const plates = 15, q = Math.abs(((f * plates) % 1) - 0.5) * 2, topSide = Math.cos(an) > 0 ? smooth(0.76, 0.98, q) : 0.25 * smooth(0.4, 0.9, Math.abs(Math.sin(f * 60 + an * 4))); return mixed(mixed(base, pale, 0.3 * (1 - q)), dark, 0.08 + 0.36 * topSide); }, { front: up, relief: (f, an) => (Math.cos(an) > 0.2 ? -0.06 * smooth(0.78, 0.98, Math.abs(((f * 15) % 1) - 0.5) * 2) : 0) }));
       // The claw goes on from the toe and bends down and in.
