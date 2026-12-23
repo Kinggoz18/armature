@@ -21,7 +21,7 @@ export interface Shape {
   bill: number; legs: { length: number; thick: number }; tail: { hold: number };
 }
 /** One leg from the body down: where it leaves the belly, the ankle, the foot on what is under it. */
-export interface Leg { side: 1 | -1; hip: THREE.Vector3; knee: THREE.Vector3; ankle: THREE.Vector3; foot: THREE.Vector3; /** Which way the middle toe points, and what is up there. */ ahead: THREE.Vector3; up: THREE.Vector3; mode: 'flat' | 'grip' | 'lifted' | 'limp' | 'open' | 'fist' }
+export interface Leg { side: 1 | -1; hip: THREE.Vector3; knee: THREE.Vector3; ankle: THREE.Vector3; foot: THREE.Vector3; /** Which way the middle toe points, and what is up there. */ ahead: THREE.Vector3; up: THREE.Vector3; mode: 'flat' | 'grip' | 'lifted' | 'limp' | 'open' | 'fist'; /** How high the ground is under a foot that is lifted off it. */ floor?: number }
 export interface Stance {
   shape: Shape; pose: Pose; /** The way towards the head, up out of the back, and to its left. */ A: THREE.Vector3; U: THREE.Vector3; X: THREE.Vector3; C: THREE.Vector3;
   /** Height of the back's line and depth of the belly's over and under the axis, and half the width, at t: 0 the root of the tail, 1 the front of the breast. */
@@ -72,8 +72,8 @@ export function stanceOf(s: Shape, pose: Pose, on: 'ground' | 'perch' | 'water' 
         const x = side * 0.13 * W, h = hip.clone().setX(x), ankle = h.clone().add(new THREE.Vector3(0, -0.74, -0.67).multiplyScalar(shank * 1.05)), way = trunk(0.8, -bottom(0.8) - 0.1, x).sub(ankle).normalize(), f = ankle.clone().addScaledVector(way, shin), over = new THREE.Vector3(0, way.z, -way.y).normalize();
         legs.push({ side, hip: h, knee: h.clone().lerp(ankle, 0.35), ankle, foot: f, ahead: way.clone().addScaledVector(over, -0.7).normalize(), up: over, mode: 'fist' }); continue;
       }
-      const h = o.stand?.(at.x, at.z), n = new THREE.Vector3(0, 1, 0); if (h) { at.copy(h.p); n.copy(h.n).lerp(n, 0.35).normalize(); } if (gait === 'stride' && side < 0) { at.y += 0.12 * L; n.set(0, 1, 0); mode = 'lifted'; } const ankle = at.clone().add(new THREE.Vector3(side * 0.012, Math.cos(back) * shin, -Math.sin(back) * shin)), knee = ankle.clone().add(new THREE.Vector3(0, Math.cos(la[1]) * shank, Math.sin(la[1]) * shank)).lerp(hip, 0.35);
-      const drop = mode === 'lifted' ? deg(48) : 0; legs.push({ side, hip, knee, ankle, foot: at, ahead: run ? toe.clone() : new THREE.Vector3(side * 0.16, -Math.sin(drop), Math.cos(drop)).normalize(), up: mode === 'lifted' ? new THREE.Vector3(0, Math.cos(drop), Math.sin(drop)) : n, mode });
+      const h = o.stand?.(at.x, at.z), n = new THREE.Vector3(0, 1, 0); if (h) { at.copy(h.p); n.copy(h.n).lerp(n, 0.35).normalize(); } const floor = at.y; if (gait === 'stride' && side < 0) { at.y += Math.max(0.12 * L, 0.05); n.set(0, 1, 0); mode = 'lifted'; } const ankle = at.clone().add(new THREE.Vector3(side * 0.012, Math.cos(back) * shin, -Math.sin(back) * shin)), knee = ankle.clone().add(new THREE.Vector3(0, Math.cos(la[1]) * shank, Math.sin(la[1]) * shank)).lerp(hip, 0.35);
+      const drop = mode === 'lifted' ? deg(48) : 0; legs.push({ side, hip, knee, ankle, foot: at, ahead: run ? toe.clone() : new THREE.Vector3(side * 0.16, -Math.sin(drop), Math.cos(drop)).normalize(), up: mode === 'lifted' ? new THREE.Vector3(0, Math.cos(drop), Math.sin(drop)) : n, mode, ...(mode === 'lifted' ? { floor } : {}) });
     }
   } else if (on === 'water') { C.y = -low - 0.34 * D; }
   else {
