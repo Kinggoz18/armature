@@ -313,6 +313,9 @@ export class Kit {
     this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
     // Whatever describes a thing takes its colours as numbers too.
+    // The kinds of smoke() called by their own names, `fire('hearth', { at })`, and look.indoor(): what they mean is plain, and a program that stopped at them cost a whole reply.
+    for (const kind of ['fire', 'flames', 'flame', 'steam', 'mist', 'fog', 'dust', 'breath', 'splash', 'sparks', 'embers', 'beam', 'jet', 'fireworks', 'petals', 'leaves', 'confetti', 'feathers', 'bubbles', 'sparkles', 'rain', 'snow', 'magic', 'tornado']) if (!(kind in this)) Object.defineProperty(this, kind, { enumerable: false, configurable: true, value: (a: unknown, b: unknown) => { let id = typeof a === 'string' ? a : kind; for (let k = 2; typeof a !== 'string' && this.ids.has(id); k++) id = `${kind}-${k}`; const g = (typeof a === 'string' ? b : a) as Record<string, unknown> | undefined; mended(`${kind}() is smoke('${id}', { kind: '${kind}', ... })`); return this.smoke(id, { ...(g && typeof g === 'object' ? g : {}), kind } as never); } });
+    for (const n of ['indoor', 'indoors', 'interior', 'inside', 'room']) if (!(n in this.look)) Object.defineProperty(this.look, n, { enumerable: false, configurable: true, value: () => { this.insideSaid = true; mended(`look.${n}() is not needed: a room() brings the light of its windows and lamps`); } });
     const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing', 'smoke']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => {
       if (this.arm.goes) a = this.goingToo(n, a);
       if (n === 'thing') { const world = this.asWorld(a[0], hued(a[1])); if (world) return world; }
@@ -1138,6 +1141,7 @@ export class Kit {
     return false;
   }
   /** A room that the picture tells of and the program does not make: "in the kitchen", "in his office". */
+  /** The program said that it is indoors, by a word of its own. */ private insideSaid = false;
   /** The photograph as it was last asked for. */ private lastPhoto: [string, PhotoOptions] | null = null;
   private roomSaid(): void {
     // "A recording studio with a big mixing desk": what is asked for is a room, and things by themselves before a plain ground are none.
@@ -1151,11 +1155,11 @@ export class Kit {
     if (this.lined || this.built || this.outdoor || this.rigs.length || !this.arm.hands || !this.describes() || this.natureInstance?.landed || ['land', 'trees', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'rocks', 'branch'].some(k => this.kinds.has(k)) || !this.arm.scene.children.some(o => o.userData.armatureHands)) return;
     const m = /\bin(?:side)? (?:a|an|the|his|her|their|my|our)(?: [a-z-]+){0,2}? (kitchen|office|living room|bedroom|bathroom|study|studio|workshop|classroom|hospital|surgery|shop|caf[e\u00e9]|restaurant|bar|pub|gym|church|museum|theatre|theater|laboratory|garage|nursery|bakery|hall|attic|cellar)\b/i.exec(this.said.join(' . '));
     // Somebody at their trade is where that trade is done: a butcher before a plain ground is a doll. Not a portrait, and not a figure of one.
-    const trade = m || this.shots[0]?.photo?.crop ? null : workplace(this.said[0] ?? ''); if (!m && !trade) return; const what = m ? m[1].toLowerCase().replace(/\u00e9/g, 'e').replace(/\s+/g, '-') : trade!.room, last = this.lastPhoto;
+    const trade = m || this.shots[0]?.photo?.crop ? null : workplace(this.said[0] ?? ''); if (!m && !trade && !this.insideSaid) return; const what = !m && !trade ? 'room' : m ? m[1].toLowerCase().replace(/\u00e9/g, 'e').replace(/\s+/g, '-') : trade!.room, last = this.lastPhoto;
     const box = new THREE.Box3(); for (const o of this.arm.scene.children) if (o.userData.armatureDescribed) box.expandByObject(o); const s = box.isEmpty() ? new THREE.Vector3(1, 2, 1) : box.getSize(new THREE.Vector3()); if (s.y > 5 || Math.max(s.x, s.z) > 9) return;
     if (this.lit) { removeStudio(this.arm, this.lit); this.lit = null; this.exposures.length = 0; } this.room(this.ids.has(what) ? `${what}-room` : what, { ...(Math.max(s.x, s.z) > 3.2 ? { width: +(s.x + 2.4).toFixed(1), depth: +(s.z + 2.8).toFixed(1) } : {}) } as never);
     // The picture is of them, as it was asked for, and not of the room.
-    if (last) { { const i = this.shots.findIndex(q => q.name === last[0]); if (i >= 0) this.shots.splice(i, 1); } this.arm.cameras.delete(last[0]); this.photoOf = []; this.photo(last[0], last[1]); } mended(m ? `nothing was said of the place in the calls, and "${m[0]}" in what the picture tells: it is in one (room('${what}', { ... }) says it your own way)` : `nothing was said of the place, and "${trade!.who}" in what the picture tells: it goes on in a ${what.replace(/-/g, ' ')} (room('${what}', { ... }) says it your own way; look.studio() with a portrait, crop: 'bust', keeps the plain ground)`);
+    if (last) { { const i = this.shots.findIndex(q => q.name === last[0]); if (i >= 0) this.shots.splice(i, 1); } this.arm.cameras.delete(last[0]); this.photoOf = []; this.photo(last[0], last[1]); } mended(!m && !trade ? `it is indoors, and there was no room(): a plain one is made round it (room('...', { ... }) says which)` : m ? `nothing was said of the place in the calls, and "${m[0]}" in what the picture tells: it is in one (room('${what}', { ... }) says it your own way)` : `nothing was said of the place, and "${trade!.who}" in what the picture tells: it goes on in a ${what.replace(/-/g, ' ')} (room('${what}', { ... }) says it your own way; look.studio() with a portrait, crop: 'bust', keeps the plain ground)`);
   }
   /** How far off the streets round about begin: outside all that was built. */
   /** A town begins behind whoever takes the picture, who stands about twice as far off as what is there is wide; where they stand in a lane it begins at its end. */
