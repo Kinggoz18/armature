@@ -24,7 +24,7 @@ function room(light: Studio['light'], from: number, wall: THREE.Color): THREE.Da
     // The wall, darker behind the camera, where a room is; the ground falls off under the thing.
     const back = ease(135, 62, Math.abs(f - 360 * Math.round(f / 360))) * ease(75, 30, Math.abs(t - 8)), w = (low ? 0.4 : 1) * (1 - 0.82 * back) * (t < 0 ? (1 - 0.5 * ease(-2, -26, t)) * (1 - 0.4 * ease(-35, -88, t)) : 1 - (hard ? 0.72 : 0.62) * ease(8, 58, t)) * (1 - 0.14 * ease(6, 1, Math.abs(t)));
     const flag = Math.max(box(f, t, side * 92, 22, 13, 78, 4), box(f, t, -side * 56, 24, 9, 84, 4), 0.8 * box(f, t, 180, 60, 90, 9, 4)), key = box(f, t, from, 42, hard ? 16 : 36, hard ? 15 : 30, 2.5) * (0.6 + 0.4 * clamp((t - 27) / 30, 0, 1)), strip = box(f, t, -side * 82, 26, 7, 68, 1.6), top = ease(68, 73, t) * (hard ? 0.25 : low ? 0.5 : 1), rims = Math.max(box(f, t, side * 152, 28, 18, 56, 3), box(f, t, -side * 143, 28, 14, 60, 3));
-    const l = Math.max(key * K, strip * (hard ? 4 : 8), top * 4, rims * (low ? 7 : 3.6)), k = w * (1 - 0.95 * flag) * (1 - Math.min(1, l / 3)), q = 4 * (j * W + i); data[q] = half(wall.r * k + l * 1.0); data[q + 1] = half(wall.g * k + l * 0.985); data[q + 2] = half(wall.b * k + l * 0.955); data[q + 3] = one;
+    const l = Math.max(key * K, strip * (hard ? 3 : 5.5), top * 4, rims * (low ? 7 : 3.6)), k = w * (1 - 0.95 * flag) * (1 - Math.min(1, l / 3)), q = 4 * (j * W + i); data[q] = half(wall.r * k + l * 1.0); data[q + 1] = half(wall.g * k + l * 0.985); data[q + 2] = half(wall.b * k + l * 0.955); data[q + 3] = one;
   } }
   const tex = new THREE.DataTexture(data, W, H, THREE.RGBAFormat, THREE.HalfFloatType); tex.mapping = THREE.EquirectangularReflectionMapping; tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; tex.needsUpdate = true; return tex;
 }
@@ -47,9 +47,12 @@ export function fitStudio(arm: Arm, s: Studio): void {
     const l = bg.clone().convertLinearToSRGB(), top = Math.max(l.r, l.g, l.b, 0.02), k = 0.8 * Math.min(2.3, lightOf(Math.min(0.9, top))), wall = new THREE.Color(...([bg.r, bg.g, bg.b].map(x => (k * x) / Math.max(bg.r, bg.g, bg.b, 1e-4)) as [number, number, number]));
     s.env?.dispose(); s.env = room(s.light, s.from, wall); s.envOf = of; arm.scene.environment = s.env;
   }
+  // Paint, enamel and varnish under so many bright walls are seen through a milky veil: a photographer puts a filter before the lens that takes half of
+  // what they throw back, and leaves metal, glass and the lamps themselves as they are.
+  arm.scene.traverse(o => { const l = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).material : null; for (const m of Array.isArray(l) ? l : l ? [l] : []) { const p = m as THREE.MeshPhysicalMaterial; if (!p.isMeshPhysicalMaterial || p.userData.armatureFiltered || p.metalness > 0.5 || p.transmission > 0 || (p.transparent && p.opacity < 0.9)) continue; p.userData.armatureFiltered = true; p.specularIntensity *= 0.42; if (p.clearcoat > 0.01) p.clearcoat *= 0.6; } });
   arm.scene.environmentIntensity = 1; arm.scene.environmentRotation.set(0, head, 0);
   const put = (l: THREE.DirectionalLight, az: number, el: number) => { const a = head + rad(az), e = rad(el); l.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(r * 3 + 0.2).add(c); l.target.position.copy(c); l.updateMatrixWorld(true); l.target.updateMatrixWorld(true); };
-  put(s.key, s.from, 44); put(s.rim, s.from < 0 ? 148 : -148, 34); castShadows(arm, s.key, box); s.key.shadow.radius = s.light === 'hard' ? 2 : 6;
+  s.key.userData.armatureSize = s.light === 'hard' ? 1.2 : 11; put(s.key, s.from, 44); put(s.rim, s.from < 0 ? 148 : -148, 34); castShadows(arm, s.key, box); s.key.shadow.radius = s.light === 'hard' ? 2 : 6;
   // A blur six texels wide looks six texels to the side, and draws stripes on whatever slants away unless it is lifted off by as much.
   s.key.shadow.normalBias = Math.min(0.12, s.key.shadow.normalBias * (1 + 0.6 * s.key.shadow.radius));
   if (s.shadow > 0) ground(arm, s, box, head);

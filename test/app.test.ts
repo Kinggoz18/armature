@@ -16,13 +16,8 @@ import { findWindowBrowser } from '../src/app/window.ts';
 const KEY = ['sk', 'test-not-a-real-key-0123456789abcdef'].join('-');
 const PROGRAM = (cubeY: number, colour = '0xcc3333') => `import * as THREE from 'three';
 export default function (arm) {
-  // == setup ==
-  // == floor ==
   const f = new THREE.Mesh(new THREE.BoxGeometry(6, 0.1, 6), new THREE.MeshStandardMaterial({ color: 0x777777 })); f.name = 'floor'; f.position.y = -0.05; arm.scene.add(f);
-  // == cube-edge ==
-  // == cube ==
   const m = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({ color: ${colour} })); m.name = 'cube'; m.position.y = ${cubeY}; arm.scene.add(m);
-  // == finish ==
   arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));
   const c = new THREE.PerspectiveCamera(45, 1, 0.1, 100); c.position.set(3, 2, 4); c.lookAt(0, 0.5, 0); arm.camera('hero', c);
 }`;
@@ -40,16 +35,20 @@ type OaBody = { model: string; messages: { role: string; content: unknown }[]; t
 type Reply = { content: string | null; call?: { name: string; args: unknown } };
 /** What the stand-in model says: a fixed script, chosen from what it was sent. */
 function script(b: OaBody): Reply {
-  const tools = (b.tools ?? []).map(t => t.function.name), text = (c: unknown) => (Array.isArray(c) ? c.map(p => (p as { text?: string }).text ?? '').join('\n') : String(c ?? '')), first = text(b.messages.find(m => m.role === 'user')?.content), step = b.messages.filter(m => m.role === 'assistant').length;
+  const tools = (b.tools ?? []).map(t => t.function.name), text = (c: unknown) => (Array.isArray(c) ? c.map(p => (p as { text?: string }).text ?? '').join('\n') : String(c ?? '')), step = b.messages.filter(m => m.role === 'assistant').length;
   const about = String(b.messages.find(m => m.role === 'system')?.content ?? '');
-  if (/^You take things apart/.test(about)) return { content: 'cube | - | a red block, 1 m | sharp edges\nfloor | - | a grey slab | wide' };
-  if (/^You judge pictures/.test(about)) return { content: 'WRONG:' };
+  if (/^You judge pictures/.test(about)) return { content: '1. It is the better one.' };
+  if (/^You plan 3D scenes/.test(about)) return { content: 'things' };
+  // A described build has no tools: it answers with programs and with edits to them. The first program lets the cube float; shown what the checks say, it is lowered.
+  if (/^You are an experienced 3D artist/.test(about)) {
+    const last = text(b.messages.at(-1)?.content), lines = (from: string, to: string) => ({ content: '```edit\n' + from + '\n=====\n' + to + '\n```' });
+    if (/NOW THEY ASK: /.test(last)) return lines('new THREE.MeshStandardMaterial({ color: 0xcc3333 })', 'new THREE.MeshStandardMaterial({ color: 0xb08d3c })');
+    if (/FAIL supported: cube/.test(last)) return lines('m.position.y = 0.9;', 'm.position.y = 0.5;');
+    return /THE REQUEST: /.test(last) ? { content: 'A cube over a floor.\n```js\n' + PROGRAM(0.9) + '\n```' } : { content: 'DONE' };
+  }
   if (!tools.length) return { content: PAGE };
   if (tools.includes('run_page')) return step ? { content: 'done' } : { content: null, call: { name: 'run_page', args: { html: PAGE } } };
-  if (/asks for a change/.test(first)) return step === 0 ? { content: 'One material changes.', call: { name: 'arm_run', args: { code: PROGRAM(0.5, '0xb08d3c') } } } : { content: 'The cube is brass now.' };
-  if (/Somebody else has made a first version/.test(first)) return { content: 'The first will do.' };
-  // The first program lets the cube float; told so, it is lowered.
-  return /Mend exactly these/.test(first) ? { content: 'It floats; lowering it.', call: { name: 'arm_run', args: { code: PROGRAM(0.5) } } } : { content: 'A cube over a floor.', call: { name: 'arm_run', args: { code: PROGRAM(0.9) } } };
+  return { content: 'A cube over a floor.', call: { name: 'arm_run', args: { code: PROGRAM(0.5) } } };
 }
 const completion = (r: Reply) => JSON.stringify({ choices: [{ message: { role: 'assistant', content: r.content, tool_calls: r.call ? [{ id: `call_${Math.random().toString(36).slice(2, 10)}`, type: 'function', function: { name: r.call.name, arguments: JSON.stringify(r.call.args) } }] : undefined }, finish_reason: r.call ? 'tool_calls' : 'stop' }], usage: { prompt_tokens: 1000, completion_tokens: 200 } });
 
@@ -191,7 +190,7 @@ test('a scene is built by a model: its questions come to the user, a failing rev
   assert.deepEqual(kinds.filter((k: string) => k !== 'model' && k !== 'tool' && k !== 'note'), ['user', 'question', 'run', 'run', 'end']);
   assert.deepEqual(s.items.find((i: { kind: string }) => i.kind === 'question').answers, { style: 'Low-poly' });
   // What was studied and judged is told in the window's own words.
-  assert.deepEqual(s.items.filter((i: { kind: string }) => i.kind === 'note').map((i: { text: string }) => i.text), ['The plan: cube, floor (2 details).', ...[2, 3].map(n => `First version ${n}, by itself; the better one is kept`)]); assert.ok(!s.items.some((i: { text?: string }) => /WRONG:|sharp edges/.test(i.text ?? '')));
+  assert.deepEqual(s.items.filter((i: { kind: string }) => i.kind === 'note').map((i: { text: string }) => i.text), ['Reading how to describe made objects: tools, machines, instruments, lamps, pots, toys.', 'Looking at the picture (1 of 2) and bettering what matters most.', 'Side by side, the new picture was judged the better. It stays.', 'Looking at the picture (2 of 2) and bettering what matters most.']); assert.ok(!s.items.some((i: { text?: string }) => /WRONG:|sharp edges/.test(i.text ?? '')));
   assert.ok(runs[0].fail >= 1 && runs[0].failing.some((f: { gate: string; message: string }) => f.gate === 'supported' && /cube/.test(f.message))); assert.equal(runs[1].fail, 0); assert.equal(runs[1].pass, GATES.length);
   assert.deepEqual([end.stop, end.passes, end.error, end.dollars], ['complete', true, null, null]); assert.ok(end.turns >= 4 && end.tokens === end.turns * 1200);
   assert.deepEqual([s.title, s.state, s.current, s.failing], ['Red cube resting on a floor', 'passing', 2, 0]); assert.deepEqual(s.revisionList.map((r: { n: number; failing: number }) => [r.n, r.failing > 0]), [[1, true], [2, false]]);
@@ -230,8 +229,8 @@ test('a scene is built by a model: its questions come to the user, a failing rev
   assert.match((await call('DELETE', `/api/scenes/${id}`)).body!.error, /stop the scene before deleting it/);
   s = await until(id, x => !x.running && x.items.filter((i: { kind: string }) => i.kind === 'end').length === 2, 'the end of the change'); delay = 0;
   assert.deepEqual([s.state, s.current, s.revisions], ['passing', 3, 3]); assert.equal(s.items.filter((i: { kind: string }) => i.kind === 'user').at(-1).text, 'Make the cube brass.');
-  const change = seen.find(b => /asks for a change: Make the cube brass\./.test(String(b.messages.find(m => m.role === 'user')?.content)))!;
-  assert.match(String(change.messages.find(m => m.role === 'user')!.content), /revision 2 is current and passes every gate[\s\S]*BoxGeometry\(1, 1, 1\)/);
+  const change = seen.find(b => /NOW THEY ASK: Make the cube brass\./.test(String(b.messages.find(m => m.role === 'user')?.content)))!;
+  assert.match(String(change.messages.find(m => m.role === 'user')!.content), /A scene stands\. It was asked for so: A red cube resting on a floor\.[\s\S]*BoxGeometry\(1, 1, 1\)/);
   assert.match((await call('GET', `/api/scenes/${id}/revision?n=3`)).body!.program, /0xb08d3c/);
 
   // Going back to an earlier revision makes it the one the scene stands at, and the app remembers that.
@@ -277,21 +276,22 @@ test('reference pictures go with a message to a model that can see; scenes can b
   assert.equal(got.status, 200); assert.equal(got.headers.get('content-type'), 'image/png'); assert.equal(Buffer.from(await got.arrayBuffer()).toString('base64'), PNG1);
   assert.equal((await raw(`/api/scenes/${id}/reference?name=..%2Fapp.json`)).status, 404); assert.equal((await fetch(`${base}/api/scenes/${id}/reference?name=1.png`)).status, 403);
   // The model was shown both, with the brief, in its first message.
-  const first = seen[0].messages.find(m => m.role === 'user')!.content as { type: string; text?: string; image_url?: { url: string } }[];
-  assert.equal(first.filter(p => p.type === 'image_url').length, 2, 'the newest with a ruler, and the other'); assert.equal(first.findLast(p => p.type === 'image_url')!.image_url!.url, pic);
-  assert.match(first.map(p => p.text ?? '').join('\n'), /A red cube like this one\.[\s\S]*The reference picture, with a ruler[\s\S]*Another picture the user sent with the request/);
+  const asked = (q: RegExp) => seen.find(b => { const c = b.messages.findLast(m => m.role === 'user')!.content; return q.test(Array.isArray(c) ? c.map(p => (p as { text?: string }).text ?? '').join('\n') : String(c)); })!.messages.findLast(m => m.role === 'user')!.content;
+  const first = asked(/THE REQUEST: /) as { type: string; text?: string; image_url?: { url: string } }[];
+  assert.equal(first.filter(p => p.type === 'image_url').length, 2); assert.equal(first.findLast(p => p.type === 'image_url')!.image_url!.url, pic);
+  assert.match(first.map(p => p.text ?? '').join('\n'), /THE REQUEST: A red cube like this one\.[\s\S]*The pictures that came with it are below; the last is the one to match/);
   // A mode that cannot see is told the pictures exist, and is not sent them.
   seen.length = 0;
   await call('POST', `/api/scenes/${id}/message`, { text: 'Make it brass.', model: SPEC, tier: 'T1', images: [pic] });
   s = await until(id, x => !x.running, 'the change to end');
-  const told = seen[0].messages.find(m => m.role === 'user')!.content;
-  assert.equal(typeof told, 'string'); assert.match(String(told), /The user attached a reference picture, but this run cannot see pictures/);
-  // A later message with no picture is shown the scene's newest ones, and told they are earlier ones.
+  const told = asked(/NOW THEY ASK: Make it brass\./);
+  assert.equal(typeof told, 'string'); assert.match(String(told), /A picture came with it, but this run cannot see pictures/);
+  // A later message with no picture is shown the scene's newest ones, beside the scene as it stands.
   seen.length = 0;
   await call('POST', `/api/scenes/${id}/message`, { text: 'Make it steel.', model: SPEC, tier: 'T2' });
   s = await until(id, x => !x.running, 'the second change to end');
-  const later = seen[0].messages.find(m => m.role === 'user')!.content as { type: string; text?: string }[];
-  assert.equal(later.filter(p => p.type === 'image_url').length, 3); assert.match(later[0].text!, /With an earlier message the user attached 3 reference pictures, shown below/);
+  const later = asked(/NOW THEY ASK: Make it steel\./) as { type: string; text?: string }[];
+  assert.equal(later.filter(p => p.type === 'image_url').length, 4); assert.match(later.map(p => p.text ?? '').join('\n'), /Its picture:\s+Sent with the request:/);
   // A cut-off PNG, or one with an absurd size, is refused: it would break every later run on the scene.
   const cut = Buffer.from(PNG1, 'base64').subarray(0, 60), huge = Buffer.from(PNG1, 'base64'); huge.writeUInt32BE(100000, 16);
   const tryPic = async (b: Buffer) => (await call('POST', `/api/scenes/${id}/message`, { text: 'x', model: SPEC, tier: 'T2', images: ['data:image/png;base64,' + Buffer.concat([b, Buffer.alloc(Math.max(0, 67 - b.length))]).toString('base64')] })).body!.error as string;

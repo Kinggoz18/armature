@@ -77,7 +77,7 @@ export function noseMasses(h: Head, m: Measures): Mass[] {
 }
 /** Ears as part of the skin: a blade that is hollow towards the front, on a base sunk in the skull. */
 export function earMasses(e: Ears, m: Measures, inside: number): Mass[] {
-  if (e.shape === 'none') return []; const L = e.length * m.H, w = (e.wide * m.H) / 2, a = THREE.MathUtils.degToRad(e.out), x0 = 0.56 * m.wx, y0 = 0.6 * m.hy - (e.out > 60 ? Math.max(0, w - 0.6 * m.hy) * 0.85 : 0), z0 = -0.14 * m.skull, sx = Math.sin(a), cy = Math.cos(a), thick = Math.max(w * 0.2, m.long * 0.011);
+  if (e.shape === 'none') return []; const L = e.length * m.H, w = (e.wide * m.H) / 2, a = THREE.MathUtils.degToRad(e.out), round = e.shape === 'round', x0 = (round ? 0.72 : 0.56) * m.wx, y0 = (round ? 0.5 : 0.6) * m.hy - (e.out > 60 ? Math.max(0, w - 0.6 * m.hy) * 0.85 : 0), z0 = -0.14 * m.skull, sx = Math.sin(a), cy = Math.cos(a), thick = Math.max(w * 0.2, m.long * 0.011);
   const at = (f: number, dx = 0, dz = 0): V3 => [x0 + sx * L * f + dx, y0 + cy * L * f, z0 + dz];
   if (e.shape === 'hanging') {
     const way: V3[] = [[x0 * 0.9, y0 * 0.9, z0], [x0 + 0.24 * L + w * 0.3, y0 + 0.02 * L, z0 + 0.06 * L], [x0 + 0.34 * L + w * 0.35, y0 - 0.38 * L, z0 + 0.14 * L], [x0 + 0.26 * L + w * 0.3, y0 - 0.86 * L, z0 + 0.16 * L]];

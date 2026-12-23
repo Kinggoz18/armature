@@ -19,7 +19,7 @@ export default async function (arm) {
   const triangles = g => pieces(g).reduce((t, m) => t + m.geometry.index.count / 3, 0), sound = g => pieces(g).every(m => m.geometry.getAttribute('position').array.every(Number.isFinite) && m.geometry.getAttribute('normal').array.every(Number.isFinite));
   const sum = g => pieces(g).map(m => m.geometry.getAttribute('position').array.reduce((t, v, i) => t + v * ((i % 97) + 1), 0));
   ${body}
-  out.notes = arm.notes; globalThis.__out = out;
+  out.notes = arm.notes.filter(n => !/photo\\(\\)|^shot "/.test(n)); globalThis.__out = out;
 }`);
   const page = await openRunPage(h.launched.browser, h.server.origin, { seed }), load = await page.call('load', url, seed, null), out = (await page.page.evaluate(() => (globalThis as unknown as { __out?: Record<string, unknown> }).__out)) ?? {}; await page.close(); return { out, error: load.error };
 }
@@ -77,4 +77,26 @@ test('an insect with nothing said stands on its six feet; a beetle, a butterfly 
     const stone = part('stone', geo.sphere(0.05), mat.pbr({ color: 0x888880 }), { at: [6, 0.05, 0], fixed: true }), c = insect('climber', { length: 0.02, on: stone, facing: 0 }); out.on = Object.keys(c.places).filter(k => k.startsWith('foot')).map(k => Math.hypot(c.places[k][0] - 6, c.places[k][1] - 0.05, c.places[k][2]));`);
   assert.equal(error, undefined); assert.ok(out.sound.every(Boolean), `${out.sound}`); assert.ok(out.tris < 150000); assert.equal(out.feet.length, 6); assert.ok(out.feet.every((y: number) => Math.abs(y) < 0.002), `${out.feet}`); assert.equal(out.eight, 8); assert.ok(out.flies > 0.95);
   assert.ok(out.on.every((d: number) => Math.abs(d - 0.05) < 0.003), `its feet are on the round stone: ${out.on}`);
+});
+
+test('nothing hangs through the ground it stands on: a walking bird, wings held open, furred insects, and a bird that comes down on a branch', async () => {
+  const { out, error } = await inPage(`const { insect } = arm.sdk, low = (g, only) => { g.updateMatrixWorld(true); let y = 9; g.traverse(o => { if (!o.isMesh || (only && !only.test(o.name))) return; const P = o.geometry.getAttribute('position'), v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) y = Math.min(y, v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).y); }); return y; };
+    out.walk = low(bird('walker', { length: 0.3, pose: 'walking' })) / 0.3; out.wader = low(bird('wader', { length: 0.3, at: [1, 0, 0], pose: 'walking', legs: { length: 1.4, feet: 'wading' } })) / 0.3;
+    out.bugs = [{ fur: 0.1, abdomen: { length: 0.5, wide: 0.5, deep: 0.5, shape: 'round' }, legs: { fur: 0.7 } }, { fur: 0.09, wings: { kind: 'scaled', hold: 'roof' }, pose: 'resting' }, { abdomen: { droop: 40 } }, { pitch: 20 }, { legs: { pairs: 4, length: 1.8, fur: 0.7 }, fur: 0.06 }].map((g, i) => low(insect('b' + i, { length: 0.03, at: [2 + i, 0, 0], ...g })) / 0.03);
+    out.wings = [{ hold: 'half', beat: -1 }, { hold: 'half', length: 2.4 }, { hold: 'spread', beat: -1, breadth: 0.9 }].map((w, i) => low(bird('w' + i, { length: 0.5, at: [2 + 2 * i, 0, 3], pose: 'standing', upright: 20 + 25 * i, legs: { length: 0.3 }, wings: w })) / 0.5);
+    const limb = part('limb', geo.tube([[8, 1, -0.6], [8, 1.05, 0], [8, 1, 0.6]], 0.03), mat.pbr({ color: 0x665544 }), { fixed: true }), l = bird('lander', { length: 0.4, on: limb, at: [8, 1.08, 0], pose: 'landing' }); out.land = low(l, /legs|claws/) - 1.08; out.over = l.places['foot-left'].map((v, i) => (v + l.places['foot-right'][i]) / 2);`);
+  assert.equal(error, undefined); assert.ok(out.walk > -0.006 && out.wader > -0.006, `a walking bird: ${out.walk}, ${out.wader} of its length`); assert.ok(out.bugs.every((y: number) => y > -0.004), `insects: ${out.bugs} of their length`);
+  assert.ok(out.wings.every((y: number) => y > -0.01), `wings held open over the ground: ${out.wings}`);
+  assert.ok(out.land > 0.005 && out.land < 0.15, `its claws are ${out.land} m over the branch`); assert.ok(Math.hypot(out.over[0] - 8, out.over[2]) < 0.01, `its feet are over the place: ${out.over}`);
+});
+
+test('the facts of a reference book give the proportions, however they are written, and win over a guess', async () => {
+  const { out, error } = await inPage(`const { fish, insect } = arm.sdk, len = g => { const b = box(g); return [b.max[0] - b.min[0], b.max[1] - b.min[1], b.max[2] - b.min[2]]; };
+    const robin = bird('robin', { facing: 90, real: { length: '14 cm', span: [0.2, 0.22], weight: '18 g', tail: 0.058 } }), swan = bird('swan', { at: [3, 0, 0], facing: 90, real: { length: 1.5, span: 2.25, weight: 10.5, tail: 0.2 }, legs: { feet: 'webbed' } }), tall = bird('tall', { at: [6, 0, 0], facing: 90, real: { height: 1.4, weight: 3, length: 1.3 }, legs: { feet: 'wading' }, body: { deep: 0.9 } });
+    out.robin = len(robin); out.swan = len(swan); out.tall = len(tall); const deep = b => (b.places.back[1] - b.places.belly[1]) / Math.hypot(b.places.breast[0] - b.places.rump[0], b.places.breast[1] - b.places.rump[1]); out.deep = [deep(robin), deep(swan)];
+    out.wings = [0.89, 2.05].map((span, i) => len(bird('w' + i, { at: [10 + 4 * i, 1, 0], facing: 0, pose: 'gliding', real: { length: i ? 0.86 : 0.36, span, weight: i ? 4.6 : 0.33 } }))[0] / span);
+    out.carp = len(fish('carp', { at: [0, 1, 5], facing: 90, bend: 0, real: { length: 60, weight: 3600 } })); out.eel = len(fish('eel', { at: [3, 1, 5], facing: 90, bend: 0, tail: 'pointed', real: { length: 0.8, weight: 0.95 } })); out.moth = len(insect('moth', { at: [6, 0, 5], facing: 0, pose: 'resting', real: { length: '3 cm', span: '9 cm' }, wings: 'scaled' }))[0];`);
+  assert.equal(error, undefined); assert.ok(out.robin[0] > 0.1 && out.robin[0] < 0.15, `a robin is ${out.robin} m`); assert.ok(out.deep[0] > 1.25 * out.deep[1], `the small one is the rounder: ${out.deep}`); assert.ok(out.swan[1] > 0.7 && out.swan[1] < 1.15, `a swan ${out.swan}`);
+  assert.ok(Math.abs(out.tall[1] - 1.4) < 0.16, `it stands ${out.tall[1]} m tall`); assert.ok(out.wings.every((v: number) => v > 0.88 && v < 1.12), `spans against what was said: ${out.wings}`);
+  assert.ok(Math.abs(out.carp[0] - 0.6) < 0.06, `a carp ${out.carp}`); assert.ok(out.carp[1] / out.carp[0] > 1.8 * (out.eel[1] / out.eel[0]), `deeper than an eel: ${out.carp}, ${out.eel}`); assert.ok(out.moth > 0.075 && out.moth < 0.1, `from tip to tip ${out.moth}`); for (const w of [/centimetres/, /grams/]) assert.ok(out.notes.some((n: string) => w.test(n)), `${out.notes}`);
 });
