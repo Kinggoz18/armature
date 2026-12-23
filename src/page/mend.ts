@@ -24,10 +24,10 @@ export function nearest(x: string, allowed: readonly string[]): string | null {
   let best = -1, least = (b.length < 5 ? 0 : Math.floor(b.length / 4)) + 1; low.forEach((k, i) => { const d = distance(b, bare(k)); if (d < least) { least = d; best = i; } }); if (best >= 0) return allowed[best];
   const part = low.filter(k => b.length > 3 && (k.includes(b) || b.includes(bare(k)))); return part.length === 1 ? allowed[low.indexOf(part[0])] : null;
 }
-/** Letters to change, add or take away to make one word the other. */
+/** Letters to change, add or take away to make one word the other; two neighbours that changed places are one slip. */
 function distance(a: string, b: string): number {
-  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
-  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; }
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i), above = row;
+  for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) { next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) next[j] = Math.min(next[j], above[j - 2] + 1); } above = row; row = next; }
   return row[b.length];
 }
 /** Three numbers, however a point was given: [x, y, z], a THREE.Vector3, { x, y, z }. Null when it is none of these. */
