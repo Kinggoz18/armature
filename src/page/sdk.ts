@@ -706,13 +706,16 @@ export class Kit {
     if (has('fish') && !out) this.look.underwater(); else if (out) this.look.outdoor(); else this.look.studio(); mended(`nothing was said of the light: ${has('fish') && !out ? 'look.underwater()' : out ? 'look.outdoor()' : 'look.studio()'} is used`);
   }
   settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.lightIfNone(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) this.placed?.hills(q => { this.natureInstance!.hill(q); }); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
-  /** What was put a step behind the wall of the room that everything else is in stands in the room, with its back to that wall. */
+  /** What was put a step behind the wall of the room that everything else is in, or half into it (its middle on the wall's own line), stands in the room, with its back to
+   * that wall, and what stands on it comes along. */
   private comeIn(): void {
-    const room = this.within(); if (!room) return; const R = room.getSize(new THREE.Vector3()), box = new THREE.Box3();
-    for (const o of this.arm.scene.children) {
-      if (!WHOLE.has(o) || KIN.has(o) && KIN.get(o) !== o || !o.userData.armatureDescribed || o.userData.armatureLodOf) continue; let grown = false, shell = false; o.traverse(m => { grown ||= GROWN.has(m) || COUNTRY.has(m); shell ||= !!m.userData.armatureShell; }); if (grown || shell) continue; box.setFromObject(o); if (box.isEmpty()) continue;
-      const s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), by = new THREE.Vector3(); if (s.x > R.x || s.z > R.z || c.y > room.max.y) continue; for (const k of ['x', 'z'] as const) { const low = room.min[k] - box.min[k], high = box.max[k] - room.max[k]; if (c[k] < room.min[k] && low < 2.2 + s[k]) by[k] = low + 0.004; else if (c[k] > room.max[k] && high < 2.2 + s[k] && k === 'x') by[k] = -high - 0.004; }
-      if (by.lengthSq() < 1e-8) continue; o.position.add(by); o.updateMatrixWorld(true); mended(`${o.name}: it stood ${brief(by.length())} m behind the wall of the room; it is moved in, against that wall`);
+    const room = this.within(); if (!room) return; const R = room.getSize(new THREE.Vector3()), box = new THREE.Box3(), came = new Set<THREE.Object3D>();
+    // What bears others goes before them.
+    for (const { o, list } of this.arm.scene.children.filter(o => WHOLE.has(o)).map(o => ({ o, list: this.along(o) })).sort((a, b) => b.list.size - a.list.size)) {
+      if (came.has(o) || !WHOLE.has(o) || KIN.has(o) && KIN.get(o) !== o || !o.userData.armatureDescribed || o.userData.armatureLodOf || o.userData.armatureHeldBy) continue; let grown = false, shell = false; o.traverse(m => { grown ||= GROWN.has(m) || COUNTRY.has(m); shell ||= !!m.userData.armatureShell; }); if (grown || shell) continue; box.setFromObject(o); if (box.isEmpty()) continue;
+      const s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), by = new THREE.Vector3(); if (s.x > R.x || s.z > R.z || c.y > room.max.y) continue; for (const k of ['x', 'z'] as const) { const low = room.min[k] - box.min[k], high = box.max[k] - room.max[k]; if (low > 0.03 && low < 2.2 + s[k]) by[k] = low + 0.004; else if (high > 0.03 && high < 2.2 + s[k] && k === 'x') by[k] = -high - 0.004; }
+      if (by.lengthSq() < 1e-8) continue; for (const q of list) if (!came.has(q)) { came.add(q); shift(q, by); for (const p of Object.values((q as { places?: Record<string, number[]> }).places ?? {})) if (Array.isArray(p) && p.length === 3) { p[0] += by.x; p[1] += by.y; p[2] += by.z; } q.updateMatrixWorld(true); }
+      mended(`${o.name}: it stood ${brief(by.length())} m ${c.x < room.min.x || c.x > room.max.x || c.z < room.min.z ? 'behind' : 'into'} the wall of the room; it is moved in, against that wall${list.size > 1 ? ', with what is on it' : ''}`);
     }
   }
   /** What stands on nothing: with its back a hand's breadth from a wall it is fixed there, and a lamp under a ceiling hangs from it by a cord. */
