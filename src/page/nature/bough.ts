@@ -1,7 +1,7 @@
 // A branch seen from near: one that grows into the picture from its side and carries something, a log that lies, a stump. Its bark has a
 // relief of its own, with knots and collars where twigs leave it; twigs carry leaves, needles or blossom one by one; moss and snow lie on it
 // where it looks up. What stands on it stands on the wood itself, so its upper side is kept free of twigs where that will be.
-import { asPoint, mended } from '../mend.ts';
+import { asPoint, brief, mended } from '../mend.ts';
 import { GOLDEN, Heap, Noise, TAU, clamp, held, known, lerp, lin, mixed, named, seeded, smooth, times, varied, type RGB, type V3 } from './tools.ts';
 import { across, cross, dot, leaf, unit, type LeafLook } from './petal.ts';
 import { kindOf, type Kind, type TreesSpec } from './grove.ts';
@@ -51,14 +51,15 @@ export function bough(id: string, given: BranchSpec, seed0: number, ground: (x: 
   // Where it runs.
   const middle = point(`${w}.at`, o.at), L0 = held(`${w}.length`, o.length, 0.05, 40, stump ? 0.45 : lying ? 3.2 : 2.4), turn = (held(`${w}.facing`, o.facing, -360, 360, lying ? 72 : 90) * Math.PI) / 180, dir: V3 = [Math.sin(turn), 0, Math.cos(turn)], side = o.trunk === true ? 'left' : o.trunk === false ? 'none' : named(`${w}.trunk`, o.trunk, TRUNKS, 'none', { back: 'behind', yes: 'left', no: 'none' });
   let list = (Array.isArray(o.along) ? o.along : []).map(p => point(`${w}.along`, p)).filter((p): p is V3 => !!p), from = point(`${w}.from`, o.from), to = point(`${w}.to`, o.to);
-  if (list.length < 2) {
-    if (stump) { const c = middle ?? from ?? [0, 0, 0], H = held(`${w}.height`, o.height ?? (to ? to[1] - c[1] : undefined), 0.05, 6, 0.42); from = [c[0], 0, c[2]]; to = [c[0] + 0.03 * H, H, c[2] + 0.02 * H]; }
+  let broad0 = 0.46; if (list.length < 2) {
+    // A stump goes up from the ground. Given from one place to another at one height, those are its two sides, and it stands between them.
+    if (stump) { const sides = !!from && !!to && Math.abs(to[1] - from[1]) < 0.06, c = middle ?? (sides ? [(from![0] + to![0]) / 2, 0, (from![2] + to![2]) / 2] as V3 : from) ?? [0, 0, 0], H = held(`${w}.height`, o.height ?? (to && !sides ? to[1] - c[1] : undefined), 0.05, 6, 0.42); if (sides) broad0 = Math.max(0.08, Math.hypot(to![0] - from![0], to![2] - from![2])); if (sides) mended(`${w}: from and to are at one height, which are the two sides of a stump; it stands between them, ${brief(H)} m high (height: says how high)`); from = [c[0], 0, c[2]]; to = [c[0] + 0.03 * H, H, c[2] + 0.02 * H]; }
     else if (!from || !to) { const c = middle ?? (from ? [from[0] + dir[0] * L0 * 0.5, from[1], from[2] + dir[2] * L0 * 0.5] : to ? [to[0] - dir[0] * L0 * 0.5, to[1], to[2] - dir[2] * L0 * 0.5] : [0, lying ? 0 : 1.2, 0]) as V3; if (!from) from = side === 'right' ? [c[0] + L0 / 2, c[1] + 0.04 * L0, c[2]] : side === 'behind' ? [c[0] - 0.2 * L0, c[1], c[2] - L0 * 0.8] : [c[0] - dir[0] * L0 * 0.5, c[1] - 0.02 * L0, c[2] - dir[2] * L0 * 0.5]; if (!to) to = [2 * c[0] - from[0], 2 * c[1] - from[1] + 0.03 * L0, 2 * c[2] - from[2]]; }
     list = [from, to];
   }
   // It grows from the side its trunk is on.
   const last = () => list[list.length - 1]; if (!stump && ((side === 'left' && last()[0] < list[0][0]) || (side === 'right' && last()[0] > list[0][0]) || (side === 'behind' && last()[2] < list[0][2]))) list.reverse();
-  const L = Math.max(0.03, list.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - list[i - 1][0], p[1] - list[i - 1][1], p[2] - list[i - 1][2]) : 0), 0)), thick = held(`${w}.thick`, o.thick, 0.003, 3, stump ? 0.46 : lying ? 0.36 : clamp(0.045 * L + 0.02, 0.012, 0.3)), R0 = thick / 2, bend = held(`${w}.bend`, o.bend, -0.6, 0.6, stump ? 0 : lying ? 0.01 : 0.03);
+  const L = Math.max(0.03, list.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - list[i - 1][0], p[1] - list[i - 1][1], p[2] - list[i - 1][2]) : 0), 0)), thick = held(`${w}.thick`, o.thick, 0.003, 3, stump ? broad0 : lying ? 0.36 : clamp(0.045 * L + 0.02, 0.012, 0.3)), R0 = thick / 2, bend = held(`${w}.bend`, o.bend, -0.6, 0.6, stump ? 0 : lying ? 0.01 : 0.03);
   if (lying) { const flat = list.every(p => p[1] < 0.02 + thick); if (flat) list = list.map(p => [p[0], ground(p[0], p[2]) + R0 * 0.72, p[2]]); } if (stump) { const y = ground(list[0][0], list[0][2]); list = [[list[0][0], y - 0.06, list[0][2]], [last()[0], y + last()[1], last()[2]]]; }
   // A line through its places, with a little of the way wood grows in it: no two hand's breadths of it are straight.
   const wander = stump ? 0.01 : lying ? 0.012 : 0.022, ph = r() * 9, cum = list.map((_, i) => list.slice(0, i + 1).reduce((s, p, k) => (k ? s + Math.hypot(p[0] - list[k - 1][0], p[1] - list[k - 1][1], p[2] - list[k - 1][2]) : 0), 0) / L), at0 = (u: number): V3 => { let i = 0; while (i < list.length - 2 && u > cum[i + 1]) i++; const t = (u - cum[i]) / Math.max(1e-6, cum[i + 1] - cum[i]), a = list[Math.max(0, i - 1)], b = list[i], c = list[i + 1], d = list[Math.min(list.length - 1, i + 2)], g = (z: number) => { const m0 = (c[z] - a[z]) / 2, m1 = (d[z] - b[z]) / 2, t2 = t * t, t3 = t2 * t; return list.length < 3 || t < 0 || t > 1 ? lerp(b[z], c[z], t) : (2 * t3 - 3 * t2 + 1) * b[z] + (t3 - 2 * t2 + t) * m0 + (3 * t2 - 2 * t3) * c[z] + (t3 - t2) * m1; }; return [g(0), g(1), g(2)]; };
