@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { happenings, telling, wanted } from '../src/host/described.ts';
+import { absent, happenings, telling, wanted } from '../src/host/described.ts';
 import { falseOf, meaning, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
@@ -26,6 +26,13 @@ test('they become the story of the picture, where the program does not say them 
   const has = "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water'], side: 20, });"; assert.equal(telling(has, ['The girl waves to her brother', 'The dog sleeps in the bow']), "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water'], side: 20, story: ['The dog sleeps in the bow'] });");
   const told = "photo({ of: boat, story: ['The dog sleeps in the bow'] });"; assert.equal(telling(told, ['The girl waves']), told); assert.equal(telling(has, []), has); assert.equal(telling(has, ['girl waves to her brother']), has);
   for (const c of ['await solve();', 'photo({ of: boat', "photo('of a boat')"]) assert.equal(telling(c, ['The dog sleeps in the bow']), c);
+});
+
+test('what a request names and no word of the program answers to is said, and only that', () => {
+  const code = "// a hose\nconst g = building('garage', { at: [0, 0] }); human('firefighter-1', { hold: 'axe' }); smoke('fire', { kind: 'smoke' }); photo({ of: g, story: ['Two firefighters aiming a hose'] });";
+  assert.deepEqual(absent('Two firefighters aiming a hose at a burning garage.', code), ['hose']); assert.deepEqual(absent('Two firefighters at a burning garage.', code), []);
+  assert.deepEqual(absent('A toddler taking a first step towards her father on the grass at the end of the day.', "human('dad', {}); human('toddler', {}); land({ cover: 'lawn' });"), []); assert.deepEqual(absent('An old lady feeding the pigeons in a park with her grandson.', "human('woman', {}); human('boy', {}); land({}); bird('dove', {});"), ['pigeons', 'park', 'grandson'].filter(n => absent('An old lady feeding the pigeons in a park with her grandson.', "human('woman', {}); human('boy', {}); land({}); bird('dove', {});").includes(n)));
+  assert.deepEqual(absent('A sloth hanging from a mossy branch with its baby.', "body('sloth', {}); branch('branch', {});"), ['baby']); assert.deepEqual(absent('A grand piano in a ballroom', "thing('grand-piano', {}); room('ballroom', {});"), []);
 });
 
 test('what is asked for next is told as the scene is to be, before what was told already', () => {
