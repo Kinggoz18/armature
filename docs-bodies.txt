@@ -1,6 +1,6 @@
 BODIES: body(id, spec) makes any animal or invented creature on legs. What you say makes it one. Leave out what is as on most.
   const b = body('beast', {
-    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder (upright: to the top of its head), weight in kg; and what else shows: head neck ear tuft horn hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings).
+    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder, weight in kg; and what else shows: head neck ear tuft horn hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings).
     on: log,   // a branch(), rock, table made before; at: [x, y, z]
     facing: 55,   // 0 faces the viewer, 90 a side view, head to the right, -90 to the left; 40 to 65 is best
     pose: 'stand',   // stand walk trot gallop leap sit crouch (stalking) rear (on hind legs) graze (drinks) lie kneel side (flat, asleep) back sit-up (on its haunches) swim hang (under on: a branch, belly up; 'hang by its feet') climb (on: a tree, a pole, a wall; 'climb head down'); with these or alone: howl roar yawn call asleep curled ('sit yawn')
@@ -10,8 +10,8 @@ BODIES: body(id, spec) makes any animal or invented creature on legs. What you s
     mouth: 'closed',   // open (panting) wide (teeth)
     ears: { shape: 'pointed', out: 20 },   // pointed round leaf (deer, cow) long hanging fan (an elephant's), or 'none'; out: degrees from upright, 85 to the side
     eyes: { color: '#8a5a1c', pupil: 'round', side: 38 },   // pupil: round slit bar all; side: 25 ahead like a hunter, 70 sideways like prey; closed: true
-    legs: { feet: 'paws' },   // paws claws hooves (one toe) cloven (two) pads (an elephant's); pairs: 2 (four); sprawl: 0.7 out sideways, a lizard's; fore: 0.3 small arms (on two legs)
-    tail: { shape: 'brush', hold: 'down' },   // thin brush tuft hair stub thick paddle (a beaver's), or 'none'; hold: down level up curled round (about its feet)
+    legs: { feet: 'paws' },   // paws claws hooves (one toe) cloven (two) pads (an elephant's); sprawl: 0.7 out sideways, a lizard's; fore: 0.3 small arms (on two legs)
+    tail: { shape: 'brush', hold: 'down' },   // thin brush tuft hair stub thick paddle (a beaver's), or 'none'; hold: down level up curled round (about its feet) coil
     coat: 'fur',   // fur hair (short, a cow's) wool bare wrinkled (an elephant's) scales
     color: '#9a7b52',
     paint: { belly: '#e8dcc6', back: '#5a4630' },   // by place: back sides belly chest throat neck nape rump shoulders thighs legs socks feet tail tail-tip tail-under face crown forehead bridge muzzle nose chin cheeks eyes mask eye-line tears brows blaze ears ear-tips ear-insides hooves claws
@@ -20,6 +20,8 @@ BODIES: body(id, spec) makes any animal or invented creature on legs. What you s
 Only where it has them: horns: { curve: 'out, then up', color } (up out back forward down round (a ram's) twisted branched (antlers) broad (a moose's); or on: 'nose'); tusks: { color }; mane: { kind: 'ruff', color } (hanging upright ruff (a lion's) fringe (over the eyes)); beard: { color }; dewlap: { kind: 'fold' } (skin hanging at the throat; fold bell (a moose's) fan); udder: true; whiskers: true; nose: 'disc' (a pig's), 'skin', or { hold: 'up' } for one that hangs; frill: {}; armour: { kind: 'scutes', size: 0.1, color, rows: 5 } (scutes plates spines quills shell); wings: { hold: 'raised', color } (of skin; spread raised folded).
 Flippers (seals, turtles): legs: { feet: 'flippers', hind: 'back' } (under: a sea lion's; out: a turtle's; none, with tail: { shape: 'paddle' } or 'fluke'); real: body, weight, flipper, tusk, no height; pose: lie prop swim; tusks: { hold: 'down' }.
 No legs (snakes, worms): legs: 'none', real: { length, weight }, pose: crawl coiled raised strike hang; hood: true; tail: { shape: 'rattle' }; pattern: also diamonds zigzag; a worm's head: 'none'.
+Scaled ones (lizards, dinosaurs): coat: 'scales'; low ones go with their legs out to the side. crest: 'casque' (tube sail); eyes: { turret: true }. On any: tongue: 'out', 'up' (over its nose) or { to: fly }; glow: '#8cf'. frill: {} a shield of bone, { spread: 1 } skin round the neck, opened.
+Soft ones (octopus, squid, jellyfish): arms: { count: 8 }, no legs: see fish. What stands upright with arms and hands, and what has only a shape and a face: see characters.
 Frogs, toads: legs: { hind: 'folded', feet: 'webbed' } (discs: one that climbs), coat: 'bare', throat: 'blown'.
 Snails: torso: { shape: 'foot' }, shell: { kind: 'spiral', color } (none: a slug), real: { length, shell }; a shell alone: torso: 'none', kind: spiral tower flat fan (a scallop's) clam cone.
 b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. made: 'bronze' is a statue, 'plush' a toy.
