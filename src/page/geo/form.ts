@@ -28,7 +28,7 @@ export interface Mass {
   of?: string;
 }
 export interface Paint { at: V3; size: V3; color: Colour; soft?: number; amount?: number; mirror?: boolean }
-export interface FormOptions { cell?: number; blend?: number; color?: Colour; paint?: Paint[]; detail?: { amplitude: number; scale: number; octaves?: number; stretch?: V3 }; shade?: number; vary?: number }
+export interface FormOptions { cell?: number; /** The cell is a wish of the kit's own, not of a program: where it is too much work a coarser one is taken without a word. */ wish?: boolean; blend?: number; color?: Colour; paint?: Paint[]; detail?: { amplitude: number; scale: number; octaves?: number; stretch?: V3 }; shade?: number; vary?: number }
 
 const rgb = (where: string, c: unknown): [number, number, number] => { try { const k = new THREE.Color(c as Colour); if ([k.r, k.g, k.b].every(Number.isFinite)) return [k.r, k.g, k.b]; } catch { /* below */ } mended(`${where}: ${typeof c === 'string' ? `"${c.slice(0, 24)}"` : 'what was given'} is no colour (one is 0x8a5a3c or '#8a5a3c'); a middle grey is used`); return [0.4, 0.4, 0.4]; };
 /** One distance primitive as 18 numbers. kind 0: a tapering segment; 1: an ellipsoid; 2: a rounded block. */
@@ -264,7 +264,7 @@ const ONE_FORM = 45e6, ALL_FORMS = 95e6, LEAST = 12e6;
 export function forms(seed: number, note: (text: string) => void = () => {}) {
   let spent = 0;
   const form = (given: Mass[], opts?: FormOptions): THREE.BufferGeometry => {
-    const w = 'geo.form', o = { ...options<FormOptions>(w, opts, ['cell', 'blend', 'color', 'paint', 'detail', 'shade', 'vary']) };
+    const w = 'geo.form', o = { ...options<FormOptions>(w, opts, ['cell', 'wish', 'blend', 'color', 'paint', 'detail', 'shade', 'vary']) };
     if (!Array.isArray(given) || !given.length) fail(`${w}: give a list of 1 to 600 masses, each { path: [[x, y, z], ...], r: [...] } or { at: [x, y, z], size: [rx, ry, rz] }`);
     const masses = (given as unknown[]).flat(3).filter((m): m is Mass => !!m && typeof m === 'object'); if (masses.length > 600) { mended(`${w}: ${masses.length} masses, and 600 is the most; the first 600 are used`); masses.length = 600; } if (!masses.length) fail(`${w}: none of what was given is a mass { path, r } or { at, size }`);
     masses.forEach((m, i) => {
@@ -298,7 +298,7 @@ export function forms(seed: number, note: (text: string) => void = () => {}) {
     const tight = box.clone(), roomy = (c: number) => tight.clone().expandByScalar(c * 3 + Math.max(...items.map(i => i.k)) * 0.26 + (o.detail?.amplitude ?? 0)), may = Math.max(LEAST, Math.min(ONE_FORM, ALL_FORMS - spent));
     // Too much work at the cell that was asked for is done at a coarser one and said, not refused after it has taken all the time there is: a car's body at 11 mm took 30 seconds, and a model wrote the whole program again for it.
     let cell = wanted, cost = effort(items, roomy(cell), cell, o.detail?.amplitude ?? 0); for (let n = 0; n < 6 && cost > may && cell < most / 60; n++) { cell *= Math.max(1.08, Math.min(2, Math.sqrt(cost / may) * 1.02)); cost = effort(items, roomy(cell), cell, o.detail?.amplitude ?? 0); }
-    spent += cost; if (cell > wanted * 1.001) { cell = +cell.toPrecision(3); if (o.cell !== undefined) note(`geo.form: cell ${wanted} m was too much work for a form of ${masses.length} masses ${[s.x, s.y, s.z].map(v => +v.toPrecision(2)).join(' by ')} m; it is made at ${cell} m. For finer detail in one place, make that part a form of its own`); }
+    spent += cost; if (cell > wanted * 1.001) { cell = +cell.toPrecision(3); if (o.cell !== undefined && !o.wish) note(`geo.form: cell ${wanted} m was too much work for a form of ${masses.length} masses ${[s.x, s.y, s.z].map(v => +v.toPrecision(2)).join(' by ')} m; it is made at ${cell} m. For finer detail in one place, make that part a form of its own`); }
     box.expandByScalar(cell * 3 + Math.max(...items.map(i => i.k)) * 0.26 + (o.detail?.amplitude ?? 0));
     const key = { masses: masses.map(({ of: _of, ...m }) => m), o: { ...o, color: o.color === undefined ? null : new THREE.Color(o.color).getHex() }, cell, seed, v: 3 };
     let made: Mesh; const work = (c: number) => skin(items, roomy(c), c, o, seed);

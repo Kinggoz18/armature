@@ -18,25 +18,26 @@ export interface Page { /** What it is for, in a line. */ about: string; /** The
 export const PAGES: Record<string, Page> = {
   animals: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature on legs. It knows no species: what you say makes it one. Leave out what is as on most.
   const b = body('beast', {
-    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a reference book gives it: body from the nose to the root of the tail, height at the shoulder (one that stands upright: to the top of its head), weight in kg; and what else shows: head neck ear horn (along its curve) hair foot tailThick mane beard tusk trunk (a nose that hangs) span (wings). Chest, legs, neck, head follow: say no other sizes. An invented one: what it would measure
-    on: log,                          // only if not on the ground: a branch(), rock, table made before it; at: [x, y, z]
-    facing: 55,                       // 0 faces the viewer, 90 a plain side view, head to the right, -90 to the left; 40 to 65 shows an animal best
-    pose: 'stand',                    // stand walk trot gallop leap sit crouch (stalking) rear (up on its hind legs) graze (or drinks) lie kneel (as a camel lies) side (flat, asleep) back sit-up (on its haunches, forepaws free) swim; with these or alone: howl roar yawn call asleep curled, as 'curled asleep', 'sit yawn'; or { name: 'stand', raise: 'fore-left', by: 0.2 }
-    hold: nut,                        // made before it: between the forepaws when it sits up or lies, else in its mouth
+    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder (upright: to the top of its head), weight in kg; and what else shows: head neck ear tuft (on its tip) horn (along its curve) hair foot tailThick mane beard tusk trunk (a nose that hangs) span (wings). The rest follows. An invented one: what it would measure
+    on: log,   // if not on the ground: a branch(), rock, table made before it; at: [x, y, z]
+    facing: 55,   // 0 faces the viewer, 90 a side view, head to the right, -90 to the left; 40 to 65 shows an animal best
+    pose: 'stand',   // stand walk trot gallop leap sit crouch (stalking) rear (on its hind legs) graze (or drinks) lie kneel (as a camel lies) side (flat, asleep) back sit-up (on its haunches, forepaws free) swim; with these or alone: howl roar yawn call asleep curled ('sit yawn'); or { name: 'stand', raise: 'fore-left', by: 0.2 }
+    hold: nut,   // made before it; in the forepaws of one that sits up or lies, else in its mouth
     torso: { waist: 0.8, hump: 0, belly: 0, pitch: 0 },   // waist 0.6 a greyhound's; hump: 0.4 over the shoulders, { high: 0.7, at: 'middle', count: 2 } a camel's; pitch: 58 for one that stands on two legs
-    neck: { rise: 20 },               // degrees above level, if unlike others of its build
+    neck: { rise: 20 },   // degrees above level, if unusual
     head: { muzzle: 0.5, snout: 0.6, stop: 0.4, look: 'viewer' },   // muzzle: its share of the head: 0.28 a cat, 0.42 a lion, a bear, 0.5 a dog, 0.55 a deer, 0.6 a cow, a camel; snout: how thick its end is: 0.45 pointed, 0.75 blunt, 1.1 broad; stop: the step from forehead to muzzle; jaw, brow: 1.4 heavy; look: 'viewer' 'up' 'down' 'left' or [x, y, z]
-    mouth: 'closed',                  // open (panting) wide (teeth)
+    mouth: 'closed',   // open (panting) wide (teeth)
     ears: { shape: 'pointed', out: 20 },   // pointed round leaf (deer, cow) long hanging fan (an elephant's), or 'none'; out: degrees from upright, 85 to the side; wide: metres
     eyes: { color: '#8a5a1c', pupil: 'round', side: 38 },   // pupil: round slit bar all (all dark); side: 25 ahead like a hunter, 70 sideways like prey; size: 1.4 larger than usual; closed: true
-    legs: { feet: 'paws' },           // paws claws hooves (one toe) cloven (two) pads (an elephant's, a camel's); pairs: 1 to 5; sprawl: 0.7 out sideways, a lizard's; fore: 0.3 small arms, for what goes on its hind legs with a thick tail
+    legs: { feet: 'paws' },   // paws claws hooves (one toe) cloven (two) pads (an elephant's, a camel's); pairs: 1 to 5; sprawl: 0.7 out sideways, a lizard's; fore: 0.3 small arms, for what goes on its hind legs with a thick tail
     tail: { shape: 'brush', hold: 'down' },   // thin brush tuft hair stub thick (a lizard's) paddle (a beaver's), or 'none'; hold: down level up curled round (about the feet of one that sits)
-    coat: 'fur',                      // fur hair (short, a cow's, a lion's) wool bare wrinkled (an elephant's) scales
+    coat: 'fur',   // fur hair (short, a cow's, a lion's) wool bare wrinkled (an elephant's) scales
     color: '#9a7b52',
     paint: { belly: '#e8dcc6', back: '#5a4630' },   // by place: back sides belly chest throat neck nape rump shoulders thighs legs socks feet tail tail-tip tail-under face crown forehead bridge muzzle nose chin cheeks eyes mask (a band across both) eye-line (nose, eye, ear) tears brows blaze (a stripe down the face) ears ear-tips ear-insides hooves claws
     pattern: { kind: 'spots', color: '#221a12', scale: 0.08, amount: 0.4 },   // stripes spots rosettes patches net mottle bands, or a list; scale: from one to the next, in heights; on: ['back'] only there; { kind: 'bands', on: 'tail' } rings a tail
   });
 Only where it has them: horns: { curve: 'out, then up', color } (up out back forward down round (a ram's) twisted branched (antlers) broad (a moose's); or on: 'nose'); tusks: { color }; mane: { kind: 'ruff', color } (hanging upright ruff (a lion's) fringe (over the eyes)); beard: { color }; udder: true; whiskers: true; nose: 'disc' (a pig's), 'skin' (none of leather), or { hold: 'up' } for one that hangs; frill: {} (of bone); armour: { kind: 'scutes', size: 0.1, color, rows: 5 } (scutes plates spines (a row down the back) quills (all over, a hedgehog's) shell); wings: { hold: 'raised', color } (of skin; spread raised folded).
+Flippers (seals, turtles): legs: { feet: 'flippers', hind: 'back' } (or under: turned forward, a sea lion's; out: a turtle's; none, with tail: { shape: 'paddle' } or 'fluke'); real: body, weight, flipper, tusk, no height; pose: lie prop (chest up) swim; whiskers: 'bristles'; tusks: { hold: 'down' }.
 b.places.back, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z]. made: 'bronze', 'oak', 'white marble' is a statue of it; 'painted wood', 'plush' keep its colours, a toy; stand: 'plinth', 'disc' or 'pole'.` },
 
   people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
@@ -49,62 +50,62 @@ ON SOMETHING made before: on: 'bench' (a chair, a step, a low wall, a bed) and t
 TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
   const m = human('waiter', {
-    at: [0, 0, 0], facing: 20,          // 0 looks at the viewer, 90 to the right
+    at: [0, 0, 0], facing: 20,   // 0 looks at the viewer, 90 to the right
     sex: 'female', age: 34, height: 1.68, weight: 61,   // 'girl' or 'boy' with its age is a child; build: 'athletic' (slim stocky frail)
-    skin: 'light',                      // pale fair light medium olive tan brown dark deep, or a colour
+    skin: 'light',   // pale fair light medium olive tan brown dark deep, or a colour
     hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3 },   // bald cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back side; tied: bun ponytail plaits pigtails; fringe: true; grey: 0 to 1
-    beard: 'full',                      // stubble short full long goatee moustache; { length: 'very long', color: 'white' }
+    beard: 'full',   // stubble short full long goatee moustache; { length: 'very long', color: 'white' }
     wear: [
       { kind: 'shirt', color: 'light blue', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
       { kind: 'waistcoat', color: '#2a2c33' }, { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
-    pose: 'stand',                      // stand walk run sit kneel crouch lean; arms and legs only to change it
+    pose: 'stand',   // stand walk run sit kneel crouch lean; arms and legs only to change it
     arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip pocket thigh knee chest belly together pray elbow (arms folded) chin head back, or [x, y, z]; or reach: down forward out up across; hand: relaxed fist flat point
     spine: { bend: 10, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // + is forward, to the person's left, down
     look: 'viewer',
-    hold: { right: 'umbrella' },        // only held; a thing you made, or a word: walking-stick basket bucket briefcase handbag newspaper open-book letters tray microphone bouquet balloons ice-cream (both: for a tray, a book); { part: cup, to: 'mouth' }
-    expression: 'calm',                 // smile grin laughing stern angry sad surprised thoughtful
+    hold: { right: 'umbrella' },   // only held; a thing you made, or a word: walking-stick basket bucket briefcase handbag newspaper open-book letters tray microphone bouquet balloons ice-cream (both: for a tray, a book); { part: cup, to: 'mouth' }
+    expression: 'calm',   // smile grin laughing stern angry sad surprised thoughtful
     face: { jaw: 1, chin: 1, cheekbones: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } },   // 1 is usual
   });
-TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer suit coat cloak lab-coat chef-jacket scrubs uniform dress gown robe leotard tutu overalls spacesuit apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet socks; hat straw-hat cowboy-hat cap flat-cap peaked-cap beanie toque hard-hat helmet crown wizard-hat tricorn headscarf veil; glasses headphones; belt braces tie bow-tie scarf neckerchief shawl gloves badge stethoscope; bag backpack.
+TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer suit coat cloak lab-coat chef-jacket scrubs uniform armour dress gown robe leotard tutu overalls spacesuit apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet socks; hat straw-hat cowboy-hat cap flat-cap peaked-cap beanie toque hard-hat helmet crown wizard-hat tricorn headscarf veil; glasses headphones; belt braces tie bow-tie scarf neckerchief shawl gloves badge stethoscope; bag backpack.
 Any may have color, material (cotton wool tweed denim knit silk leather nylon), pattern (stripes check tartan dots flowers lace), fit (tight loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim, bands (that shine), fur (its edge).
 m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z]. made: 'white marble', stand: 'plinth' is a statue.
-A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders.
+A PORTRAIT: photo({ of: m, crop: 'bust' }) head and shoulders, 'half' to the hips.
 At most three people in a scene.` },
 
-  birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours make it one.
+  birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours make it one. Leave out what is as on most.
   const b = bird('bird', {
-    real: { length: 0.47, span: 0.95, weight: 0.5, tail: 0.18 },   // FIRST, the facts a reference book gives: from the tip of the bill to the end of the tail, from wing tip to wing tip, the tail, in metres; weight in kg; for a long-legged or upright one its height; bill and leg if you know them. Body, head, neck, legs and wings follow: leave their numbers out below (shares of its body, breast to root of the tail)
-    on: branch,                       // the part it sits or lands on (branch, post, wire, wall): its toes close round it; at: [x, y, z] picks the place on it. Without on, at is where it stands, swims or flies
+    real: { length: 0.47, span: 0.95, weight: 0.5, tail: 0.18 },   // FIRST every size, in metres, as a reference book gives it: length from the tip of the bill to the end of the tail, span from wing tip to wing tip, weight in kg; and what else shows: bill billDeep leg neck head crest comb wattle; a long-legged or upright one its height. Body, neck, head, legs and wings follow: say no other sizes
+    on: branch,                       // what it sits or lands on (a branch(), post, wire, wall, rock), made before it: its toes close round it; at: [x, y, z] picks the place on it. Without on, at is where it stands, swims or flies
+    hold: fish,                       // only if it has something in its bill, made before it: it lies across
     facing: 60,                       // 0 faces the viewer, 90 a side view, head to the right, -90 to the left; 30 to 65 is best
-    pose: 'perched',                  // perched standing one-leg walking wading sitting swimming pecking calling sleeping; in the air: gliding flapping hovering diving landing
-    upright: 44,                      // degrees the body is raised: 5 to 20 on the ground or on water; 45 on a twig, 75 an owl, 82 a penguin; bank: 25 leans a flying one
-    body: { plump: 1 },               // 1.2 fat
-    neck: { hold: 's' },              // length, thick;   hold: s up tucked forward down; hackles: 1 gives a cock's long neck feathers
-    head: { look: 'viewer' },         // size: how long it is; wide, deep: against that, 0.86; look: 'viewer' or [x, y, z], or turn and nod in degrees; flat: 1 a broad flat face with both eyes in front, an owl's; brow: 1 stern
-    bill: { shape: 'straight', deep: 0.08, color: '#3a3432' },   // straight down up hooked flat (duck) spoon bent (flamingo); color: one, or a list from root to tip; lower: another colour; open: 1; bristles: 1 at its root
-    eyes: { color: '#241a14', size: 1 },             // ring: a colour round it
+    pose: 'perched',                  // perched standing one-leg walking wading sitting swimming pecking calling (singing) sleeping; in the air: gliding flapping hovering diving landing
+    upright: 44,                      // degrees the body is raised: 5 to 20 on the ground or on water, 45 on a twig, 62 a puffin, 75 an owl, 82 a penguin; bank: 25 leans a flying one
+    neck: { hold: 's' },              // s up tucked forward down; hackles: 1 gives a cock's long neck feathers
+    head: { look: 'viewer' },         // or [x, y, z], or turn and nod in degrees; flat: 1 a broad flat face with both eyes in front, an owl's; brow: 1 stern
+    bill: { shape: 'straight', color: '#3a3432' },   // straight down up hooked flat (duck) spoon bent (flamingo); color: one, or a list from root to tip; lower: another colour. Shut, unless it calls or holds something
+    eyes: { color: '#241a14' },       // ring: a colour round it
     legs: { feet: 'perching', color: '#5a4a40', feathered: 0.4 },   // feet: perching webbed wading talons running; feathered: 0.4 to the heel, 0.95 to the toes
-    tail: { shape: 'round' },         // square round forked wedge fan streamers sickle (a cock's) train (long plumes; spread: 200 raises them in a wheel); spread: degrees; hold: degrees above level, if not in line with the back
-    wings: { hold: 'folded', tip: 'rounded' },   // folded arched (raised over the back, a proud swan's) half spread (spread by itself in the air); tip: pointed rounded fingered flipper; breadth; beat: 1 raised, 0 level, -1 down
+    tail: { shape: 'round' },         // square round forked wedge fan streamers sickle (a cock's) train (long plumes; spread: 200 raises them in a wheel); spread, hold (above level): degrees
+    wings: { hold: 'folded', tip: 'rounded' },   // folded arched (raised over the back, a proud swan's) half spread (spread by itself in the air); tip: pointed rounded fingered (broad, an eagle's) flipper; beat: 1 raised, 0 level, -1 down
     color: '#8a7660',                 // all over, and then by place:
     paint: { breast: '#d8742a', belly: '#f0ece2' },   // upperparts underparts head crown forehead face cheek throat chin nape eye-stripe eyebrow moustache lores disc disc-rim neck collar breast breast-band belly flanks vent back shoulders rump wings coverts greater-coverts wing-bar flight primaries speculum wing-tips underwing tail tail-tip tail-edges tail-coverts undertail thighs crest
-    fluff: 0.4,         // 1 puffed up
+    fluff: 0.4,                       // 1 puffed up; body: { plump: 1.2 } fat
   });
-Only where it has them: crest: { shape: 'swept', length: 0.7, raise: 34, color } (swept plumes fan rays ears puff; its length in heads); comb: { height: 0.5, points: 5 }; wattle: { length: 0.5 }; bare: ['face'] (skin, no feathers); gloss: { on: ['head', 'back'], color: '#2a4ab0' } (shines in this colour from the side); pattern: { kind: 'bars', color: '#2a2018', size: 0.07, amount: 0.4, on: ['tail', 'flight'] } or a list (bars spots streaks scales speckles tips patches, eyes for a peacock's).
+Only where it has them: crest: { shape: 'swept', raise: 34, color } (swept plumes fan rays ears (an owl's) puff); comb: { points: 5 }; wattle: {}; bare: ['face'] (skin, no feathers); gloss: { on: ['head', 'back'], color: '#2a4ab0' } (shines in this colour from the side); pattern: { kind: 'bars', color: '#2a2018', size: 0.07, amount: 0.4, on: ['tail', 'flight'] } or a list (bars spots streaks scales speckles tips patches, eyes for a peacock's).
 On a branch('bough', { thick: 0.04, season: 'autumn' }) with look.outdoor({ time: 'golden' }) and no land(), leaves of that hour and season are behind it, out of focus. Else:
   look.outdoor({ time: 'morning' }); land({ relief: 'level', cover: ['grass', 'meadow'] }); trees('wood', { leaf: 'broad', where: 'behind', from: 14, to: 60 });
-It sits on tree.perches[0], a rock, a post too; wading or swimming it finds the depth of land({ water: { kind: 'pond', side: 'middle' } }).
+Wading or swimming it finds the depth of land({ water: { kind: 'pond', side: 'middle' } }); it sits on tree.perches[0] too.
 b.places.head, ['bill-tip'], .back, .breast, ['tail-tip'], ['foot-left'] are [x, y, z].
-What makes which: owl upright 70, head flat 1, hooked, talons, feathered 0.9. Eagle, hawk: hooked, talons, fingered. Crow upright 22, tail square. Duck, goose, swan: webbed, bill flat, tip pointed. Heron, stork, crane: wading. Flamingo: webbed, bent. Penguin: webbed, flipper. Cock: upright 30, running, sickle, comb, wattle, hackles 1. Parrot: upright 50, hooked, wedge.` },
+What makes which: owl: flat 1, hooked, talons, feathered 0.9. Eagle, hawk: hooked, talons, fingered. Duck, goose, swan: webbed, bill flat, tip pointed. Heron, stork, crane: wading. Flamingo: webbed, bent. Penguin: webbed, flipper. Cock: upright 30, running, sickle, comb, wattle, hackles 1. Parrot: upright 50, hooked, wedge.` },
 
-  fish: { about: 'fish, sharks, whales and all that swims, and light under water', calls: ['fish'], text: `FISH, and all that swims: fish(id, spec), not body(). It knows no species: your facts and colours make it one; sharks, eels, rays, whales and seahorses too.
+  fish: { about: 'fish, sharks, whales and all that swims, and light under water', calls: ['fish'], text: `FISH, and all that swims: fish(id, spec), not body(). It knows no species: your facts and colours make it one; sharks, eels, rays, whales and seahorses too. (Seals, sea cows and turtles: body() with flippers.)
   const f = fish('fish', {
-    real: { length: 0.6, weight: 3.5 },   // FIRST, the facts a reference book gives: nose to end of the tail in metres, weight in kg; depth: from back to belly, for a deep-bodied one; span: a ray's (an invented one: what it would). How deep and broad it is follows. Measures and places below are shares of its BODY: 0 the nose, 1 the root of the tail fin
+    real: { length: 0.6, weight: 3.5 },   // FIRST its sizes in metres, as a reference book gives them: nose to end of the tail, weight in kg; and depth (back to belly) of a deep-bodied one, span of a ray, bill of a swordfish or a dolphin. How deep and broad it is follows. Places and measures below are shares of its BODY, 0 the nose, 1 the root of the tail fin
     at: [0, 1, 0], facing: 70,        // at: its middle; 90 a side view, nose to the right, -90 to the left; 55 to 80 is best; pitch: degrees nose up; roll
     pose: 'swimming',                 // swimming turning still leaping upright (a seahorse) lying (on: a part)
     bend: 0.3,                        // how strongly the body bends as it swims, -1 to 1
-    body: { full: 0.36, root: 0.1 },  // full: where it is deepest; root: depth where the tail begins; deep, wide: one against the other; belly: 1 a paunch; hump: 1 a high back; spikes: 0.06; rings: 34 bony rings; taper: 1 a thin hind part
-    head: { length: 0.25, snout: 0.4 },              // snout: 0 pointed, 1 blunt; beak: 0.1 drawn out in front of it (a dolphin 0.06, a swordfish 0.35), beakDeep
+    body: { full: 0.36, root: 0.1 },  // full: where it is deepest; root: depth where the tail begins; belly: 1 a paunch; hump: 1 a high back; spikes: 0.06; rings: 34 bony rings; taper: 1 a thin hind part
+    head: { length: 0.25, snout: 0.4 },              // snout: 0 pointed, 1 blunt
     mouth: { at: 'front', size: 0.3, open: 0 },      // front up under (a shark, a ray); size: against the head; open: 0 to 1; teeth: 0 to 1
     whiskers: 4,                                     // only a carp's, a catfish's; or { count: 6, length: 0.2 }
     eyes: { size: 1, color: '#c8a850' },             // high: 0 at the middle of the side, 1 on top
@@ -121,20 +122,20 @@ What makes which: owl upright 70, head flat 1, hooked, talons, feathered 0.9. Ea
   });
 f.places.head, .nose, .mouth, .back, .belly, ['tail-tip'] are [x, y, z]. school: { count: 40, spread: 1.5 } in the spec makes many small ones round at.
 Under water, in place of look.outdoor: look.underwater({ water: 'pond' }): pond lake river reef 'open sea'. It lays its own bed at y = 0 with stones, plants or corals and small fish, the surface over it and the light: no land(), rocks() or plants() of yours. To change it: color, clear (how many metres one sees), light: 0.7, beams, surface (its height: 1.6 over a pond's bed, 7 over a reef), floor: 'none'. Put the fish between bed and surface, and the camera level with it or a little below, two or three of its lengths away.
-What makes which: carp, koi: snout 0.4, dorsal at 0.36 length 0.38, whiskers 4, scales 0.04; koi are white with patches size 0.22. Clownfish: deep 0.44 wide 0.22, snout 0.75, dorsal spiny at 0.27 length 0.56, tail rounded, white bars edged black. Shark: snout 0.12, mouth under, scales none, dorsal blade at 0.38 length 0.14 height 0.14, pectoral height 0.26, tail crescent height 0.36 upper 1.3. Dolphin: beak 0.06, scales none, dorsal blade, tail fluke, no pelvic or anal. Whale: mouth 0.75, eyes 0.25, fluke. Eel: scales none, ribbon fins, tail pointed. Ray: pectoral wing, tail whip. Pike: full 0.5, dorsal at 0.74.` },
+What makes which: carp, koi: snout 0.4, dorsal at 0.36 length 0.38, whiskers 4, scales 0.04; koi are white with patches size 0.22. Clownfish: real depth 0.4 of its length, snout 0.75, dorsal spiny at 0.27 length 0.56, tail rounded, white bars edged black. Shark: snout 0.12, mouth under, scales none, dorsal blade at 0.38 length 0.14 height 0.14, pectoral height 0.26, tail crescent height 0.36 upper 1.3. Dolphin: real bill, scales none, dorsal blade, tail fluke, no pelvic or anal. Whale: mouth 0.75, eyes 0.25, fluke. Eel: scales none, ribbon fins, tail pointed. Ray: pectoral wing, tail whip. Pike: full 0.5, dorsal at 0.74.` },
 
-  insects: { about: 'insects, butterflies and spiders', calls: ['insect'], text: `INSECTS, and spiders: insect(id, spec), not body(). It knows no species: your numbers and colours make it one. Every measure but the facts is a share of its length; for a small one put the camera close. Leave out what this one does not have.
+  insects: { about: 'insects, butterflies and spiders', calls: ['insect'], text: `INSECTS, and spiders: insect(id, spec), not body(). It knows no species: your numbers and colours make it one. Leave out what this one does not have; for a small one put the camera close.
   const i = insect('insect', {
-    real: { length: 0.03, span: 0.09 },   // FIRST, the facts a book gives: the front of the head to the end of the hind body, and from wing tip to wing tip (a spider: across its legs), in metres
+    real: { length: 0.03, span: 0.09 },   // FIRST its sizes in metres (12 mm is 0.012), as a book gives them: the front of the head to the end of the hind body, from wing tip to wing tip (a spider: across its legs); and leg antenna jaw horn where you know them. What follows says how it is built, in shares of its length
     on: 'daisy',                      // what it stands on: a part, or flower('daisy', { form: 'rays', height: 0.3, size: 0.05 }): it sits on the head of it, with leaves out of focus behind them (no land() needed); at: [x, y, z] another place on it, or its place in the air
     facing: 50,                       // 0 faces the viewer, 90 a plain side view with the head to the right, -90 to the left
     pose: 'standing',                 // standing walking resting (wings spread flat) feeding flying; pitch: degrees nose up
     head: { length: 0.17, wide: 0.26 },                          // deep; nod: degrees it looks down
     thorax: { length: 0.3, wide: 0.3, deep: 0.26 },              // the middle, that carries legs and wings; shape: 'shield' a beetle's plate
     abdomen: { length: 0.53, wide: 0.32, deep: 0.27, shape: 'oval', rings: 6 },   // oval round long pointed waisted (on a thin stalk, a wasp's or an ant's); droop: degrees; sting: 0.08
-    legs: { length: 0.85, thick: 0.036, pairs: 3 },              // pairs: 4 for a spider (length 1.9); hind: 2 long jumping ones; spines: 0 to 1; fur: 0 to 1
+    legs: { thick: 0.036, pairs: 3 },                            // pairs: 4 for a spider; hind: 2 long jumping ones; spines: 0 to 1; fur: 0 to 1
     eyes: { size: 1, color: '#1c100c' },                         // size: 2.2 for a dragonfly; count: 8
-    antennae: { length: 0.5, shape: 'thread' },                  // thread club (a butterfly's) feather (a moth's) elbow (an ant's, a bee's) horns
+    antennae: { shape: 'thread' },                               // thread club (a butterfly's) feather (a moth's) elbow (an ant's, a bee's) horns
     wings: { kind: 'clear', length: 0.95, breadth: 0.42, hold: 'folded', shape: 'narrow' },   // kind: clear (skin with veins) scaled (coloured, a butterfly's or moth's: length 1.4, breadth 1) shell (hard cases over folded wings, a beetle's); hold: spread raised (together over the back) folded roof (a moth at rest) open (cases lifted); open: 0.5 between shut over the back (0) and flat (1); shape: rounded pointed tailed narrow broad; pairs: 1 for a fly
     color: '#3a2c22',                 // all over, and then by place:
     paint: { thorax: '#2a2018', wings: '#e8a030' },   // head face collar thorax abdomen abdomen-tip belly shell legs knees feet antennae antenna-tips jaws fur wings hindwings wing-edges wing-tips wing-roots veins
@@ -198,41 +199,41 @@ In a vase, jar or pot: make that first, then flower('roses', { in: 'vase', count
 insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf (head-2 ...) are [x, y, z].
 Real ones, to start from: daisy rays 0.2 high, size 0.04, petals 30 width 0.18, disc 0.36. Sunflower rays 1.7, size 0.3, petals 32 rings 2 pointed, disc 0.5 brown, leaves heart 0.2. Rose rings 0.6, size 0.1, petals 5 rings 8, open 0.55, leaves parts 5, thorns. Peony rings, size 0.15, petals 8 rings 9 ruffle 0.45. Tulip cup 0.45, size 0.07, open 0.3, leaves strap 3. Poppy cup, open 0.85, tilt 35, petals 4 width 1.25 ruffle 0.5, disc 0.17, stamens 70 length 0.17 black, hairs. Lily star 0.9, size 0.18, curl 0.9, heads 2 buds 2. Daffodil star, open 1, petals width 0.6, crown, leaves strap. Foxglove spike 1.4, size 0.65, florets 52 bell 0.058 nod 118 side true. Cow parsley umbel 1.0, florets 250 size 0.006, leaves lobed parts 9. Allium ball 0.8, florets 150 star 0.015.` },
 
-  places: { about: 'buildings, streets, fences, steps and bridges; rooms and furniture', calls: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], text: `PLACES. Whatever has walls or a roof is one building() call, domes and chimneys too; never boxes. c: a colour. Leave out what is not there. //: other words.
+  places: { about: 'buildings, streets, fences, steps and bridges; rooms and furniture', calls: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], text: `PLACES. Whatever has walls or a roof is one building() call, never boxes. c: a colour. //: other words.
 
-INDOORS: room() first; it brings light, view and camera: no look, no photo.
-  room({ size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high; viewer at +z; morning golden dusk night; rain snow; hills sea forest street city
+INDOORS: room() first; it brings light, view and camera: no look, no photo. Its name says what it is for.
+  room('kitchen', { size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high; viewer at +z; morning golden dusk night; rain snow; hills sea street city
     floor: { made: 'boards', color: c, holds: ['toys'] },   // parquet tiles stone carpet mats; colors: [c, c] chequers
-    walls: { made: 'plaster', color: c, lower: { made, color } },   // paper panels boards brick stone tiles framed logs metal shoji; paper: pattern: stripes flowers leaves
-    ceiling: 'plaster', trim: c,   // beams boards coffers; attic: true: a sloping roof, beams, a skylight
-    windows: [{ wall: 'left', along: 0, width, height, sill, kind, curtains: c }],   // along -1 to 1; wall: 'roof', a skylight; curtains 'drawn' 'none'
+    walls: { made: 'plaster', color: c, lower: { made, color } },   // paper panels boards brick stone tiles framed logs metal shoji drapes; 'glass': a glasshouse with beds to plant; paper: pattern: stripes flowers
+    ceiling: 'plaster', trim: c,   // beams boards coffers; attic: true: under the roof
+    windows: [{ wall: 'left', along: 0, width, height, sill, kind, curtains: c }],   // along -1 to 1; wall: 'roof'; curtains 'none'
     door: { wall, along }, fireplace: { wall, made: 'stone' }, alcove: { wall, along } })   // brick marble wood, iron: a stove
-Each takes width, depth, height, made, color. With no place said it goes where people put it; walls left bare are dressed for the room's use (bare: true: not). Or against: a wall, with along; at: [x, z], facing: degrees or an id; on: an id, 'sill', 'alcove'.
-  table(id, { shape: 'rect', made: 'wood', legs: 'turned', chairs: 6, cloth: c, holds: [...] })   // holds plates: laid for a meal; round; planks painted marble glass
-  seat(id, { made: 'leather', back: { shape: 'square', height: 0.5 }, arms: 'rolled', cushions: [c] })   // velvet linen: round wing tub; wood: spindles ladder cross; back: 0 a stool, width: 2 a sofa
-  shelf(id, { doors: 0.3, drawers, holds: [...], top: [...] })   // doors: share closed. Kitchen: counter: 'marble', sink, hob; range, stove, cooker: oven: true, made: 'iron'
+Each takes width, depth, height, made, color; its kind, or else its name (seat('park-bench')), gives it the size and make of such a one. With no place said it goes where people put it; or against: a wall, with along; at: [x, z], facing: degrees or an id; on: an id, 'sill', 'alcove'; rows: [3, 2].
+  table(id, { kind: 'desk', made: 'wood', chairs: 1, cloth: c, holds: [...] })   // workbench counter bar island coffee bedside bistro picnic; shape: 'round'; planks marble glass; holds plates: laid for a meal
+  seat(id, { kind: 'sofa', made: 'leather', cushions: [c] })   // armchair stool pew bench throne; rocking office deck chair; swings hammock; velvet linen wood
+  shelf(id, { kind: 'wardrobe', holds: [...], top: [...] })   // bookcase dresser sideboard fridge range lockers washing machine; kitchen: counter: 'marble', sink, hob
   basin(id, { width: 1.7, made: 'enamel' })   // a bath; china copper stone; seat: 'wood', a toilet
-  bed(id, { cover: c, pattern: 'quilted', throw: c })
+  bed(id, { cover: c, throw: c })   // single bunk cot hospital four-poster
   lamp(id, { kind: 'table', shade: c, lit: true })   // floor desk hanging chandelier wall candles string street
-  rug(id, { shape, pattern: 'medallion', colors: [c] })   // stripes diamonds check
-  hanging(id, { kind: 'picture', shows: 'sea', y })   // mirror clock scroll tools coats herbs; pans on the wall: 'pans'; stand: 'easel'
+  rug(id, { kind: 'persian', colors: [c] })   // runner kilim rag round cowhide
+  hanging(id, { kind: 'picture', shows: 'sea', y })   // mirror clock scroll tools coats herbs pans blackboard neon: text; stand: 'easel'
   potted(id, { leaves: 'palm' })
   stairs(id, { spiral: true })
-  holds: books plates bowls cups teapot jars bottles pans baskets papers fruit bread flowers clock tools toys paints
+  holds: books plates bowls cups teapot jars bottles baskets papers fruit bread flowers clock tools toys paints
 
 OUTDOORS, with look.outdoor and photo:
-  building(id, { at: [x, z], facing: 0,   // at [x, y, z]: on a rise y high. Its name counts: 'mill', 'barn', 'chapel' have what such have
+  building(id, { at: [x, z], facing: 0,   // at [x, y, z]: on a rise y high. Its name counts: 'mill', 'barn', 'treehouse' have what such have
     width: 8.5, depth: 6.5, storeys: 2, height: 2.8,
     walls: { made: 'brick', color: c },   // stone blocks plaster boards battens logs shingles framed adobe concrete glass metal open
-    windows: { across: 3, sides: 2, size: [1, 1.5], shape: 'flat', kind: 'sash', shutters: c, lit: 0.3 },   // round pointed; casement plain steel leaded paper stained slit
+    windows: { across: 3, sides: 2, size: [1, 1.5], shape: 'flat', kind: 'sash', shutters: c, lit: 0.3 },   // round pointed; casement plain steel leaded stained slit
     door: { at: 0, made: 'panels', color: c, porch: 'hood' },   // boards glass paper barn portcullis; gable columns veranda
-    roof: { kind: 'gable', made: 'slate', color: c, pitch: 42, gables: 'sides' },   // hip gambrel mansard shed flat battlements spire cone dome onion pagoda; tiles shingles straw metal copper
+    roof: { kind: 'gable', made: 'slate', color: c, pitch: 42, gables: 'sides' },   // hip gambrel mansard shed flat battlements spire cone dome onion pagoda; tiles shingles straw metal
     trim: c, age: 0.35, green: 0.35, ground: 'grass',   // green: 0.7 ivy; earth gravel paving snow
     wheel: { side: 'left' },   // a water wheel in its race; sails: true
     plan: 'round', dormers, chimneys, smoke, balcony, clock, bridge, snow: 0.7, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })
   street(id, { houses: 10, sides: 2, house: {...}, colors: [c], road: 'cobbles', width: 5,
     rails: true, washing: 3, bunting: 4, trees: 4, parked: 2, end: {...} })   // brings its camera. sides: 2 runs along z; width: 22 and end: a square; sides: 1, a row along x
-What stands in it takes in: its id, along and side, -1 to 1 (near to far, left to right): vehicle('tram', { in: 'lane' })
+What stands in it takes in: its id, along and side, -1 to 1: vehicle('tram', { in: 'lane' })
   fence(id, { points: [[x, z], ...], made: 'stone', height, gate: 0.5 })   // brick pickets boards rails iron hedge
   way(id, { points, made: 'cobbles', width: 2 })   // flags rails; arches: 2 a bridge
 moves: true on any of these, or a door, gate, shutters: it moves.` },

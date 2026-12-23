@@ -5,7 +5,7 @@ import * as THREE from 'three';
 
 export interface Ground { scene: THREE.Object3D; /** What can bear somebody: no sky, no leaves, no water. */ solid(m: THREE.Mesh): boolean; /** Land, floors, streets: what one stands on. */ ground(m: THREE.Mesh): boolean; /** The whole thing a part belongs to. */ whole(m: THREE.Object3D): THREE.Object3D; indoors: boolean; say(text: string): void }
 export interface Asked { /** The seat, if one was named. */ seat: THREE.Object3D | null; at: number[] | null; facing: number | undefined; /** A height given as a number. */ height: number | null; /** How tall they are, and whether a child. */ tall: number; child: boolean; /** They do not get down on the ground to sit: they are old, or a chair is what was said. */ chair?: boolean; /** What was said names a step, a wall, a rock: how far off to look for one. */ ledge?: number; /** What they look at or work at, if it is a place. */ mind: [number, number, number] | null }
-export interface Sitting { at: [number, number, number]; facing: number; /** How high the seat is over what the feet are on; nothing: they sit on the ground. */ height: number; /** How far before them it ends. */ front: number | null; names: THREE.Object3D[]; /** A seat that has to be made for them: how high. */ stool: number | null }
+export interface Sitting { at: [number, number, number]; facing: number; /** How high the seat is over what the feet are on; nothing: they sit on the ground. */ height: number; /** How far before them it ends. */ front: number | null; names: THREE.Object3D[]; /** A seat that has to be made for them: how high. */ stool: number | null; /** How far behind them its back is where their shoulders come to it, if one can lean on it. */ rest?: number }
 
 const R = Math.PI / 180, wrap = (a: number): number => ((((a + 180) % 360) + 360) % 360) - 180, DOWN = new THREE.Vector3(0, -1, 0);
 /** The scene as something to sit, stand and lean on. */
@@ -65,7 +65,7 @@ export function sitting(a: Asked, g: Ground): Sitting {
   // ----- what the feet are on: the ground, a step further down, or the same boards they sit on
   const feet = w.tops(x + sn * (front + 0.14), z + cs * (front + 0.14), seat + 0.05, seat - 9)[0], y = front0 >= 0.95 || (feet && seat - feet.y < 0.07) ? seat : feet?.y ?? 0, drop = seat - y; if (drop < 0.07) return { at: [x, seat, z], facing, height: 0, front: null, names, stool: null };
   // From a wall or a pier the legs hang.
-  const most = 0.6 * H, height = Math.min(drop, most); return { at: [x, seat - height, z], facing, height, front, names, stool: null };
+  const most = 0.6 * H, height = Math.min(drop, most), low = w.meets(mid(x, z, seat + 0.09 * H), facing + 180, 0.4), up = Math.max(w.meets(mid(x, z, seat + 0.22 * H), facing + 180, 0.7), w.meets(mid(x, z, seat + 0.27 * H), facing + 180, 0.7)), rest = low < 0.36 && up < 0.62 && up > low - 0.02 ? up : undefined; return { at: [x, seat - height, z], facing, height, front, names, stool: null, ...(rest !== undefined ? { rest } : {}) };
 }
 /** The way somebody is turned who looks at a place, or works at it: as they were told, if that is not away from it. */
 export function towards(at: number[], facing: number | undefined, mind: [number, number, number] | null, say: (t: string) => void): number | undefined {
