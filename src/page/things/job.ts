@@ -11,7 +11,7 @@ export type Spec = Record<string, unknown>;
 export interface Lent { form(m: { path?: V3[]; r?: number | (number | [number, number])[]; at?: V3; size?: V3; turn?: V3; square?: number; blend?: number; cut?: boolean; mirror?: boolean; up?: V3; color?: number }[], o: Record<string, unknown>): THREE.BufferGeometry; seed: number }
 /** What one part was given, read with patience: a word for a number, a colour by its name, a member nobody has. */
 export class Said {
-  readonly where: string; readonly o: Spec; private used = new Set<string>(['part', 'kind', 'id', 'on', 'face', 'at', 'size', 'mm', 'turn', 'roll', 'row', 'rows', 'gap', 'around', 'ring', 'mirror', 'square', 'tilt', 'sink']);
+  readonly where: string; readonly o: Spec; private used = new Set<string>(['part', 'kind', 'id', 'on', 'face', 'at', 'size', 'mm', 'turn', 'roll', 'row', 'rows', 'gap', 'around', 'ring', 'mirror', 'square', 'tilt', 'sink', 'hang', 'inset']);
   constructor(where: string, o: Spec) { this.where = where; this.o = o; }
   has(k: string): boolean { this.used.add(k); return this.o[k] !== undefined && this.o[k] !== null && this.o[k] !== false && this.o[k] !== 'none'; }
   raw(k: string): unknown { this.used.add(k); return this.o[k]; }
