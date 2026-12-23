@@ -85,6 +85,16 @@ test('whoever is drawn up to the work sits on their seat afterwards, from whatev
   for (const r of o.rows) { assert.ok(Math.abs(r.aside) < 0.03 && r.ahead > -0.03 && r.ahead < 0.13 /* who is short for it sits on the front of it */ && Math.abs(r.up) < 0.03, `they are ${r.aside.toFixed(3)} m beside, ${r.ahead.toFixed(3)} m before and ${r.up.toFixed(3)} m over the middle of the seat`); assert.ok(r.hands < 0.25, `a hand is ${r.hands} m from the work`); }
 });
 
+test('two people with one another: each is where that has them, their hands meet or lie on the other one, and both are there once', async () => {
+  const o = await inPage(`const pair = (n, x, kid, what) => { const a = human('a' + n, { at: [x, 0, 0], sex: 'female', age: 35, wear: ['shirt', 'jeans', 'shoes'] }), b = human('b' + n, { at: [x + 0.9, 0, 0], ...(kid ? { age: 4 } : { sex: 'male', age: 40, height: 1.84 }), wear: ['shirt', 'jeans', 'shoes'], doing: { what, with: 'a' + n } }); arm.sdk.settleDown(); const A = arm.scene.getObjectByName('a' + n), P = A.places, Q = b.places; return { once: arm.scene.children.filter(q => q.name === 'a' + n).length, P: JSON.parse(JSON.stringify(P)), Q: JSON.parse(JSON.stringify(Q)), low: [box(A).min.y, box(b).min.y] }; };
+    out.shake = pair(1, 0, false, 'shakes hands with'); out.hug = pair(2, 4, false, 'hugs'); out.dance = pair(3, 8, false, 'dances with'); out.hip = pair(4, 12, true, 'is carried on the hip of'); out.run = pair(5, 16, true, 'runs into the open arms of');`), off = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), flat = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[2] - b[2]);
+  for (const k of ['shake', 'hug', 'dance', 'hip', 'run']) assert.equal(o[k].once, 1, k); assert.deepEqual(o.notes.filter((t: string) => /there is no|cannot reach/.test(t)), []);
+  assert.ok(off(o.shake.P['right-hand'], o.shake.Q['right-hand']) < 0.09, `the hands are ${off(o.shake.P['right-hand'], o.shake.Q['right-hand'])} m apart`); assert.ok(flat(o.shake.P.chest, o.shake.Q.chest) > 0.3);
+  for (const [a, b] of [[o.hug.P, o.hug.Q], [o.hug.Q, o.hug.P]]) for (const s of ['right-hand', 'left-hand']) assert.ok(flat(a[s], b.back) < 0.2 && flat(a[s], b.back) < flat(a[s], b.chest), `a hand of who hugs is ${flat(a[s], b.back)} m from the back`);
+  assert.ok(Math.min(off(o.dance.P['right-hand'], o.dance.Q['left-hand']), off(o.dance.P['left-hand'], o.dance.Q['right-hand'])) < 0.1, 'one hand of each is joined'); assert.ok(o.hip.low[1] > 0.4 && o.hip.low[0] < 0.02, `who is carried begins at ${o.hip.low[1]} m`); assert.ok(flat(o.hip.P['left-hand'], o.hip.Q.seat) < 0.25, 'an arm is under who is carried');
+  assert.ok(o.run.low[0] < 0.02 && o.run.P.eyes[1] < 1.35, 'who is run to goes down to the child'); assert.ok(flat(o.run.P['right-hand'], o.run.Q.chest) < flat(o.run.P.chest, o.run.Q.chest), 'the arms are out towards it');
+});
+
 const LINES = everything().filter(r => r.family === 'people');
 for (let k = 0; k < 4; k++) test(`every line of the book of people runs as it is written, with nothing to put right, within the cost of a person (${k + 1} of 4)`, async () => {
   const bad: string[] = []; for (const { name, code } of LINES.filter((_, i) => i % 4 === k)) {
