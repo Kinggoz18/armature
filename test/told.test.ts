@@ -59,3 +59,12 @@ test('what hangs from something and what comes down on something are taken apart
   const box = (x: number, y: number, z: number, s: [number, number, number]) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(...s)); m.position.set(x, y + s[1] / 2, z); g.add(m); g.updateMatrixWorld(true); return g; }, w = { water: () => null, shore: () => null, holds: () => [], eye: null }, tower = box(0, 0, 0, [10, 20, 8]), m = meaning('drone lands on tower')!;
   const f = falseOf(m, { o: box(20, 0, 5, [2, 1, 2]), at: null }, { o: tower, at: null }, w); assert.ok(f?.move); assert.ok(Math.abs(f.move.x + 20) < 0.01 && Math.abs(f.move.z + 5) < 0.01 && f.move.y > 20 && f.move.y < 20.5, String(f.move.toArray())); assert.equal(falseOf(m, { o: box(1, 20.3, 1, [2, 1, 2]), at: null }, { o: tower, at: null }, w), null);
 });
+
+test('what a request names and nothing in the program is called is noticed; how many there are and what it is like is no thing', () => {
+  const pig = "land({ cover: 'mud' }); body('pig', { pose: 'lie' }); photo({ of: 'pig', story: ['A pig rolling in a puddle'] });";
+  assert.deepEqual(absent('A muddy pink pig rolling happily in a puddle.', pig), ['puddle']);
+  assert.deepEqual(absent('A muddy pink pig rolling happily in a puddle.', pig.replace("cover: 'mud'", "cover: 'mud', puddles: 3")), []);
+  assert.deepEqual(absent('A black frying pan with two fried eggs and bacon.', "thing('pan', { parts: [] }); thing('egg-1', { parts: [] }); thing('bacon', { parts: [] });"), []);
+  assert.deepEqual(absent('A jar full of chewed pencils on a six sided table under a wide red plain.', "thing('jar'); thing('pencil-1'); table('stand')"), []);
+  assert.deepEqual(absent('A graduate throwing her cap in the air outside her college.', "human('graduate', {}); building('college', {})"), ['cap']);
+});
