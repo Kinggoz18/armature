@@ -1,6 +1,5 @@
 // One side of a building, laid out flat (x along it, y up, its face at z = 0) and then put where it stands, or bent round a tower: a skin
 // of brick, stone or render with real holes in it, boards that lap, logs, shingles, a timber frame with render between, or glass.
-import * as THREE from 'three';
 import { mix, dim, paint, type Bench, type Paint, type V2, type V3 } from './bench.ts';
 import { clip, outline, riseOf, roomGlass, clearGlass, glazing, type Paints, type Top } from './openings.ts';
 
@@ -77,10 +76,10 @@ function glassy(b: Bench, F: Face, S: Paints, lit: number, clear: boolean): void
 /** One side, with what fills its holes. `index` tells the sides of a plan apart. */
 export function wall(b: Bench, F: Face, S: Paints, o: { index: number; lit: number; braces: number; /** Glass one sees through, for there is a room behind it. */ clear?: boolean }): void {
   const R = F.round, warp = R ? (q: Float64Array) => { const r = R(q[1]), a = q[0] / R(F.strips[0].y0), s = Math.sin(a), c = Math.cos(a), nx = q[3], nz = q[5]; q[0] = (r + q[2]) * s; q[2] = (r + q[2]) * c; q[3] = nx * c + nz * s; q[5] = nz * c - nx * s; } : null, P = F.paint;
-  b.bent(warp, () => {
+  const face = (): void => {
     if (F.made === 'glass') { glassy(b, F, S, o.lit, !!o.clear); return; } if (F.made === 'open') return;
     if (F.made === 'boards' && !R) { lapped(b, F, P, 0.15, [2.2, 4.4], 0.02, 0); } else if (F.made === 'shingles' && !R) lapped(b, F, { ...P, vary: 0.2 }, 0.18, [0.12, 0.25], 0.018, 0.005); else if (F.made === 'battens' && !R) upright(b, F, P, 0.29, true); else if (F.made === 'logs' && !R) logs(b, F, P, o.index % 2); else { skinned(b, F, P); if (F.made === 'framed' && !R) framed(b, F, S.timber, b.rnd, o.braces); return; }
     if (F.made !== 'logs') for (const h of F.holes) corners(b, h, { ...S.trim, c: dim(S.trim.c, 0.9) }, F, 0.012);
-  });
-  for (const h of F.holes) if (h.fill) { if (R) { const r = R(h.y + h.h / 2), a = h.x / R(F.strips[0].y0); b.within(new THREE.Matrix4().makeRotationY(a).setPosition(r * Math.sin(a), h.y, r * Math.cos(a)), h.fill); } else b.within({ x: h.x, y: h.y }, h.fill); }
+    // What fills its holes is built into it, and goes round with it.
+  }, whole = (): void => { face(); for (const h of F.holes) if (h.fill) b.within({ x: h.x, y: h.y }, h.fill); }; if (warp) b.bent(warp, whole); else whole();
 }
