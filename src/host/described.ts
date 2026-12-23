@@ -60,6 +60,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   const s = c.session, total = noUsage(), started = Date.now(), minutes = () => (Date.now() - started) / 60000; let error: string | undefined, pages: string[] = [], system = '';
   const over = (): Stop | null => (c.shouldStop() ? 'stopped' : total.turns >= c.budget.maxTurns ? 'turns' : minutes() >= c.budget.maxMinutes ? 'time' : total.input + total.output >= c.budget.maxTokens ? 'tokens' : null);
   const refs = s.references(), size = s.referenceSize(), shape = s.shape ?? (size ? size.width / size.height : 1.5); s.shape = shape; const refPart: Part[] = !c.sees ? [] : (refs.length ? refs.slice(-4).map(f => readFileSync(f).toString('base64')) : c.pictures ?? []).map(picture);
+  const unseen = !c.sees && (refs.length || c.pictures?.length) ? '\n\nA picture came with it, but this run cannot see pictures: go by the words. The harness holds every run against the picture and its REFERENCE lines say where the two differ.' : '';
   const reply = async (kind: string, sys: string, messages: Message[]): Promise<string | null> => {
     if (over()) return null; let t: Turn; try { t = await chatWithRetry(c.client, { system: sys, messages, ...(c.maxOutput ? { maxTokens: c.maxOutput } : {}) }, { waits: c.retryWaits, log: c.log, shouldStop: c.shouldStop }); } catch (e) { error = String((e as Error)?.message ?? e); c.log({ event: kind, error: error.slice(0, 200) }); return null; }
     count(total, t); c.log({ event: 'turn', n: total.turns, about: kind, text: t.text, calls: [], stop: t.stop, usage: t.usage }); return t.stop === 'refusal' ? null : t.text;
@@ -77,7 +78,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   /** One version from nothing: the program, and its mending until it runs. */
   const draft = async (n: number): Promise<{ st: Standing; talk: Message[] } | null> => {
     const other = n > 1 ? `\n\nSomebody else has made a version already, which you do not see. Make yours differ in what is up to you: another moment, another side, other surroundings or light, as good as you can.` : '';
-    const talk: Message[] = [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${other}\n\nFirst think briefly: what does the real thing look like, in proportions; what is round it; where does the light come from; from where is it best seen? Then answer with the whole program in one \`\`\`js block and nothing else.`), ...refPart] }];
+    const talk: Message[] = [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${unseen}${other}\n\nFirst think briefly: what does the real thing look like, in proportions; what is round it; where does the light come from; from where is it best seen? Then answer with the whole program in one \`\`\`js block and nothing else.`), ...refPart] }];
     for (let k = 0; k < 4; k++) {
       const said = await reply(k ? 'mend' : 'first', system, talk); if (said === null) return null; talk.push({ role: 'assistant', text: said, calls: [] });
       const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
@@ -105,7 +106,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       const said = await reply('pages', 'You plan 3D scenes.', [{ role: 'user', parts: [text(`${c.change ? `A scene that stands was asked for so: ${c.brief}\nNow they ask: ${c.change}` : `The request: ${c.brief}`}\n\nThese pages say how to describe things:\n${names.map(n => `${n}: ${PAGES[n].about}`).join('\n')}\n\nWhich of them does ${c.change ? 'the change' : 'the scene, with everything that should be round the subject,'} need? Answer with their names and nothing else.`), ...refPart] }]);
       more = names.filter(n => new RegExp(`\\b${n}\\b`, 'i').test(said ?? ''));
     }
-    pages = names.filter(n => had.includes(n) || more.includes(n)); if (!pages.length || names.length <= 3) pages = names; tell();
+    pages = names.filter(n => had.includes(n) || more.includes(n)); if (!pages.length || names.length <= 3) pages = names; tell(); c.log({ event: 'pages', pages, about: pages.map(n => PAGES[n].about) });
   };
   const tell = () => { const rest = Object.keys(PAGES).filter(n => !pages.includes(n)); system = `${SYSTEM}\n\n${book(pages)}${rest.length ? `\n\nThere are pages on other things too, not given here since this scene seemed to need none of them: ${rest.map(n => `${n} (${PAGES[n].about})`).join('; ')}. If it does, answer with the one line PAGE and its name, and you get it.` : ''}${c.moving ? `\n\n${MOVES_TOO}` : ''}`; };
   /** A page asked for, or needed by a call the program makes without having read about it: it is there from the next reply on. */
@@ -116,7 +117,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   await read(c.change || c.stands ? (s.standing() ? s.program(s.standing()!) : '') : '');
   if (c.change) {
     const rev = s.standing(); if (!rev) return ended('gave-up'); const code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`) };
-    talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}\n\nDo that, all of it, and leave everything else exactly as it is. ${EDITS}`)] }];
+    talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}${unseen}\n\nDo that, all of it, and leave everything else exactly as it is. ${EDITS}`)] }];
     let changed: Standing | null = null;
     for (let k = 0; k < 4 && !changed; k++) {
       const said = await reply(k ? 'mend' : 'change', system, talk); if (said === null) return ended('gave-up'); talk.push({ role: 'assistant', text: said, calls: [] });

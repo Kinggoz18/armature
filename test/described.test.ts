@@ -24,7 +24,7 @@ test('a program is taken out of a reply however it is wrapped, and edits are fou
   assert.match(applyEdits(code, '```edit\n=====\n  extra();\n```').code, /const b = 2;\n {2}extra\(\);\n {2}await solve\(\);/, 'with nothing to replace, it goes in before the end');
 });
 
-test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 60_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: thing/); });
+test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 60_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: subject/); });
 
 let host: Host, work: string;
 before(() => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-described-')); host = createHost({ workDir: work, files: true }); });

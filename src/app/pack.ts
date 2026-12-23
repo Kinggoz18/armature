@@ -83,6 +83,9 @@ const list = (v: unknown): Record<string, unknown>[] => (Array.isArray(v) ? v.fi
 /** What happened in a build, in the words the user is told it: the plan, a round, a judgement. Null for what is told another way. */
 export function noteOf(e: Record<string, unknown>): string | null {
   if (e.event === 'plan') return `The plan: ${(e.parts as string[]).join(', ')} (${e.details} details).`.slice(0, 400);
+  if (e.event === 'pages') return `Reading how to describe ${(e.about as string[]).join('; ')}.`.slice(0, 400);
+  if (e.event === 'part' && e.name === 'look' && e.round) return `Looking at the picture (${e.round} of ${e.of}) and bettering what matters most.`;
+  if (e.event === 'part' && e.name === 'checks' && e.of !== undefined) return 'Putting right what the checks found.';
   if (e.event === 'part') return `${e.round ? `Round ${e.round}, ${e.name}` : e.name === 'checks' ? 'Putting right what the checks found' : e.draft ? `First version ${e.draft}, by itself; the better one is kept` : 'The whole once more'}${e.said ? `: ${e.said}` : ''}`.slice(0, 400);
   if (e.event === 'review' && e.against) return e.kept === e.against ? 'Side by side, the new picture was judged the better. It stays.' : 'Side by side, the earlier picture was judged the better. It stays.';
   return e.event === 'mode' ? String(e.text ?? '').slice(0, 400) : null;

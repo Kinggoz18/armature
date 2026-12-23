@@ -48,7 +48,7 @@ export interface ShotSpec {
   from?: { side?: number; height?: number };
   /** A photograph (photo()): the viewer stands at +Z whichever way the subject faces; the camera is held where a photographer would
    * hold it for a thing of that size; the picture's own shape is what it fills; and what looks to one side has room before it. */
-  photo?: { view: View; shape: number; lead?: [number, number] };
+  photo?: { view: View; shape: number; lead?: [number, number]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean };
 }
 export type View = 'eye' | 'low' | 'high' | 'above' | number;
 export type Axis = '+x' | '-x' | '+z' | '-z';
@@ -67,10 +67,10 @@ export interface ShotTerms {
 
 /** How far above level a photographer looks down on it: a small thing from above, an animal or a person from its own height, a building
  * from where somebody stands. */
-function heightFor(view: View, box: THREE.Box3, away: number): number {
+function heightFor(view: View, box: THREE.Box3, away: number, alive = false): number {
   if (typeof view === 'number') return view; if (view === 'high') return 24; if (view === 'above') return 52;
   const h = box.max.y - box.min.y, up = (y: number) => THREE.MathUtils.radToDeg(Math.atan2(y - h / 2, Math.max(1e-3, away)));
-  const eye = h < 0.4 ? 16 - 20 * Math.max(0, h - 0.2) : h < 4 ? Math.max(3.5, up(h * 0.72)) : Math.max(-14, up(2.1)); return view === 'low' ? Math.max(-16, Math.min(eye, 0) - 5) : eye;
+  const eye = alive && h < 1.2 ? 4.5 : h < 0.4 ? 16 - 20 * Math.max(0, h - 0.2) : h < 4 ? Math.max(3.5, up(h * 0.72)) : Math.max(-14, up(2.1)); return view === 'low' ? Math.max(-16, Math.min(eye, 0) - 5) : eye;
 }
 
 export function resolveObjects(arm: Arm, list: (THREE.Object3D | string)[], what: string): THREE.Object3D[] {
@@ -189,7 +189,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   const points = silhouettePoints(subject, 1500), P = new Projector(points);
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
-  const t = Math.tan(deg(fovFor(spec.lens) / 2)), ph = spec.photo; if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y))))) };
+  const t = Math.tan(deg(fovFor(spec.lens) / 2)), ph = spec.photo; if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y)))), ph.alive) };
   const front = ph ? new THREE.Vector3(0, 0, 1) : frontOf(objs, spec.front), F = framingOf(spec, land, objs);
   // A camera keeps 5 cm from every surface, or the subject's radius if that is smaller (a ring).
   const room = Math.min(CLEARANCE, radius);

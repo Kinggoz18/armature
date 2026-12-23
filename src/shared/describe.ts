@@ -3,13 +3,14 @@
 export const FRAME = `ARMATURE: you write one ES module that describes a scene; the harness builds it, frames it, lights it, measures it and shows it to you.
   import * as THREE from 'three';
   export default async function (arm) {
-    const { body, part, assembly, geo, mat, look, photo, solve } = arm.sdk;   // take what you use
+    const { CALLS } = arm.sdk;
     ...
-    photo({ of: thing, fill: 0.65 });
+    photo({ of: subject, fill: 0.65 });
     await solve();
   }
 Metres, +Y up, the ground at y = 0, a thing faces +Z (towards the viewer); facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
-Describe, do not model: the calls below turn a few numbers and words into finished detail, better than masses and boxes you place yourself. Give the numbers thought: they are what makes it this thing and no other. What no call describes you build from the shapes at the end.`;
+Describe, do not model. Whatever a call below can make is made by that call and never put together from part() and geo: a few numbers and words become finished detail there. Give the numbers thought: they are what makes it this thing and no other. Only what no call describes is built from the shapes at the end.
+Colours are what things are by daylight; the hour and the light change them. Say '#rrggbb'.`;
 
 export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
 export const PAGES: Record<string, Page> = {
@@ -37,7 +38,7 @@ export const PAGES: Record<string, Page> = {
     nose: 'leather',                                                 // leather, skin, or one that hangs, as an elephant's: { length: 0.9, thick: 0.14, hold: 'down' }
   });
 b is one assembly; b.places.back, .withers, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z] where other things can be put. For a statue or a toy give material: mat.pbr({...}) with coat: 'bare'.
-Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.45, head 0.35, legs 0.085; a cat torso 1.3, deep 0.4, a short round head 0.32 with muzzle 0.35; cattle torso 1.25, deep 0.55, wide 0.42; a horse torso 1.02, deep 0.45, neck 0.5, head 0.4, legs 0.075; deer legs 0.05, neck 0.45; heavy beasts deep 0.6, legs 0.16.` },
+Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.45, head 0.35, legs 0.085; a cat torso 1.3, deep 0.4, a short round head 0.32 with muzzle 0.35; cattle torso 1.25, deep 0.55, wide 0.42; a horse torso 1.02, deep 0.45, neck 0.5, head 0.4, legs 0.075; deer legs 0.05, neck 0.45, a stag's antlers horns curve 'branched', length 0.6; heavy beasts deep 0.6, legs 0.16.` },
 
   birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec) makes anything with feathers: eyes, bill, feet and every feather, in rows that follow the body. It knows no species: your numbers and colours make it one. All lengths but length and height are shares of its BODY (breast to root of the tail). Every member has a default; leave out what this bird does not have.
   const b = bird('bird', {
@@ -121,7 +122,7 @@ Real sizes: broad trees 8 to 20 high, birch-like oval 15 with bare 0.35 trunk 0.
 
   places: { about: 'buildings, streets, fences, steps and bridges; rooms and furniture', calls: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], text: `PLACES: buildings, streets, furnished rooms. No call knows a kind of house or chair: your words and numbers make it one. c is a colour; all has defaults. After // stand other words.
 OUTSIDE, with look.outdoor and photo:
-  street(id, { houses: 10, sides: 2, house: { as building }, colors: [c], road: 'cobbles', width: 5 })   // no two alike, running away from the viewer; sides: 1 a row from the front; brings its camera
+  street(id, { houses: 10, sides: 2, house: {...}, colors: [c], road: 'cobbles', width: 5 })   // house: members of building(); no two alike, running away from the viewer; sides: 1 a row from the front; brings its camera
   building(id, { at: [x, z], facing: 0, width: 8.5, depth: 6.5, plan: 'rect',   // round six eight
     storeys: 2, height: 2.8,
     walls: { made: 'brick', color: c },   // stone blocks plaster boards battens logs shingles timber concrete adobe glass metal open; a list goes from the ground up
@@ -223,6 +224,6 @@ export const MOVES_TOO = `MOVEMENT: the scene is to move. Everything that moves 
   body(id, { ..., move: 'idle' }) breathes, looks about and swishes its tail, in any pose; 'walk', 'trot', 'gallop' go on the spot (for a view that goes along); { kind: 'trot', circle: 4 } goes round a circle of that radius about where it stands; { kind: 'walk', along: [[x, z], [x, z], ...], speed: 1.4 } goes over the ground through those points, and round for ever if it ends where it began. photo() goes along with what travels far and keeps a short way whole in the picture.
   Anything else: arm.sdk.animate('name', t => { thing.rotation.y = t * 0.8; thing.position.y = 1 + 0.1 * Math.sin(t * 2); }, { duration: 8, loop: 'repeat', objects: [thing] }) with t in seconds; let a loop end as it began (whole turns, whole waves). part() and assembly() return three.js objects with position and rotation.`;
 /** The frame, the pages of these names (all of them when none are given) and the shapes. */
-export const book = (names: string[] = Object.keys(PAGES)): string => [FRAME, ...Object.keys(PAGES).filter(n => names.includes(n)).map(n => PAGES[n].text), SHAPES].join('\n\n');
+export const book = (names: string[] = Object.keys(PAGES)): string => [FRAME.replace('CALLS', [...Object.keys(PAGES).filter(n => names.includes(n)).flatMap(n => PAGES[n].calls), 'look', 'photo', 'part', 'geo', 'mat', 'solve'].join(', ')), ...Object.keys(PAGES).filter(n => names.includes(n)).map(n => PAGES[n].text), SHAPES].join('\n\n');
 /** The pages whose calls a program makes. */
 export const pagesOf = (program: string): string[] => Object.keys(PAGES).filter(n => PAGES[n].calls.some(c => new RegExp(`\\b${c}\\s*\\(`).test(program)));

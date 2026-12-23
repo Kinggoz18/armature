@@ -11,7 +11,7 @@ import { MotionSystem, type Ease, type Loop, type PoseValues } from './motion.ts
 import { bakePhysics, bakeMover, type BodySpec } from './bake.ts';
 import { Ledger } from './claims.ts';
 import { Meter, meshesUnder } from './meter.ts';
-import { FRAMINGS, defaultPose, solveShot, subjectOf, subjectLabel, measureShot, type Framing, type ShotSpec, type ShotTerms, type Axis, type View } from './shot.ts';
+import { FRAMINGS, defaultPose, solveShot, subjectOf, subjectLabel, measureShot, type Framing, type ShotSpec, type ShotTerms, type Axis, type View, fovFor } from './shot.ts';
 import { makeRig, placeRig, balanceRig, prepareRig, solveExposure, relieveClipping, RATIOS, type Rig, type RigKind, type Mood, type Contrast, type ExposureSpec, type ExposureView } from './light.ts';
 import { solveParams, sweep, metricText, viewMetric, type Param, type Objective, type MetricSpec, type MetricName } from './params.ts';
 import { liveRelations } from './solve.ts';
@@ -20,7 +20,7 @@ import { densePlaces, Near, outline, sightOf } from './dense.ts';
 import { makeGeo, provenance, levelsOf, manifoldUsed, PartLOD, READY, lighter, type Geo, type FinishOptions } from './geo/index.ts';
 import { TIER_LIMITS, type Tier } from '../shared/tiers.ts';
 import { restamp, options, oneOf } from './geo/check.ts';
-import { mended, brief, nearest, asPoint } from './mend.ts';
+import { mended, brief, nearest, asPoint, hued } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown } from './nature/index.ts';
@@ -257,6 +257,8 @@ export class Kit {
     this.mover = (object, spec) => bakeMover(arm, motion, object, spec);
     this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
+    // Whatever describes a thing takes its colours as numbers too.
+    const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'land', 'trees', 'plants', 'rocks', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => f(...a.map(x => hued(x))); }
   }
 
   private geoInstance: Geo | null = null;
@@ -522,7 +524,7 @@ export class Kit {
       const under = this.underneath(spec?.on, at[1], made.tall, group), feet = Object.entries(places).filter(([k]) => /-foot-/.test(k)).map(([, p]) => { const h = under(p[0], p[2], p[1]); return h === null ? null : h - p[1]; }).filter((h): h is number => h !== null); if (!feet.length) return; const by = Math.max(...feet); if (Math.abs(by) < 0.002 || (made.stands && by < 0)) return;
       lifted.by = by; group.position.y += by; for (const p of Object.values(places)) p[1] += by; for (const list of [group.userData.armatureWay, group.userData.armatureTurns] as (THREE.Vector3[] | undefined)[]) for (const p of list ?? []) p.y += by; group.updateMatrixWorld(true);
     } });
-    this.whole(group, made.facing, !bare, null); return Object.assign(group, { places });
+    this.whole(group, made.facing, !bare, null, places); return Object.assign(group, { places });
   };
   /** What is under a place, for whatever is put down to stand: of all the tops there the one nearest to the height it was given, with room above it
    * to stand in. A model says a goat is on a boulder and not how high the boulder is, and when it does say it is wrong as often as not. */
@@ -556,10 +558,10 @@ export class Kit {
   private get places(): Places { return (this.placed ??= makePlaces({ part: (id, g, m, o) => this.part(id, g, m, o), assembly: (id, parts) => this.assembly(id, parts), scene: this.arm.scene, seed: this.arm.seed, floating: (id, why) => { this.arm.allow.floating(id, why); }, overlap: (a, b, why) => { this.arm.allow.overlap(a, b, why); }, detached: (id, why) => { this.arm.allow.detached(id, why); }, decal: m => { const on = this.arm.scene.getObjectByName('land'); if (on) this.arm.decal(m, on); }, note: t => { this.arm.notes.push(t); }, heightOn, lands: () => { const l: THREE.Mesh[] = []; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !HORIZON.has(m) && (m.name === 'land' || provenance(m.geometry)?.op === 'terrain')) l.push(m); }); return l; }, time: () => this.outdoor?.time ?? null, renderer: this.arm.renderer, camera: (name, c) => { this.arm.camera(name, c); }, cameras: this.arm.cameras, backdrop: m => { this.arm.backdrop(m); }, outside: (id, why) => { this.arm.allow.outside(id, why); },
     indoors: () => { const gone: string[] = []; if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; this.exposures.length = 0; gone.push('look.outdoor'); } const land = this.arm.scene.getObjectByName('land'); if (land && HORIZON.has(land)) { land.removeFromParent(); this.ids.delete('land'); } if (this.shots.length) { const c = this.arm.cameras.get('hero')?.camera, own = this.shots.some(s => s.camera === c); for (const s of this.shots) this.arm.cameras.delete(s.name); gone.push(`shot "${this.shots[0].name}"`); this.shots.length = 0; if (!own && c) this.arm.camera('hero', c); } return gone; }, shots: () => this.shots })); }
   building: Places['building'] = (id, spec) => this.together('subject', () => this.places.building(id, spec));
-  street: Places['street'] = (id, spec) => this.together('subject', () => this.places.street(id, spec));
+  street: Places['street'] = (id, spec) => this.bringing('street', () => this.together('subject', () => this.places.street(id, spec)));
   fence: Places['fence'] = (id, spec) => this.together('setting', () => this.places.fence(id, spec));
   way: Places['way'] = (id, spec) => this.together('setting', () => this.places.way(id, spec));
-  room: Places['room'] = (id, spec) => this.together('setting', () => this.places.room(id, spec));
+  room: Places['room'] = (id, spec) => this.bringing('room', () => this.together('setting', () => this.places.room(id, spec)));
   seat: Places['seat'] = (id, spec) => this.together('setting', () => this.places.seat(id, spec));
   table: Places['table'] = (id, spec) => this.together('setting', () => this.places.table(id, spec));
   shelf: Places['shelf'] = (id, spec) => this.together('setting', () => this.places.shelf(id, spec));
@@ -584,6 +586,9 @@ export class Kit {
     const moves: Record<string, THREE.Group> = {}, turn = new THREE.Quaternion().setFromRotationMatrix(b.m), all = b.made.map(p => { const o = p.group ? b.pivots.get(p.group) : undefined; if (!o) return this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(b.m), p.material, { fixed: true, finish: false }); const mesh = this.part(`${normalId(id)}-${p.name}`, p.geometry, p.material, { fixed: true, finish: false }), g = (moves[p.group] ??= (() => { const g = new THREE.Group(); g.name = this.takeId(`${normalId(id)}-${p.group}`); g.position.copy(o).applyMatrix4(b.m); g.quaternion.copy(turn).multiply(b.axles.get(p.group) ?? new THREE.Quaternion()); this.arm.scene.add(g); return g; })()); g.add(mesh); return g; });
     const group = this.assembly(id, [...new Set(all)]), e = b.m.elements; this.whole(group, THREE.MathUtils.radToDeg(Math.atan2(e[8], e[10])), false, null); return Object.assign(group, { places: b.places, moves });
   }
+  /** The camera a street or a room was looked at with when it was made: along the street, or from inside the room. */
+  private brought: { by: 'street' | 'room'; camera: THREE.PerspectiveCamera } | null = null;
+  private bringing<T>(by: 'street' | 'room', make: () => T): T { const had = new Set([...this.arm.cameras.values()].map(e => e.camera)), made = make(); for (const e of this.arm.cameras.values()) if (!had.has(e.camera) && (e.camera as THREE.PerspectiveCamera).isPerspectiveCamera) this.brought = { by, camera: e.camera as THREE.PerspectiveCamera }; return made; }
   /** Whatever a call puts into the scene belongs together: a house with its shutters, a street with its houses, its pavement and its lamps. */
   private together<T>(as: 'subject' | 'setting', make: () => T): T {
     const had = new Set(this.arm.scene.children), made = make(); let first: THREE.Object3D | null = null;
@@ -591,8 +596,8 @@ export class Kit {
     return made;
   }
   /** Something the kit made as one from a description: what a picture is of when nobody says, one thing to the checks, and, when it lives, one that stands by its own strength. */
-  private whole(group: THREE.Object3D, facing: number | null, lives: boolean, soft: RegExp | null): void {
-    WHOLE.add(group); if (lives) LIVES.add(group); Object.assign(group.userData, { armatureDescribed: 'subject', ...(facing === null ? {} : { armatureFacing: facing }) });
+  private whole(group: THREE.Object3D, facing: number | null, lives: boolean, soft: RegExp | null, places?: Record<string, [number, number, number]>): void {
+    WHOLE.add(group); if (lives) { LIVES.add(group); group.userData.armatureRests = Object.entries(places ?? {}).filter(([k]) => /foot|toe|seat|rump|hips?$|pelvis|knee/.test(k)).map(([, v]) => v); } Object.assign(group.userData, { armatureDescribed: 'subject', ...(facing === null ? {} : { armatureFacing: facing }) });
     if (soft) group.traverse(o => { if ((o as THREE.Mesh).isMesh && soft.test(o.name.slice(group.name.length))) SOFT.add(o); });
   }
   /** Anything with feathers, from its measures, its pose, its wings and the colours of its places (wings/bird.ts). With `on` its toes close
@@ -608,7 +613,7 @@ export class Kit {
     const across = perch?.along ? THREE.MathUtils.radToDeg(Math.atan2(perch.along.z, -perch.along.x)) : 30, facing = typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : perch?.along ? (Math.cos(deg(across)) < 0 ? across + 180 : across) + 40 : 30, place = new THREE.Matrix4().makeRotationY(deg(facing)).setPosition(at); aimHead(z, facing, at);
     const made = buildBird(String(id), z, perch ? m => perch.to(place.clone().multiply(m)) : null, this.arm.seed), parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number];
-    if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); this.whole(group, facing, true, /feather|down|plume/); return Object.assign(group, { places });
+    if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); this.whole(group, facing, true, /feather|down|plume/, places); return Object.assign(group, { places });
   };
   /** Anything that swims, from its measures, its fins and the colours of its places (wings/fish.ts). `at` is its middle; one that lies is put down
    * on its side on what is there. */
@@ -641,7 +646,7 @@ export class Kit {
       const it = q.thing as THREE.Object3D & THREE.BufferGeometry, o = it?.isBufferGeometry ? this.part(`${normalId(id)}-held-${q.side}`, it, mat.pbr({ color: 0x8a7a66, roughness: 0.6 })) : it?.isObject3D ? it : null; if (!o) { mended(`human "${id}": hold.${q.side} takes a part, an assembly or a geometry; nothing is held`); continue; }
       const [x, y, z] = q.turn.map(v => new THREE.Vector3(...v)), m = turn.clone().multiply(new THREE.Matrix4().makeBasis(x, y, z).setPosition(...q.at)); o.updateWorldMatrix(true, false); if (o.parent) m.premultiply(o.parent.matrixWorld.clone().invert()); m.decompose(o.position, o.quaternion, new THREE.Vector3()); o.updateMatrixWorld(true); this.arm.allow.detached(o.name, 'held in the hand');
     }
-    const group = this.assembly(id, parts); this.whole(group, typeof spec?.facing === 'number' ? spec.facing : 0, true, /hair|brow|lash|beard|shirt|trouser|skirt|dress|coat|jacket|jumper|scarf|apron|cloak|sewn|hem/); return Object.assign(group, { places });
+    const group = this.assembly(id, parts); this.whole(group, typeof spec?.facing === 'number' ? spec.facing : 0, true, /hair|brow|lash|beard|shirt|trouser|skirt|dress|coat|jacket|jumper|scarf|apron|cloak|sewn|hem/, places); return Object.assign(group, { places });
   };
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
@@ -970,8 +975,14 @@ export class Kit {
     const near = (p: number[]): THREE.Object3D | null => { let best: THREE.Object3D | null = null, d = Infinity; const at = new THREE.Vector3(p[0], p[1], p[2] ?? 0); for (const m of main.length ? main : [...this.arm.assemblies.keys()].filter((x): x is THREE.Object3D => x instanceof THREE.Object3D)) { const x = new THREE.Box3().setFromObject(m).distanceToPoint(at); if (x < d) { d = x; best = m; } } return best; };
     const asked = o.of ?? o.subject, all = asked === undefined || asked === null ? [] : Array.isArray(asked) && !asked.every(x => typeof x === 'number') ? (asked as unknown[]).flat(2) : [asked], list = all.map(x => (x instanceof THREE.Object3D ? x : typeof x === 'string' ? this.arm.scene.getObjectByName(normalId(x)) ?? null : Array.isArray(x) && x.length > 1 && x.every(q => typeof q === 'number') ? near(x) : null)).filter((x): x is THREE.Object3D => !!x);
     if (all.length > list.length) mended(`${w}: of is what a call returned, or its id; ${all.length - list.length} of what was given is none of these, so ${list.length ? 'the rest is' : main.length ? `${main.map(m => m.name).slice(0, 3).join(' and ')} is` : 'the whole scene is'} its subject`);
-    const living = list.filter(o => o.userData.armatureDescribed === 'subject'), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(list)] : main, view = o.height ?? 'eye', shape = this.arm.shape, ahead = subject.length === 1 && !LIVES.has(subject[0]) ? subject[0].userData.armatureFacing as number | undefined : undefined, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : ahead !== undefined && Math.abs(ahead) < 18 ? 35 : 0,   // a car or a chest met head on is a flat front: walked round a little, unless it was turned already
+    const living = list.filter(o => o.userData.armatureDescribed === 'subject'), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(list)] : main, view = o.height ?? 'eye', shape = this.arm.shape, ahead = subject.length === 1 && !LIVES.has(subject[0]) ? subject[0].userData.armatureFacing as number | undefined : undefined, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : ahead !== undefined && Math.abs(ahead) < 18 && !this.brought ? 35 : 0,   // a car or a chest met head on is a flat front: walked round a little, unless it was turned already
       height: View = typeof view === 'number' && Number.isFinite(view) ? Math.max(-20, Math.min(85, view)) : oneOf(w, 'height', String(view), ['eye', 'low', 'high', 'above'] as const);
+    // A street and a room were given their view when they were made. A picture of the place, or of a chair in it, is that view; of somebody in the
+    // room, it is taken from there with a few steps towards them: a camera put anywhere else stands behind a wall.
+    const view0 = this.brought; if (view0 && (!living.length || view0.by === 'room') && !(view0.by === 'street' && subject.some(x => x.userData.armatureDescribed === 'subject' && !/^[a-z0-9-]*-(a|b)\d+$/.test(x.name) && list.length))) {
+      const cam = living.length ? view0.camera.clone() : view0.camera; if (living.length) { const box = new THREE.Box3(); for (const x of living) box.expandByObject(x); const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), eye = cam.getWorldPosition(new THREE.Vector3()), way = c.clone().sub(eye), far = way.length(); if (typeof o.lens === 'number') cam.fov = fovFor(o.lens); const tan = Math.tan(deg(cam.fov) / 2), fill = Math.max(0.3, Math.min(0.95, typeof o.fill === 'number' ? o.fill : 0.66)), need = Math.max(s.y / (2 * tan * Math.max(1, 1 / shape) * fill), Math.hypot(s.x, s.z) / (2 * tan * Math.max(1, shape) * fill)), near = Math.min(far, Math.max(need, 0.6)); cam.position.copy(c).addScaledVector(way.normalize(), -near); cam.position.y = Math.max(0.5, cam.position.y); cam.lookAt(c); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }
+      if (this.arm.cameras.get(name)?.camera !== cam) { this.arm.cameras.delete(name); this.arm.camera(name, cam); } return cam;
+    }
     // A land is looked over from where somebody stands in it: when it is asked for, or when there is nothing else in it to look at.
     const country = subject.length > 1 ? null : subject[0] ?? this.arm.scene.getObjectByName('land'); if (country && COUNTRY.has(country)) return this.shot(name, { subject: [country], fill: o.fill === undefined ? 0.66 : o.fill, lens: o.lens === undefined ? 30 : o.lens, from: { side, height: typeof height === 'number' ? Math.max(0, height) : { eye: 0, low: 0, high: 14, above: 40 }[height] } });
     const camera = this.shot(name, { ...(subject.length ? { subject } : {}), framing: 'front', fill: o.fill === undefined ? 0.66 : o.fill, lens: o.lens === undefined ? 60 : o.lens, from: { side } }), spec = this.shots.at(-1)!, face = subject.length === 1 ? subject[0].userData.armatureFacing as number | undefined : undefined;
@@ -982,7 +993,9 @@ export class Kit {
     }
     // What looks to one side has more room on that side; a thing on the ground stands a little below the middle.
     const at = Array.isArray(o.at) && o.at.length === 2 && o.at.every(n => typeof n === 'number' && Number.isFinite(n)) ? [2 * Math.max(0.1, Math.min(0.9, o.at[0])) - 1, 1 - 2 * Math.max(0.1, Math.min(0.9, o.at[1]))] as [number, number] : [face === undefined ? 0 : -0.1 * Math.sin(deg(face - side)), -0.05] as [number, number];
-    spec.photo = { view: height, shape, lead: at }; return camera;
+    spec.photo = { view: height, shape, lead: at, ...(subject.length && subject.every(x => LIVES.has(x)) ? { alive: true } : {}) };
+    // The photograph is the picture that was asked for: a camera a program set up before it, by hand, comes after it.
+    const rest = [...this.arm.cameras].filter(([k]) => k !== name), own = this.arm.cameras.get(name)!; this.arm.cameras.clear(); this.arm.cameras.set(name, own); for (const [k, v] of rest) this.arm.cameras.set(k, v); return camera;
   };
   /** A program that described something and forgot the photograph gets the one it would have asked for. */
   photoIfNone(): void { const land = this.arm.scene.getObjectByName('land'); if (this.described().length || (land && COUNTRY.has(land))) { this.photo(); mended('there was no photo(); one is taken of what is described'); } }
