@@ -144,7 +144,7 @@ Real sizes: broad trees 8 to 20 high, birch-like oval 15 with bare 0.35 trunk 0.
 
   places: { about: 'buildings, streets, fences, steps and bridges; rooms and furniture', calls: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], text: `PLACES: buildings, streets, rooms. Say them with these calls; never build walls, roofs, windows or furniture from boxes. c: a colour. Say what this place has, leave out the rest. After // other words.
 
-INDOORS (kitchen, workshop, hall): room() first. It brings light, view and camera: no look, no shot, no own camera.
+INDOORS (kitchen, workshop, hall): room() first. It brings light, view and camera: no look, no photo, no camera of your own.
   room({ size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high; middle at 0, viewer at +z; morning golden dusk night; rain snow; hills sea forest street city
     floor: { made: 'boards', color: c },   // parquet tiles stone carpet mats; colors: [c, c] chequers tiles
     walls: { made: 'plaster', color: c },   // paper panels boards brick stone tiles framed logs shoji; paper has pattern: stripes damask flowers leaves; lower: { made, color } below the waist
@@ -164,7 +164,7 @@ Each piece takes width, depth, height, made, color and against: a wall, with alo
   stairs(id, { height, made: 'wood', spiral: true })   // stone iron
   holds: books plates bowls cups teapot jars bottles pans baskets papers candles fruit bread flowers clock photos tools wood toys
 
-OUTDOORS, with look.outdoor and shot; tables, seats, lamps too:
+OUTDOORS, with look.outdoor and photo; tables, seats, lamps too:
   building(id, { at: [x, z], facing: 0,   // at [x, y, z]: on a rise y high
     width: 8.5, depth: 6.5, storeys: 2, height: 2.8,
     walls: { made: 'brick', color: c },   // stone blocks plaster boards battens logs shingles framed adobe concrete glass metal open; a list goes up
