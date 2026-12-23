@@ -32,7 +32,7 @@ export interface Water {
 }
 export interface Fall { x: number; z: number; top: number; bottom: number; wide: number; way: V2; /** How far out from its lip it comes down. */ lands?: number }
 /** Something that stands somewhere and must stand level: the land meets it. */
-export interface Pad { x: number; z: number; rx: number; rz: number; y: number; soft: number }
+export interface Pad { x: number; z: number; rx: number; rz: number; y: number; soft: number; /** A hill and no terrace: level for `rx` round its middle, and falling away unevenly on every side. */ round?: boolean }
 export interface Path { line: Line; half: number; kind: string; color?: string }
 
 /** The nearest place of a line of points to a place: how far off, and how far along; null when it is further than `reach`. Its pieces are kept in squares,
@@ -157,6 +157,11 @@ export class Ground {
     if (this.kind !== 'terraces') return null; const t = this.terrace(x, z), e = 0.15, gx = (this.terrace(x + e, z) - this.terrace(x - e, z)) / (2 * e), gz = (this.terrace(x, z + e) - this.terrace(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 1e-4) return null;
     for (const f of [this.water?.kind === 'flood' ? 0.05 : 0, 0.84]) { const d = (Math.round(t - f) + f - t) / g; if (Math.abs(d) < 0.5 * cell) return [x + (gx / g) * d, z + (gz / g) * d]; } return null;
   }
+  /** The nearest place on the water's edge, no further off than a corner of the land's mesh may be moved, and a hair above the water: the shore is a line then, and no saw, however large the squares are there. */
+  shore(x: number, z: number, cell: number): [number, number, number] | null {
+    const w = this.water; if (!w || w.fall || w.kind === 'flood' || w.kind === 'puddles' || Math.abs(w.edge(x, z)) > cell * 0.46) return null; let X = x, Z = z; for (let k = 0; k < 2; k++) { const d = w.edge(X, Z), e = 0.06, gx = (w.edge(X + e, Z) - w.edge(X - e, Z)) / (2 * e), gz = (w.edge(X, Z + e) - w.edge(X, Z - e)) / (2 * e), g = gx * gx + gz * gz; if (g < 0.02) return null; X -= (d * gx) / g; Z -= (d * gz) / g; }
+    return Math.hypot(X - x, Z - z) < cell * 0.6 && Math.abs(this.height(X, Z) - w.level) < 0.12 ? [X, Z, w.level + 0.006] : null;
+  }
   /** Which step of a terraced land a place is on. Looked over by itself it is a valley: down from where the viewer stands to its floor, and up again beyond.
    * With something in its middle it is the hillside behind that, falling a little towards the viewer, so that nothing rises before it. The middle lies in the middle of a step. */
   private terrace(x: number, z: number): number { const [a, b] = this.seen(x, z), D = clamp(this.size * 11, 24, 260), q = this.off(this.side === 'both' ? 'behind' : this.side, a, b), u = (q - D) / D, H = 14, v = !this.bare ? (q < 0 ? 0.3 * q / D : 0.95 * (q / D) / (1 + 0.12 * q / D)) : u < 1.7 ? 0.45 * (u * u - 1) : 0.85 + 0.5 * (u - 1.7) / (1 + 0.5 * (u - 1.7)), n = this.noise, bend = (x: number, z: number) => 0.34 * n.at(x / (D * 0.8) + 2, z / (D * 0.8)) + 0.13 * n.at(x / (D * 0.27), z / (D * 0.27) + 7); const t = H * (v + bend(x, z) - bend(this.mid[0], this.mid[1])) + 0.42; return this.bare ? t : 0.42 + (t - 0.42) * smooth(this.clear * 0.95, this.clear + Math.max(4, 1.6 * this.clear), this.out(x, z)); }
@@ -175,7 +180,9 @@ export class Ground {
     if (this.kind !== 'headland') for (const q of this.views.length ? [...this.sight, ...this.views] : this.sight) { const u = this.under(q, x, z), k = 0.05 + 0.05 * Math.hypot(x - q.to[0], z - q.to[2]); if (u < y + k) { const h = clamp(0.5 + (0.5 * (y - u)) / k); y = lerp(y, u, h) - k * h * (1 - h); } }
     // Then up or down to meet what stands on it.
     for (const q of this.promised) { const d2 = (x - q.x) ** 2 + (z - q.z) ** 2; if (d2 > 900) continue; const k = smooth(3.5, 0.7, Math.sqrt(d2)); if (k > 0) y = lerp(y, q.y, k); }
-    for (const q of this.pads) { const e = Math.max(Math.abs(x - q.x) - q.rx, Math.abs(z - q.z) - q.rz, 0), k = smooth(q.soft, 0, e); if (k > 0) y = lerp(y, q.y - 0.004, k); }
+    for (const q of this.pads) { let e = 0; if (q.round) { const d = Math.hypot(x - q.x, z - q.z); if (d > q.rx + 1.5 * q.soft) continue; e = Math.max(0, d - q.rx); e *= 1 - 0.3 * this.rough.at((x - q.x) / (0.7 * q.soft) + 3, (z - q.z) / (0.7 * q.soft)) * smooth(0, 0.3 * q.soft, e); } else e = Math.max(Math.abs(x - q.x) - q.rx, Math.abs(z - q.z) - q.rz, 0); const k = smooth(q.soft, 0, e); if (k > 0) y = lerp(y, q.y - 0.004, k); }
+    // However the land was bent, the bank stays above the water beside it: else the water's own mesh is seen to end there.
+    if (w && w.kind !== 'flood' && w.kind !== 'puddles' && y < w.level + 0.012) { const d = w.edge(x, z); if (d > 0 && d < 3) y = w.level + 0.012; }
     return y;
   }
   /** As high as the land may be at a place without coming into the line of sight. */
@@ -233,7 +240,7 @@ export class Ground {
 export interface Eye { at: V3; /** Where it looks, on the ground plane, and how far up. */ way: V2; up: number; /** Half the picture's height, and half its width, as a slope. */ tan: number; wide: number }
 /** The land as triangles: small where the eye is near and where the land bends, large far off and out of the picture. No cracks: each square is
  * never more than twice its neighbour, and is cut to meet the smaller one. */
-export function groundMesh(h: (x: number, z: number) => number, eye: Eye, o: { reach?: number; fine?: number; most?: number; /** Where a corner is better put, given how large the squares about it are: on the rim of a step, so that the rim is a line. */ rim?: (x: number, z: number, cell: number) => V2 | null; /** What stands there: x, z and how far it reaches. The land is fine under it, however little is spent elsewhere. */ keen?: [number, number, number]; /** How far a steep place is drawn back, behind the beds of rock that stand before it. */ crag?: ((x: number, z: number, up: number) => number) | undefined } = {}): THREE.BufferGeometry {
+export function groundMesh(h: (x: number, z: number) => number, eye: Eye, o: { reach?: number; fine?: number; most?: number; /** Where a corner is better put, given how large the squares about it are, and how high: on the rim of a step or the edge of the water, so that it is a line. */ rim?: (x: number, z: number, cell: number) => V2 | [number, number, number] | null; /** What stands there: x, z and how far it reaches. The land is fine under it, however little is spent elsewhere. */ keen?: [number, number, number]; /** How far a steep place is drawn back, behind the beds of rock that stand before it. */ crag?: ((x: number, z: number, up: number) => number) | undefined } = {}): THREE.BufferGeometry {
   const reach = o.reach ?? 5600, D = 18, unit = (2 * reach) / 2 ** D, eyeY = Math.max(0.12, eye.at[1] - h(eye.at[0], eye.at[2])), ys = new Map<number, number>(), F = 2 ** D + 1, x0 = -reach + eye.at[0], z0 = -reach + eye.at[2];
   const y = (i: number, j: number): number => { const k = i * F + j; let v = ys.get(k); if (v === undefined) { v = h(x0 + i * unit, z0 + j * unit); if (!Number.isFinite(v)) v = 0; ys.set(k, v); } return v; };
   const key = (l: number, i: number, j: number) => (l * 2 ** 19 + i) * 2 ** 19 + j, leaf = new Map<number, [number, number, number]>(), turn = Math.atan2(eye.way[0], eye.way[1]), half = Math.atan(eye.wide * 1.25);
@@ -254,7 +261,7 @@ export function groundMesh(h: (x: number, z: number) => number, eye: Eye, o: { r
     if (!n && !e && !s && !w) { if (Math.abs(pos[3 * a + 1] - pos[3 * c + 1]) < Math.abs(pos[3 * b + 1] - pos[3 * d + 1])) idx.push(a, d, c, a, c, b); else idx.push(a, d, b, b, d, c); continue; }
     const round = [a, ...(w ? [point(I, J + h2)] : []), d, ...(s ? [point(I + h2, J + q)] : []), c, ...(e ? [point(I + q, J + h2)] : []), b, ...(n ? [point(I + h2, J)] : [])], m = point(I + h2, J + h2); if (o.rim) for (const v of [m, ...round]) cell[v] = Math.min(cell[v] ?? Infinity, h2 * unit); for (let k = 0; k < round.length; k++) idx.push(m, round[k], round[(k + 1) % round.length]);
   }
-  if (o.rim) for (let v = 0; v < cell.length; v++) { if (!(cell[v] < 6)) continue; const p = o.rim(pos[3 * v], pos[3 * v + 2], cell[v]); if (p) { pos[3 * v] = p[0]; pos[3 * v + 1] = h(p[0], p[1]); pos[3 * v + 2] = p[1]; } }
+  if (o.rim) for (let v = 0; v < cell.length; v++) { if (!(cell[v] < 6)) continue; const p = o.rim(pos[3 * v], pos[3 * v + 2], cell[v]); if (p) { pos[3 * v] = p[0]; pos[3 * v + 1] = p.length > 2 ? p[2]! : h(p[0], p[1]); pos[3 * v + 2] = p[1]; } }
   const g = new THREE.BufferGeometry(), raw = new Float32Array((pos.length / 3) * 2); for (let v = 0; v < raw.length / 2; v++) { raw[2 * v] = pos[3 * v]; raw[2 * v + 1] = pos[3 * v + 2]; } g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(raw, 2)); g.setIndex(idx); g.computeVertexNormals(); if (!o.crag) return g;
   const P = g.getAttribute('position'), Q = g.getAttribute('normal'); for (let v = 0; v < P.count; v++) { const ny = Math.max(0.02, Q.getY(v)), l = Math.hypot(Q.getX(v), Q.getZ(v)); if (l / ny < 0.5) continue; const b = o.crag(P.getX(v), P.getZ(v), l / ny); if (b > 0) P.setXYZ(v, P.getX(v) - (Q.getX(v) / l) * b, P.getY(v), P.getZ(v) - (Q.getZ(v) / l) * b); } g.computeVertexNormals(); return g;
 }

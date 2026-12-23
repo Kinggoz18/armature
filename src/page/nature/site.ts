@@ -10,7 +10,7 @@ import { isBackdropMesh } from '../sense.ts';
 import { skyColours, type Outdoor } from '../outdoor.ts';
 import { paintedSky } from './sky.ts';
 import { clamp, held, known, lerp, lin, seeded, mixed, smooth, times, type RGB, type V2, type V3 } from './tools.ts';
-import { Ground, groundMesh, type Eye, type FarKind, type FarSpec, type PathSpec, type ReliefKind, type ReliefSpec, type WaterKind, type WaterSpec } from './ground.ts';
+import { Ground, groundMesh, type Eye, type Pad, type FarKind, type FarSpec, type PathSpec, type ReliefKind, type ReliefSpec, type WaterKind, type WaterSpec } from './ground.ts';
 import { coverOf, lumpsOf, type Cover, type CoverKind, type CoverSpec } from './covers.ts';
 import { aired, barkMaterial, groundMaterial, leafMaterial, newAir, plainMaterial, thinMaterial, type Air } from './shade.ts';
 import { Things, Taken, reachOf } from './things.ts';
@@ -217,13 +217,16 @@ export class Nature implements Stage {
   waterAt(x: number, z: number): { top: number; bed: number } | null { const w = this.ground?.water; return w && w.edge(x, z) < 0 ? { top: w.level, bed: Math.min(w.level, this.ground.height(x, z)) } : null; }
   /** The ground comes up, or goes down, to a height at a place: where something wades there is a shallow. */
   meetAt(x: number, z: number, y: number): void { this.asked.push({ x, z, y }); }
+  /** Hills under what stands high: the land itself rises there. */
+  private readonly hills: Pad[] = [];
+  hill(p: Pad): void { this.hills.push(p); }
   /** What the picture is of, if that is something in the place and not the place itself. */
   private about(): THREE.Object3D[] { const own = new Set<THREE.Object3D>([...this.groups.values(), ...this.made.values(), ...(this.mesh ? [this.mesh] : [])]); return this.lent.subject().filter(o => !own.has(o)); }
   /** The land comes up or goes down to what was stood on it. */
   private meet(): void {
     // A stone, a tree or a log of the land's own is where the land is already.
     const own = new Set<THREE.Object3D>(this.stood.map(q => q.group)), rooted = (o: THREE.Object3D): boolean => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (own.has(p)) return true; let all = o.children.length > 0; for (const c of o.children) if (!own.has(c)) all = false; return all; };
-    const g = this.ground, low = new Map<THREE.Object3D, number>(); for (const f of this.things.feet) low.set(f.of, Math.min(low.get(f.of) ?? Infinity, f.box.min.y)); for (const { of, box: b, tall } of this.things.feet) {
+    const g = this.ground, low = new Map<THREE.Object3D, number>(); g.pads.push(...this.hills); for (const f of this.things.feet) low.set(f.of, Math.min(low.get(f.of) ?? Infinity, f.box.min.y)); for (const { of, box: b, tall } of this.things.feet) {
       if (this.hung.has(of) || rooted(of) || b.min.y > low.get(of)! + 0.08 + 0.03 * tall) continue;   // a shutter or a lamp of a house that stands on the ground itself
       const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), y = g.height(c.x, c.z), slack = Math.min(0.4 + 0.25 * tall, 0.02 + 1.5 * Math.max(tall, s.x, s.z)); if (Math.max(s.x, s.z) >= 80 || b.min.y >= y + slack || b.min.y <= y - slack - 0.6) continue;
       // What reaches below the ground it was made for is sunk in it, and no pit is dug; what floats has no ground brought up to it.
@@ -294,7 +297,7 @@ export class Nature implements Stage {
     const H = (x: number, z: number): number => g.height(x, z), f = g.water?.fall, wide = clamp(7 * Math.max(g.tall, f ? f.top - f.bottom : 0), 26, 150), close = steepAt(H, eye, wide), reach = Math.min(wide, 14 + 6 * close); let rock: Rock | null = null; this.crag = g.kind === 'dunes' || g.kind === 'terraces' || (g.kind === 'level' && !f) || g.kind === 'rolling' ? null : cragOf(this.seed, f ? (g.water!.falls?.[0] ?? f).top - f.bottom : g.tall, close);
     if (this.mesh && this.crag) { const all = g.water?.falls ?? (f ? [f] : []), calm = f ? (x: number, z: number, y: number): { k: number; top: number } => { let k = 0, top = Infinity; for (const q of all) { const a = Math.abs((x - q.x) * -q.way[1] + (z - q.z) * q.way[0]), b = (x - q.x) * q.way[0] + (z - q.z) * q.way[1], behind = q === f && all.length > 1 ? Math.hypot(all[0].x - f.x, all[0].z - f.z) - 0.7 : 1.8, m = y > q.top + 0.2 || y < q.bottom - 3 || b < -behind ? 0 : smooth(q.wide * 0.76, q.wide * 0.58, a); if (m > 0) { k = Math.max(k, m); top = Math.min(top, q.top - 0.16); } } return { k, top }; } : undefined; rock = faces(H, eye, this.crag, { reach, most: clamp(this.left() * 0.055, 9000, 44_000), calm }); }
     this.walls = rock?.heap.triangles ? rock.steep : null; this.ledges = rock?.kept ?? [];
-    if (this.mesh) { const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh(H, eye, { most: this.fineness(), crag: rock?.heap.triangles ? rock.back : undefined, ...(subject.isEmpty() ? {} : { keen: [(subject.min.x + subject.max.x) / 2, (subject.min.z + subject.max.z) / 2, 0.5 * Math.hypot(subject.max.x - subject.min.x, subject.max.z - subject.min.z)] as V3 }), ...(g.kind === 'terraces' ? { rim: (x: number, z: number, cell: number) => g.rim(x, z, cell) } : {}) }), 'terrain', { painted: false }, this.seed); old.dispose(); }
+    if (this.mesh) { const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh(H, eye, { most: this.fineness(), crag: rock?.heap.triangles ? rock.back : undefined, ...(subject.isEmpty() ? {} : { keen: [(subject.min.x + subject.max.x) / 2, (subject.min.z + subject.max.z) / 2, 0.5 * Math.hypot(subject.max.x - subject.min.x, subject.max.z - subject.min.z)] as V3 }), ...(g.kind === 'terraces' ? { rim: (x: number, z: number, cell: number) => g.rim(x, z, cell) } : g.water ? { rim: (x: number, z: number, cell: number) => g.shore(x, z, cell) } : {}) }), 'terrain', { painted: false }, this.seed); old.dispose(); }
     for (const q of this.stood) { const y = g.height(q.x, q.z); q.group.position.y += y - q.y; q.y = y; q.group.updateMatrixWorld(true); this.taken.add(q.x, q.z, q.trunk); if (q.r) this.canopy.push({ x: q.x, z: q.z, r: q.r, dark: 0.2 }); }
     for (const m of this.made.values()) m.visible = false;
     if (this.mesh && rock?.heap.triangles) this.put('land-rock', rock.heap.geometry(), this.mesh.material as THREE.Material, true, true);
