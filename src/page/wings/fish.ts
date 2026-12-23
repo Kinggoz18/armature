@@ -6,7 +6,7 @@ import type { Mover, MoveSpec } from './going.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { asPoint } from '../mend.ts';
-import { chance, clamp, curve, deg, inShares, lerp, mixed, none, reader, rgb, smooth, v3, type RGB, type V3 } from './words.ts';
+import { chance, clamp, curve, deg, inShares, lerp, members, mixed, none, reader, rgb, smooth, v3, type RGB, type V3 } from './words.ts';
 import { BOOK, gillAt, paintHide, placesAt, type Hide, type Mark, type Place, type SwimPlan, type WebLook } from './hide.ts';
 import { Blades, FINS, FORM, Webs, type FinShape } from './fins.ts';
 import { glintOf, irisOf } from './face.ts';
@@ -26,6 +26,10 @@ export interface FishSpec {
   fins?: Record<string, unknown>; tail?: Loose<{ length: number; height: number; shape: string; upper: number }>;
   /** Feelers at the mouth of a carp or a catfish: how many. */ whiskers?: number | boolean | { count?: number; length?: number }; scales?: Loose<{ size: number; shine: number }> | number | string; color?: string; colour?: string; paint?: Partial<Record<Place, string>>; pattern?: unknown; /** Many of them: how many, and how far they are spread from the middle, in metres. */ school?: number | { count?: number; spread?: number };
 }
+const MEMBERS = ['move', 'real', 'length', 'at', 'facing', 'pitch', 'roll', 'pose', 'bend', 'on', 'body', 'head', 'mouth', 'eyes', 'gills', 'fins', 'tail', 'whiskers', 'scales', 'color', 'colour', 'paint', 'pattern', 'school'] as const;
+const MEMBER_LIKE: Record<string, string> = { position: 'at', pos: 'at', place: 'at', direction: 'facing', heading: 'facing', size: 'length', posture: 'pose', action: 'pose', motion: 'move', animation: 'move', animate: 'move', colors: 'paint', colours: 'paint', markings: 'pattern', marks: 'pattern', eye: 'eyes', species: '', name: '', type: '', kind: '', barbels: 'whiskers', feelers: 'whiskers', fin: 'fins', scale: 'scales', weight: 'real.weight', mass: 'real.weight', depth: 'body.deep', dorsal: 'fins.dorsal', pectoral: 'fins.pectoral', pelvic: 'fins.pelvic', anal: 'fins.anal', tailfin: 'tail', caudal: 'tail', snout: 'head.snout', beak: 'head.beak', teeth: 'mouth.teeth', shoal: 'school', count: 'school', bodycolor: 'color', skin: 'scales' };
+/** The description by the names its members have here. */
+export const fishSaid = (what: string, g: FishSpec): FishSpec => members(what, g, MEMBERS, MEMBER_LIKE);
 const SWIMS = ['swimming', 'turning', 'still', 'leaping', 'lying', 'upright'] as const, TAILS = ['forked', 'crescent', 'rounded', 'square', 'pointed', 'veil', 'fluke', 'whip', 'none'] as const, MOUTHS = ['front', 'up', 'under'] as const, FIN_NAMES = ['dorsal', 'dorsal2', 'anal', 'pectoral', 'pelvic'] as const;
 type FinName = (typeof FIN_NAMES)[number];
 interface Fin { at: number; length: number; height: number; shape: FinShape | 'wing'; lean: number | null }
