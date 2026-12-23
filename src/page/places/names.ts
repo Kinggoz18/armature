@@ -28,11 +28,13 @@ const HABITS: Habit[] = [
   [/\bsilo\b/, () => ({ plan: 'round', width: 4.4, storeys: 3, height: 3.6, walls: 'concrete', windows: 'none', door: 'none', roof: { kind: 'dome', made: 'metal' } })],
   [/\bwater ?tower\b/, () => ({ plan: 'round', width: 5, storeys: 1, height: 4, walls: 'boards', windows: 'none', door: 'none', roof: 'cone', legs: { height: 8, made: 'steel' } })],
   [/\bpagoda\b/, () => ({ width: 9, depth: 9, storeys: 5, height: 3, walls: 'framed', roof: { kind: 'pagoda', made: 'tiles' } })],
+  [/\bbrown ?stones?\b/, g => ({ storeys: 4, height: 3.2, width: num(g.width, 5.8), depth: num(g.depth, 10), walls: { made: 'blocks', color: '#7f5a45' }, trim: '#6f4c39', windows: { kind: 'sash', size: [1, 1.95] }, door: { porch: 'stoop', made: 'panels' }, roof: 'flat', chimneys: 1 })],
+  [/\b(row|town|terraced?) ?houses?\b/, g => ({ storeys: 3, height: 2.9, width: num(g.width, 5.4), depth: num(g.depth, 8.5), walls: 'brick', windows: { kind: 'sash' }, door: { made: 'panels', steps: 3 }, chimneys: 1 })],
   [/\b(town ?hall|city ?hall|school|courthouse)\b/, () => ({ clock: true, windows: { across: 5 } })],
   [/\b(warehouse|hangar)\b/, () => ({ storeys: 1, height: 6, walls: 'metal', windows: { kind: 'steel', across: 0, sides: 4, size: [1.8, 1.4], sill: 3.4, gable: 'none' }, roof: { kind: 'gable', made: 'metal', pitch: 14, gables: 'front' }, door: { made: 'metal', width: 4, height: 4 }, chimneys: 0 })],
 ];
 /** What is no more than a roof on posts, open on all sides. */
-const ROOFED = /\b(canopy|car ?port|fore ?court|(bus|tram|taxi|rain|bike|bicycle|cycle|trolley|smoking|picnic) ?(shelter|stop|shed|port)|band ?stand|gazebo|rotunda|market ?hall|pergola|lychgate|marquee|(market|fruit|vegetable|flower|bread|cheese|fish|food|spice|sweet|street|trading|farmers?) ?(stalls?|stands?|booths?|tents?)|(?<!(horse|stable|shower|toilet|cow) ?)stall)\b/, FUEL = /\b(petrol|gas(oline)?|fuel|diesel|filling|service) ?(station|pumps?|stop)?\b|\bfore ?court\b/;
+const ROOFED = /\b(canopy|car ?port|fore ?court|(bus|tram|taxi|rain|bike|bicycle|cycle|trolley|smoking|picnic) ?(shelter|stop|shed|port)|band ?stand|gazebo|rotunda|market ?hall|pergola|lychgate|(market|fruit|vegetable|flower|bread|cheese|fish|food|spice|sweet|street|trading|farmers?) ?(stalls?|stands?|booths?|tents?)|(?<!(horse|stable|shower|toilet|cow) ?)stall)\b/, FUEL = /\b(petrol|gas(oline)?|fuel|diesel|filling|service) ?(station|pumps?|stop)?\b|\bfore ?court\b/;
 /** What posts are of, where a wall was said to be of it. */
 const postsOf = (made: string): string | null => (/metal|steel|iron|alu|glass|concrete|plastic|panel|corrugat/.test(made) ? 'steel' : /stone|brick|marble|block|adobe|plaster|column/.test(made) ? 'stone' : /wood|timber|board|batten|log|shingle|oak|pine|frame/.test(made) ? 'wood' : null);
 /** A canopy whose walls were said to be of metal has posts of metal: a wall round it is only meant by whoever gives it a window or a door as well. */

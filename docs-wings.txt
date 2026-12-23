@@ -11,7 +11,7 @@ BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours m
     bill: { shape: 'straight', color: '#3a3432' },   // straight down up hooked flat (duck) spoon bent (flamingo); color: one, or a list from root to tip; lower: another colour. Shut, unless it calls or holds something
     eyes: { color: '#241a14' },       // ring: a colour round it
     legs: { feet: 'perching', color: '#5a4a40', feathered: 0.4 },   // feet: perching webbed wading talons running; feathered: 0.4 to the heel, 0.95 to the toes
-    tail: { shape: 'round' },         // square round forked wedge fan streamers sickle (a cock's) train (long plumes; spread: 200 raises them in a wheel); spread, hold (above level): degrees
+    tail: { shape: 'round' },         // square round forked wedge fan streamers sickle (a cock's) train (long plumes); hold: degrees above level; spread: 15 closed; a fan of 150, a train of 200 degrees stands up behind it as a wheel
     wings: { hold: 'folded', tip: 'rounded' },   // folded arched (raised over the back, a proud swan's) half spread (spread by itself in the air); tip: pointed rounded fingered (broad, an eagle's) flipper; beat: 1 raised, 0 level, -1 down
     color: '#8a7660',                 // all over, and then by place:
     paint: { breast: '#d8742a', belly: '#f0ece2' },   // upperparts underparts head crown forehead face cheek throat chin nape eye-stripe eyebrow moustache lores disc disc-rim neck collar breast breast-band belly flanks vent back shoulders rump wings coverts greater-coverts wing-bar flight primaries speculum wing-tips underwing tail tail-tip tail-edges tail-coverts undertail thighs crest

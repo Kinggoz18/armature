@@ -1,9 +1,10 @@
 // What is put onto clothes, by those who wear them for their work: bands that shine in the dark, a name on the chest, what a doctor hears with, a cord
 // that holds a cloak. Each lies on this garment as it hangs, or is laid over the dressed body from outside.
 import * as THREE from 'three';
-import { add3, cross3, len3, lerp3, mix, smooth, sub3, unit3, type V3 } from './field.ts';
+import type { Bones } from './bones.ts';
+import { add3, by, cross3, len3, lerp3, mix, smooth, sub3, unit3, type V3 } from './field.ts';
 import { fabric } from './fabric.ts';
-import { rgb, type RGB } from './paint.ts';
+import { geometryOf, rgb, type RGB } from './paint.ts';
 import { lay, piece, round, strap, tube, type Dressed, type Laid } from './extras.ts';
 import { curve } from './strands.ts';
 import { Sewn } from './sew.ts';
@@ -68,4 +69,26 @@ export function stethoscope(s: WearSpec, d: Dressed): Piece[] {
 export function clasp(color: THREE.ColorRepresentation, d: Dressed): Piece[] {
   if (!d.body) return []; const { b, u } = d, H = b.size.height, s0 = b.size.shoulderUp - 0.034 * H, x0 = 0.058 * H, out = new Sewn(), l: V3[] = []; for (let i = 0; i <= 14; i++) { const t = i / 14 - 0.5; l.push(lay(d, s0 - 0.014 * H * (1 - 4 * t * t), 2 * t * x0, 0, 0.006).at); } tube(out, l, 0.0032 * u, W, 8); for (const q of [-1, 1]) { const p = lay(d, s0, q * x0, 0, 0.005), x = unit3(cross3([0, 1, 0], p.out)), y = cross3(p.out, x), ring = (r: number, h: number): V3[] => Array.from({ length: 24 }, (_, i) => { const a = (i / 24) * 6.2832; return add3(add3(add3(p.at, x, Math.cos(a) * r * u), y, Math.sin(a) * r * u), p.out, h * u); }); out.sheet([ring(0.017, 0), ring(0.017, 0.004), ring(0.012, 0.0065), ring(0.009, 0.005), ring(0.001, 0.007)], W, { round: true, flip: false }); }
   return piece('clasp', out, new THREE.MeshStandardMaterial({ color: new THREE.Color(...rgb(color)), vertexColors: true, metalness: 1, roughness: 0.32, side: THREE.DoubleSide }));
+}
+/** Round the wrist: thin rings of metal, a watch, a guard of leather over the forearm. */
+export function atWrist(kind: string, s: WearSpec, b: Bones): Piece[] {
+  const z = b.size, u = z.height / 1.77, out = new Sewn(), dial = new Sewn(), c = (s.color ?? s.colour ?? (kind === 'bangles' ? '#c9a13a' : kind === 'watch' ? '#2a2420' : '#5a3a24')) as string, one = /\bleft\b|arm-?guard/i.test(`${String(s.kind ?? '')} ${String((s as { hand?: unknown }).hand ?? '')}`) || kind === 'watch' ? [1] : [0, 1];
+  for (const i of one) {
+    const a = b.arms[i], y = unit3(add3(a.elbow, a.wrist, -1)), x0 = a.hand[0], x = unit3(add3(x0, y, -(x0[0] * y[0] + x0[1] * y[1] + x0[2] * y[2]))), w = cross3(x, y), far = Math.hypot(a.elbow[0] - a.wrist[0], a.elbow[1] - a.wrist[1], a.elbow[2] - a.wrist[2]), at = (t: number, q: number, more: number, thin = 0.82): V3 => { const r = mix(z.rWrist, z.rFore, smooth(0, 0.62, t)) + more; return add3(add3(add3(a.wrist, y, t * far), x, Math.sin(q) * r * thin), w, Math.cos(q) * r * 1.08); }, ring = (t: number, more: number, thin?: number): V3[] => Array.from({ length: 36 }, (_, k) => at(t, (k / 36) * 6.2832, more, thin));
+    if (kind === 'bangles') for (let k = 0; k < 5; k++) { const t = 0.05 + k * 0.026, R = Array.from({ length: 37 }, (_, q) => at(t + 0.006 * Math.sin((q / 36) * 6.2832 + k), (q / 36) * 6.2832, (0.0085 + 0.001 * (k % 2)) * u, 0.95)); tube(out, R, 0.0021 * u, k % 2 ? [1, 1, 1] : [0.86, 0.86, 0.86], 8); }
+    else if (kind === 'watch') { out.sheet([ring(0.035, 0.0005 * u), ring(0.035, 0.003 * u), ring(0.105, 0.003 * u), ring(0.105, 0.0005 * u)], [1, 1, 1], { round: true, flip: false }); const side = i ? -1 : 1, c0 = at(0.07, side * 1.5708, 0.004 * u), n = unit3(add3(c0, add3(a.wrist, y, 0.07 * far), -1)), e1 = y, e2 = cross3(n, e1), disc = (r: number, h: number): V3[] => Array.from({ length: 28 }, (_, k) => { const q = (k / 28) * 6.2832; return add3(add3(add3(c0, n, h), e1, Math.cos(q) * r), e2, Math.sin(q) * r); }); dial.sheet([disc(0.0175 * u, -0.002 * u), disc(0.0175 * u, 0.006 * u), disc(0.0155 * u, 0.0072 * u)], [0.75, 0.76, 0.78], { round: true, flip: true }); dial.sheet([disc(0.0154 * u, 0.0066 * u), disc(0.0003, 0.0066 * u)], [0.93, 0.93, 0.9], { round: true, flip: true }); }
+    else { const T = [0.05, 0.06, 0.2, 0.4, 0.55, 0.56]; out.sheet(T.map((t, k) => ring(t, (k === 0 || k === 5 ? 0.001 : 0.0052) * u)), [1, 1, 1], { round: true, flip: false }); for (const t of [0.14, 0.3, 0.46]) tube(out, [...ring(t, 0.0056 * u), at(t, 0, 0.0056 * u)], 0.0022 * u, [0.55, 0.55, 0.55], 6); }
+  }
+  const metal = kind === 'bangles', m = metal ? new THREE.MeshStandardMaterial({ color: new THREE.Color(...rgb(c)), vertexColors: true, metalness: 1, roughness: 0.25 }) : fabric('leather', new THREE.Color(...rgb(c)), null, 1); return [{ name: kind, geometry: geometryOf(out.mesh()), material: m }, ...(dial.empty ? [] : [{ name: 'watch-dial', geometry: geometryOf(dial.mesh()), material: new THREE.MeshPhysicalMaterial({ vertexColors: true, roughness: 0.2, metalness: 0.4, clearcoat: 1 }) }])];
+}
+/** The pouch that hangs before a kilt, of fur, with a lid of leather, three tassels and a chain round the hips. */
+export function sporran(s: WearSpec, b: Bones, deep: number): Piece[] {
+  const h = b.size.height, T = b.pelvis.turn, P = (x: number, y: number, z: number): V3 => add3(b.pelvis.at, by(T, [x * h, y * h, deep + z * h])), fur2 = new Sewn(), lid = new Sewn(), metal = new Sewn(), W: RGB = [1, 1, 1], row = (y: number, w: number, d: number, seg = 26): V3[] => Array.from({ length: seg }, (_, k) => { const a = (k / seg) * 6.2832; return P(Math.sign(Math.sin(a)) * Math.abs(Math.sin(a)) ** 0.7 * w, y, 0.016 + Math.cos(a) * d); });
+  fur2.sheet([row(-0.03, 0.03, 0.012), row(-0.035, 0.044, 0.018), row(-0.07, 0.05, 0.021), row(-0.115, 0.047, 0.02), row(-0.145, 0.034, 0.014), row(-0.155, 0.01, 0.004)], (i, j) => { const q = 0.82 + 0.18 * Math.sin(j * 7.3 + i * 3.1); return [q, q, q]; }, { round: true, flip: true }); lid.sheet([row(-0.022, 0.03, 0.012), row(-0.026, 0.045, 0.0215), row(-0.05, 0.05, 0.0245), row(-0.068, 0.036, 0.024), row(-0.074, 0.008, 0.0225)], W, { round: true, flip: true });
+  for (const x of [-0.026, 0, 0.026]) { tube(fur2, [P(x, -0.07, 0.042), P(x, -0.1, 0.0445), P(x, -0.142, 0.042)], t => (0.0035 + 0.0045 * t) * h, [0.1, 0.1, 0.11], 10); tube(metal, [P(x, -0.066, 0.042), P(x, -0.078, 0.043)], 0.0058 * h, W, 10); } for (const e of [-1, 1]) tube(metal, Array.from({ length: 12 }, (_, k) => { const t = k / 11; return add3(b.pelvis.at, by(T, [e * mix(0.035, 0.105, t) * h, mix(-0.028, 0.012, t) * h, mix(deep + 0.02 * h, 0.35 * deep, t ** 1.6)])); }), 0.0022 * h, W, 6);
+  return [{ name: 'sporran', geometry: geometryOf(fur2.mesh()), material: fabric('fleece', new THREE.Color(...rgb((s.color ?? s.colour ?? '#d9d6ce') as string)), null, 1) }, { name: 'sporran-lid', geometry: geometryOf(lid.mesh()), material: fabric('leather', new THREE.Color(...rgb('#1d1a19')), null, 1) }, { name: 'sporran-chain', geometry: geometryOf(metal.mesh()), material: new THREE.MeshStandardMaterial({ color: new THREE.Color(0.75, 0.76, 0.78), vertexColors: true, metalness: 1, roughness: 0.3 }) }];
+}
+/** A hose that goes on from what is in the hands: under the arm, down behind them, and in a bend or two over the ground. Places are in heights, from their own ground. */
+export function trailing(q: { at: V3; y?: V3; r: number; color: string }, h: number): Piece[] {
+  const S = new Sewn(), d = unit3(q.y ?? [0, 0, 1]), a = q.at, low = q.r / h, P: V3[] = [a, add3(a, d, -0.07), [-0.185, 0.4, -0.13], [-0.225, 0.13, -0.27], [-0.21, low, -0.46], [-0.04, low, -0.72], [0.24, low, -0.66], [0.47, low, -0.82], [0.43, low, -1.12], [0.05, low, -1.24]].map(p => (p as V3).map(v => v * h) as V3); tube(S, curve(P, 96), q.r, W, 14); return [{ name: 'hose', geometry: geometryOf(S.mesh()), material: fabric('canvas', new THREE.Color(...rgb(q.color)), null, 1) }];
 }

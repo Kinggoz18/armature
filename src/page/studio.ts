@@ -32,11 +32,11 @@ export function makeStudio(arm: Arm, given: StudioOptions): Studio {
   const o = options<StudioOptions>('look.studio', given ?? {}, ['background', 'light', 'from', 'shadow']); let light = o.light ?? 'soft'; if (!['soft', 'hard', 'low'].includes(light)) { mended(`look.studio: light is soft, hard or low; "${String(o.light).slice(0, 20)}" is taken as soft`); light = 'soft'; }
   for (const x of [...arm.scene.children]) if (x.userData.armatureLook || x.userData.armatureOutdoor || x.userData.armatureStudio) arm.scene.remove(x);
   let bg = new THREE.Color(light === 'low' ? '#26272a' : '#d9d8d4'); if (o.background !== undefined) { try { const c = new THREE.Color(o.background); if ([c.r, c.g, c.b].every(Number.isFinite)) bg = c; } catch { mended('look.studio: background is a colour, such as \'#d9d8d4\''); } }
-  arm.scene.background = bg; arm.scene.fog = null; arm.renderer.toneMapping = THREE.AgXToneMapping; arm.renderer.toneMappingExposure = 1;
+  arm.scene.userData.armatureSweep = arm.described && !arm.reference; arm.scene.background = bg; arm.scene.fog = null; arm.renderer.toneMapping = THREE.AgXToneMapping; arm.renderer.toneMappingExposure = 1;
   const lamp = (name: string, c: number, k: number) => { const l = new THREE.DirectionalLight(c, k); l.name = name; l.target.name = `${name}-target`; for (const x of [l, l.target]) { x.userData.armatureStudio = true; arm.scene.add(x); } return l; };
   return { light, from: typeof o.from === 'number' && Number.isFinite(o.from) ? clamp(o.from, -120, 120) : -50, shadow: typeof o.shadow === 'number' && Number.isFinite(o.shadow) ? clamp(o.shadow, 0, 1) : 0.9, key: lamp('studio-key', 0xfff6ea, light === 'hard' ? 2.6 : light === 'low' ? 0.8 : 0.9), rim: lamp('studio-rim', 0xeaf1ff, light === 'low' ? 1.2 : 0.4), ground: null, env: null, envOf: '', active: true };
 }
-export function removeStudio(arm: Arm, s: Studio): void { s.active = false; for (const x of [...arm.scene.children]) if (x.userData.armatureStudio) arm.scene.remove(x); if (arm.scene.environment === s.env) arm.scene.environment = null; }
+export function removeStudio(arm: Arm, s: Studio): void { s.active = false; arm.scene.userData.armatureSweep = false; for (const x of [...arm.scene.children]) if (x.userData.armatureStudio) arm.scene.remove(x); if (arm.scene.environment === s.env) arm.scene.environment = null; }
 
 /** Everything put to the scene as it now stands: the room turned to the camera, the lamps, the shadow on the ground. */
 export function fitStudio(arm: Arm, s: Studio): void {

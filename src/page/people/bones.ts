@@ -6,7 +6,7 @@ import { add3, sub3, by, back, both, clamp, cross3, dot3, inverse, len3, lerp3, 
 
 export const STANCES = ['stand', 'walk', 'run', 'sit', 'kneel', 'crouch', 'lean'] as const;
 export type Stance = (typeof STANCES)[number];
-export interface Build { height: number; age: number; /** 0 a man's proportions, 1 a woman's. */ woman: number; heads?: number; shoulders: number; chest: number; waist: number; hips: number; muscle: number; fat: number; legs: number; neck: number }
+export interface Build { height: number; age: number; /** 0 a man's proportions, 1 a woman's. */ woman: number; heads?: number; shoulders: number; chest: number; waist: number; hips: number; muscle: number; fat: number; legs: number; neck: number; /** A belly of its own, over what the weight gives: 0.5 a paunch, 0.8 a child soon to be born. */ belly?: number }
 /** Everything that is a size, in metres. */
 export interface Size extends Build {
   child: number; head: number; hip: number; knee: number; ankle: number; upper: number; fore: number; hand: number; foot: number; footWide: number; sx: number; hx: number; shoulderUp: number; neckUp: number; atlas: number;
@@ -25,7 +25,7 @@ export function sizesOf(b: Build): Size {
     ...b, child: c, head: H / heads, hip, knee: hip * 0.54, ankle: 0.045 * H, upper: k(0.172, 0.17, 0.163), fore: k(0.146, 0.143, 0.14), hand: k(0.108, 0.106, 0.108), foot: k(0.152, 0.146, 0.15), footWide: k(0.056, 0.052, 0.058),
     sx: k(0.0935, 0.0885, 0.085) * b.shoulders * (1 + 0.05 * m), hx: k(0.05, 0.0545, 0.047) * mix(1, b.hips, 0.6), shoulderUp: k(0.283, 0.285, 0.276) * t, neckUp: k(0.322, 0.322, 0.31) * t, atlas: (H - hip) - (H / heads) * 0.602,
     chestW: k(0.093, 0.086, 0.084) * b.chest * (1 + 0.08 * m + 0.22 * fat + 0.12 * thin), chestD: k(0.0655, 0.0625, 0.062) * b.chest * (1 + 0.08 * m + 0.35 * fat + 0.12 * thin), waistW: k(0.084, 0.0762, 0.079) * b.waist * (1 + 0.62 * fat + 0.24 * thin), waistD: k(0.059, 0.052, 0.06) * b.waist * (1 + 0.55 * fat + 0.24 * thin),
-    hipW: k(0.097, 0.1055, 0.089) * b.hips * (1 + 0.42 * fat + 0.2 * thin), hipD: k(0.066, 0.07, 0.062) * b.hips * (1 + 0.42 * fat + 0.2 * thin), belly: Math.max(0, fat * 0.075 * H + 0.006 * H * c + 0.0035 * H * (b.waist - 1) * 4),
+    hipW: k(0.097, 0.1055, 0.089) * b.hips * (1 + 0.42 * fat + 0.2 * thin), hipD: k(0.066, 0.07, 0.062) * b.hips * (1 + 0.42 * fat + 0.2 * thin), belly: Math.max(0, fat * 0.075 * H + 0.006 * H * c + 0.0035 * H * (b.waist - 1) * 4, (b.belly ?? 0) * 0.088 * H),
     neckW: k(0.0312, 0.0246, 0.0268) * b.neck * (1 + 0.16 * m + 0.42 * fat + 0.12 * thin), neckD: k(0.0338, 0.0276, 0.0288) * b.neck * (1 + 0.12 * m + 0.42 * fat + 0.12 * thin),
     rArm: k(0.0268, 0.0252, 0.0262) * girth * (1 + 0.08 * m), rElbow: k(0.0208, 0.0196, 0.0212) * (1 + 0.05 * m + 0.3 * fat + 0.25 * thin), rFore: k(0.0248, 0.0222, 0.0232) * (1 + 0.14 * m + 0.3 * fat + 0.4 * thin), rWrist: k(0.0156, 0.0146, 0.0162) * (1 + 0.04 * m + 0.2 * fat + 0.15 * thin),
     rThigh: k(0.0505, 0.054, 0.05) * mix(girth, 1, 0.15), rKnee: k(0.0335, 0.0335, 0.0345) * (1 + 0.05 * m + 0.36 * fat + 0.2 * thin), rCalf: k(0.0335, 0.0335, 0.033) * mix(girth, 1, 0.3), rAnkle: k(0.0196, 0.0192, 0.0206) * (1 + 0.03 * m + 0.3 * fat + 0.15 * thin),

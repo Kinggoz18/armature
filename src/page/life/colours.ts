@@ -32,14 +32,15 @@ export function onBody(b: Bones, H: number, D: number, W: number, tail?: THREE.C
     let q = 0, near = Infinity, haunch = Infinity; for (const l of b.legs) { const s = [seg(p, l.root, l.bend), seg(p, l.bend, l.ankle), seg(p, l.ankle, l.foot)]; if (!l.fore) haunch = Math.min(haunch, s[0].d); s.forEach((x, i) => { const d = x.d / (i ? 1 : 1.5); if (d < near) { near = d; q = (i + x.t) / 3; } }); }
     const rel = p.clone().sub(b.hip), a = rel.dot(b.ahead), h = rel.dot(b.up), s = a / hipToFront, side = Math.abs(p.x) / (W / 2);
     let nk = Infinity, nt = 0; for (let i = 1; i < b.neck.length - 1; i++) { const x = seg(p, b.neck[i], b.neck[i + 1]); if (x.d < nk) { nk = x.d; nt = (i - 1 + x.t) / 2; } }
-    const leg = near < T * 2.4 ? smooth(0.3, 0.42, q) : 0, nr = b.build.neck.thick * H * 0.75, neck = (1 - leg) * smooth(0.04, 0.3, nt) * (nk < nr * 1.5 ? 1 : 0), trunk = 1 - Math.max(leg, neck), nu = n.dot(b.up), nf = n.dot(b.ahead), front = smooth(0.86, 1.06, s);
+    // Of one that stands upright the arms and the legs begin where they leave the trunk, and the belly is an oval on its front.
+    const man = !!b.build.man, leg = near < T * 2.4 ? (man ? Math.max(smooth(0.05, 0.12, q) * smooth(0.45, 0.75, side), smooth(-0.12, -0.26, s)) : smooth(0.3, 0.42, q)) : 0, front2 = man ? smooth(0.86, 0.6, side) : 1, nr = b.build.neck.thick * H * 0.75, neck = (1 - leg) * smooth(0.04, 0.3, nt) * (nk < nr * 1.5 ? 1 : 0), trunk = 1 - Math.max(leg, neck), nu = n.dot(b.up), nf = n.dot(b.ahead), front = smooth(0.86, 1.06, s);
     // A thick tail is one skin with the body: past the rump, what is nearest its line belongs to it.
     if (tail && s < 0) { let d = Infinity, k = 0; line.forEach((c, i) => { const x = c.distanceToSquared(p); if (x < d) { d = x; k = i; } }); const f = k / 50, on = smooth(0.02, 0.12, f) * (leg0(q, near) ? 0 : 1); if (on > 0.5) return { tail: on, 'tail-tip': smooth(0.7, 0.8, f), 'tail-under': smooth(0.1, 0.5, -nu), belly: smooth(0.2, 0.6, -nu), back: smooth(0.4, 0.8, nu), sides: 1 - smooth(0.4, 0.8, Math.abs(nu)), along: -f * long, round: h, under: smooth(0, 0.7, -nu) }; }
     // The neck has a top and an underside of its own, however it is carried.
     const nn = n.dot(b.neckOver);
     return {
-      back: trunk * smooth(0.35, 0.8, nu), belly: trunk * smooth(0.15, 0.6, -nu) * smooth(-0.14, -0.27, h / D) * (1 - front) * (1 - smooth(0.34 * D, 0.2 * D, haunch) * smooth(0.3, 0.6, side)), sides: trunk * (1 - smooth(0.35, 0.8, Math.abs(nu))),
-      chest: Math.max(trunk * Math.max(front * smooth(-0.1, 0.5, nf - 0.25 * side) * smooth(0.6, 0.15, n.y), smooth(0.7, 0.95, s) * smooth(0.1, 0.55, -nu)), neck * (1 - nt) * smooth(-0.15, 0.45, n.z) * (1 - smooth(0.75, 1.15, side))),
+      back: trunk * smooth(0.35, 0.8, nu), belly: front2 * trunk * smooth(0.15, 0.6, -nu) * smooth(-0.14, -0.27, h / D) * (1 - front) * (1 - smooth(0.34 * D, 0.2 * D, haunch) * smooth(0.3, 0.6, side)), sides: trunk * (1 - smooth(0.35, 0.8, Math.abs(nu))),
+      chest: front2 * Math.max(trunk * Math.max(front * smooth(-0.1, 0.5, nf - 0.25 * side) * smooth(0.6, 0.15, n.y), smooth(0.7, 0.95, s) * smooth(0.1, 0.55, -nu)), neck * (1 - nt) * smooth(-0.15, 0.45, n.z) * (1 - smooth(0.75, 1.15, side))),
       throat: neck * smooth(0.05, 0.55, -nn), neck, nape: neck * smooth(0.35, 0.8, nn), rump: trunk * smooth(0.22, 0.02, s) * smooth(-0.3, 0.3, h / D + 0.4), shoulders: trunk * smooth(0.7, 0.86, s) * smooth(0.45, 0.8, side), thighs: (1 - leg) * smooth(0.36, 0.16, s) * smooth(0.5, 0.85, side) * smooth(0.25, -0.1, h / D),
       legs: leg, socks: leg * smooth(0.5, 0.62, q), feet: leg * smooth(0.86, 0.92, q), along: leg > 0.5 ? (q - 0.33) * H * 1.1 : a, round: h, under: trunk * smooth(0, 0.7, -nu) + leg * 0.25,
     };

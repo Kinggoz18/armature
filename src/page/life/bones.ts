@@ -5,6 +5,7 @@
 import type { Hook } from './grip.ts';
 import * as THREE from 'three';
 import { finnedBones, type Blades } from './flippers.ts';
+import { uprightBones, type Foot, type Hand, type Upright } from './upright.ts';
 
 export type V3 = [number, number, number];
 export const POSES = ['stand', 'walk', 'trot', 'gallop', 'leap', 'sit', 'sit-up', 'lie', 'side', 'back', 'crouch', 'rear', 'graze', 'swim', 'hang', 'cling'] as const;
@@ -17,12 +18,12 @@ export interface Build {
   trunk: { length: number; deep: number; wide: number; /** The depth at the waist as a share of the chest's. */ waist: number; /** How much higher (or lower) the rump is than the shoulder. */ rump: number; hump: number; /** Where along the trunk: 0.24 over the shoulders, 0 in the middle; and how many. */ humpAt: number; humps: number; belly: number; /** Degrees nose up, for what carries its front off the ground. */ pitch: number };
   neck: { length: number; thick: number; /** Degrees above level. */ rise: number; /** Its chin lies on what is under it, this high above the ground, as it sleeps. */ rest?: number };
   /** How far it sits back on folded hind legs with a round back, as a rabbit or a mouse does whenever it stands still: 0 to 1. */ hunch?: number;
-  legs: { thick: number; feet: Feet; /** Legs that come out sideways, as a lizard's do: 0 to 1. */ sprawl: number; /** Pairs: 2 on nearly everything. */ pairs: number; /** The forelegs' length beside what reaches the ground: small arms are 0.3. */ fore: number; /** How long the hind feet are, where a book gives it: a hare's are half its height. */ foot?: number; /** Folded under the breast when it lies, which hooves are by themselves. */ fold?: boolean; /** Broad furred paws with long claws, as a bear's or a badger's, and not the thin toes of a lizard or a mouse. */ broad?: boolean };
-  /** Flippers in place of legs (flippers.ts). */ blades?: Blades;
+  legs: { thick: number; feet: Feet; /** Legs that come out sideways, as a lizard's do: 0 to 1. */ sprawl: number; /** Straight forelegs put wide apart, as somebody long-legged does to reach the ground: 0 to 1. */ splay?: number; /** Pairs: 2 on nearly everything. */ pairs: number; /** The forelegs' length beside what reaches the ground: small arms are 0.3. */ fore: number; /** How long the hind feet are, where a book gives it: a hare's are half its height. */ foot?: number; /** Folded under the breast when it lies, which hooves are by themselves. */ fold?: boolean; /** Broad furred paws with long claws, as a bear's or a badger's, and not the thin toes of a lizard or a mouse. */ broad?: boolean };
+  /** Flippers in place of legs (flippers.ts). */ blades?: Blades; /** Upright on two legs, with arms (upright.ts). */ man?: Upright;
   /** On something narrow: how far out from its middle a foot may be, in metres. */ narrow?: number;
 }
 /** One leg from the body down: shoulder or hip, elbow or knee, wrist or hock, the ball of the foot, and where it touches the ground. */
-export interface Leg { side: 1 | -1; fore: boolean; /** Its thickness beside the others'. */ k: number; /** Off the ground: hands, not feet. */ free: boolean; /** Along the trunk from the usual place, for a pair in the middle. */ dz: number; root: THREE.Vector3; bend: THREE.Vector3; ankle: THREE.Vector3; ball: THREE.Vector3; foot: THREE.Vector3; /** Degrees its toes hang down, off the ground. */ tip?: number; /** Half the width of what this forepaw has hold of. */ grip?: number; /** Laid round what it hangs from or climbs (grip.ts). */ hook?: Hook }
+export interface Leg { side: 1 | -1; fore: boolean; /** Its thickness beside the others'. */ k: number; /** Off the ground: hands, not feet. */ free: boolean; /** Along the trunk from the usual place, for a pair in the middle. */ dz: number; root: THREE.Vector3; bend: THREE.Vector3; ankle: THREE.Vector3; ball: THREE.Vector3; foot: THREE.Vector3; /** Degrees its toes hang down, off the ground. */ tip?: number; /** Half the width of what this forepaw has hold of. */ grip?: number; /** Laid round what it hangs from or climbs (grip.ts). */ hook?: Hook; /** A hand at its end, and a foot that is on its whole sole (upright.ts). */ hand?: Hand; stands?: Foot }
 export interface Bones {
   build: Build; pose: Pose; /** It is down on its hind legs, folded beside it. */ haunch: boolean; legs: Leg[]; hip: THREE.Vector3; pitch: number;
   /** A place on the trunk as the animal stands (z along, y up), taken to where the pose has it. */
@@ -74,7 +75,7 @@ function between(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, 
 }
 
 export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number }, bow = 0, moving?: Posture, /** Half the width of what is held between the forepaws, or how far apart they are with nothing in them. */ grasp: number | null = null, /** Which side is down of one that lies on its flank: 1 its left. */ under: 1 | -1 = 1): Bones {
-  if (b.blades) return finnedBones(b, pose, bow, moving);
+  if (b.blades) return finnedBones(b, pose, bow, moving); if (b.man) return uprightBones(b, grasp, bow);
   const H = b.height, L = b.trunk.length * H, D = b.trunk.deep * H, W = b.trunk.wide * H, P = moving ?? ((b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'leap' ? BOUND : (b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'rear' ? UP : POSTURES[pose]), paws = b.legs.feet === 'paws' || b.legs.feet === 'claws', padded = b.legs.feet === 'pads', thick = b.legs.thick * H;
   const low = Math.max(H * 0.16, H - 0.98 * D), top = H * (1 + b.trunk.rump);
   // As it stands: measured on dogs, cats, cattle, horses and elephants alike, for their own depth of chest.
@@ -92,7 +93,7 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
   // What is small stands low: the hind feet flat on the ground, the knees up beside the belly, which is all but on the ground itself, the back round.
   const hunch = pose === 'stand' || pose === 'graze' ? b.hunch ?? 0 : 0; if (hunch > 0) { const low0 = Math.max(0.42 * D, P0.y - 0.74 * low), front = Math.max(0.4 * D, S0.y - 0.82 * low * hunch - (pose === 'graze' ? 0.06 * low : 0)); hipY = hipY + (low0 - hipY) * hunch; pitch = Math.asin(Math.max(-0.95, Math.min(0.95, (front - hipY) / reach))) - tilt; }
   // A neck that cannot reach the ground brings it there by the legs: they are put wide apart, and the breast comes down between them.
-  let splay = 0; if (pose === 'graze' && !hunch) { const N0 = b.neck.length * H, lack = S0.y + 0.2 * D - 0.2 * H - 0.97 * N0; if (lack > 0) { splay = Math.min(1, lack / (0.4 * H)); pitch -= Math.asin(Math.min(0.6, Math.min(lack, 0.42 * H) / reach)); } }
+  let splay = pose === 'graze' || pose === 'stand' || pose === 'crouch' ? b.legs.splay ?? 0 : 0; if (pose === 'graze' && !hunch) { const N0 = b.neck.length * H, lack = S0.y + 0.2 * D - 0.2 * H - 0.97 * N0; if (lack > 0) { splay = Math.max(splay, Math.min(1, lack / (0.4 * H))); pitch -= Math.asin(Math.min(0.6, Math.min(lack, 0.42 * H) / reach)); } }
   const hip = new THREE.Vector3(0, hipY, P0.z), ahead = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)), up = new THREE.Vector3(0, Math.cos(pitch), -Math.sin(pitch)), round = ((P.round ?? 0) + 0.13 * hunch + 0.13 * bent + (pose === 'gallop' ? 0.07 * (b.hunch ?? 0) : 0)) * H, cloven = !paws;
   const trunk = (z: number, y: number, x = 0): THREE.Vector3 => { const t = Math.max(0, Math.min(1, (z - P0.z) / a0)); return hip.clone().addScaledVector(ahead, z - P0.z).addScaledVector(up, y - P0.y + round * Math.sin(Math.PI * t)).setX(x); };
   const spreadF = 0.34 * W, spreadH = 0.34 * W, legs: Leg[] = [];

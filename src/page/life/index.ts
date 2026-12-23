@@ -6,5 +6,7 @@ export { boneless } from './soft.ts';
 export { legless } from './long.ts';
 export { housed } from './snail.ts';
 export { squat } from './squat.ts';
+export { isLively, lively } from './lively.ts';
+export { plain, plainOne } from './plain.ts';
 export { postOf } from './grip.ts';
 export { asSaid } from './sentence.ts';

@@ -1,6 +1,7 @@
 // Trees and bushes by their build. A leaf tree is grown the way round a painter sees it: first where its masses of leaves are, inside the
 // outline of its crown, then the boughs that reach them, each leaving what is nearest to it and as thick as what it feeds. A needle tree is a mast with
 // tiers of boughs, a palm a mast with a head of fronds. One seed gives one tree; no two seeds give the same.
+import { rooted, type Roots } from './roots.ts';
 import { Heap, Noise, GOLDEN, TAU, clamp, lerp, mixed, seeded, smooth, times, varied, type RGB, type V3 } from './tools.ts';
 import { card, tube } from './sprigs.ts';
 import type { Cell } from './sprites.ts';
@@ -11,7 +12,7 @@ export const CROWNS = ['round', 'oval', 'spreading', 'flat', 'column', 'cone', '
 export type Crown = (typeof CROWNS)[number];
 export interface TreeForm {
   bears: Bears; crown: Crown; tall: number; /** How wide the crown is, how much of the height is bare below it, how full it is, how far it hangs. */ wide: number; bare: number; density: number; droop: number;
-  /** How thick the trunk is, how many there are from one root, how far it leans. */ thick: number; stems: number; lean: number; /** The colours of what it bears, and of its bark. */ leaves: RGB[]; bark: [RGB, RGB];
+  /** What is seen of its roots. */ roots?: Roots; /** How thick the trunk is, how many there are from one root, how far it leans. */ thick: number; stems: number; lean: number; /** The colours of what it bears, and of its bark. */ leaves: RGB[]; bark: [RGB, RGB];
   /** How long one painted spray is, in metres. */ spray: number; /** How dead it is: boughs without twigs, broken off. */ dead: number; /** It is white or pale all over with blossom: light goes through it from flower to flower, and its inside is not dark. */ pale?: boolean; /** Dead fronds that hang under the head of a palm. */ skirt?: number;
   /** What it bears beside its leaves, fruit or heads of flowers: how many of them, and what draws one at a place that looks outwards. */ borne?: { count: number; draw(h: Heap, at: V3, out: V3, r: Rnd, fine: 0 | 1): void };
 }
@@ -56,7 +57,7 @@ const woodTone = (o: TreeForm, n: Noise) => (p: V3, _r: number, side: number): R
 const sidesFor = (fine: number, tall: number) => (r: number): number => { const k = r / tall; return fine === 0 ? (k > 0.011 ? 14 : k > 0.005 ? 8 : k > 0.0022 ? 5 : 3) : k > 0.011 ? 8 : k > 0.005 ? 5 : 3; };
 
 /** A tree. `fine` 0 is for close by, 1 for a little way off; `cells` are the sprays painted for it. */
-export function growTree(o: TreeForm, fine: 0 | 1, seed: number, cells: Cell[]): Tree { return o.bears === 'palm' ? palm(o, fine, seed) : o.bears === 'needle' && o.crown === 'cone' ? tiers(o, fine, seed, cells) : masses(o, fine, seed, cells); }
+export function growTree(o: TreeForm, fine: 0 | 1, seed: number, cells: Cell[]): Tree { const t = o.bears === 'palm' ? palm(o, fine, seed) : o.bears === 'needle' && o.crown === 'cone' ? tiers(o, fine, seed, cells) : masses(o, fine, seed, cells); if (o.roots) rooted(t.wood, o.roots, { tall: o.tall, thick: o.thick, clear: o.bare * o.tall, perch: t.perch }, !!fine, o.bark, seed); return t; }
 
 function masses(o: TreeForm, fine: 0 | 1, seed: number, cells: Cell[]): Tree {
   const r = seeded(seed * 77 + 5), n = new Noise(seed % 211), H = o.tall, W = o.wide / 2, y0 = H * o.bare, C = H - y0, wood = new Heap().gives(0, H, 0.05), leaf = new Heap().gives(0, H, 0.05, 0.02), f = new Frame(), bare = o.bears === 'bare' || o.dead > 0.5, tufts = o.bears === 'needle', weep = o.crown === 'weeping', use = CROWN_USUAL[o.crown], umbrella = o.crown === 'flat' && !tufts, column = o.crown === 'column', low = o.crown === 'dome', around = 4 * Math.PI * ((2 * (W * C * 0.5) ** 1.6 + (W * W) ** 1.6) / 3) ** (1 / 1.6), each = 0.4 * Math.min(W * 1.1, C * 0.62), /* So many that they close up: a low wide bush has more of them than a high one, not a few balls side by side. */ K = Math.max(3, umbrella || column ? 0 : Math.min(60, Math.round((0.55 * around) / (Math.PI * each * each))), Math.round((umbrella ? 26 : column ? Math.max(15, C / Math.max(0.3, W) * 1.7) : use.masses) * (0.72 + 0.56 * o.density) * (tufts && !column ? 0.75 : 1)));

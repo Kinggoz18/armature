@@ -22,7 +22,7 @@ test('a piece is known by its kind, or else by its name, and what was said of it
   assert.equal(said('seat', 'bench', { kind: 'stool' }).back, 0, 'the kind goes before the name'); assert.equal(said('seat', 'a', { kind: 'bar' }).height, 0.76, 'the bare word of a kind is enough');
   // Other words for the same thing count as said, a number for a back is its height, and no back stays none.
   const s = said('seat', 'rocking-chair', { material: 'cane', back: 0.8 }); assert.equal(s.made, undefined); assert.equal(s.material, 'cane'); assert.deepEqual(s.back, { shape: 'spindles', height: 0.8 }); assert.equal(said('seat', 'park-bench', { back: 0 }, true).back, 0);
-  assert.equal(said('table', 'workbench').shelf, true); assert.equal(said('shelf', 'wardrobe').doors, true); assert.equal(said('bed', 'bunk-bed').bunk, true); assert.equal(said('rug', 'kilim').pattern, 'diamonds'); assert.equal(said('lamp', 'desk-lamp').kind, 'desk'); assert.equal(said('lamp', 'desk-lamp', { kind: 'floor' }).kind, 'floor');
+  assert.ok(said('table', 'workbench').shelf, 'a workbench has a shelf below'); assert.equal(said('shelf', 'wardrobe').doors, true); assert.equal(said('bed', 'bunk-bed').bunk, true); assert.equal(said('rug', 'kilim').pattern, 'diamonds'); assert.equal(said('lamp', 'desk-lamp').kind, 'desk'); assert.equal(said('lamp', 'desk-lamp', { kind: 'floor' }).kind, 'floor');
   // A dresser holds plates in a kitchen and linen in a bedroom.
   assert.ok((said('shelf', 'dresser', {}, false, 'kitchen').holds as string[]).includes('plates')); assert.equal(said('shelf', 'dresser', {}, false, 'bedroom').drawers, 4); assert.equal(sitsAt('conference-table', undefined), 'office chair'); assert.equal(sitsAt('table', undefined), null);
 });
