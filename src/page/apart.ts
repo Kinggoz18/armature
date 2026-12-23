@@ -30,7 +30,7 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
   const known = new Set(facts.objects.flatMap(o => [o.id, o.assembly])), allowed = exceptions(arm, known, []), moved: Moved[] = [], lines: string[] = [], things = new Map<THREE.Object3D, Thing>(), of = new Map<string, Thing>();
   for (const b of bodies) {
     if (!b.finite || b.backdrop || b.instance >= 0 || [HORIZON, COUNTRY, GROWN, STREWN, SCATTER, LAID].some(s => s.has(b.mesh))) continue; let top: THREE.Object3D = wholeOf(b.mesh) ?? b.mesh; if (!wholeOf(b.mesh)) while (top.parent && top.parent !== arm.scene) top = top.parent; if (b.mesh.userData.armatureShell) continue;
-    const t = things.get(top) ?? things.set(top, { top, name: top.name || b.assembly, bodies: [], box: new THREE.Box3(), main: main.includes(top), fast: !top.userData.armatureDescribed || top.parent !== arm.scene || /house|street|building/.test(String(top.userData.armatureKind ?? '')) }).get(top)!; t.bodies.push(b); t.box.union(b.box); of.set(b.id, t);
+    const t = things.get(top) ?? things.set(top, { top, name: top.name || b.assembly, bodies: [], box: new THREE.Box3(), main: main.includes(top), fast: !top.userData.armatureDescribed || !!top.userData.armatureHeld || top.parent !== arm.scene || /house|street|building/.test(String(top.userData.armatureKind ?? '')) }).get(top)!; t.bodies.push(b); t.box.union(b.box); of.set(b.id, t);
   }
   const bulk = (t: Thing): number => { const s = t.box.getSize(new THREE.Vector3()); return s.x * s.z + s.y * Math.max(s.x, s.z); };
   // What stands on what: it goes along, and is not in the way of what it stands on.
@@ -71,7 +71,7 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
 
 /** What was described hangs a little over a table or the ground, and nothing says that it should: it is put down. */
 export function putDown(arm: Arm, facts: Facts, bodies: Body[]): { moved: Moved[]; lines: string[] } {
-  const known = new Set(facts.objects.flatMap(o => [o.id, o.assembly])), allowed = exceptions(arm, known, []), moved: Moved[] = [], lines: string[] = [], groups = new Map<THREE.Object3D, Body[]>(); for (const b of bodies) { const w = b.finite && !b.backdrop && b.instance < 0 ? wholeOf(b.mesh) : null; if (w && w.userData.armatureDescribed && w.parent === arm.scene && !SCATTER.has(b.mesh) && !COUNTRY.has(b.mesh)) (groups.get(w) ?? groups.set(w, []).get(w)!).push(b); }
+  const known = new Set(facts.objects.flatMap(o => [o.id, o.assembly])), allowed = exceptions(arm, known, []), moved: Moved[] = [], lines: string[] = [], groups = new Map<THREE.Object3D, Body[]>(); for (const b of bodies) { const w = b.finite && !b.backdrop && b.instance < 0 ? wholeOf(b.mesh) : null; if (w && w.userData.armatureDescribed && !w.userData.armatureHeld && w.parent === arm.scene && !SCATTER.has(b.mesh) && !COUNTRY.has(b.mesh)) (groups.get(w) ?? groups.set(w, []).get(w)!).push(b); }
   const fact = new Map(facts.objects.map(o => [o.id, o])), down = new THREE.Vector3(0, -1, 0);
   for (const [top, own] of groups) {
     const ids = new Set(own.map(b => b.id)), mine = own.map(b => fact.get(b.id)).filter(f => !!f), names = [top.name, ...own.map(b => b.assembly), ...ids]; if (!mine.length || moved.length > 30 || allowed('supported', names) || mine.some(f => f.support === 'ground' || [...f.restsOn, ...f.leansOn].some(id => !ids.has(id)))) continue;
