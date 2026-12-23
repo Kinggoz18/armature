@@ -2,5 +2,5 @@
 export { sizeBird, holdOn, aimHead, buildBird, type BirdSpec, type Ground, type Made, type Piece } from './bird.ts';
 export { groundUnder, liftOver, footing } from './perch.ts';
 export { buildFish, buildSchool, type FishSpec } from './fish.ts';
-export { makeSea, type SeaOptions } from './sea.ts';
+export { makeSea, padsOf, coralsOf, type SeaOptions, type Bed } from './sea.ts';
 export { sizeInsect, type InsectSpec } from './insect.ts';

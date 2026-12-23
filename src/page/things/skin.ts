@@ -66,14 +66,19 @@ export function skinOf(F: Field, b: THREE.Box3, cell: number, ref = 0.02): Skin 
 
 /** More points where the skin turns: an edge whose ends look apart by more than `turn` (in radians) is halved and its middle put on the surface, so
  * that a wing is round and a door is a few large triangles. */
-export function refined(F: Field, s: Skin, turn: number, least: number, ref: number): Skin {
+export function refined(F: Field, s: Skin, turn: number, least: number, ref: number, /** Which edges to halve, asked with their ends and their length squared, in place of how far they turn. */ want?: (a: number, b: number, long: number) => boolean): Skin {
   const { P, N, E, I } = s, W = 1e7, near = Math.cos(turn), h = least * 0.35, born = new Map<number, number>(), half = (a: number, b: number): number => {
-    const key = min(a, b) * W + max(a, b), had = born.get(key); if (had !== undefined) return had; const dx = P[3 * a] - P[3 * b], dy = P[3 * a + 1] - P[3 * b + 1], dz = P[3 * a + 2] - P[3 * b + 2]; if (N[3 * a] * N[3 * b] + N[3 * a + 1] * N[3 * b + 1] + N[3 * a + 2] * N[3 * b + 2] > near || dx * dx + dy * dy + dz * dz < 4 * least * least) { born.set(key, -1); return -1; }
+    const key = min(a, b) * W + max(a, b), had = born.get(key); if (had !== undefined) return had; const dx = P[3 * a] - P[3 * b], dy = P[3 * a + 1] - P[3 * b + 1], dz = P[3 * a + 2] - P[3 * b + 2]; if (want ? !want(a, b, dx * dx + dy * dy + dz * dz) : N[3 * a] * N[3 * b] + N[3 * a + 1] * N[3 * b + 1] + N[3 * a + 2] * N[3 * b + 2] > near || dx * dx + dy * dy + dz * dz < 4 * least * least) { born.set(key, -1); return -1; }
     let x = (P[3 * a] + P[3 * b]) / 2, y = (P[3 * a + 1] + P[3 * b + 1]) / 2, z = (P[3 * a + 2] + P[3 * b + 2]) / 2, gx = 0, gy = 0, gz = 0, bend = 0; for (let r = 0; r < 2; r++) { const f = F(x, y, z), ax = F(x + h, y, z), bx = F(x - h, y, z), ay = F(x, y + h, z), by = F(x, y - h, z), az = F(x, y, z + h), bz = F(x, y, z - h); gx = (ax - bx) / (2 * h); gy = (ay - by) / (2 * h); gz = (az - bz) / (2 * h); bend = (ax + bx + ay + by + az + bz - 6 * f) / (h * h); if (!r) { const l = gx * gx + gy * gy + gz * gz || 1, k = max(-2 * least, min(2 * least, f / l)); x -= gx * k; y -= gy * k; z -= gz * k; } }
     const l = hypot(gx, gy, gz) || 1, id = P.length / 3; P.push(x, y, z); N.push(gx / l, gy / l, gz / l); E.push(Math.tanh(bend * ref * 0.5)); born.set(key, id); return id;
   }, O: number[] = [];
   for (let i = 0; i < I.length; i += 3) { const t = [I[i], I[i + 1], I[i + 2]], m = [half(t[0], t[1]), half(t[1], t[2]), half(t[2], t[0])], n = m.filter(x => x >= 0).length; if (!n) { O.push(...t); continue; } if (n === 3) { O.push(t[0], m[0], m[2], m[0], t[1], m[1], m[2], m[1], t[2], m[0], m[1], m[2]); continue; } let k = 0; if (n === 1) { while (m[k] < 0) k++; const a = t[k], b = t[(k + 1) % 3], c = t[(k + 2) % 3]; O.push(a, m[k], c, m[k], b, c); } else { while (m[k] >= 0) k++; const a = t[(k + 1) % 3], b = t[(k + 2) % 3], c = t[k], ab = m[(k + 1) % 3], bc = m[(k + 2) % 3]; O.push(ab, b, bc, a, ab, bc, a, bc, c); } }
   return { P, N, E, I: O };
+}
+/** More points along a curve that is to be cut: edges near it are halved until none is longer than `size`, so that a gap is as wide in a corner as
+ * along the straight. */
+export function finer(F: Field, s: Skin, g: (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number, size: number, ref: number): Skin {
+  for (let r = 0; r < 3; r++) { const { P, N } = s, G: number[] = [], ask = (i: number) => (G[i] ??= abs(g(P[3 * i], P[3 * i + 1], P[3 * i + 2], N[3 * i], N[3 * i + 1], N[3 * i + 2]))), was = s.I.length; s = refined(F, s, 0, size * 0.5, ref, (a, b, long) => { if (long < size * size) return false; const l = sqrt(long) * 0.8; return ask(a) < l || ask(b) < l; }); if (s.I.length === was) break; } return s;
 }
 /** Cut in two along a curve: `inn` is where g is below 0, `rest` where it is not, and `edges` is the line between them, on the rest, with the
  * surface to its left as one looks at it. g is asked with where a point is and which way the surface looks there. All that is cut from one skin

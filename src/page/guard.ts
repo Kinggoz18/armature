@@ -177,3 +177,16 @@ export function wrongNames(source: string, kit: object): string[] {
   }
   return [...out.values()];
 }
+
+/** Which call a description is for, by what only it has. */
+const FOR: [string, RegExp][] = [['room', /^(?=.*\bwalls\b)(?=.*\b(floor|windows|ceiling)\b)(?!.*\b(storeys|roof)\b)/], ['building', /\b(storeys|roof)\b/], ['human', /\b(wear|skin)\b/], ['bird', /\bbill\b/], ['vehicle', /\bwheels\b/], ['thing', /\bparts\b/], ['land', /\brelief\b/], ['trees', /\bcrown\b/], ['boat', /\bhull\b/], ['body', /\b(coat|ears|legs)\b/]];
+/** What a program writes down and then never uses: a room as an object of its own, and no call that makes it. Nothing fails, and the walls are not there. */
+export function forgotten(source: string): string[] {
+  const text = stripComments(String(source).slice(0, SCAN_MAX)), out: string[] = [];
+  for (const m of text.matchAll(/(?:const|let|var)\s{1,8}([A-Za-z_$][\w$]{0,40})\s{0,8}=\s{0,8}\{/g)) {
+    const name = m[1], n = name.replace(/[$]/g, '\\$&'); if ((text.match(new RegExp(`(?<![\\w$.])${n}(?![\\w$])`, 'g')) ?? []).length > 1) continue;
+    let i = m.index + m[0].length, deep = 1, own = ''; const keys: string[] = []; for (; i < text.length && deep > 0; i++) { const c = text[i]; if ('{[('.includes(c)) deep++; else if ('}])'.includes(c)) deep--; else if (deep === 1) { if (c === ':') { const k = /([A-Za-z_$][\w$]*)\s*$/.exec(own)?.[1]; if (k) keys.push(k); own = ''; } else own += c; } }
+    if (keys.length < 3) continue; const call = FOR.find(([, r]) => r.test(keys.join(' ')))?.[0]; out.push(`"${clean(name)}" is written down and never used, so nothing of it is in the scene${call ? `; ${call}(${call === 'room' || call === 'land' ? '' : `'${clean(name)}', `}${clean(name)}) makes it` : ''}`); if (out.length >= 4) break;
+  }
+  return out;
+}

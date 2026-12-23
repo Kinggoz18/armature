@@ -40,11 +40,12 @@ function laid(m: Mark, v: number, x: number, edge: number, aspect: number, id: n
   if (m.kind === 'scales') { const d = Math.min(edge, (1 - v) * aspect * 0.9), w = 0.1 + 0.42 * a; return 1 - smooth(w - 0.09, w + 0.09, d); }
   if (m.kind === 'tips') { const w = 0.08 + 0.5 * a; return smooth(1 - w - 0.05, 1 - w + 0.05, v - 0.04 * x * x); }
   if (m.kind === 'spots') {
-    // On a small feather one near its tip; on a long one a row of pairs.
-    if (aspect < 4) { const r = 0.2 + 0.5 * a, dx = x / r, dy = ((v - 0.8) * aspect * 2) / r; return 1 - smooth(0.78, 1.08, Math.hypot(dx, dy)); }
-    const st = Math.max(m.step, 0.05), q = (1 - v) / st + 0.1, n = Math.floor(q), dy = ((q - n - 0.5) * st * aspect * 2), dx = Math.abs(x) - 0.52, r = 0.12 + 0.34 * a; return n >= 0 ? 1 - smooth(0.75, 1.1, Math.hypot(dx, dy) / r) : 0;
+    // On a small feather one near its tip, longer than broad, and not on every feather; on a long one loose pairs, some of them missing: the same dots on all of them in
+    // rows are knitting.
+    if (aspect < 4) { if (chance(k, 91) > 0.45 + 0.9 * a) return 0; const r = (0.18 + 0.46 * a) * (0.75 + 0.5 * chance(k, 93)), dx = (x - 0.24 * (chance(k, 95) - 0.5)) / r, dy = ((v - 0.76 - 0.12 * chance(k, 97)) * aspect * 2) / (1.45 * r); return 1 - smooth(0.7, 1.1, Math.hypot(dx, dy)); }
+    const st = Math.max(m.step, 0.11), q = (1 - v) / st + 0.1 + 0.5 * chance(k, 99), n = Math.floor(q), one = n * 2 + (x > 0 ? 1 : 0), c = (j: number) => chance(one * 17 + j, k & 1023); if (n < 0 || c(1) > 0.4 + 0.9 * a) return 0; const dy = (q - n - 0.5 - 0.3 * (c(2) - 0.5)) * st * aspect * 2, dx = Math.abs(x) - 0.42 - 0.24 * c(3), r = (0.12 + 0.34 * a) * (0.6 + 0.7 * c(4)); return 1 - smooth(0.65, 1.15, Math.hypot(dx, dy / 1.35) / r);
   }
-  if (m.kind === 'speckles') { const g = chance(Math.floor(id / 1.4) * 57 + k, Math.floor(Math.abs(x) * 7) + 11), wave = Math.sin(v * 34 / Math.max(0.2, m.step * 4) + x * 3 + g * 2.5); return smooth(0.1, 0.5, 0.5 * wave + g * 1.1 - 1.02 + a * 1.05); }
+  if (m.kind === 'speckles') { const g = chance(Math.floor(id / 1.7) * 57 + k, Math.floor((x + 1.1) * 6) + 11), wave = Math.sin(v * 21 / Math.max(0.25, m.step * 4) + x * 4 + chance(k, 89) * 6.3) * Math.sin(v * 7.3 + chance(k, 87) * 6.3); return smooth(0.1, 0.5, 0.3 * wave + g * 1.1 - 0.98 + a * 1.05); }
   return 0;
 }
 

@@ -22,7 +22,10 @@ export function measured(where: string, given: unknown, feet: 'paws' | 'hooves' 
   if (long !== undefined && long > 25) { long /= 100; if (tall !== undefined && tall > 12) tall /= 100; if (tail !== undefined && tail > 8) tail /= 100; mended(`${where} real: taken as centimetres; it is in metres`); }
   if (tall === undefined && long !== undefined) tall = long * (hoofed ? 0.62 : 0.52); if (tall === undefined) return null; const H = tall, share = (v: number) => v / H, out: Measures = { height: H, ...(tail !== undefined ? { tail: share(tail) } : {}) };
   if (long === undefined) return out; if (said.nosed) long *= 0.72;
-  const own = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x * H : undefined), head = own(said.head) ?? (hoofed ? 0.19 : 0.2) * long, neck = own(said.neck) ?? (hoofed ? 0.27 : feet === 'pads' ? 0.12 : 0.2) * long;
+  const own = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x * H : undefined), 
+    // Small beasts are nearly all head and trunk; the heavier one of the same height is, the shorter its neck.
+    tiny = kg === undefined || hoofed ? 0 : Math.max(0, Math.min(1, (5 - kg) / 4.5)), stout = kg === undefined ? 0 : Math.max(0, Math.min(1, (kg / (H * H * long) - 60) / 80)), bulk = kg === undefined || hoofed ? 0 : Math.max(0, Math.min(1, (kg - 60) / 120)),
+    head = own(said.head) ?? (hoofed ? 0.19 : 0.2 + 0.045 * tiny) * long, neck = own(said.neck) ?? (hoofed ? 0.27 - 0.09 * stout : feet === 'pads' ? 0.12 : 0.2 - 0.085 * tiny - 0.04 * bulk) * long;
   // The neck begins inside the shoulders, so a part of it lies in the trunk's length.
   const trunk = Math.max(0.42 * long, Math.min(0.76 * long, long - 0.9 * head - (hoofed ? 0.6 : 0.8) * neck));
   out.torso = { length: share(trunk) }; out.head = { length: share(head) }; out.neck = { length: share(neck) };

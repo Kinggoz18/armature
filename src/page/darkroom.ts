@@ -9,6 +9,8 @@ import { OPEN, lay } from './openness.ts';
 export interface Lens { /** How wide the opening is, in metres, and how far off what is sharp. */ aperture: number; focus: number }
 export interface Develop { samples: number; lens?: Lens | null; /** What the picture is of: the sky's light is worked out finest round it. */ about?: THREE.Box3 | null; /** The room all this stands in: its walls send light and keep none out. */ room?: { box: THREE.Box3; shell: THREE.Object3D } | null }
 
+/** How many looks the picture that is handed over is made of. */
+export const LOOKS = 40;
 const pass = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', K = 4, SIDE = 24, rad = THREE.MathUtils.degToRad, clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 /** How much of the light from all round comes in at each pixel, by the few sides looked from this time. A side is counted by how squarely it is met; what is
  * hidden from it gets a little from what hides it, the more the further off that is. Shared out by what an open place facing the same way would get, so that it is 1 there. */
@@ -33,6 +35,8 @@ void main(){
 }`;
 const van = (i: number, b: number): number => { let f = 1, r = 0; for (i++; i > 0; i = Math.floor(i / b)) { f /= b; r += f * (i % b); } return r; };
 
+/** A picture on its way: another look at each call, until there is none left to take. */
+export interface Developing { look(): boolean; done(): number; light(plain?: THREE.Texture, much?: number): THREE.WebGLRenderTarget; gain(): number; end(): void }
 interface Swap { mesh: THREE.Mesh; own: THREE.Material | THREE.Material[]; plain: THREE.Material }
 export class Darkroom {
   private readonly renderer: THREE.WebGLRenderer; private readonly page = new THREE.Scene(); private readonly flat = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private readonly quad: THREE.Mesh;
@@ -56,9 +60,13 @@ export class Darkroom {
     const r = this.renderer, u = this.add.uniforms; u.t.value = t; u.w.value = w; u.most.value = most; this.put(this.add, this.few!, true); const px = new Float32Array(96 * 64 * 4), l: number[] = []; r.readRenderTargetPixels(this.few!, 0, 0, 96, 64, px); for (let i = 0; i < px.length; i += 4) l.push(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]); return l;
   }
 
-  /** The scene as it is seen from the camera, w by h, as light: into what is handed back, which holds until the next picture. `gain` is how much longer the shutter stays
-   * open, since a place that sees half the sky is darker than it was when the light was measured. */
+  /** The scene as it is seen from the camera, w by h, as light: into what is handed back, which holds until the next picture. */
   develop(scene: THREE.Scene, camera: THREE.PerspectiveCamera, w: number, h: number, o: Develop): { light: THREE.WebGLRenderTarget; gain: number } {
+    const d = this.begin(scene, camera, w, h, o); try { while (d.look()); return { light: d.light(), gain: d.gain() }; } finally { d.end(); }
+  }
+  /** The same, a look at a time, for a page that goes on showing what it has meanwhile (player.ts). Between looks the scene is as it was found; if the camera or anything
+   * in the scene has moved since, this one is of no more use. */
+  begin(scene: THREE.Scene, camera: THREE.PerspectiveCamera, w: number, h: number, o: Develop): Developing {
     const r = this.renderer, N = Math.max(1, Math.round(o.samples)), M = N * K; this.sized(w, h);
     const was = { target: r.getRenderTarget(), auto: r.autoClear, shadows: r.shadowMap.autoUpdate, clear: r.getClearColor(new THREE.Color()), alpha: r.getClearAlpha(), back: scene.background, over: scene.overrideMaterial, moves: scene.matrixWorldAutoUpdate, own: camera.matrixWorldAutoUpdate, world: null as THREE.Matrix4 | null, P: camera.projectionMatrix.clone() };
     scene.updateMatrixWorld(true); camera.updateMatrixWorld(true); was.world = camera.matrixWorld.clone(); const eye = new THREE.Vector3().setFromMatrixPosition(was.world), way = new THREE.Vector3(0, 0, -1).transformDirection(was.world);
@@ -68,12 +76,12 @@ export class Darkroom {
     // ---------- what keeps light out, and what takes it ----------
     const hidden: THREE.Object3D[] = [], swaps: Swap[] = [], shell = new Set<THREE.Object3D>(); o.room?.shell.traverse(q => shell.add(q));
     scene.traverse(q => { const m = q as THREE.Mesh; if (!m.isMesh && !(q as THREE.Points).isPoints && !(q as THREE.Line).isLine) return; const k = Array.isArray(m.material) ? m.material[0] : m.material, unlit = (k as THREE.MeshBasicMaterial | undefined)?.isMeshBasicMaterial && !m.receiveShadow && !m.castShadow; if (!m.isMesh || !k || k.transparent || !k.depthWrite || k.side === THREE.BackSide || (k as THREE.ShaderMaterial).isShaderMaterial || q.userData.armatureFlat || unlit) hidden.push(q); else { const s = k as THREE.MeshStandardMaterial; swaps.push({ mesh: m, own: m.material, plain: s.map && s.alphaTest > 0 ? this.cut(s.map, s.alphaTest) : this.solid }); } });
-    const masks = hidden.map(q => q.layers.mask), walls = swaps.filter(s => shell.has(s.mesh)).map(s => [s.mesh, s.mesh.layers.mask] as const);
+    const masks = hidden.map(q => q.layers.mask), walls = swaps.filter(s => shell.has(s.mesh) || s.mesh.userData.armatureShell).map(s => [s.mesh, s.mesh.layers.mask] as const);
     const bare = (on: boolean): void => { for (const s of swaps) s.mesh.material = on ? s.plain : s.own; hidden.forEach((q, i) => { q.layers.mask = on ? 0 : masks[i]; }); }, unwalled = (on: boolean): void => { for (const [m, k] of walls) m.layers.mask = on ? 0 : k; };
 
     // ---------- the lights, each as broad as it is ----------
     const lamps: { l: THREE.Light; at: THREE.Vector3; aim: THREE.Object3D | null; size: number | [THREE.Vector3, THREE.Vector3]; blur: number }[] = [];
-    scene.traverse(q => { const l = q as THREE.DirectionalLight; if (!(q as THREE.Light).isLight || !l.castShadow || !(l.intensity > 0) || !l.visible) return; const far = (l as unknown as { isDirectionalLight?: boolean; isSunLight?: boolean }), sun = !!(far.isDirectionalLight || far.isSunLight), given = q.userData.armatureSize as number | [THREE.Vector3, THREE.Vector3] | undefined; lamps.push({ l, at: l.position.clone(), aim: l.target ?? null, size: given ?? (sun ? 0.7 : 0.05), blur: l.shadow.radius }); l.shadow.radius = Math.min(l.shadow.radius, 1.4); });
+    scene.traverse(q => { const l = q as THREE.DirectionalLight; if (!(q as THREE.Light).isLight || !l.castShadow || !(l.intensity > 0) || !l.visible) return; const far = (l as unknown as { isDirectionalLight?: boolean; isSunLight?: boolean }), sun = !!(far.isDirectionalLight || far.isSunLight), given = q.userData.armatureSize as number | [THREE.Vector3, THREE.Vector3] | undefined; lamps.push({ l, at: l.position.clone(), aim: l.target ?? null, size: given ?? (sun ? 0.7 : 0.05), blur: l.shadow.radius }); });
     const lights = (i: number): void => lamps.forEach((q, k) => {
       const a = (van(i, 2) + 0.381966 * k) % 1, b = (van(i, 3) + 0.618034 * k) % 1, sun = !!((q.l as THREE.DirectionalLight).isDirectionalLight || (q.l as unknown as { isSunLight?: boolean }).isSunLight);
       if (Array.isArray(q.size)) q.l.position.copy(q.at).addScaledVector(q.size[0], 2 * a - 1).addScaledVector(q.size[1], 2 * b - 1);
@@ -100,34 +108,46 @@ export class Darkroom {
         side.left = side.bottom = -z.r; side.right = side.top = z.r; side.near = 0; side.far = long; side.position.copy(z.c).addScaledVector(d, z.r + over); side.up.set(Math.cos(spin), 0.01, Math.sin(spin)); side.lookAt(z.c); side.updateProjectionMatrix(); side.updateMatrixWorld(true);
         r.setRenderTarget(this.maps[k]); r.render(scene, side); all[k].value = this.maps[k].depthTexture; (u.to.value as THREE.Matrix4[])[k].copy(side.projectionMatrix).multiply(side.matrixWorldInverse); (u.dir.value as THREE.Vector4[])[k].set(d.x, d.y, d.z, much);
         // What a place cannot see past throws some light of its own on it: half as much as the sky from a good way off, none where the two touch. The ground does so by itself.
-        (u.how.value as THREE.Vector4[])[k].set(indoors ? 0.6 : d.y < 0 ? 1 : 0.32, indoors ? 1.6 : d.y < 0 ? Math.max(0.05, scale * 0.5) : Math.max(0.1, scale * 2), texel, long);
+        (u.how.value as THREE.Vector4[])[k].set(indoors ? 0.4 : d.y < 0 ? 1 : 0.32, indoors ? 1.8 : d.y < 0 ? Math.max(0.05, scale * 0.5) : Math.max(0.1, scale * 2), texel, long);
       }
       if (indoors) unwalled(false);
     };
 
     // ---------- look after look ----------
-    const lens = o.lens && o.lens.aperture > 0 && o.lens.focus > 0 ? o.lens : null, shift = new THREE.Matrix4(), P = camera.projectionMatrix.elements, e = Math.max(1e-4, r.toneMappingExposure), one = { w: 1 / N, most: 14 / e }; let gain = 1; OPEN.px.value.set(1 / w, 1 / h, 0);
-    try {
-      scene.matrixWorldAutoUpdate = false; camera.matrixWorldAutoUpdate = false; r.setClearColor(was.clear, was.alpha);
-      r.autoClear = true; r.setRenderTarget(this.look); r.render(scene, camera); const before = this.middle(this.look!.texture, 1, one.most);
-      r.setRenderTarget(this.sum); r.setClearColor(0x000000, 0); r.clear(); r.setClearColor(was.clear, was.alpha);
-      for (let i = 0; i < N; i++) {
+    let done = 0;
+    const lens = o.lens && o.lens.aperture > 0 && o.lens.focus > 0 ? o.lens : null, shift = new THREE.Matrix4(), P = camera.projectionMatrix.elements, one = { most: 14 / Math.max(1e-4, r.toneMappingExposure) };
+    const back = (): void => {
+      bare(false); if (indoors) unwalled(false); for (const q of lamps) { q.l.position.copy(q.at); q.l.updateMatrixWorld(true); (q.l as THREE.DirectionalLight).shadow.radius = q.blur; } for (const l of lods) l.autoUpdate = true;
+      camera.matrixWorld.copy(was.world!); camera.matrixWorldInverse.copy(was.world!).invert(); camera.projectionMatrix.copy(was.P); camera.projectionMatrixInverse.copy(was.P).invert(); camera.matrixWorldAutoUpdate = was.own; scene.matrixWorldAutoUpdate = was.moves;
+      scene.background = was.back; scene.overrideMaterial = was.over; r.autoClear = was.auto; r.shadowMap.autoUpdate = was.shadows; r.setClearColor(was.clear, was.alpha); r.setRenderTarget(was.target); OPEN.map.value = null;
+    };
+    /** Still while it is looked at: nothing is worked out again that has not moved, and the softness of a shadow comes from the light's size. */
+    const held = (): void => { scene.matrixWorldAutoUpdate = false; camera.matrixWorldAutoUpdate = false; for (const l of lods) l.autoUpdate = false; for (const q of lamps) (q.l as THREE.DirectionalLight).shadow.radius = Math.min(q.blur, 1.4); };
+    let before: number[]; try { held(); r.autoClear = true; r.setRenderTarget(this.look); r.render(scene, camera); before = this.middle(this.look!.texture, 1, one.most); r.setRenderTarget(this.sum); r.setClearColor(0x000000, 0); r.clear(); } finally { back(); }
+    const look = (): boolean => {
+      if (done >= N) return false; const i = done++, back0 = scene.background; r.getClearColor(was.clear); was.alpha = r.getClearAlpha(); was.back = back0; was.target = r.getRenderTarget(); was.auto = r.autoClear;
+      // What a click has changed in between stays changed.
+      for (const s of swaps) s.own = s.mesh.material; hidden.forEach((q, k) => { masks[k] = q.layers.mask; }); for (const q of lamps) q.at.copy(q.l.position);
+      try {
+        held();
         // Where in the pixel, a bell and not a box; and where in the lens.
-        const s = Math.sqrt(-2 * Math.log(1 - 0.985 * van(i, 2))) * 0.42, t = 2 * Math.PI * van(i, 3), q = lens ? (lens.aperture / 2) * Math.sqrt((i + 0.5) / N) : 0, a = i * 2.399963, ax = q * Math.cos(a), ay = q * Math.sin(a);
+        const s = Math.sqrt(-2 * Math.log(1 - 0.985 * van(i, 2))) * 0.42, t = 2 * Math.PI * van(i, 3), q = lens ? (lens.aperture / 2) * Math.sqrt((((i * 0.618034) % 1) * N + 0.5) / N) : 0, a = i * 2.399963, ax = q * Math.cos(a), ay = q * Math.sin(a);
         camera.projectionMatrix.copy(was.P); if (lens) { P[8] -= (P[0] * ax) / lens.focus; P[9] -= (P[5] * ay) / lens.focus; } P[8] -= (2 * s * Math.cos(t)) / w; P[9] -= (2 * s * Math.sin(t)) / h; camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
         camera.matrixWorld.copy(was.world!).multiply(shift.makeTranslation(ax, ay, 0)); camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
         lights(i); skylight(i); scene.background = null; r.setRenderTarget(this.depths); r.render(scene, camera); scene.background = was.back; bare(false);
         u.depth.value = this.depths!.depthTexture; u.whole.value = share; (u.inv.value as THREE.Matrix4).multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); (u.eye.value as THREE.Vector3).setFromMatrixPosition(camera.matrixWorld); (u.fine.value as THREE.Vector4).set(close.c.x, close.c.y, close.c.z, close.r); (u.px.value as THREE.Vector2).set(1 / w, 1 / h); u.levels.value = levels; this.put(this.opening, this.open, false);
-        OPEN.map.value = this.open!.texture; OPEN.px.value.z = 1; lay(r, scene); r.shadowMap.autoUpdate = was.shadows; r.autoClear = true; r.setRenderTarget(this.look); try { r.render(scene, camera); } finally { OPEN.px.value.z = 0; }
-        const v = this.add.uniforms; v.t.value = this.look!.texture; v.w.value = one.w; v.most.value = one.most; this.put(this.add, this.sum, false);
-      }
-      const after = this.middle(this.sum!.texture, 1, 1e9); let s = 0, n = 0; before.forEach((b, i) => { const c = after[i]; if (b > 1e-4 && c > 1e-5) { s += Math.log(b / c); n++; } }); if (n > 20) gain = clamp(Math.exp((s / n) * 0.5), 0.95, 1.3);
-    } finally {
-      bare(false); if (indoors) unwalled(false); for (const q of lamps) { q.l.position.copy(q.at); q.l.updateMatrixWorld(true); (q.l as THREE.DirectionalLight).shadow.radius = q.blur; } for (const l of lods) l.autoUpdate = true;
-      camera.matrixWorld.copy(was.world!); camera.matrixWorldInverse.copy(was.world!).invert(); camera.projectionMatrix.copy(was.P); camera.projectionMatrixInverse.copy(was.P).invert(); camera.matrixWorldAutoUpdate = was.own; scene.matrixWorldAutoUpdate = was.moves;
-      scene.background = was.back; scene.overrideMaterial = was.over; r.autoClear = was.auto; r.shadowMap.autoUpdate = was.shadows; r.setClearColor(was.clear, was.alpha); r.setRenderTarget(was.target); share.dispose(); OPEN.map.value = null;
-    }
-    return { light: this.sum!, gain };
+        OPEN.map.value = this.open!.texture; OPEN.px.value.set(1 / w, 1 / h, 1); lay(r, scene); r.shadowMap.autoUpdate = was.shadows; r.autoClear = true; r.setRenderTarget(this.look); try { r.render(scene, camera); } finally { OPEN.px.value.z = 0; }
+        const v = this.add.uniforms; v.t.value = this.look!.texture; v.w.value = 1; v.most.value = one.most; this.put(this.add, this.sum, false);
+      } finally { back(); }
+      return done < N;
+    };
+    return {
+      look, done: () => done, end: () => { share.dispose(); },
+      // What has been seen so far, shared out; for the first few looks mixed with the plain picture, which it takes over from by and by.
+      light: (plain, much = 1) => { const v = this.add.uniforms, t0 = r.getRenderTarget(), c = r.getClearColor(new THREE.Color()), a = r.getClearAlpha(); r.setClearColor(0x000000, 0); v.t.value = this.sum!.texture; v.most.value = 1e12; v.w.value = much / Math.max(1, done); this.put(this.add, this.look, true); if (plain && much < 1) { v.t.value = plain; v.w.value = 1 - much; this.put(this.add, this.look, false); } r.setClearColor(c, a); r.setRenderTarget(t0); return this.look!; },
+      // How much longer the shutter stays open, since a place that sees half the sky is darker than it was when the light was measured.
+      gain: () => { const t0 = r.getRenderTarget(), after = this.middle(this.sum!.texture, 1 / Math.max(1, done), 1e12); r.setRenderTarget(t0); let s = 0, n = 0; before.forEach((b, i) => { const c = after[i]; if (b > 1e-4 && c > 1e-5) { s += Math.log(b / c); n++; } }); return n > 20 ? clamp(Math.exp((s / n) * 0.5), 0.95, 1.3) : 1; },
+    };
   }
   dispose(): void { for (const t of [this.look, this.depths, this.open, this.sum, this.few, ...this.maps]) { t?.depthTexture?.dispose(); t?.dispose(); } this.look = this.depths = this.open = this.sum = this.few = null; this.maps = []; this.size = ''; }
 }
