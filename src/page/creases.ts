@@ -2,6 +2,7 @@
 // shadow leave these as bright as an open wall, and things then look pasted together. It is read off the depth of the finished
 // picture and multiplied over it, in the harness's pictures and in an exported page by the same code, so both show the same.
 import * as THREE from 'three';
+import { WIND, blown } from './wind.ts';
 
 const vertex = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 /** How open each point is, from the depths round it: 20 places in a spiral, near ones and far ones, so that a seam and an eave both count. Scale-free: it looks as far as a share of the picture's height, whatever the picture is of. */
@@ -43,7 +44,7 @@ export class Creases {
     if (!this.depths || this.depths.width !== w || this.depths.height !== h) { this.dispose(); this.depths = new THREE.WebGLRenderTarget(w, h, { depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.shade = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); }
     // The depth of what is solid. Glass, water and what is seen from inside (a sky) take no part, nor does what lies flat on a skin and
     // is meant to be one with it: every hair of a short coat had a dark line round it.
-    const hidden: THREE.Object3D[] = [], own: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []; scene.traverse(o => { const m = o as THREE.Mesh; if (!o.visible || (!m.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine)) return; const mat = Array.isArray(m.material) ? m.material[0] : m.material; if (!m.isMesh || !mat || mat.transparent || !mat.depthWrite || mat.side === THREE.BackSide || (mat as THREE.ShaderMaterial).isShaderMaterial || o.userData.armatureHorizon || o.userData.armatureFlat) hidden.push(o); else { own.push([m, m.material]); const s = mat as THREE.MeshStandardMaterial; m.material = s.map && s.alphaTest > 0 ? this.cut(s.map, s.alphaTest) : this.flat; } });
+    const hidden: THREE.Object3D[] = [], own: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []; scene.traverse(o => { const m = o as THREE.Mesh; if (!o.visible || (!m.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine)) return; const mat = Array.isArray(m.material) ? m.material[0] : m.material; if (!m.isMesh || !mat || mat.transparent || !mat.depthWrite || mat.side === THREE.BackSide || (mat as THREE.ShaderMaterial).isShaderMaterial || o.userData.armatureHorizon || o.userData.armatureFlat) hidden.push(o); else { own.push([m, m.material]); const s = mat as THREE.MeshStandardMaterial, k = s.map && s.alphaTest > 0 ? this.cut(s.map, s.alphaTest) : this.flat; if (WIND.way.value.z > 0) blown(k); m.material = k; } });
     const layers = hidden.map(o => o.layers.mask), was = { target: r.getRenderTarget(), override: scene.overrideMaterial, back: scene.background, auto: r.shadowMap.autoUpdate, clear: r.autoClear }; hidden.forEach(o => { o.layers.mask = 0; });
     try {
       scene.overrideMaterial = null; scene.background = null; r.shadowMap.autoUpdate = false; r.autoClear = true; r.setRenderTarget(this.depths); r.render(scene, camera);

@@ -6,7 +6,7 @@ import { Heap, GOLDEN, TAU, clamp, lerp, mixed, seeded, smooth, times, varied, t
 import { card, tube } from './sprigs.ts';
 import { metre, strew } from './bed.ts';
 import { depthOf, inPicture, stand, type Stage } from './place.ts';
-import type { PlantKind } from './plants.ts';
+import { GIVES, type PlantKind } from './plants.ts';
 import type { Piece } from './grove.ts';
 import { leafMaterial, type Air } from './shade.ts';
 import { BRIGHT, groundSheet, sheetTexture } from './sprites.ts';
@@ -41,7 +41,7 @@ function rise(foot: V3, L: number, way: V2, deep: number | null, steps: number, 
 }
 /** One plant about its own foot. `fine` 0 near the eye, 1 further off. */
 export function growWeed(k: PlantKind, fine: 0 | 1, seed: number, wet: Wet): Heap {
-  const h = new Heap(), r = seeded(seed * 91 + 29), T = lerp(k.tall[0], k.tall[1], r()), W = k.wide / 2, tint = (): RGB => varied(k.tints[Math.floor(r() ** 1.5 * k.tints.length)], 0.8 + 0.4 * r(), 0.14 * (r() - 0.5)), n = Math.max(1, Math.round(k.stems * (fine ? 0.55 : 1) * (0.55 + 0.75 * k.density)));
+  const h = new Heap(), r = seeded(seed * 91 + 29), T = lerp(k.tall[0], k.tall[1], r()), W = k.wide / 2, tint = (): RGB => varied(k.tints[Math.floor(r() ** 1.5 * k.tints.length)], 0.8 + 0.4 * r(), 0.14 * (r() - 0.5)), n = Math.max(1, Math.round(k.stems * (fine ? 0.55 : 1) * (0.55 + 0.75 * k.density))); h.gives(0, T, wet.deep === null ? 0 : GIVES[k.form][0]);
   if (k.form === 'wrack') { wrack(h, k, [0, 0, 0], [0, 1, 0], T, n, fine, wet.deep !== null && wet.deep > 0.1, r); return h; }
   const grass = k.form === 'eelgrass', tall = !grass && T > 1.1 && k.density > 0.05;
   if (!grass && !fine) for (let i = 0; i < 11; i++) { const a = i * GOLDEN + r(), l = (0.05 + 0.05 * r()) * Math.sqrt(T), c = times(tint(), 0.55); tube(h, [[0, 0.05 * Math.sqrt(T), 0], [Math.cos(a) * l * 0.6, 0.03 * Math.sqrt(T), Math.sin(a) * l * 0.6], [Math.cos(a) * l, -0.01, Math.sin(a) * l]], [0.008, 0.007, 0.004].map(v => v * Math.sqrt(T)), 4, () => c); }
