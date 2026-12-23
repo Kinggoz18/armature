@@ -85,3 +85,10 @@ test('somebody who is to be at a thing and was put into the middle of it comes b
     `const p = box('potter').getCenter(new THREE.Vector3()), w = box('wheel'), s = box('stool').getCenter(new THREE.Vector3()), c = w.getCenter(new THREE.Vector3()); out.before = c.z - p.z; out.beside = Math.abs(c.x - p.x); out.stool = Math.hypot(s.x - p.x, s.z - p.z); out.gap = w.min.z - box('stool').max.z;`);
   assert.match(said, /potter: to be at wheel, and potter is in the middle of it; potter is put before it, with stool/); assert.ok(out.before > 0.4 && out.before < 1.2, `the wheel is ${out.before} m before her`); assert.ok(out.beside < 0.15); assert.ok(out.stool < 0.3, `the stool is ${out.stool} m from her`);
 });
+
+test('a cow that is to wade is taken into the river, to its knees; a jug past the edge of a table, as high as its top, stands on it', async () => {
+  const { said, out } = await built(`look.outdoor(); land({ relief: 'level', cover: 'grass', water: { kind: 'river', side: 'middle', from: 7, wide: 9 } }); body('cow', { at: [0, 0, 0], real: { body: 2, height: 1.4, weight: 550 } }); kit.table('board', { at: [4, 0, 2], width: 1.4, depth: 0.8, height: 0.75, made: 'wood' }); thing('jug', { at: [5.1, 0.78, 2], parts: [{ part: 'vessel', width: 0.14, height: 0.24, material: 'ceramic' }] }); photo({ of: 'cow', shows: ['cow wades through river'] });`,
+    `const cow = box('cow'), jug = box('jug'), board = box('board'), c = cow.getCenter(new THREE.Vector3()); out.low = cow.min.y; out.z = c.z; out.jug = jug.min.y - board.max.y; out.on = jug.min.x < board.max.x;`);
+  assert.match(said, /cow: it is to be in the water, which was [\d.]+ m away; it is taken there/); assert.ok(out.z < -5, `the cow is at z ${out.z}`); assert.ok(out.low < -0.1, `its feet are at ${out.low}`); assert.match(said, /jug: 0\.78 m up with nothing under it, [\d.]+ m from board, whose top is as high; it is put on it/); assert.ok(Math.abs(out.jug) < 0.03, `the jug is ${out.jug} m over the table`); assert.ok(out.on);
+});
+
