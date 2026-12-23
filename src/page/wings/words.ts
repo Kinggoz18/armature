@@ -19,6 +19,12 @@ export function curve(p: readonly (readonly [number, number])[]): (t: number) =>
 
 /** Said, but said to be none: a crest of kind 'none' is no crest. */
 export const none = (x: unknown): boolean => x === false || x === null || x === 0 || (typeof x === 'string' && /^(none|no|nothing|off|plain|solid|absent|bald|without)$/i.test(x.trim())) || (!!x && typeof x === 'object' && !Array.isArray(x) && ['shape', 'kind', 'length', 'height', 'amount'].some(k => k in (x as object) && none((x as Record<string, unknown>)[k])));
+/** Measures given in metres where shares of the body were asked for: the head says so, which no animal has a twentieth as long as itself.
+ * Gives the description back in shares, and says it; `at`, angles and what counts are left as they are. */
+export function inShares<T extends object>(what: string, g: T, head: unknown, least: number, length: unknown, long: (l: number) => number, keys: readonly string[]): T {
+  if (typeof head !== 'number' || typeof length !== 'number' || head >= least || length > 0.8 || head > length) return g; const k = 1 / Math.max(1e-4, long(length)), turn = (o: unknown, depth: number): unknown => (Array.isArray(o) ? o.map(q => turn(q, depth)) : o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype && depth < 4 ? Object.fromEntries(Object.entries(o).map(([n, v]) => [n, typeof v === 'number' && keys.includes(n) ? v * k : turn(v, depth + 1)])) : o);
+  mended(`${what}: its measures are in metres; they are taken as shares of the body, which is what they are to be`); const { length: l, ...rest } = turn(g, 0) as Record<string, unknown>; void l; return { ...rest, length } as unknown as T;
+}
 /** What was put right is said with the name of the thing it was said of. */
 export interface Reader {
   num(name: string, x: unknown, lo: number, hi: number, d: number): number;
