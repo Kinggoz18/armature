@@ -20,6 +20,8 @@ export class Said {
   num(k: string, lo: number, hi: number, d: number): number { this.read(k); return held(`${this.where} ${k}`, this.o[k], lo, hi, d); }
   /** A length that is a share of the part's own size, or metres: whichever of the two is nearer to what such a part has. */
   tall(k: string, lo: number, hi: number, d: number, own: number): number { this.read(k); const x = Number(this.o[k]); if (this.o[k] === undefined || this.o[k] === null || !Number.isFinite(x) || x <= 0) return d; const m = x / Math.max(own, 1e-9), off = (r: number) => (r < lo * 0.5 || r > hi * 1.5 ? 9 : Math.abs(Math.log(r / d))); return held(`${this.where} ${k}`, off(m) <= off(x) ? m : x, lo, hi, d); }
+  /** A width, an edge or a wall that is said as a share of the part's own size. A small model writes metres there as well, 0.002 for an edge of two millimetres: whichever of the two is nearer to what such a part has. */
+  share(k: string, lo: number, hi: number, d: number, own: number): number { const x = this.o[k]; return x === 0 && lo <= 0 ? (this.read(k), 0) : typeof x === 'number' && x > 0 ? this.tall(k, Math.max(lo, 1e-4), hi, Math.max(d, 1e-4), own) : this.num(k, lo, hi, d); }
   word<T extends string>(k: string, all: readonly T[], d: T): T { this.read(k); const x = this.o[k]; return typeof x === 'object' ? d : named(`${this.where} ${k}`, x, all, d); }
   text(k: string, d = ''): string { this.read(k); const x = this.o[k]; return typeof x === 'string' || typeof x === 'number' ? String(x).slice(0, 200) : d; }
   yes(k: string, d: boolean): boolean { this.read(k); const x = this.o[k]; return x === undefined || x === null ? d : x !== false && x !== 'none' && x !== 'no' && x !== 0; }
@@ -60,5 +62,5 @@ export function printed(t: THREE.Texture, o: { clear?: boolean; rough?: number; 
 /** `on: 'case front'`: which body, and which face of it. */
 export function whereOn(m: Maker, on: unknown, face: unknown, where: string): { body: Body | null; face?: Face; at?: V2; named: boolean } {
   const words = typeof on === 'string' ? on.trim().split(/\s+/) : [], nums = words.filter(w => /^-?\d*\.?\d+,?$/.test(w)).map(w => parseFloat(w)), rest = words.filter(w => !/^-?\d*\.?\d+,?$/.test(w)); let f: Face | undefined = typeof face === 'string' && (FACES as readonly string[]).includes(face.trim().toLowerCase()) ? face.trim().toLowerCase() as Face : undefined; const last = rest[rest.length - 1]?.toLowerCase(); if (last && (FACES as readonly string[]).includes(last) && !m.bodies.has(last)) { f ??= last as Face; rest.pop(); }
-  const name = rest.filter(w => !/^(the|of|on)$/i.test(w)).join('-'); return { body: name ? m.body(name) : m.main, ...(f ? { face: f } : {}), ...(nums.length >= 2 ? { at: [nums[0], nums[1]] as V2 } : {}), named: !!name };
+  const name = rest.filter(w => !/^(the|of|on)$/i.test(w)).join('-'); if (/^(ground|floor|nothing)$/i.test(name) && !m.bodies.has(name.toLowerCase())) return { body: null, face: 'top', named: true }; return { body: name ? m.body(name) : m.main, ...(f ? { face: f } : {}), ...(nums.length >= 2 ? { at: [nums[0], nums[1]] as V2 } : {}), named: !!name };
 }
