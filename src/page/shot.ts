@@ -25,8 +25,10 @@ export const FRAMINGS: Record<Framing, { pref: { az: Span; el: Span }; hard: { a
 /** In a described land the eye is at about the height of what it looks at: from above there is no sky, no wood and no distance in the picture. */
 const LEVEL: Partial<Record<Framing, { pref: Span; hard: Span }>> = { front: { pref: [2, 7], hard: [-2, 24] }, 'three-quarter': { pref: [3, 9], hard: [0, 28] }, side: { pref: [2, 7], hard: [-2, 24] }, back: { pref: [3, 9], hard: [-2, 26] } };
 /** The framing's angles, or the ones the program asked for in their place. */
-function framingOf(spec: ShotSpec, land = false): (typeof FRAMINGS)[Framing] {
-  const g = FRAMINGS[spec.framing], l = land ? LEVEL[spec.framing] : undefined, f = l ? { ...g, pref: { ...g.pref, el: l.pref }, hard: { ...g.hard, el: l.hard } } : g, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
+function framingOf(spec: ShotSpec, land = false, objs: THREE.Object3D[] = []): (typeof FRAMINGS)[Framing] {
+  // A building is looked at from where people stand, not from above it as a cup is: what is made says so itself (degrees above its middle).
+  const seen = objs.length && objs.every(o => Array.isArray(o.userData.armatureSeen)) ? objs[0].userData.armatureSeen as Span : null, g = FRAMINGS[spec.framing], l = land ? LEVEL[spec.framing] : undefined;
+  const f = l ? { ...g, pref: { ...g.pref, el: l.pref }, hard: { ...g.hard, el: l.hard } } : seen && spec.framing !== 'high' && spec.framing !== 'low' && spec.framing !== 'top' ? { ...g, pref: { az: g.pref.az, el: seen }, hard: { az: g.hard.az, el: [Math.min(g.hard.el[0], seen[0] - 6), Math.max(20, seen[1] + 10)] as Span } } : g, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
   const near = (v: number | undefined, d: number, was: Span): Span => (v === undefined ? was : [v - d, v + d]);
   return { pref: { az: near(a.side, 1, f.pref.az), el: near(a.height, 1, f.pref.el) }, hard: { az: near(a.side, 6, f.hard.az), el: near(a.height, 4, f.hard.el) }, mirror: a.side === undefined && f.mirror };
 }
@@ -187,7 +189,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
   const t = Math.tan(deg(fovFor(spec.lens) / 2)), ph = spec.photo; if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y))))) };
-  const front = ph ? new THREE.Vector3(0, 0, 1) : frontOf(objs, spec.front), F = framingOf(spec, land);
+  const front = ph ? new THREE.Vector3(0, 0, 1) : frontOf(objs, spec.front), F = framingOf(spec, land, objs);
   // A camera keeps 5 cm from every surface, or the subject's radius if that is smaller (a ring).
   const room = Math.min(CLEARANCE, radius);
   const all: THREE.Mesh[] = []; arm.scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !isBackdropMesh(o)) all.push(o as THREE.Mesh); });
