@@ -31,6 +31,11 @@ export interface ClientOptions { fetch?: typeof fetch; allowHosted?: boolean; ti
 
 const fail = (msg: string): never => { throw new Error(msg); };
 
+/** Whether a model can tell which of two versions of one picture is the better: every look at its own work rests on that. Marked blind by a much stronger judge, of the pairs of versions within
+ * one build Sonnet 4.6 puts 24 right and 8 wrong, Haiku 4.5 26 and 26, a coin tossed; between two first versions made apart from each other Haiku too is right in 9 of 13. What is small is
+ * taken to see like the second until somebody has measured it. */
+export const keenEyes = (model: string): boolean => !/haiku-[34]|[-_.:](?:mini|nano|lite|small|tiny)\b|(?:^|[^\d.])\d{1,2}(?:\.\d)?b\b/i.test(model);
+
 /** `anthropic:<model>` or `openai:<model>@<base-url>`, for example `openai:qwen3:8b@http://127.0.0.1:11434/v1`. */
 export function parseModel(text: string, keyEnv?: string): ModelSpec {
   const m = /^(anthropic|openai):(.+)$/.exec(String(text ?? '').trim());

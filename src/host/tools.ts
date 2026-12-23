@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import path from 'node:path';
 import * as z from 'zod';
 import { DOCS, DOC_TOPICS, searchDocs } from '../shared/docs.ts';
+import { lookUp, SHELF, shown } from '../shared/book.ts';
 import { emptyBrief, setFields, answer, questions, assumeDefaults, type Brief } from '../shared/brief.ts';
 import { compileDescription } from '../shared/description.ts';
 import { research, summary } from './research.ts';
@@ -31,7 +32,7 @@ export const PROGRAM_GUIDE = `How to write a program for Armature (three.js r187
 - Declare intended exceptions with a reason: arm.allow.overlap(a, b, reason), arm.allow.floating(a, reason), arm.allow.outside(a, reason), arm.allow.mirror(a, reason). arm.allow.detached(part, reason). Declare decals with arm.decal(mesh, surface). A thin object (under 10 cm) may hang on a wall by touching it; anything thicker needs support from below or a declaration.
 - The harness owns the renderer (arm.renderer), the clock and frames: do not create a renderer or start an animation loop.
 - Motion must be a pure function of time (timeline, animate, clip; physics is baked with bake.physics). State what the result must show and do with claim.* (visible, animates, responds to a click, feature toggles); arm_docs topics motion and claims.
-- Describe before you model. arm.sdk has calls that turn a few numbers and words into finished detail: body (animals and creatures), human, bird, fish, insect, land, trees, plants and rocks, building, street, room and its furniture, vehicle, boat, aircraft, thing (any made object), and photo() for the camera. arm_docs topic describe says how, and which page is for what; read the page of each kind of thing in your scene, and model by hand only what none of them describes.
+- Describe before you model. arm.sdk has calls that turn a few numbers and words into finished detail: body (animals and creatures), human, bird, fish, insect, land, trees, plants and rocks, building, street, room and its furniture, vehicle, boat, aircraft, thing (any made object), and photo() for the camera. arm_docs topic describe says how, and which page is for what; look in topic describe-book for what is nearest to your subject, read the page of each kind of thing in your scene, and model by hand only what none of them describes.
 - Prefer the SDK for layout: const { part, shapes, mat, assembly, attach, rel, solve, look } = arm.sdk. Build parts, attach them by named anchors (exact), state relations such as rel.on(lamp, deskTop) and rel.leftOf(a, b, { frame: 'camera:hero' }), then await solve(). Read arm_docs for the reference.
 - Pick a shot and a mood, not a camera position: shot('hero', { subject, framing: 'three-quarter', fill: 0.6, lens: 35 }) and light.rig('key-fill-rim', { mood: 'warm', contrast: 'medium' }); await solve() places the camera, balances the lights and sets exposure. Free parameters: param(name, { min, max, init }, value => { ... }) with objective.minimize, maximize or target. arm_docs topics shots, light and params; arm_solve shows the solver's report.
 - What cannot be measured (does it read as a lamp?) goes to the critic: yes-or-no acceptance questions set with arm_judge before building, asked on a passing revision (arm_docs topic critic). arm_state export writes scene.html, scene.mjs and scene.glb (topic export).
@@ -138,6 +139,7 @@ export function createTools(host: Host): Tool[] {
       `The SDK reference and craft packs, by topic: ${DOC_TOPICS.join(', ')}. Or query: words to search for (returns the best k passages). Without either, all of it.`,
       z.object({ topic: z.enum(DOC_TOPICS as [string, ...string[]]).optional(), query: z.string().max(200).optional(), k: z.number().int().min(1).max(10).optional() }),
       async ({ topic, query, k }) => {
+        if (query && topic === 'describe-book') { const l = lookUp(query, 8); return text(l.length ? l.map(shown).join('\n') : `"${query.slice(0, 60)}" is no name in the book. The names in it:\n${SHELF}`); }
         if (query) { const hits = searchDocs(query, k ?? 3); return text(hits.length ? hits.map(h => `[${h.topic}]\n${h.text}`).join('\n\n') : `nothing matched "${query.slice(0, 60)}"; topics: ${DOC_TOPICS.join(', ')}`); }
         return text(topic ? DOCS[topic] : DOC_TOPICS.map(t => DOCS[t]).join('\n\n'));
       }),

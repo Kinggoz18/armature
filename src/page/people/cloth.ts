@@ -1,8 +1,8 @@
 // Cloth that hangs. A garment is cut for somebody who stands straight with the arms away from the sides, a shell a little larger than the
 // body; it is then carried along by the bones into the pose, where it is too long inside an elbow and too short outside, and left to fall:
 // every thread keeps its length, the body and what is worn under it are in the way, and the rest is gravity. The folds are what is left over.
-import { add3, by, clamp, dot3, len3, lerp3, limb, mix, rule, type Radius, skin, unit3, type Skin, type Solid, type Turn, type V3, type Volume } from './field.ts';
-import type { Bones, Joint } from './bones.ts';
+import { add3, both, by, clamp, cross3, dot3, inverse, len3, lerp3, limb, mix, rule, type Radius, skin, unit3, UPRIGHT, type Skin, type Solid, type Turn, type V3, type Volume } from './field.ts';
+import { spin, type Bones, type Joint } from './bones.ts';
 
 /** A garment as it is cut: points on the straight-standing body, and where its open edges run. */
 export interface Panel { /** Where each point is on the one who stands straight. */ flat: Float32Array; index: Uint32Array; /** 1 at an open edge (a hem, a cuff, a front). */ rim: Uint8Array }
@@ -76,9 +76,17 @@ export function weigher(b: Bones, parts: Parts[], soft: number, flesh?: { trunk:
  * much of the legs' movement what hangs from the hips takes (a skirt); `soft` over how many metres one bone gives way to the next. `flesh`
  * gives the real solids of trunk, arms and legs in the first pose, for a point that lies on the skin itself. */
 export function carrier(from: Bones, to: Bones, parts: Parts[], loose = 1, soft = 0.016, flesh?: { trunk: Solid[]; arms: Solid[][]; legs: Solid[][] }): (x: number, y: number, z: number) => V3 {
-  const A = stretches(from, parts), B = stretches(to, parts), all = A.map((s, i) => ({ s: s.s, ...carryOf(s.j, B[i].j) })), n = all.length, legFrom = n - (parts.includes('legs') ? 4 : 0), q0 = all[0].q, D = new Float64Array(n), inv = 1 / soft; for (const c of all) if (c.q[0] * q0[0] + c.q[1] * q0[1] + c.q[2] * q0[2] + c.q[3] * q0[3] < 0) { c.q = c.q.map(v => -v) as Carry['q']; c.d = c.d.map(v => -v) as Carry['d']; }
+  const A = stretches(from, parts), B = stretches(to, parts), legs4 = parts.includes('legs') ? 4 : 0, arms4 = parts.includes('arms') ? 4 : 0, first = A.length - legs4 - arms4, all: (Carry & { s: Solid })[] = []; A.forEach((a, i) => {
+    if (i < first || i >= first + arms4 || (i - first) % 2) { all.push({ s: a.s, ...carryOf(a.j, B[i].j) }); return; }
+    // An arm that is raised is turned about its own length too. That turn comes little by little from the shoulder to the elbow: all of it at once would wring a sleeve shut.
+    const p = from.arms[(i - first) >> 1], q = to.arms[(i - first) >> 1], R = both(q.upper, inverse(p.upper)), C = both(to.chest.turn, inverse(from.chest.turn)), rel = both(inverse(C), R), y0 = p.upper[1], y1 = by(rel, y0), ax = cross3(y0, y1), sn = len3(ax), swing = sn > 1e-4 ? spin([ax[0] / sn, ax[1] / sn, ax[2] / sn], (Math.atan2(sn, dot3(y0, y1)) * 180) / Math.PI) : UPRIGHT, tw = both(inverse(swing), rel), x0 = p.upper[0], x1 = by(tw, x0), turn = (Math.atan2(dot3(cross3(x0, x1), y0), dot3(x0, x1)) * 180) / Math.PI, z = from.size;
+    for (const [t0, t1, f] of [[0.1, 0.34, 0.12], [0.38, 0.62, 0.5], [0.66, 0.93, 0.94]]) all.push({ s: limb([lerp3(p.shoulder, p.elbow, t0), lerp3(p.shoulder, p.elbow, t1)], [mix(z.rArm, z.rElbow, t0), mix(z.rArm, z.rElbow, t1)], { k: 0 }), ...carryOf({ at: p.shoulder, turn: UPRIGHT }, { at: q.shoulder, turn: both(both(C, swing), spin(y0, turn * f)) }) });
+  });
+  const n = all.length, legFrom = n - legs4, armFrom = legFrom - 2 * arms4, D = new Float64Array(n), inv = 1 / soft;
+  // A turn can be written in two ways, and two of them only blend when they are written alike: each bone as the one it grows from.
+  for (let i = 1; i < n; i++) { const c = all[i], p = all[i >= legFrom ? ((i - legFrom) % 2 ? i - 1 : 0) : i >= armFrom ? ((i - armFrom) % 4 ? i - 1 : Math.min(2, armFrom - 1)) : 0].q; if (c.q[0] * p[0] + c.q[1] * p[1] + c.q[2] * p[2] + c.q[3] * p[3] < 0) { c.q = c.q.map(v => -v) as Carry['q']; c.d = c.d.map(v => -v) as Carry['d']; } }
   // On the skin itself: first whose flesh it is, then which bone of that.
-  const groups = flesh ? [flesh.trunk, ...flesh.arms, ...flesh.legs] : [], armFrom = legFrom - (parts.includes('arms') ? 4 : 0), G = new Float64Array(groups.length), groupOf = (i: number): number => (i < armFrom ? 0 : i < legFrom ? 1 + ((i - armFrom) >> 1) : 3 + ((i - legFrom) >> 1));
+  const groups = flesh ? [flesh.trunk, ...flesh.arms, ...flesh.legs] : [], G = new Float64Array(groups.length), groupOf = (i: number): number => (i < armFrom ? 0 : i < legFrom ? 1 + ((i - armFrom) >> 2) : 3 + ((i - legFrom) >> 1));
   return (x, y, z) => {
     let low = 1e9; for (let i = 0; i < n; i++) D[i] = all[i].s.d(x, y, z); if (flesh) { let g0 = 1e9; for (let k = 0; k < groups.length; k++) { let d = 1e9; for (const q of groups[k]) d = Math.min(d, q.d(x, y, z)); G[k] = d; if (d < g0) g0 = d; } const near: number[] = groups.map(() => 1e9); for (let i = 0; i < n; i++) { const k = groupOf(i); if (D[i] < near[k]) near[k] = D[i]; } for (let i = 0; i < n; i++) { const k = groupOf(i); D[i] = (G[k] - g0) * 2 + (D[i] - near[k]) * 0.5; } } for (let i = 0; i < n; i++) if (D[i] < low) low = D[i]; let a = 0, b = 0, c = 0, w = 0, e = 0, f = 0, g = 0, h = 0;
     for (let i = 0; i < n; i++) { const u = (D[i] - low) * inv; if (u > 7) continue; const k = Math.exp(-u) * (i >= legFrom ? loose : 1), q = all[i].q, d = all[i].d; a += k * q[0]; b += k * q[1]; c += k * q[2]; w += k * q[3]; e += k * d[0]; f += k * d[1]; g += k * d[2]; h += k * d[3]; }

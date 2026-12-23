@@ -9,7 +9,7 @@ Armature runs your three.js program in a headless browser, measures the live sce
 
 ## The loop
 
-1. `arm_state { action: "open" }` gives a session id and the program format. Read `arm_docs { topic: "describe" }` and the pages it names for what is in the scene before writing code; `sdk` is the page for what you model by hand.
+1. `arm_state { action: "open" }` gives a session id and the program format. Read `arm_docs { topic: "describe" }` and the pages it names for what is in the scene before writing code, and look up what is nearest to your subject with `arm_docs { topic: "describe-book", query: "names from its list" }`; `sdk` is the page for what you model by hand.
 2. If the subject is real or the request is vague, call `arm_brief` with the subjects and their kinds. Ask the user every question it returns in one message, then pass the answers back. For a real subject, find two or three sources with your own web tools and call `arm_research`; facts that two sites agree on become checks.
 3. If you or a sub-agent can see images, set three to six yes-or-no acceptance questions with `arm_judge { questions }` before building. Mix the expected answers; at least one must expect "no".
 4. Describe first: `body`, `human`, `bird`, `fish`, `insect`, `land`, `trees`, `plants`, `rocks`, `building`, `street`, `room`, `vehicle`, `boat`, `aircraft` and `thing` turn proportions, places, poses and colors into finished detail, and `photo()` takes the picture. What none of them describes, build in stages, running after each: blockout at real sizes, then form, surface and light.
@@ -40,4 +40,4 @@ The text sense is the primary sense. Skip `arm_look` and the critic's self mode.
 
 ## Topics in `arm_docs`
 
-describe (start here) and its pages (`describe-bodies`, `describe-people`, `describe-birds`, `describe-fish`, `describe-insects`, `describe-nature`, `describe-places`, `describe-vehicles`, `describe-craft`, `describe-things`, `describe-moves`), sdk, shapes, materials, anchors, relations, motion, claims, look, shots, light, params, gates, brief, research, description, critic, export, and five craft packs (`craft-modelling`, `craft-hard-surface`, `craft-materials`, `craft-animation`, `craft-performance`). `arm_docs { query }` searches them.
+describe (start here) and its pages (`describe-book` for what has been worked out already, `describe-animals`, `describe-people`, `describe-birds`, `describe-fish`, `describe-insects`, `describe-nature`, `describe-flowers`, `describe-places`, `describe-buildings`, `describe-vehicles`, `describe-craft`, `describe-things`, `describe-shapes`, `describe-moves`), sdk, shapes, materials, anchors, relations, motion, claims, look, shots, light, params, gates, brief, research, description, critic, export, and five craft packs (`craft-modelling`, `craft-hard-surface`, `craft-materials`, `craft-animation`, `craft-performance`). `arm_docs { query }` searches them.

@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyEdits, programIn } from '../src/host/described.ts';
+import { applyEdits, marksOf, programIn, trouble } from '../src/host/described.ts';
 import { createHost, type Host } from '../src/host/tools.ts';
-import { makeClient, parseModel } from '../src/host/models.ts';
+import { keenEyes, makeClient, parseModel } from '../src/host/models.ts';
 import { drive } from '../src/host/driver.ts';
 import { exportRevision } from '../src/host/export.ts';
 import { chromium } from 'playwright';
@@ -24,6 +24,11 @@ test('a program is taken out of a reply however it is wrapped, and edits are fou
   assert.match(applyEdits(code, '```edit\n=====\n  extra();\n```').code, /const b = 2;\n {2}extra\(\);\n {2}await solve\(\);/, 'with nothing to replace, it goes in before the end');
 });
 
+test('what has been built before is offered by name, and the nearest are handed over with their code', async () => {
+  const m = scripted([js(scene('#aa3333'))], () => 1, 'PAGES: nature, things\nLOOK UP: telescope, music stand (a post on feet), a thing nobody knows'), r = await drive({ host, client: m.client, ...order, session: 'kin' }); assert.ok(r.passes, r.failing.join(' '));
+  assert.match(m.planned[0], /Instruments: violin with its bow, guitar/); assert.match(m.asked[0], /FROM THE REFERENCE BOOK[\s\S]*thing\('telescope'[\s\S]*thing\('music-stand'/); assert.doesNotMatch(m.asked[0], /thing\('easel'/);
+});
+test('four marks are read off a reply however it is laid out, and none off one without them', () => { assert.equal(marksOf('LIKENESS: 6\nTHERE - 4\n**SOUND:** 8/10\nPICTURE: 5.5'), 12 + 6 + 8 + 5.5); assert.equal(marksOf('LIKENESS: 6\nTHERE: 4'), null); assert.equal(marksOf('LIKENESS: 6\nTHERE: 4\nSOUND: 8\nPICTURE: 5\nMOVES: 4', true), 12 + 6 + 8 + 5 + 6); });
 test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 80_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: subject/); });
 
 let host: Host, work: string;
@@ -31,15 +36,15 @@ before(() => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-described-'))
 after(async () => { await host.stop(); rmSync(work, { recursive: true, force: true }); });
 type Body = { messages: { role: string; content: unknown }[]; tools?: unknown[] };
 const said = (b: Body) => b.messages.map(m => (typeof m.content === 'string' ? m.content : (m.content as { type: string; text?: string }[] ?? []).map(p => p.text ?? `<${p.type}>`).join('\n'))).join('\n');
-/** A stand-in behind an OpenAI-style endpoint; it judges pictures as `better` says, asks for the pages `needs` names, and answers everything else in the order given. */
-function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'nature') {
+/** A stand-in behind an OpenAI-style endpoint; it judges two pictures as `better` says and gives one the mark `marks` says, asks for the pages `needs` names, and answers everything else in the order given. */
+function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'PAGES: nature\nLOOK UP: none', marks: (n: number) => number = () => 5, model = 'm') {
   const asked: string[] = [], judged: string[] = [], planned: string[] = [], eyed: string[] = []; let k = 0;
   const fetcher = (async (_u: unknown, init?: RequestInit) => {
     const b = JSON.parse(String(init!.body)) as Body, t = said(b); assert.ok(!b.tools?.length, 'a described build has no tools'); let a: string;
-    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else if (/art director who asked for a picture/.test(t)) { eyed.push(t); a = '1. Middle: it is too small.'; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
+    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else if (/art director who asked for a picture/.test(t)) { eyed.push(t); const v = marks(eyed.length); a = `1. Middle: it is too small.\n\nLIKENESS: ${v}\nTHERE: ${v}\n**SOUND:** ${v}/10\nPICTURE: ${v}`; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
     return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: a }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
-  return { asked, judged, planned, client: makeClient(parseModel('openai:m@http://127.0.0.1:9/v1'), { fetch: fetcher }) };
+  return { asked, judged, planned, eyed, client: makeClient(parseModel(`openai:${model}@http://127.0.0.1:9/v1`), { fetch: fetcher }) };
 }
 const scene = (colour: string, extra = '') => `import * as THREE from 'three';
 export default async function (arm) {
@@ -51,16 +56,28 @@ export default async function (arm) {
 }`;
 const js = (code: string) => '```js\n' + code + '\n```', edit = (from: string, to: string) => '```edit\n' + from + '\n=====\n' + to + '\n```', order = { brief: 'a red cube on the grass', tier: 'T2' as const, finishLook: true, seedRequest: true };
 
-test('a build: a program that does not run is mended, a look that is judged better twice is kept, one that is not is taken back', async () => {
-  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333').replace('photo({', 'fotograf({')), edit('  fotograf({ of: cube, fill: 0.5 });', '  photo({ of: cube, fill: 0.5 });'), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), edit("{ color: '#cc2222' }", "{ color: '#111111' }")], n => ([2, 1, 2, 2] as const)[n - 1] ?? 1);
+test('a build: a program that does not run is mended, a look that is given more is kept, one that is given less is taken back', async () => {
+  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333').replace('photo({', 'fotograf({')), edit('  fotograf({ of: cube, fill: 0.5 });', '  photo({ of: cube, fill: 0.5 });'), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), edit("{ color: '#cc2222' }", "{ color: '#111111' }")], () => 1, undefined, n => [5, 7, 3][n - 1] ?? 5);
   const r = await drive({ host, client: m.client, ...order, session: 'build', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));
   assert.match(m.asked[0], /ARMATURE: you write one ES module/); assert.match(m.asked[0], /THE REQUEST: a red cube on the grass/); assert.match(m.asked[1], /It does not run\.[\s\S]*fotograf/);
-  // The first look won both ways round (2 when it is second, 1 when it is first); the second look won only once.
-  const s = (await host.harness()).session('build'), now = s.program(s.standing()!); assert.match(now, /#cc2222/); assert.doesNotMatch(now, /#111111/); assert.equal(m.judged.length, 4);
-  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 9);
+  // Whoever asked saw each version by itself, once: the first look was given more than what it changed, the second less.
+  const s = (await host.harness()).session('build'), now = s.program(s.standing()!); assert.match(now, /#cc2222/); assert.doesNotMatch(now, /#111111/); assert.equal(m.judged.length, 0); assert.equal(m.eyed.length, 3);
+  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 8);
+  assert.doesNotMatch(m.asked[2], /LIKENESS/); assert.match(m.asked[2], /says:\n1\. Middle: it is too small/);
   // It read the pages it asked for and no others, and is told what is where in the picture it looks at.
   assert.equal(m.planned.length, 1); assert.match(m.planned[0], /nature: the land, near and far/); assert.match(m.asked[0], /\nNATURE: /); assert.doesNotMatch(m.asked[0], /\nVEHICLES: /); assert.match(m.asked[0], /vehicles \(whatever goes on wheels/);
   assert.match(m.asked[2], /Measured in the picture:\n- cube \(what photo\(\) is of\): \d+% of the picture's width, \d+% of its height/);
+});
+
+test('a model that cannot tell the better of two pictures of its own makes three first versions, keeps the best, and mends only what was measured in it', async () => {
+  const events: Record<string, unknown>[] = [], small = scene('#22aa33').replace('fill: 0.5', 'fill: 0.12'), m = scripted([js(scene('#aa3333')), js(small), js(scene('#3333aa')), edit('  photo({ of: cube, fill: 0.12 });', '  photo({ of: cube, fill: 0.5 });')], () => 1, undefined, n => [4, 8, 3][n - 1] ?? 1, 'little:4b');
+  const r = await drive({ host, client: m.client, ...order, session: 'unsure', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));
+  const s = (await host.harness()).session('unsure'), now = s.program(s.standing()!); assert.match(now, /#22aa33/); assert.match(now, /fill: 0\.5/); assert.equal(m.eyed.length, 3, 'nobody looks at what was mended: it was measured'); assert.match(m.asked[1], /Somebody else has made a version already/);
+  assert.match(m.asked[3], /This was measured in the picture your program makes:\n- cube \(what photo\(\) is of\): .*SMALL for what the picture is of/); assert.doesNotMatch(m.asked[3].slice(m.asked[3].indexOf('This was measured')), /<image_url>|<image>/); assert.equal(m.asked.length, 4, 'with nothing more measured wrong it is finished');
+  assert.ok(keenEyes('claude-sonnet-4-6') && keenEyes('claude-haiku-5-5') && keenEyes('gpt-6') && !keenEyes('claude-haiku-4-5') && !keenEyes('qwen3-vl:8b') && !keenEyes('gpt-6-mini'));
+});
+test('what is measured wrong in a version makes one number', () => {
+  const none = trouble({ failing: [], seen: ["cube (what photo() is of): 40% of the picture's width, 60% of its height, its middle 50% across and 50% down; seen from the front"] }); assert.equal(none, 0); assert.ok(trouble({ failing: ['supported: x'], seen: [] }) > trouble({ failing: [], seen: ['NOT SO: "cup on table": it is 0.3 m left of it'] })); assert.ok(trouble({ failing: [], seen: ['cup (what photo() is of): NOT IN THE PICTURE, it is behind the viewer'] }) > trouble({ failing: [], seen: ['cup: NOT IN THE PICTURE, it is behind the viewer'] }));
 });
 
 test('a change is made to the scene that stands, and to nothing else in it; "continue" looks at it again', async () => {
@@ -94,8 +111,8 @@ test('what walks further than it is long is gone along with, at every moment the
   // The page that is handed over does the same with no harness behind it, and carries the part of the kit that makes bodies.
   const e = await exportRevision(s, { formats: ['html'] }), b = await chromium.launch({ headless: true, executablePath: h.launched.choice.executablePath, channel: h.launched.choice.channel });
   try {
-    const page = await (await b.newContext({ viewport: { width: 384, height: 256 }, offline: true })).newPage(), errors: string[] = []; page.on('pageerror', x => errors.push(String(x))); await page.goto('file://' + path.join(e.dir, 'scene.html'));
-    await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean; armatureError?: string }).armatureReady || (window as unknown as { armatureError?: string }).armatureError, null, { timeout: 60000 });
+    const page = await (await b.newContext({ viewport: { width: 384, height: 256 }, offline: true })).newPage(), errors: string[] = []; page.on('pageerror', x => errors.push(String(x))); await page.goto('file://' + path.join(e.dir, 'scene.html'), { waitUntil: 'commit' });   // it makes its scene as it loads
+    await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean; armatureError?: string }).armatureReady || (window as unknown as { armatureError?: string }).armatureError, null, { timeout: 120000 });
     const got = await page.evaluate(() => { const w = window as unknown as { armatureError?: string; armature: { renderAt(t: number): void; scene: { getObjectByName(n: string): { position: { x: number } } } } }; if (w.armatureError) return { error: w.armatureError, went: 0 }; const x = () => w.armature.scene.getObjectByName('dog').position.x; w.armature.renderAt(0); const a = x(); w.armature.renderAt(2); return { error: '', went: x() - a }; });
     assert.deepEqual(errors, []); assert.equal(got.error, ''); assert.ok(Math.abs(got.went - (d1 - d0)) < 0.12, `in the page it went ${got.went} m`);
   } finally { await b.close(); }

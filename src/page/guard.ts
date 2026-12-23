@@ -5,6 +5,7 @@
 // run (a real run of 2026-12-20: fifteen revisions, none ran). The guard says what the
 // name's owner has, how the nearest thing is called, and, when a call throws, how to call it.
 // It changes nothing for a program that uses the SDK as documented.
+import { mended } from './mend.ts';
 
 /** How each member is called, with an example. Only what a program is likely to get wrong needs a line. */
 export const USAGE: Record<string, string> = {
@@ -123,13 +124,15 @@ function guardSpace(owner: string, space: Record<string, unknown>): unknown {
 }
 /** A name the kit does not have, taken out of it in a program's first line with the others and perhaps never used: the answer comes when it is. */
 const absent = (e: Error): unknown => { const say = (): never => { throw e; }; return new Proxy(function () { /* nothing */ }, { get: (t, p, r) => (typeof p !== 'string' || PASS.has(p) ? Reflect.get(t, p, r) : say()), set: say, apply: say, construct: say, has: () => false }); };
+/** A describing call by another name for what it makes: people('chef', ...) means human('chef', ...). */
+const MEANS: Record<string, string> = Object.fromEntries(Object.entries({ human: 'people person man woman child humans figureOf character', body: 'animal animals creature creatures beast mammal bodies pet', bird: 'birds', fish: 'fishes shark whale', insect: 'insects bug butterfly spider', land: 'terrain ground landscape field earth', trees: 'tree forest wood woods', plants: 'plant grass bushes bush crops', rocks: 'rock stone stones boulder boulders cliff', flower: 'flowers bouquet', building: 'house buildings tower church castle hut', room: 'interior', seat: 'chair sofa stool bench armchair', table: 'desk counter', shelf: 'cupboard cabinet bookcase bookshelf shelves dresser', rug: 'carpet', potted: 'pot plantPot houseplant', vehicle: 'car truck lorry train bus bike bicycle vehicles', boat: 'ship boats', aircraft: 'plane airplane aeroplane', thing: 'object objects things prop props item', way: 'road path bridge', fence: 'railing wall hedge', smoke: 'steam mist fog vapour vapor' }).flatMap(([k, l]) => l.split(' ').map(n => [n.toLowerCase(), k])));
 /** The kit as a program sees it. */
 export function guardKit<T extends object>(kit: T): T {
   return new Proxy(kit, {
     get(t, prop) {
       // The kit's own methods are bound to it, so the kit itself is always the receiver.
       if (typeof prop !== 'string' || PASS.has(prop)) return Reflect.get(t, prop, t);
-      if (!(prop in t)) return absent(unknown('', prop, t));
+      if (!(prop in t)) { const m = MEANS[prop.toLowerCase()], f = m ? Reflect.get(t, m, t) : null; if (typeof f !== 'function') return absent(unknown('', prop, t)); const meant = guardFunction(m, f as (...a: unknown[]) => unknown) as (...a: unknown[]) => unknown; return (...a: unknown[]) => { mended(`${clean(prop)}: the call is ${m}(), which is used`); return meant(...a); }; }
       const v = Reflect.get(t, prop, t);
       if (typeof v === 'function') return guardFunction(prop, v as (...a: unknown[]) => unknown);
       return isSpace(v, prop) ? guardSpace(prop, v) : v;
@@ -162,7 +165,7 @@ export function wrongNames(source: string, kit: object): string[] {
   for (const m of text.matchAll(/(?:const|let|var)\s*\{([^}]{0,600})\}\s*=\s*arm\.sdk\b/g)) for (const raw of m[1].split(',')) {
     const name = raw.split(':')[0].trim(); if (!/^[A-Za-z_$][\w$]*$/.test(name)) continue;
     taken.add(raw.includes(':') ? raw.split(':')[1].trim() : name);
-    if (!(name in kit)) out.set(name, unknown('', name, kit).message.split(' arm.sdk has')[0]);
+    if (!(name in kit) && !(MEANS[name.toLowerCase()] in kit)) out.set(name, unknown('', name, kit).message.split(' arm.sdk has')[0]);
   }
   // Identifiers are capped in length, so a long run of name characters cannot be rescanned from every position.
   // A name declared again (a parameter, a loop variable, a const) is the program's own from there on: it is left alone.

@@ -7,6 +7,7 @@ import type { Message, ModelClient, Part, Turn } from './models.ts';
 import type { Session } from './harness.ts';
 import { readFileSync } from 'node:fs';
 import { LAST, MOVES_TOO, PAGES, book, pagesOf } from '../shared/describe.ts';
+import { HOW, lookUp, SHELF, shown, type Line } from '../shared/book.ts';
 
 export interface DescribedContext {
   client: ModelClient; session: Session; brief: string; budget: Budget;
@@ -22,21 +23,40 @@ export interface DescribedContext {
   pictures?: string[];
   /** The model sees pictures; one that does not mends what the checks say and no more. */
   sees: boolean;
+  /** It can tell which of two versions of one picture is the better (keenEyes in models.ts); without, what is mended after the first versions is what was measured, and what was measured says whether it is better. */
+  keen?: boolean;
   log(event: Record<string, unknown>): void; shouldStop(): boolean; retryWaits?: number[]; maxOutput?: number; seed?: number;
   /** Wraps every run (the app reads the session between them, never during one), and is told when one has ended. */
   around?: <T>(work: () => Promise<T>) => Promise<T>; passed?(): void;
 }
-/** First versions made and looks at the best of them, in an ordinary and in a deep build. */
-export const ORDINARY = { drafts: 1, looks: 2 }, DEEP = { drafts: 3, looks: 4 };
+/** First versions made and looks at the best of them. A model that sees what is better in its own picture makes one version and looks at it: two looks took Sonnet 4.6 from 3.9 to 4.7 of 10. One
+ * that does not gains nothing by looking (Haiku 4.5: 3.5 before, 3.6 after) and more by choosing: it makes three versions, keeps the best, and mends what was measured in it. One that sees nothing makes one, and mends what was measured. */
+export const effort = (deep: boolean, keen: boolean, sees = true): { drafts: number; looks: number } => (!sees ? { drafts: 1, looks: deep ? 4 : 2 } : keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 2 } : { drafts: 3, looks: 1 });
 const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: string): Part => ({ type: 'image', png });
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
 
 const SYSTEM = 'You are an experienced 3D artist who builds finished, realistic scenes by describing them to Armature.';
 /** Whoever asked for the picture, and has not seen how it was made: eyes that know the program see what it means and not what is there. A small model that was asked
  * to look at its own work found it good; asked like this, of a picture alone, it named the faults a person names. */
-const CRITIC = 'You are the art director who asked for a picture. You are exact, fair and hard to please, and you say only what you see.';
-const FAULTS = 'Name what is wrong with it, at most five faults, the one that costs the picture most first, one short line each. Go through these in turn: (1) what you asked for that is not there or not happening (who does what with what); (2) the features by which anybody knows such a thing, that are missing or wrong in shape, proportion or marking; (3) what is broken, floats, goes through something else or is held by nobody; (4) what is turned away, cut off, too small, too dark or bare. For each say where in the picture it is and what should be there instead. No praise, and nothing you are not sure to see. If there is no fault worth a change, answer with the one word GOOD.';
-const EDITS = `Reply with nothing but edits, one \`\`\`edit block each: the lines as they stand in the program, copied exactly, then a line =====, then what takes their place. Only the lines that change: a call that is new goes in after a line that is repeated. Do not write the program out again.`;
+export const CRITIC = 'You are the art director who asked for a picture. You are exact, fair and hard to please, and you say only what you see.';
+export const FAULTS = `Name what is wrong with it, at most six faults, the one that costs the picture most first, one short line each. Go through these in turn: (1) what you asked for that is not there or not happening (who does what with what); (2) the features by which anybody knows such a thing, that are missing or wrong in shape or marking; (3) proportion: which part is too large, small, long, short, thick or thin beside the others, and by about how much; (4) what is broken, floats, goes through something else or is held by nobody; (5) what is plain where a close look at the real one shows detail; (6) what is turned away, cut off, too small, too dark or bare. For each say where in the picture it is and what should be there instead. No praise, and nothing you are not sure to see.
+
+Then four marks from 0 to 10, each on a line of its own, beside what a good professional would have handed over:
+LIKENESS: is the main subject known at once for what it is, right in shape and proportion?
+THERE: is everything that was asked for there and happening?
+SOUND: is nothing broken, floating, buried or going through something else?
+PICTURE: is it large enough, well lit, rich and finished?`;
+/** What such a reply gives a picture, from 0 to 55: likeness counts most. Of two pictures of one request a mark or more apart (58 of them, marked blind by a much stronger judge) this puts
+ * Haiku 4.5 right in 2 of 3 and wrong in 1 of 4, and Sonnet 4.6 right in 4 of 5; asked which of two is better, both favour the one they are shown last. */
+/** Asked as well of a scene that is to move, of which six moments are shown: a still says nothing of it. */
+const GOES = `\n\nIt is to move, and the small pictures are moments of it in their order. Look from one to the next: does what you asked for move at all, and as it does in life (legs in their order, a foot that stays where it is put, weight, wings that beat, wheels that turn as far as they roll)? Does anything jump, slide, tear or stand still that should not? Name that among the faults, and add a fifth line:\nMOVES: does it move as was asked, and as it would?`;
+export function marksOf(said: string, moving = false): number | null { const m = moving ? Number(/MOVES[^0-9\n]{0,40}(\d+(?:\.\d)?)/.exec(said)?.[1] ?? 0) : 0, q = ['LIKENESS', 'THERE', 'SOUND', 'PICTURE'].map(k => Number(new RegExp(`${k}[^0-9\\n]{0,40}(\\d+(?:\\.\\d)?)`).exec(said)?.[1] ?? NaN)); return q.every(v => v >= 0) ? 2 * Math.min(10, q[0]) + 1.5 * Math.min(10, q[1]) + Math.min(10, q[2]) + Math.min(10, q[3]) + 1.5 * Math.min(10, m) : null; }
+/** The reference book (shared/cookbook.ts): a build is shown the names in it, group by group, and gets the few lines that are nearest to what it needs. A small model knows what a cow looks
+ * like and not how the kit wants it said; one line about another cow tells it. */
+/** What else a page is called by who needs it. */
+const LIKE: Record<string, string> = { animals: 'bodies|body|animal|creatures?|mammals?|beasts?|pets?', people: 'person|persons|humans?|figures?', birds: 'bird', fish: 'fishes|sea life|marine', insects: 'insect|bugs?|spiders?', nature: 'land|landscape|terrain|plants|trees|water|sky|weather', flowers: 'flower|blossoms?', places: 'place|rooms?|interiors?|furniture|streets?|structures?', buildings: 'building|houses?|architecture', vehicles: 'vehicle|cars?|trains?|bicycles?', craft: 'crafts|boats?|ships?|aircraft|aeroplanes?|airplanes?', things: 'thing|objects?|machines?|tools?|props?' };
+const NEAREST = 6, SOMEBODY = /\b(she|he|her|his|him|man|men|woman|women|boys?|girls?|child|children|people|person|couple|family|lady|gentleman|baby|crowd|(?:danc|sing|farm|work|paint|play|fight|bak|teach|driv|garden|fire)er|soldier|sailor|king|queen|doctor|nurse|chef|[a-z]+(?:keeper|smith|maker|monger|wright))\b/i;
+const EDITS = `Reply with nothing but edits, one \`\`\`edit block for each place: the line that changes as it stands in the program, copied exactly, then a line =====, then what takes its place. One or two lines a block, in which something changes: never copy lines that stay as they are, and never the program. A new call goes in behind a line that is repeated. Two lines that read the same are told apart by the line before them.`;
 
 /** The program in a reply: its longest fenced block, or the reply itself when it is nothing but a program. */
 export function programIn(reply: string): string | null {
@@ -58,9 +78,11 @@ export function applyEdits(program: string, reply: string): { code: string; done
   return { code, done, lost };
 }
 
-interface Standing { code: string; rev: number; png: string | null; /** The same, smaller: enough to tell which of two is better. */ small?: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
+interface Standing { code: string; rev: number; png: string | null; /** Moments of what moves, in their order. */ moments?: { at: number; png: string }[]; /** The same, smaller: enough to tell which of two is better. */ small?: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
 /** What a check says, for a program that describes: it is offered no exception to write, only what would put it right. */
 export const plainly = (message: string): string => message.replace(/,? or (if (?:it is|they are) mounted, )?declare arm\.allow\.(\w+)\([^)]*\)/g, (_, hung: string | undefined, kind: string) => (hung ? ', or put its back against a wall' : kind === 'floating' ? ', or give it air: true if it is really meant to be in the air' : ''));
+/** What was measured wrong in a version, as one number: what fails, what was to be so and is not, what the picture is of being small, hidden or turned away, things that are not in it, bareness, bad light. */
+export const trouble = (x: { failing: string[]; seen: string[] }): number => 3 * Math.min(4, x.failing.length) + x.seen.reduce((n, l) => { const main = /what photo\(\) is of/.test(l), hid = Number(/(\d+)% of it hidden/.exec(l)?.[1] ?? 0); return n + (/^NOT SO/.test(l) ? 2 : /NOT IN THE PICTURE|NOT TO BE SEEN/.test(l) ? (main ? 4 : 1) : /^BARE/.test(l) ? 1 : /hand is empty/.test(l) ? 1 : /^light:/.test(l) ? 1.5 : main ? (hid > 35 ? 3 : 0) + (/SMALL/.test(l) ? 2 : 0) + (/seen from behind/.test(l) ? 1 : 0) + (/cut off/.test(l) ? 0.5 : 0) : hid > 70 ? 0.5 : 0); }, 0);
 /** Of what was measured in a picture, what somebody would object to. */
 const amiss = (seen: string[]): string[] => seen.filter(l => /NOT SO|NOT IN THE PICTURE|NOT TO BE SEEN|SMALL|BARE|cut off|hidden|hand is empty|seen from behind|^light:/.test(l));
 
@@ -77,19 +99,22 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
 
   /** The picture that would be handed over, in its own shape. */
   const shoot = async (pixels = 780_000): Promise<string | null> => { try { const p = await s.ensurePage(), h = Math.round(60 / shape), wide = Math.round(Math.sqrt(pixels * shape)), r = await p.call('referenceFrame', refs.length ? readFileSync(refs.at(-1)!).toString('base64') : WHITE, 60, Math.max(8, h), wide); return r.png.replace(/^data:image\/png;base64,/, ''); } catch { return null; } };
-  const measured = async (): Promise<string[]> => { try { return (await (await s.ensurePage()).call('pictured', shape)).lines; } catch { return []; } };
+  /** Moments of a scene that is to move, small, over its first round. */
+  const moments = async (): Promise<{ at: number; png: string }[]> => { if (!c.moving || !c.sees) return []; const p = await s.ensurePage(), out: { at: number; png: string }[] = []; try { const begun = await p.call('renderAt', 0); if (!begun.moves || !(begun.duration > 0)) return []; const long = Math.min(begun.duration, 9), n = 6; for (let k = 0; k < n; k++) { const at = (long * k) / n; await p.call('renderAt', at); const png = await shoot(130_000); if (png) out.push({ at, png }); } } catch { /* what there is */ } finally { await p.call('renderAt', 0).catch(() => null); } return out; };
+  const still = async (): Promise<string[]> => { if (!c.moving) return []; try { return (await (await s.ensurePage()).call('renderAt', 0)).moves ? [] : ['NOT SO: it is to move, and nothing in it does (move: in the call that makes it, or arm.sdk.animate())']; } catch { return []; } };
+  const measured = async (): Promise<string[]> => { try { return [...(await (await s.ensurePage()).call('pictured', shape)).lines, ...await still()]; } catch { return []; } };
   const changed = (notes: string[]): string[] => notes.filter(n => /^put right: /.test(n)).map(n => n.slice(11, 250)).slice(0, 7);
   const run = async (code: string): Promise<{ ran: boolean; st: Standing; said: string }> => {
     const r = await (c.around ?? (<T>(w: () => Promise<T>) => w()))(() => s.run(code, { seed: c.seed ?? 1 })), failing = r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${plainly(g.message ?? '').slice(0, 420)}`), put = r.notes.filter(n => n.startsWith('put right')).slice(0, 6), own = s.program(r.revision);
     c.log({ event: 'tool', name: 'arm_run', isError: !r.facts, text: r.digest.slice(0, 6000), images: 0, revision: r.revision }); c.passed?.();
     const slow = !r.facts && failing.some(f => /timed out after/.test(f));   // no fault of the program's words: it asks for more than can be measured in the time
-    return { ran: !!r.facts, st: { code: own, rev: r.revision, png: r.facts && c.sees ? await shoot() : null, small: r.facts && c.sees ? await shoot(360_000) : null, failing, seen: r.facts ? await measured() : [], put: changed(r.notes) }, said: slow ? 'It is right as it is written, but there is too much of it to be made and measured in the time there is. Take what is heaviest and ask for less of it (fewer copies, a smaller amount, less far), and leave everything else exactly as it is.' : [...failing.map(f => `FAIL ${f}`), ...put].join('\n') };
+    return { ran: !!r.facts, st: { code: own, rev: r.revision, png: r.facts && c.sees ? await shoot() : null, small: r.facts && c.sees ? await shoot(360_000) : null, moments: r.facts ? await moments() : [], failing, seen: r.facts ? await measured() : [], put: changed(r.notes) }, said: slow ? 'It is right as it is written, but there is too much of it to be made and measured in the time there is. Take what is heaviest and ask for less of it (fewer copies, a smaller amount, less far), and leave everything else exactly as it is.' : [...failing.map(f => `FAIL ${f}`), ...put].join('\n') };
   };
 
   /** One version from nothing: the program, and its mending until it runs. */
   const opened = (n: number): Message[] => {
     const other = n > 1 ? `\n\nSomebody else has made a version already, which you do not see. Make yours differ in what is up to you: another moment, another side, other surroundings or light, as good as you can.` : '';
-    return [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${unseen}${other}\n\nFirst a plan, in at most 170 words. KNOWN BY: the three to five things by which anybody knows the main subject at a glance (its build and proportions, its markings and colours, the parts nothing else has), each with the member of the call that makes it. HAPPENING: what goes on, and how it is seen: who does what with what, what is on, in or against what (each of these goes into photo's shows). THINGS: every other thing, one line each: the call that makes it, how large, where it stands (x right, z nearer to the viewer, minus z farther away). Then the light, and from where it is seen. After it the whole program in one \`\`\`js block that does what the plan says, and nothing more.`), ...refPart] }];
+    return [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${unseen}${other}\n\nFirst a plan, in at most ${built.length ? 260 : 230} words. KNOWN BY: the four or five things by which anybody knows the main subject at a glance (its build, its markings and colours, the parts nothing else has), each with the member of the call that makes it. ${built.length ? 'BASE: the line of the reference book the main subject starts from, and what you change in it so that it becomes this one, part by part and with the numbers; then the lines the other things start from. ' : ''}MEASURES: how large the real one is, in metres, as a reference book or a shop gives it, and how large its main parts are beside the whole; the numbers in the program follow from these. CLOSE UP: five small things that a close look at the real one shows, and what makes each. HAPPENING: what goes on, and how it is seen: who does what with what, what is on, in or against what (each of these goes into photo's shows). THINGS: every other thing, one line each: the call that makes it, how large, where it stands (x right, z nearer to the viewer, minus z farther away). Then the light, and from where it is seen. After it the whole program in one \`\`\`js block that does what the plan says, and nothing more.`), ...refPart] }];
   };
   const draft = async (talk: Message[], opening: string | null): Promise<{ st: Standing; talk: Message[] } | null> => {
     for (let k = 0; k < 4; k++) {
@@ -102,12 +127,25 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     }
     return null;
   };
-  /** Which of two pictures somebody who asked for this would rather have, told in no fixed order; what is new has to win twice. */
+  /** What whoever asked says of a version's picture, who has not seen how it is made, and what they give it. Asked once for each. */
+  const words = new Map<number, { faults: string | null; marks: number | null }>();
+  const heard = async (x: Standing): Promise<{ faults: string | null; marks: number | null }> => {
+    const had = words.get(x.rev); if (had) return had; if (!x.png) return { faults: null, marks: null };
+    const said = await reply('critic', CRITIC, [{ role: 'user', parts: [text(`You asked for: ${c.brief}`), ...(refPart.length ? [text('This is the picture it was to match:'), refPart.at(-1)!] : []), text('This is what came:'), picture(x.png), ...(x.moments?.length ? [text('And as it moves:'), ...x.moments.flatMap(m => [text(`${m.at.toFixed(1)} s`), picture(m.png)])] : []), text(c.moving ? `${FAULTS}${GOES}` : FAULTS)] }]); if (said === null) return { faults: null, marks: null };
+    const faults = said.split('\n').filter(l => !/^\W*(LIKENESS|THERE|SOUND|PICTURE|MOVES)\b/.test(l)).join('\n').trim().slice(0, 2600), w = { faults: faults || null, marks: marksOf(said, c.moving) }; words.set(x.rev, w); c.log({ event: 'marks', revision: x.rev, marks: w.marks }); return w;
+  };
   const facts = (x: Standing): string => { const l = amiss(x.seen); return l.length ? ` (measured in it: ${l.slice(0, 5).join('. ')})` : ''; };
-  const better = async (now: Standing, next: Standing): Promise<boolean> => {
+  /** Whether one version is better than another: by what they are given, and by what was measured in them. An answer to faults that were named has the benefit of the doubt. */
+  const better = async (now: Standing, next: Standing, answers = false): Promise<boolean> => {
     if (!now.png || !next.png) return next.failing.length <= now.failing.length; if (now.png === next.png) return next.failing.length < now.failing.length;
+    if (answers && !c.keen && !c.change) return trouble(next) < trouble(now);
+    if (!c.change) {
+      const a = (await heard(now)).marks, b = (await heard(next)).marks, off = (x: Standing) => 2.5 * Math.min(3, x.failing.length) + 1.5 * Math.min(3, x.seen.filter(l => /^NOT SO|NOT IN THE PICTURE/.test(l)).length); if (a === null || b === null) return next.failing.length <= now.failing.length;
+      return b - off(next) > a - off(now) - (answers ? 2 : 0);
+    }
+    // After a change the two are held side by side, told in no fixed order: is it done, and is the rest as it was? What is new has to win twice.
     for (const swap of [false, true]) {
-      const [a, b] = swap ? [next, now] : [now, next], said = await reply('review', 'You judge pictures of 3D scenes for the person who asked for them. You are hard to please and fair.', [{ role: 'user', parts: [text(`The request: ${c.brief}${c.change ? `\nThen they asked: ${c.change}` : ''}`), ...(refPart.length ? [text('The picture to match:'), refPart.at(-1)!] : []), text(`Picture 1:${facts(a)}`), picture(a.small ?? a.png!), text(`Picture 2:${facts(b)}`), picture(b.small ?? b.png!), text('Which is the better picture of what was asked for: the one with what was asked in it, whole and well placed, believable, finished? Answer with its number first, 1 or 2, then one short sentence why.')] }]);
+      const [a, b] = swap ? [next, now] : [now, next], said = await reply('review', 'You judge pictures of 3D scenes for the person who asked for them. You are hard to please and fair.', [{ role: 'user', parts: [text(`The request: ${c.brief}\nThen they asked: ${c.change}`), ...(refPart.length ? [text('The picture to match:'), refPart.at(-1)!] : []), text(`Picture 1:${facts(a)}`), picture(a.small ?? a.png!), text(`Picture 2:${facts(b)}`), picture(b.small ?? b.png!), text('Which is the better picture of what was asked for: the one with what was asked in it, whole and well placed, believable, finished? Answer with its number first, 1 or 2, then one short sentence why.')] }]);
       const pick = /\b([12])\b/.exec(said ?? '')?.[1]; if (!pick || (pick === '1') !== swap) return false;
     }
     return true;
@@ -116,14 +154,19 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   /** The pages this scene needs, named by the model from their titles: a goat on a rock needs none on vehicles, and pays for none. */
   const read = async (program: string): Promise<void> => {
     const names = Object.keys(PAGES).filter(n => n !== LAST), had = pagesOf(program); let more: string[] = [];
+   
     if (names.length > 3) {
-      const said = await reply('pages', 'You plan 3D scenes.', [{ role: 'user', parts: [text(`${c.change ? `A scene that stands was asked for so: ${c.brief}\nNow they ask: ${c.change}` : `The request: ${c.brief}`}\n\nThese pages say how to describe things:\n${names.map(n => `${n}: ${PAGES[n].about}`).join('\n')}\n\nWhich of them does ${c.change ? 'the change' : 'the scene, with everything that should be round the subject,'} need? Answer with their names and nothing else.`), ...refPart] }]);
-      more = names.filter(n => new RegExp(`\\b${n}\\b`, 'i').test(said ?? ''));
+      const said = await reply('pages', 'You plan 3D scenes.', [{ role: 'user', parts: [text(`${c.change ? `A scene that stands was asked for so: ${c.brief}\nNow they ask: ${c.change}` : `The request: ${c.brief}`}\n\nThese pages say how to describe things:\n${names.map(n => `${n}: ${PAGES[n].about}`).join('\n')}\n\nThere is a reference book too, in which these have been worked out and can be looked up:\n${SHELF}\n\nAnswer in two lines and nothing else.\nPAGES: the names of the pages that ${c.change ? 'the change needs' : 'the scene needs, with everything that should be round the subject'}\nLOOK UP: up to ${NEAREST} pairs, what ${c.change ? 'the change brings' : 'the scene has'} -> the name in the lists above of what is built most like it, copied exactly. ${c.change ? '' : 'First the main subject, then what stands round it. '}What is asked for itself is seldom in the lists, and a name that is not in them helps nobody: then take the nearest in build that is, whatever it is for (unicycle -> bicycle; sphinx -> lion lying; samovar -> lever coffee machine); or none`), ...refPart] }]);
+      const [first, kin] = ((s: string) => { const at = s.search(/LOOK\s*UP/i); return at < 0 ? [s, ''] : [s.slice(0, at), s.slice(at)]; })(said ?? ''); more = names.filter(n => new RegExp(`\\b(?:${n}${LIKE[n] ? `|${LIKE[n]}` : ''})\\b`, 'i').test(first.replace(/\([^)]*\)/g, ''))); if (more.includes('buildings')) more.push('places');   // what it shows is made with the calls that page tells of
+      built = lookUp(kin, NEAREST);
+      // What the lines call has to be known, for the first of them at least; and somebody in the request is somebody, whatever the answer forgot.
+      more.push(...pagesOf(built.slice(0, 2).map(b => b.code).join('\n')).filter(n => n !== LAST)); if (SOMEBODY.test(c.change ?? c.brief)) more.push('people');
     }
     // Nearly every scene has some object in it: that page is always there, and asked for later it would cost more than it does now.
-    pages = Object.keys(PAGES).filter(n => had.includes(n) || more.includes(n) || n === 'things'); if ((!had.length && !more.length) || names.length <= 3) pages = names; tell(); c.log({ event: 'pages', pages, about: pages.map(n => PAGES[n].about) });
+    pages = Object.keys(PAGES).filter(n => had.includes(n) || more.includes(n) || n === 'things'); if ((!had.length && !more.length) || names.length <= 3) pages = names; tell(); c.log({ event: 'pages', pages, about: pages.map(n => PAGES[n].about), built: built.map(b => b.name) });
   };
-  const tell = () => { const rest = Object.keys(PAGES).filter(n => !pages.includes(n)); system = `${SYSTEM}\n\n${book(pages)}${rest.length ? `\n\nThere are pages on other things too, not given here since this scene seemed to need none of them: ${rest.map(n => `${n} (${PAGES[n].about})`).join('; ')}. If it does, answer with the one line PAGE and its name, and you get it.` : ''}${c.moving ? `\n\n${MOVES_TOO}` : ''}`; };
+  let built: Line[] = [];
+  const tell = () => { const rest = Object.keys(PAGES).filter(n => !pages.includes(n)); system = `${SYSTEM}\n\n${book(pages)}${built.length ? `\n\nFROM THE REFERENCE BOOK, run and looked at, to start from. ${HOW}\n${built.map(shown).join('\n')}` : ''}${rest.length ? `\n\nThere are pages on other things too, not given here since this scene seemed to need none of them: ${rest.map(n => `${n} (${PAGES[n].about})`).join('; ')}. If it does, answer with the one line PAGE and its name, and you get it.` : ''}${c.moving ? `\n\n${MOVES_TOO}` : ''}`; };
   /** A page asked for, or needed by a call the program makes without having read about it: it is there from the next reply on. */
   const turned = (said: string, code: string | null): string | null => { const asked = /^\W*PAGE\W+([a-z]+)/im.exec(said)?.[1]?.toLowerCase(), want = [...(asked && PAGES[asked] ? [asked] : []), ...(code ? pagesOf(code).filter(n => n !== LAST) : [])].filter(n => !pages.includes(n)); if (!want.length) return null; pages.push(...want); due.push(...want); return asked && !code ? asked : null; };
   /** The pages that have been asked for since the last word, to go before the next one. In the instructions they would make everything that was sent so far be paid for again. */
@@ -134,7 +177,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   await read(c.change || c.stands ? (s.standing() ? s.program(s.standing()!) : '') : '');
   if (c.change) {
     const rev = s.standing(); if (!rev) return ended('gave-up'); const code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, seen: await measured(), put: [], failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${plainly(g.message ?? '').slice(0, 420)}`) };
-    talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}${unseen}\n\nDo that, all of it, and leave everything else exactly as it is. ${EDITS}`)] }];
+    talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(now.seen.length ? [text(`What is where in it, by the names the program has:\n${now.seen.map(l => `- ${l}`).join('\n')}`)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}${unseen}\n\nThey speak of what they see, in their own words; the program may call it something else, and may have another of the kind that is not in the picture. Find out first which one they mean. Do that, all of it, with what it brings along (winter bares the trees and changes grass, water and light; night lights every lamp and window; a bigger thing needs more room), and leave everything else exactly as it is. ${EDITS}`)] }];
     let changed: Standing | null = null;
     for (let k = 0; k < 4 && !changed; k++) {
       const said = await reply(k ? 'mend' : 'change', system, talk); if (said === null) return ended('gave-up'); talk.push({ role: 'assistant', text: said, calls: [] });
@@ -157,28 +200,28 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   }
 
   // ---------- looks ----------
-  let lost = 0; const told = new Map<string | number, string>();   // what was said of a picture is asked for once
+  let lost = 0;
   const where = () => (now.seen.length ? `\n\nMeasured in the picture:\n${now.seen.map(l => `- ${l}`).join('\n')}` : '');
   const other = () => (now.put.length ? `\n\nWhat the kit did not know, or took otherwise than you wrote it (is it what you meant? if not, say it in the words of the pages):\n${now.put.map(l => `- ${l}`).join('\n')}` : '');
   const wrong = () => (now.failing.length ? `\n\nThe harness measured this:\n${now.failing.slice(0, 5).map(f => `FAIL ${f}`).join('\n')}` : '');
   for (let k = 1; k <= c.looks + 1 && !over(); k++) {
     // Beyond the looks that were asked for only what the checks say is mended: a build does not end on a scene that fails them.
-    const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if (!c.sees && !now.failing.length && !amiss(now.seen).length) break;
+    const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if ((!c.sees || (!c.keen && !c.change)) && !trouble(now)) break;
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks });
-    const eyes = only || !c.sees || !now.png || c.change ? null : told.get(now.rev) ?? await reply('critic', CRITIC, [{ role: 'user', parts: [text(`You asked for: ${c.brief}`), ...(refPart.length ? [text('This is the picture it was to match:'), refPart.at(-1)!] : []), text('This is what came:'), picture(now.png), text(FAULTS)] }]); if (over()) break; if (eyes) told.set(now.rev, eyes);
-    if (eyes && /^\W*GOOD\W*$/i.test(eyes.trim()) && !now.failing.length && !amiss(now.seen).length) break; const faults = eyes && !/^\W*GOOD\W*$/i.test(eyes.trim()) ? eyes.trim().slice(0, 2400) : null;
+    const blind = !c.keen && !c.change, word = only || blind || !c.sees || !now.png || c.change ? null : await heard(now); if (over()) break; const faults = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null; if (word && !faults && !now.failing.length && !amiss(now.seen).length) break;
     const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\nThe program as it stands:\n\`\`\`js\n${now.code}\n\`\`\`\n\nReply with nothing but edits, one \`\`\`edit block each: the lines as they stand in it, copied exactly, then a line =====, then what takes their place. Do not write the program out again.`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${EDITS}`
       : faults ? `They asked for: ${c.brief}\n\nWhoever asked has looked at the picture, without knowing how it is made, and says:\n${faults}${where()}${other()}${wrong()}\n\nPut these right, the first ones first, in the words of the pages: change proportions, markings, parts, poses, places, light; make what is missing; let what is to happen be seen to happen. A fault that is none, or that no word of the pages can mend, is left. Everything else stays exactly as it is. ${EDITS}`
+      : blind ? `They asked for: ${c.brief}\n\nThis was measured in the picture your program makes:\n${[...now.failing.slice(0, 5).map(f => `FAIL ${f}`), ...amiss(now.seen)].map(l => `- ${l}`).join('\n')}${other()}\n\nPut that right, the first ones first, and leave everything else exactly as it is. ${EDITS}`
       : `They asked for: ${c.brief}\n\nLook at the picture as they will. What looks wrong in shape, size or colour? What is missing, bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${other()}${wrong()}\n\n${EDITS}`;
-    const message: Message = { role: 'user', parts: [...(now.png && !only ? [text('This is the picture it makes:'), picture(now.png)] : []), text(newly() + ask)] }, said = await reply(only ? 'mend' : 'look', system, only ? [message] : [...talk, message]); if (said === null) break;
+    const message: Message = { role: 'user', parts: [...(now.png && !only && !blind ? [text('This is the picture it makes:'), picture(now.png)] : []), text(newly() + ask)] }, said = await reply(only ? 'mend' : 'look', system, only ? [message] : [...talk, message]); if (said === null) break;
     if (/^\W*DONE\W*$/i.test(said.trim())) { if (!now.failing.length) break; continue; }
     const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(newly())] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];
     if (!code || squeeze(code) === squeeze(now.code)) { lost++; talk.push({ role: 'user', parts: [text('Nothing in the program was changed by that: the lines to be replaced have to be copied exactly. The program stands as it was.')] }, { role: 'assistant', text: 'Understood.', calls: [] }); continue; }
-    const r = await run(code), keep = r.ran && (only ? r.st.failing.length < now.failing.length : r.st.failing.length < now.failing.length && !r.st.failing.length ? !(await better(r.st, now)) : await better(now, r.st));
+    const r = await run(code), keep = r.ran && (only ? r.st.failing.length < now.failing.length : r.st.failing.length < now.failing.length && !r.st.failing.length && c.change ? !(await better(r.st, now)) : await better(now, r.st, true));
     c.log({ event: 'review', revision: now.rev, against: r.st.rev, kept: keep ? r.st.rev : now.rev, wrong: [] });
     if (keep) { now = r.st; lost = 0; talk.push({ role: 'user', parts: [text('That was kept.')] }, { role: 'assistant', text: 'Good.', calls: [] }); }
-    else { lost++; talk.push({ role: 'user', parts: [text(`That was not kept: ${r.ran ? 'beside the earlier picture it was judged no better' : `it does not run (${r.said.slice(0, 300)})`}. The program is again as it was before it. Something else is needed.`)] }, { role: 'assistant', text: 'Understood.', calls: [] }); if (s.standing() !== now.rev) await s.revert(now.rev); }
+    else { lost++; talk.push({ role: 'user', parts: [text(`That was not kept: ${r.ran ? blind ? 'as much was wrong in its picture as before' : 'beside the earlier picture it was judged no better' : `it does not run (${r.said.slice(0, 300)})`}. The program is again as it was before it. Something else is needed.`)] }, { role: 'assistant', text: 'Understood.', calls: [] }); if (s.standing() !== now.rev) await s.revert(now.rev); }
   }
   if (s.standing() !== now.rev) await s.revert(now.rev);
   c.log({ event: 'kept', revision: now.rev, tokens: total.input + total.output }); return ended('complete');

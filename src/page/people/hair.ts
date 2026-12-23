@@ -212,6 +212,20 @@ function capOf(edge: (p: V3) => number, cast: (d: V3) => V3, out: (p: V3) => V3,
 /** Lengths by word, in centimetres: on top, at the sides, behind. */
 const LONG: Record<string, [number, number, number]> = { none: [0, 0, 0], shaved: [0.12, 0.12, 0.12], stubble: [0.3, 0.3, 0.3], buzzed: [0.6, 0.4, 0.4], cropped: [1.4, 0.7, 0.7], short: [5, 2, 2.2], medium: [13, 11, 12], bob: [23.5, 21.5, 21.5], chin: [23.5, 21.5, 21.5], shoulder: [30, 28, 28], long: [44, 42, 44], waist: [66, 62, 66], 'very-long': [66, 62, 66] };
 export const LENGTHS = Object.keys(LONG);
+/** What is said of the hair, in one word or many and in whatever place: 'long wavy brown hair in a bun', { length: 'bun' }, { length: 0.3 } in metres. */
+export function hairSaid(x: unknown): Record<string, unknown> {
+  const o: Record<string, unknown> = typeof x === 'string' ? {} : x && typeof x === 'object' && !Array.isArray(x) ? { ...x as Record<string, unknown> } : {}, said = [typeof x === 'string' ? x : '', o.length, o.style, o.kind, o.cut, o.type, o.tied].filter(q => typeof q === 'string').join(' ').toLowerCase(), has = (r: RegExp): boolean => r.test(said);
+  // Centimetres; what is less than one of them is metres.
+  for (const k of ['length', 'sides', 'back', 'fringe', 'top']) if (typeof o[k] === 'number' && (o[k] as number) > 0 && (o[k] as number) < 1) o[k] = (o[k] as number) * 100; if (o.length === undefined && typeof o.top === 'number') o.length = o.top;
+  const tied = has(/half.?(up|down|tied)/) ? 'half' : has(/top.?knot|man.?bun/) ? 'topknot' : has(/pony/) ? 'ponytail' : has(/pig.?tail|bunches/) ? 'pigtails' : has(/\bbuns?\b|chignon|up.?do|pinned|french twist|(^|\s)up\b|\bknot\b/) ? 'bun' : has(/plaits|braids/) ? 'plaits' : has(/plait|braid/) ? 'plait' : has(/tied|pulled back/) ? 'ponytail' : null; if (tied) o.tied = tied;
+  if (typeof o.length !== 'number') {
+    const long = has(/bald|shaved|hairless/) ? 'bald' : has(/buzz|crew|crop|shaven|very short/) ? 'cropped' : has(/shoulder|\bbob\b|\blob\b|chin.?length/) ? 'shoulder' : has(/waist|hip.?length|very long|knee/) ? 'waist' : has(/\blong\b/) ? 'long' : has(/medium|mid.?length|collar/) ? 'medium' : has(/short|pixie|cropped/) ? 'short' : null;
+    // What is tied up is long enough for it, whatever was said.
+    if (tied && (long === null || long === 'short' || long === 'cropped' || long === 'medium')) o.length = tied === 'half' ? 'shoulder' : 'long'; else if (long && LENGTHS.includes(long)) o.length = long; else if (long === 'waist') o.length = 70; else if (typeof x === 'string' || (typeof o.length === 'string' && !LENGTHS.includes(o.length as string) && said.trim())) { if (typeof o.length !== 'string' || /\s|curl|wav|straight|messy|afro/.test(o.length)) delete o.length; }
+  }
+  if (o.color === undefined && o.colour === undefined) { const c = /\b(blond|blonde|golden|brown|chestnut|brunette|black|red|ginger|auburn|grey|gray|white|silver|sandy|fair|dark|copper|strawberry blonde|light brown|dark brown|dark blonde)\b/.exec(said); if (c && typeof (x as string) === 'string') o.color = (/\b(light brown|dark brown|dark blonde|strawberry blonde)\b/.exec(said) ?? c)[1]; }
+  if (o.curl === undefined && has(/curl|afro|coil|ringlet|perm/)) o.curl = has(/afro|coil|tight/) ? 1 : 0.7; if (o.wave === undefined && has(/wav/)) o.wave = 0.6; if (o.wave === undefined && has(/straight|sleek/)) o.wave = 0.03; if (o.messy === undefined && has(/mess|tousl|wild|unkempt|wind/)) o.messy = 0.8; if (o.fringe === undefined && has(/fringe|bangs/)) o.fringe = 6; if (o.volume === undefined && has(/thick|full|big|volum/)) o.volume = 0.75; return o;
+}
 /** What the same word means on a woman: her short hair covers the ears. */
 const HERS: Record<string, [number, number, number]> = { cropped: [3.6, 1.8, 1.8], short: [9.5, 7.5, 5], medium: [23, 21, 19] };
 export const lengthOf = (word: string, woman = 0): [number, number, number] | null => { const l = (woman > 0.5 ? HERS[word] : undefined) ?? LONG[word]; return l ? l.map(v => v * 10) as [number, number, number] : null; };
