@@ -60,7 +60,7 @@ export function hueOf(text: string): THREE.Color | undefined {
   const known = CLOTH[words.join(' ')] ?? (words.length < 3 && words.some(w => w in CLOTH) && !words.some(w => /^(dark|light|pale|deep)$/.test(w)) ? CLOTH[words.find(w => w in CLOTH)!] : undefined); if (known) return new THREE.Color(known); const own = words.join(''); if (!(words[words.length - 1] in SHADES) && own in THREE.Color.NAMES) return new THREE.Color(own); return shaded(words.filter(w => !/^(dark|deep|light|pale|and|with|the|very)$/.test(w)).map(named).filter((w): w is string => !!w), words.some(w => w === 'pale' || w === 'light'), words.some(w => w === 'dark' || w === 'deep'));
 }
 export const GLASS = new Set(['glass', 'crystal', 'lens', 'perspex', 'plexiglass']);
-export type StuffSpec = string | THREE.Material | { material?: string; color?: string | number; colour?: string | number; wear?: number; finish?: string; rough?: number };
+export type StuffSpec = string | THREE.Material | { material?: string; color?: string | number; colour?: string | number; wear?: number; finish?: string; rough?: number; /** It gives light of itself: in its own colour (true), in one that is said, or so strongly. */ lit?: unknown };
 export interface Stuff { key: string; material: THREE.Material; /** The tint its vertices carry when nothing else is said. */ color: THREE.Color; turned: boolean; glass: boolean; name: string }
 
 /** What was asked for, put together from the words: "worn dark green enamel" is a kind, a colour and an age. */
@@ -169,7 +169,14 @@ void armLook(vec3 p, float e, float px, inout ArmK k) { ${KINDS.map((_, i) => `$
 const once = new Map<string, THREE.Material>();
 let count = 0;
 /** The material for a kind of stuff; asked for twice, the same one. */
+/** What glows of itself: a neon tube, a shade with its lamp on, the slit of a stove. Its own colour, or the one that is said with it. */
+export function shining(where: string, given: unknown): { color: THREE.Color; power: number } | null {
+  if (!given || typeof given !== 'object' || (given as { isMaterial?: boolean }).isMaterial) return null; const o = given as { lit?: unknown; color?: unknown; colour?: unknown; material?: unknown }, l = o.lit; if (l === undefined || l === null || l === false || l === 0 || (typeof l === 'string' && /^(none|off|no|false)$/i.test(l.trim()))) return null;
+  const said = typeof l === 'string' && !/^(true|on|yes|lit|warm|glow|glowing|bright|soft)$/i.test(l.trim()) ? l : l && typeof l === 'object' ? (l as { color?: unknown }).color : undefined, own = said ?? o.color ?? o.colour, word = own === undefined && typeof o.material === 'string' ? read(where, o.material, 'plain').color : undefined, power = typeof l === 'number' ? l : l && typeof l === 'object' && typeof (l as { power?: unknown }).power === 'number' ? (l as { power: number }).power : 1.8;
+  return { color: own !== undefined ? colour(where, own as string, '#ffd9a0') : word ?? new THREE.Color('#ffd9a0'), power: clampN(power, 0.1, 8) };
+}
 export function stuffs(where: string, given: StuffSpec | undefined, d: string, seed: number, dirt?: { amount: number; to: number }, age?: number, shade = 1): Stuff {
+  const light = shining(where, given); if (light) { const g = glow(light.color, light.power); return { key: g.name, material: g, color: new THREE.Color(1, 1, 1), turned: false, glass: false, name: 'light' }; }
   const q = read(where, given, d); if (q.name === 'glass') { const g = glass(q.color ?? new THREE.Color('#ffffff'), q.frost); return { key: g.name, material: g, color: new THREE.Color(1, 1, 1), turned: false, glass: true, name: 'glass' }; }
   const L = LOOKS[q.name], wear = clampN(q.wear ?? (age !== undefined ? age * (L.wear !== undefined && L.wear < 0.2 ? 0.6 : 1) : L.wear ?? 0.28), 0, 1), rough = clampN(L.rough * q.gloss, 0.03, 1), color = q.color ?? new THREE.Color(L.color), key = [q.name, rough.toFixed(3), wear.toFixed(2), dirt ? `${dirt.amount.toFixed(2)}-${dirt.to.toFixed(2)}` : '', q.under ? q.under.getHexString() : '', shade < 1 ? shade.toFixed(2) : ''].join('|'), had = once.get(key); if (had) return { key, material: had, color, turned: L.kind === 2, glass: false, name: q.name };
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: rough, metalness: L.metal ?? (L.kind === 2 ? 1 : 0), clearcoat: L.coat ? clampN(L.coat / Math.max(0.6, q.gloss), 0, 1) : 1e-4, clearcoatRoughness: clampN((L.coatRough ?? 0.1) * q.gloss, 0.02, 1), ...(L.sheen ? { sheen: L.sheen, sheenRoughness: 0.6, sheenColor: color.clone().lerp(new THREE.Color('#ffffff'), 0.4) } : {}), ...(L.spec !== undefined ? { specularIntensity: L.spec } : {}), ...(shade < 1 ? { envMapIntensity: shade } : {}) });
