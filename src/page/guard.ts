@@ -114,13 +114,15 @@ function guardSpace(owner: string, space: Record<string, unknown>): unknown {
   });
   made.set(space, p); return p;
 }
+/** A name the kit does not have, taken out of it in a program's first line with the others and perhaps never used: the answer comes when it is. */
+const absent = (e: Error): unknown => { const say = (): never => { throw e; }; return new Proxy(function () { /* nothing */ }, { get: (t, p, r) => (typeof p !== 'string' || PASS.has(p) ? Reflect.get(t, p, r) : say()), set: say, apply: say, construct: say, has: () => false }); };
 /** The kit as a program sees it. */
 export function guardKit<T extends object>(kit: T): T {
   return new Proxy(kit, {
     get(t, prop) {
       // The kit's own methods are bound to it, so the kit itself is always the receiver.
       if (typeof prop !== 'string' || PASS.has(prop)) return Reflect.get(t, prop, t);
-      if (!(prop in t)) throw unknown('', prop, t);
+      if (!(prop in t)) return absent(unknown('', prop, t));
       const v = Reflect.get(t, prop, t);
       if (typeof v === 'function') return guardFunction(prop, v as (...a: unknown[]) => unknown);
       return isSpace(v, prop) ? guardSpace(prop, v) : v;

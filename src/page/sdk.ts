@@ -33,7 +33,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE } from './marks.ts';
+import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID } from './marks.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
@@ -546,7 +546,7 @@ export class Kit {
   private natureInstance: Nature | null = null;
   private get nature(): Nature {
     void this.geo;   // an export must carry the geometry helpers too
-    return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
+    return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), forget: m => { this.ids.delete(m.name); this.fixed.delete(m); m.removeFromParent(); }, camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
       subject: () => { const s = this.shots.find(q => q.subject); return s ? subjectOf(this.arm, s) : []; }, outdoor: () => { if (!this.outdoor) { mended('land: no light was asked for; look.outdoor() is used'); this.look.outdoor(); } return this.outdoor!; }, note: t => { this.arm.notes.push(t); } }));
   }
   land = (spec: LandSpec = {}): Land => this.nature.land(spec);
@@ -980,6 +980,9 @@ export class Kit {
 
   /** A photograph of something: the viewer stands at +Z, the way everything in a scene is laid out for, and the camera is held where a
    * photographer would hold it. `of` may be anything a program has in its hands: what a call returned, an id, a place, a list, or nothing. */
+  private photoOf: THREE.Object3D[] = [];
+  /** What the photograph is of; without one, what is described or made in the scene. */
+  photographed(): THREE.Object3D[] { return this.photoOf.length ? this.photoOf : this.described(); }
   photo = (name: string | PhotoOptions = 'hero', given: PhotoOptions = {}): THREE.PerspectiveCamera => {
     if (typeof name === 'object' && name) { given = name; name = 'hero'; } const w = `photo "${name}"`, o = { ...(given && typeof given === 'object' ? given : {}) } as PhotoOptions & Record<string, unknown>, main = this.arm.scene.children.length ? this.described() : [];
     const near = (p: number[]): THREE.Object3D | null => { let best: THREE.Object3D | null = null, d = Infinity; const at = new THREE.Vector3(p[0], p[1], p[2] ?? 0); for (const m of main.length ? main : [...this.arm.assemblies.keys()].filter((x): x is THREE.Object3D => x instanceof THREE.Object3D)) { const x = new THREE.Box3().setFromObject(m).distanceToPoint(at); if (x < d) { d = x; best = m; } } return best; };
@@ -987,6 +990,7 @@ export class Kit {
     if (all.length > list.length) mended(`${w}: of is what a call returned, or its id; ${all.length - list.length} of what was given is none of these, so ${list.length ? 'the rest is' : main.length ? `${main.map(m => m.name).slice(0, 3).join(' and ')} is` : 'the whole scene is'} its subject`);
     const living = list.filter(o => o.userData.armatureDescribed === 'subject'), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(list)] : main, view = o.height ?? 'eye', shape = this.arm.shape, ahead = subject.length === 1 && !LIVES.has(subject[0]) ? subject[0].userData.armatureFacing as number | undefined : undefined, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : ahead !== undefined && Math.abs(ahead) < 18 && !this.brought ? 35 : 0,   // a car or a chest met head on is a flat front: walked round a little, unless it was turned already
       height: View = typeof view === 'number' && Number.isFinite(view) ? Math.max(-20, Math.min(85, view)) : oneOf(w, 'height', String(view), ['eye', 'low', 'high', 'above'] as const);
+    if (name === 'hero' || !this.photoOf.length) this.photoOf = subject;
     // A street and a room were given their view when they were made. A picture of the place, or of a chair in it, is that view; of somebody in the
     // room, it is taken from there with a few steps towards them: a camera put anywhere else stands behind a wall.
     const view0 = this.brought; if (view0 && (!living.length || view0.by === 'room') && !(view0.by === 'street' && subject.some(x => x.userData.armatureDescribed === 'subject' && !/^[a-z0-9-]*-(a|b)\d+$/.test(x.name) && list.length))) {
@@ -1010,7 +1014,12 @@ export class Kit {
   /** A program that described something and forgot the photograph gets the one it would have asked for. */
   photoIfNone(): void { const land = this.arm.scene.getObjectByName('land'); if (this.described().length || (land && COUNTRY.has(land))) { this.photo(); mended('there was no photo(); one is taken of what is described'); } }
   /** What the program described (an animal, a person, a building): what a picture is of when nobody says. */
-  private described(): THREE.Object3D[] { const out: THREE.Object3D[] = []; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'subject') out.push(o); }); if (!out.length) this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'setting') out.push(o); }); return out; }
+  private described(): THREE.Object3D[] {
+    const out: THREE.Object3D[] = []; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'subject') out.push(o); }); if (out.length) return out;
+    // What the program put together itself stands in what was described round it, and is what the picture is of; not its ground, nor what grows there.
+    const own = this.arm.scene.children.filter(o => { let mesh = false, laid = false; o.traverse(m => { if ((m as THREE.Mesh).isMesh) { mesh = true; laid ||= isBackdropMesh(m as THREE.Mesh) || COUNTRY.has(m) || GROWN.has(m) || STREWN.has(m) || LAID.has(m); } }); return mesh && !laid && !o.userData.armatureDescribed && this.ids.has(o.name); }).map(o => ({ o, s: new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()) })).filter(q => q.s.y > 0.06 * Math.max(q.s.x, q.s.z)).map(q => q.o);
+    if (own.length) return own; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'setting') out.push(o); }); return out;
+  }
 
   /** Lights placed around a shot's subject relative to its camera; the fill is set by measuring the
    * key-to-fill ratio, and exposure is solved after. */

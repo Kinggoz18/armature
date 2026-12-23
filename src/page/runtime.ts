@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
+import { pictured } from './pictured.ts';
 import './tone.ts';
 import { Arm, PROFILES } from './arm.ts';
 import { freezeState, type Frozen } from './sdk.ts';
@@ -453,6 +454,8 @@ const api = {
     const mid = [0, 1, 2].map(k => at.map(i => d[i + k]).sort((a, b) => a - b)[at.length >> 1]), off = at.filter(i => [0, 1, 2].some(k => Math.abs(d[i + k] - mid[k]) > 24)).length / at.length;
     return off > 0.3 ? null : `#${mid.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
   },
+  /** What is where in the delivered picture, in words (pictured.ts). */
+  pictured(shape: number) { const s = need(); return pictured(s.arm, s.passes, s.idOf, s.arm.usedKit()?.photographed() ?? [], shape); },
   /** Pixel count and pixel centroid per object from one camera; instances keyed name#i. */
   coverage(camera: string | undefined, size: number) {
     const s = need(), ids = s.passes.ids(s.arm.scene, cam(camera), s.idOf, size);

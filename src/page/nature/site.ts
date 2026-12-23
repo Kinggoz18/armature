@@ -27,6 +27,7 @@ export interface LandSpec { relief?: ReliefKind | ReliefSpec; cover?: CoverKind 
 export interface Lent {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; seed: number;
   /** A part of the scene, under a name of its own, and several as one. */ part(id: string, g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh; assembly(id: string, parts: THREE.Object3D[]): THREE.Group;
+  /** Takes a part out of the scene again, and its name with it. */ forget(m: THREE.Mesh): void;
   camera(): THREE.PerspectiveCamera | null; /** What the picture is of. */ subject(): THREE.Object3D[]; outdoor(): Outdoor; note(t: string): void;
 }
 export interface Land { /** The height of the ground. */ at(x: number, z: number): number; /** The height of the water, if there is any. */ water: number | null; mesh: THREE.Mesh }
@@ -45,12 +46,20 @@ export class Nature implements Stage {
   get stone(): [RGB, RGB] { return this.rockTones(); }
   private rocky = false;
 
+  private standing: Land | null = null;
   land(given: LandSpec): Land {
-    const w = 'land', spec = given && typeof given === 'object' ? given : {}; known(w, spec, ['relief', 'cover', 'rock', 'bands', 'path', 'water', 'far', 'clear', 'seed']); this.spec = spec; const seed = held('land seed', spec.seed, 0, 1e6, this.lent.seed);
+    const w = 'land'; let spec = given && typeof given === 'object' ? given : {};
+    // There is one land: a second call adds what the first left open, and what the first said stands (two lands in one place were two skins through each other).
+    if (this.mesh && this.standing) {
+      const had = this.spec as Record<string, unknown>, more = Object.entries(spec).filter(([k, v]) => v !== undefined && had[k] === undefined && k !== 'relief' && k !== 'seed');
+      mended(`land() was called again: there is one land, and ${more.length ? `${more.map(([k]) => k).join(', ')} of the second call ${more.length > 1 ? 'are' : 'is'} added to it` : 'it stays as the first call said'}`);
+      if (!more.length || this.grown) return this.standing; spec = { ...this.spec, ...Object.fromEntries(more) }; this.lent.forget(this.mesh);
+    }
+    known(w, spec, ['relief', 'cover', 'rock', 'bands', 'path', 'water', 'far', 'clear', 'seed']); this.spec = spec; const seed = held('land seed', spec.seed, 0, 1e6, this.lent.seed);
     this.ground = new Ground({ relief: spec.relief, water: spec.water, path: spec.path, clear: spec.clear, far: spec.far as FarSpec | undefined }, seed);
     const list = (Array.isArray(spec.cover) ? spec.cover : [spec.cover]).slice(0, 2); this.covers = [coverOf('land cover', list[0], 'grass'), list[1] === undefined ? null : coverOf('land cover[1]', list[1], 'earth')]; const l = lumpsOf(this.covers[0].kind); this.ground.lumps = { high: l[0], wide: l[1] };
     this.mesh = this.lent.part('land', stamp(groundMesh((x, z) => this.ground.height(x, z), { at: [0, 3, 12], way: [0, -1], up: -0.1, tan: 0.4, wide: 2 }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, seed), new THREE.MeshStandardMaterial({ color: new THREE.Color(...this.covers[0].tints[0]), roughness: 1 })); LAID.add(this.mesh); COUNTRY.set(this.mesh, (x, z) => this.ground.height(x, z));
-    return { at: (x, z) => { const y = this.ground.height(x, z); if (!this.grown && Number.isFinite(y) && this.asked.length < 80 && !this.asked.some(q => q.x === x && q.z === z)) this.asked.push({ x, z, y }); return y; }, water: this.ground.water?.level ?? null, mesh: this.mesh };
+    return this.standing = { at: (x, z) => { const y = this.ground.height(x, z); if (!this.grown && Number.isFinite(y) && this.asked.length < 80 && !this.asked.some(q => q.x === x && q.z === z)) this.asked.push({ x, z, y }); return y; }, water: this.ground.water?.level ?? null, mesh: this.mesh };
   }
 
   /** Trees and bushes: one or a few where they are said to be, built at once; a wood of them noted, and made when the camera is known. */
