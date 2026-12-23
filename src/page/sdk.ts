@@ -23,6 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
+import { human, type HumanSpec } from './people/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -488,6 +489,19 @@ export class Kit {
     const parts = made.pieces.map(p => { const g = p.geometry.applyMatrix4(turn); return this.part(`${normalId(id)}-${p.name}`, g, of(p), { fixed: true, finish: false }); }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     return Object.assign(group, { places });
+  };
+  /** A person from a description: build, pose, face, hair and clothes (people/human.ts). One assembly, with the places on it that other
+   * things can be put. What is given to hold is moved into the hand, its grip where its own nothing is and its length along its own y. */
+  human = (id: string, spec: HumanSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    const real = globalThis as { __armatureRealNow?: () => number; __armatureSays?: (text: string) => void }, made = human(String(id), spec && typeof spec === 'object' ? spec : {}, { seed: this.arm.seed, ...(real.__armatureSays ? { clock: real.__armatureRealNow, log: real.__armatureSays } : {}) }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(Number(spec?.facing) || 0)).setPosition(at[0], at[1], at[2] ?? 0), places: Record<string, [number, number, number]> = {};
+    const parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(turn), p.material, { fixed: true, finish: false }));
+    for (const p of parts) this.arm.allow.detached(p.name, 'worn on the body');
+    for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
+    for (const q of made.grips) {
+      const it = q.thing as THREE.Object3D & THREE.BufferGeometry, o = it?.isBufferGeometry ? this.part(`${normalId(id)}-held-${q.side}`, it, mat.pbr({ color: 0x8a7a66, roughness: 0.6 })) : it?.isObject3D ? it : null; if (!o) { mended(`human "${id}": hold.${q.side} takes a part, an assembly or a geometry; nothing is held`); continue; }
+      const [x, y, z] = q.turn.map(v => new THREE.Vector3(...v)), m = turn.clone().multiply(new THREE.Matrix4().makeBasis(x, y, z).setPosition(...q.at)); o.updateWorldMatrix(true, false); if (o.parent) m.premultiply(o.parent.matrixWorld.clone().invert()); m.decompose(o.position, o.quaternion, new THREE.Vector3()); o.updateMatrixWorld(true); this.arm.allow.detached(o.name, 'held in the hand');
+    }
+    return Object.assign(this.assembly(id, parts), { places });
   };
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
