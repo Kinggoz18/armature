@@ -52,7 +52,7 @@ import { soak } from './wet.ts';
 import { FLIES } from './apart.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { ROUND, WIND, calm, cloudsGo, setMoment, windOf } from './wind.ts';
-import { weatherOf, makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
+import { weatherOf, makeOutdoor, showInSky, showsOf, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
 const fail = (msg: string): never => { throw new Error(msg); };
@@ -964,7 +964,16 @@ export class Kit {
     const has = (...k: string[]) => k.some(n => this.kinds.has(n)), out = has('land', 'trees', 'rocks', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'body', 'bird', 'insect');
     if (has('fish') && !out) this.look.underwater(); else if (out) this.look.outdoor(); else this.look.studio(); mended(`nothing was said of the light: ${has('fish') && !out ? 'look.underwater()' : out ? 'look.outdoor()' : 'look.studio()'} is used`);
   }
-  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.roomSaid(); this.lightIfNone(); if (this.describes()) this.comeAboard(); this.openWater(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) { this.placed?.hills(q => { this.natureInstance!.hill(q); }); this.placed?.bridges(b => { this.natureInstance!.cross(b); }); } this.toGround(); this.bedIn(); if (!this.shots.some(q => !q.solved)) this.placed?.beyond(); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.caught(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
+  /** What was asked of the daylight, for when more is heard of the sky afterwards. */
+  private outdoorSaid: OutdoorOptions = {};
+  /** What the picture tells of the sky is to be seen in it: "an igloo under the northern lights", "a full moon over the rooftops", with the hour and the weather it needs. */
+  private skySaid(): void {
+    const o = this.outdoor; if (!o || o.shows || o.sea || !this.said.length) return; const text = this.said.join(' . '), shows = showsOf(text); if (!shows) return; const dark = (q: Outdoor): boolean => q.time === 'night' || q.time === 'dusk', needs: OutdoorOptions = {};
+    if ((shows.aurora || shows.milky || shows.meteors || (shows.moon && /\b(night|midnight|dark|evening)\b/i.test(text))) && !dark(o)) needs.time = 'night'; if (shows.rainbow) { if (dark(o)) needs.time = 'day'; if (Math.abs(((o.azimuth + 540) % 360) - 180) > 50 || o.elevation > 36) needs.sun = { azimuth: -18, elevation: 22 }; if (o.clouds > 0.75) needs.clouds = 0.55; } if (shows.bolts && o.weather !== 'storm') needs.weather = 'storm';
+    if (Object.keys(needs).length) { const next = makeOutdoor(this.arm, { ...this.outdoorSaid, ...needs }, fail); if (o.wide) next.wide = o.wide; this.outdoor = next; } showInSky(this.arm, this.outdoor!, shows);
+    const names = [shows.aurora && 'northern lights', shows.milky && 'the Milky Way', shows.rainbow && 'a rainbow', shows.bolts && 'lightning', shows.meteors && 'shooting stars', shows.moon && 'the moon'].filter(Boolean).join(' and '); mended(`look.outdoor: the picture tells of ${names}; it is seen in the sky${needs.time || needs.weather || needs.sun ? `, and the light is of that hour and weather (${[needs.time, needs.weather, needs.sun && 'the sun behind the viewer'].filter(Boolean).join(', ')})` : ''} (sky: 'aurora' | 'milky way' | 'rainbow' | 'lightning' | 'shooting stars', moon: 'full' say it in the call)`);
+  }
+  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.roomSaid(); this.lightIfNone(); this.skySaid(); if (this.describes()) this.comeAboard(); this.openWater(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) { this.placed?.hills(q => { this.natureInstance!.hill(q); }); this.placed?.bridges(b => { this.natureInstance!.cross(b); }); } this.toGround(); this.bedIn(); if (!this.shots.some(q => !q.solved)) this.placed?.beyond(); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.caught(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
   /** Out of doors everything stands on what is under it: a piece that was given a height with nothing there to bear it (a model gives how high a seat is where its feet are asked for) comes down with what is on
    * it, before anybody takes their place; a rock in the place of a bench or a vehicle goes aside; puddles in a street are the street's own. */
   private toGround(): void {
@@ -1752,7 +1761,7 @@ export class Kit {
       if (opts && typeof opts === 'object') { const g = opts.ground as { kind?: unknown; water?: unknown } | string | undefined, kind = String((typeof g === 'object' && g ? g.kind : g) ?? ''), wet = /^(water|lake|pond|river|stream|sea|ocean|canal|shallows|flood|puddles|marsh|swamp)$/i.test(kind), w = (opts as { water?: unknown }).water ?? (typeof g === 'object' && g ? g.water : undefined) ?? (wet ? { kind: /^water$/i.test(kind) ? 'lake' : kind.toLowerCase() } : undefined); if (w && w !== true) { this.wetness = w as LandSpec['water']; const { water: _w, ...rest } = opts as Record<string, unknown>; void _w; if (wet) delete rest.ground; opts = rest as typeof opts; } this.groundKind = typeof opts.ground === 'string' ? opts.ground : opts.ground?.kind ?? null; }
       if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {}; opts = this.wetIn(opts) as typeof opts;
       this.darken();
-      const { ground, wind: wind0, ...rest } = opts, wind = wind0 ?? (weatherOf(rest.weather) === 'storm' ? 0.5 : undefined), power = windOf(wind); this.windSaid = power === null ? null : { power, from: typeof (wind as { from?: unknown } | undefined)?.from === 'number' ? (wind as { from: number }).from : null }; calm(); this.outdoor = makeOutdoor(this.arm, rest, fail);
+      const { ground, wind: wind0, ...rest } = opts, wind = wind0 ?? (weatherOf(rest.weather) === 'storm' ? 0.5 : undefined), power = windOf(wind); this.windSaid = power === null ? null : { power, from: typeof (wind as { from?: unknown } | undefined)?.from === 'number' ? (wind as { from: number }).from : null }; calm(); this.outdoorSaid = rest; this.outdoor = makeOutdoor(this.arm, rest, fail);
       // A ground nobody has heard of ("meadow", "tarmac", "heather") is the nearest there is, and not the end of the program.
       const under = ground ?? this.pavedAs ?? undefined; if (under !== undefined) this.look.outdoorGround(under);
       fitOutdoor(this.arm, this.outdoor);
