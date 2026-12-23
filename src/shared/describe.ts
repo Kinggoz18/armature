@@ -44,6 +44,22 @@ Frogs, toads: legs: { hind: 'folded', feet: 'webbed' } (discs: one that climbs),
 Snails: torso: { shape: 'foot' }, shell: { kind: 'spiral', color } (none: a slug), real: { length, shell }; a shell alone: torso: 'none', kind: spiral tower flat fan (a scallop's) clam cone.
 b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. made: 'bronze' is a statue, 'plush' a toy.` },
 
+  characters: { about: 'monsters, robots, ghosts and creatures that stand and act like people; a face, arms and legs on anything (a teapot, a star, a book)', calls: [], text: `CHARACTERS: creatures that stand and act like people, a ghost, a star, and anything at all with a face. A real person is human().
+UPRIGHT, with arms and hands: body(id, spec) with arms (arms: true is enough), its height to the top of its head, and no length:
+  const t = body('creature', {
+    real: { height: 1.7, weight: 110 },   // the weight makes it slim or heavy: at this height 55 is thin, 75 usual, 110 stout, 170 a heap
+    pose: 'stand',   // stand walk run crouch kneel leap sit (on: a stool made before, or on the ground)
+    arms: { right: 'wave', left: { to: 'hip' } },   // down forward up out across wave menace; to: hip chest belly chin mouth eyes head knee behind, or a thing, or [x, y, z]; { reach: 'forward', bend: 60 }
+    hold: { right: mug },   // something made before it; what is large it takes in both hands
+    head: { muzzle: 0.3, snout: 0.9, look: 'viewer' }, eyes: { count: 2, color: '#c8a040' },   // one, three, as many as it has
+    legs: { feet: 'claws' }, coat: 'bare', color: '#6b7a4a' });   // feet: none said: bare ones; claws, cloven, paws. ears, horns, tusks, beard, mane, tail, paint, pattern, wings, glow: as for any body()
+A SHAPE WITH A FACE: body(id, { torso: { shape: 'egg' }, real: { height: 0.5 }, color: '#e8c050', face: 'smile' })
+shape: ball egg pear drop (its point up) taper (its point down) box can star heart cloud sheet (a cloth over somebody); wide, deep: shares of its height; leaves: '#3f8f2e' on top; paint: { belly, back, top, tip }; clear: 0.4 lets light through; glow: true.
+A FACE ON ANYTHING: the same members in thing(id, { parts: [...], face: 'grin', arms, legs, cape }): the shape is your own, a pot, a book, a robot. Its front is the side that facing turns to the viewer.
+face: a word: calm smile grin laughing sad angry grumpy stern determined scared surprised worried sleepy asleep shy proud thoughtful; or { expression: 'smile', eyes: { count, size, color } or 'dots', mouth: 'laugh' (smile flat frown round wavy teeth), brows: 'none', cheeks: '#f08080', nose: 'long', look: 'left', at: [0, 0.3], size: 1 } (at: from the middle, -1 to 1).
+arms: true, or told as above, with hands: 'white gloves', color, length; legs: true, or { length, color, shoes: 'red' }: it is lifted onto them. pose: 'walk' run jump. hold: { right: spoon }. cape: 'red'.
+b.places.mouth .eyes ['right-hand'] ['left-foot'] and .top or ['head-top'] are [x, y, z].` },
+
   people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
 AT WORK: what somebody does goes in doing, not in arms. Make what it is done to first:
   human('gardener', { doing: { what: 'dig', with: 'spade', at: [0.6, 0, 0.8] } })
