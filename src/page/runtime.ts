@@ -1,5 +1,6 @@
 // Page runtime: loads one program into a fresh scene and answers the host's calls.
 // Exposed as window.__armature; every return value is plain data.
+import { thinAs, type Thinned } from './thin.ts';
 import * as THREE from 'three';
 import { mended, onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
@@ -324,8 +325,9 @@ const api = {
   renderAt(t: number) { const s = need(), kit = s.arm.usedKit(); if (kit) kit.motion.renderAt(t); s.last = undefined; return { t, duration: kit ? kit.motion.duration() : 0, moves: !!kit && kit.motion.motions.length > 0 }; },
   /** Fingerprints of the scene at the given times, sampled in the given order (the host compares
    * them with the measured page's, taken in another order, in a page of its own). */
-  motionFingerprints(times: number[]) {
-    const s = need(), kit = s.arm.usedKit(); if (!kit) return [];
+  /** `thinned`: what the first page drew only as fine as its picture shows it is as fine here, or every such mesh would seem to have changed. */
+  async motionFingerprints(times: number[], thinned: Thinned[] = []) {
+    const s = need(), kit = s.arm.usedKit(); if (!kit) return []; if (thinned.length) await thinAs(s.arm.scene, thinned);
     const cams = [...s.arm.cameras.values()].map(e => e.camera);
     const out = times.map(t => { kit.motion.renderAt(t); return { t, parts: fingerprint(s.arm.scene, cams).parts }; });
     kit.motion.renderAt(0); return out;
