@@ -5,14 +5,14 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 import { stamp } from '../geo/check.ts';
 import { mended } from '../mend.ts';
-import { COUNTRY, LAID, HORIZON, GROWN, SCATTER, STREWN, WATER } from '../marks.ts';
+import { COUNTRY, LAID, HORIZON, GROWN, SCATTER, SOFT, STREWN, WATER } from '../marks.ts';
 import { isBackdropMesh } from '../sense.ts';
 import { skyColours, type Outdoor } from '../outdoor.ts';
 import { paintedSky } from './sky.ts';
 import { clamp, held, known, lerp, lin, seeded, mixed, smooth, times, type RGB, type V2, type V3 } from './tools.ts';
 import { Ground, groundMesh, type Eye, type FarKind, type FarSpec, type PathSpec, type ReliefKind, type ReliefSpec, type WaterKind, type WaterSpec } from './ground.ts';
 import { coverOf, lumpsOf, type Cover, type CoverKind, type CoverSpec } from './covers.ts';
-import { groundMaterial, newAir, type Air } from './shade.ts';
+import { barkMaterial, groundMaterial, leafMaterial, newAir, plainMaterial, thinMaterial, type Air } from './shade.ts';
 import { Things, Taken } from './things.ts';
 import { bed } from './bed.ts';
 import type { Stage } from './place.ts';
@@ -20,6 +20,8 @@ import { waters } from './water.ts';
 import { kindOf, lone, wood, type Dress, type TreesSpec } from './grove.ts';
 import { growPlant, plantKind, type PlantsSpec } from './plants.ts';
 import { climb, plantSkin, plot } from './plot.ts';
+import { bough, trunkOf, type Bough, type BranchSpec } from './bough.ts';
+import { veinsOf } from './veins.ts';
 import { lonely, rockKind, rockSkin, strewn, type RocksSpec } from './rocks.ts';
 
 export interface LandSpec { relief?: ReliefKind | ReliefSpec; cover?: CoverKind | CoverSpec | (CoverKind | CoverSpec)[]; rock?: string | string[]; bands?: number; path?: PathSpec | V2[] | false; water?: WaterKind | WaterSpec | false; far?: FarKind | FarSpec | false; clear?: number; seed?: number }
@@ -37,6 +39,8 @@ const NEAR = 512, FAR = 256;
 interface Stood { group: THREE.Object3D; x: number; z: number; y: number; r: number; trunk: number; low: number }
 /** What a call gives back: the thing itself, to be framed or put in an assembly (a wood set out over the land is only an empty name until the camera is known), and */
 export type Grown = THREE.Group & { /** where each stands. */ at: V3[]; /** Places on it for something else: along boughs, or on top of a rock, and which way the bough goes. */ perches: { at: V3; way: V3 }[] };
+/** A branch, a log or a stump: itself, with places on it, and the top of it at any share of its length. */
+export type Branch = THREE.Group & { places: Record<string, V3>; at(u: number): V3; /** What of it is held up by nothing in the scene. */ hangs: THREE.Object3D[] };
 const took = (l: { geometry: THREE.BufferGeometry }[]): number => l.reduce((n, q) => n + q.geometry.index!.count / 3, 0);
 export class Nature implements Stage {
   clear = 2.5; tall = 1; private skyFor: THREE.Texture | null = null; private readonly noted: { id: string; /** Gives how many triangles it took. */ make: (budget: number, salt: number) => number }[] = []; private lean = false; private stood: Stood[] = []; private canopy: { x: number; z: number; r: number; dark: number }[] = [];
@@ -108,6 +112,24 @@ export class Nature implements Stage {
   private readonly climbers = new Set<THREE.Object3D>();
   /** What was set out in one call is one thing, by the name it was given. */
   private readonly groups = new Map<string, THREE.Group>();
+  private readonly boughs: { id: string; b: Bough }[] = [];
+  /** A branch that carries something, a log that lies, a stump (bough.ts). It is there at once, for others to stand on; the trunk it grows from is made when it is known what is seen of it. */
+  branch(id: string, given: BranchSpec): Branch {
+    const g = this.ground as Ground | undefined, b = bough(id, given, this.lent.seed + 3 + 17 * this.boughs.length, (x, z) => (g ? g.height(x, z) : 0)), size = b.thick(0.5), parts: THREE.Mesh[] = [], add = (name: string, h: { triangles: number; geometry(): THREE.BufferGeometry }, m: () => THREE.Material, light = false): void => { if (!h.triangles) return; const mesh = this.lent.part(`${id}-${name}`, h.geometry(), m()); if (light) { SOFT.add(mesh); GROWN.add(mesh); } parts.push(mesh); };
+    add('wood', b.wood, () => barkMaterial(b.kind.bark, {}, this.air, b.kind.seed % 7)); add('twigs', b.twig, () => barkMaterial('smooth', {}, this.air, 1), true); add('moss', b.soft, () => leafMaterial({ rough: 0.95, through: 0.3, soft: 0.5 }, this.air), true); add('snow', b.snow, () => plainMaterial({ vertexColors: true, roughness: 0.78 }, this.air), true);
+    add('leaves', b.leaves, () => (b.kind.bears === 'needle' ? leafMaterial({ rough: 0.55, through: 0.3, soft: 0.3 }, this.air) : thinMaterial({ veins: veinsOf('leaf', b.kind.seed), through: 0.75, rough: 0.52, relief: 0.012 * b.kind.leafSize }, this.air)), true); add('blossom', b.bloom, () => thinMaterial({ veins: veinsOf('petal', b.kind.seed), through: 0.7, rough: 0.6, relief: 0.0002 }, this.air), true);
+    const group = this.lent.assembly(id, parts), hangs: THREE.Object3D[] = [], stands = b.kindOfIt !== 'branch', places: Record<string, V3> = { top: b.top(0.5), start: b.top(0.05), end: b.top(0.95) }; if (stands && g) { const p = b.top(0.5); this.stood.push({ group, x: p[0], z: p[2], y: g.height(p[0], p[2]), r: 0, trunk: Math.max(size, 0.3), low: 0 }); } else if (!stands) { this.boughs.push({ id, b }); if (b.far.triangles) { const m = this.lent.part(`${id}-far`, b.far.geometry(), barkMaterial(b.kind.bark, {}, this.air, b.kind.seed % 7)); for (const s of [SCATTER, GROWN, STREWN]) s.add(m); hangs.push(m); } hangs.push(group); }
+    return Object.assign(group, { places, at: (u: number) => b.top(Number.isFinite(u) ? u : 0.5), hangs });
+  }
+  /** The trunks of the branches that were said: as much of one as is seen, or a whole tree where that is. */
+  private trunks(c: THREE.PerspectiveCamera): void {
+    c.updateMatrixWorld(true); const eye = this.eyeOf(c), lie = (x: number, z: number) => (this.ground as Ground | undefined)?.height(x, z) ?? 0; for (const { id, b } of this.boughs) {
+      const q = b.root, p = new THREE.Vector3(...q.at).project(c), dx = q.at[0] - eye.at[0], dz = q.at[2] - eye.at[2], deep = dx * eye.way[0] + dz * eye.way[1]; if (q.side === 'none' || (q.side === 'far' && (deep < 0.05 || Math.abs(p.x) > 1.12 || Math.abs(p.y) > 1.3))) continue; const over = eye.at[1] + Math.max(0.1, deep) * Math.tan(Math.asin(clamp(eye.up, -0.99, 0.99)) + Math.atan(eye.tan)) - q.at[1] + 0.6;
+      if (over < 7) { const m = this.put(`${id}-trunk`, trunkOf(b, lie(q.at[0], q.at[2]), Math.max(0.8, over), this.seed).geometry(), barkMaterial(b.kind.bark, {}, this.air, b.kind.seed % 7), false, true); this.group(`${id}-tree`, [m]); continue; }
+      const R = q.trunk, tall = Math.max(9, q.at[1] - lie(q.at[0], q.at[2]) + 7), k = kindOf(`${id}-tree`, { leaf: b.kind.bears === 'bare' ? 'bare' : b.kind.bears, height: tall, trunk: Math.min(2 * R, 0.06 * tall), bare: clamp((q.at[1] + 1.2) / tall, 0.1, 0.8), bark: b.kind.bark, leafShape: b.kind.shape, color: b.kind.leaves.map(v => `#${new THREE.Color(...v).getHexString()}`), at: [q.at[0] - q.way[0] * R * 0.7, q.at[2] - q.way[2] * R * 0.7] }, this.seed + 5), t = lone(k, 0, this.air), at = k.place.spots[0], y = lie(at[0], at[1]);
+      this.group(`${id}-tree`, [this.put(`${id}-tree-wood`, t.tree.wood.geometry().translate(at[0], y, at[1]), t.dress.wood, false, true), ...(t.tree.leaf.triangles ? [this.put(`${id}-tree-leaves`, t.tree.leaf.geometry().translate(at[0], y, at[1]), t.dress.leaf, false, true)] : [])]);
+    }
+  }
   private group(id: string, parts: THREE.Mesh[]): void { if (!parts.length) return; const g = this.groups.get(id); if (!g) this.groups.set(id, this.lent.assembly(id, parts)); else for (const p of parts) if (p.parent !== g) g.add(p); }
   /** What the program put here itself: whole assemblies, and parts that stand alone. */
   private others(): THREE.Object3D[] {
@@ -166,7 +188,7 @@ export class Nature implements Stage {
   }
   /** Everything that was said, made: once, when it is known where the camera is; again if that has changed. */
   grow(): void {
-    const cam = this.lent.camera(); if (!cam || (!this.ground && !this.noted.length)) return; const mark = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.fov].map(v => v.toFixed(3)).join(); if (this.grown === mark) return; this.grown = mark;
+    const cam = this.lent.camera(); if (!cam || (!this.ground && !this.noted.length)) { if (cam && this.boughs.length) this.trunks(cam); return; } const mark = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.fov].map(v => v.toFixed(3)).join(); if (this.grown === mark) return; this.grown = mark;
     // Without land of its own a wood stands on level ground, which the program laid itself.
     if (!this.ground) { this.ground = new Ground({ relief: { kind: 'level', height: 0 } }, this.seed); this.ground.lumps = { high: 0, wide: 1 }; }
     const g = this.ground; let eye = this.eyeOf(cam); const subject = new THREE.Box3(); for (const o of this.about()) subject.expandByObject(o); this.things = new Things(); this.taken = new Taken(); this.canopy = []; for (const o of this.others()) this.things.add(o);
@@ -178,6 +200,7 @@ export class Nature implements Stage {
     if (this.mesh) { const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), eye, { most: this.fineness(), ...(g.kind === 'terraces' ? { rim: (x: number, z: number, cell: number) => g.rim(x, z, cell) } : {}) }), 'terrain', { painted: false }, this.seed); old.dispose(); }
     for (const q of this.stood) { const y = g.height(q.x, q.z); q.group.position.y += y - q.y; q.y = y; q.group.updateMatrixWorld(true); this.taken.add(q.x, q.z, q.trunk); if (q.r) this.canopy.push({ x: q.x, z: q.z, r: q.r, dark: 0.2 }); }
     for (const m of this.made.values()) m.visible = false;
+    this.trunks(cam);
     // What the program itself draws comes first; what grows is fitted into what is left, trees and plants before the grass.
     const free = this.left(), n = this.noted.length, twice = 2 + (g.water ? 1 : 0), dear = free < 330_000; this.lean = dear; let pool = clamp((free * 0.62) / (dear ? twice + 0.7 : twice + 2), 9000, 115_000); this.noted.forEach((q, i) => { const used = q.make(pool / (n - i), 200 + i * 31); pool = Math.max(3000, pool - used); });
     const grass = clamp(((n ? 0.38 : 0.94) * free) / 2.15, 9000, 100_000);

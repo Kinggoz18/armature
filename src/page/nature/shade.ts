@@ -109,6 +109,13 @@ export function leafMaterial(o: { map?: THREE.Texture; cut?: number; rough?: num
   };
   return m;
 }
+/** What is thin and seen from near, a petal or a leaf with a form of its own: each side has its own light, and what falls on the other side comes
+ * through it in the deeper colour of what it has passed. `relief` is how far its veins stand up or lie deep, in metres. */
+export function thinMaterial(o: { veins?: { map: THREE.Texture; bump: THREE.Texture }; through?: number; rough?: number; relief?: number; sheen?: number }, air: Air): THREE.MeshStandardMaterial {
+  const m = own(new THREE.MeshPhysicalMaterial({ color: o.veins ? new THREE.Color(1.15, 1.15, 1.15) : 0xffffff, map: o.veins?.map ?? null, bumpMap: o.veins?.bump ?? null, bumpScale: o.relief ?? 0.0005, roughness: o.rough ?? 0.6, metalness: 0, side: THREE.DoubleSide, vertexColors: true, ...(o.sheen ? { sheen: o.sheen, sheenRoughness: 0.55, sheenColor: new THREE.Color(1, 0.97, 0.92) } : {}) }), 'armature-thin'); m.shadowSide = THREE.DoubleSide;
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gThin: { value: o.through ?? 0.5 } }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS + '\nuniform float gThin;').replace('#include <fog_fragment>', AIR)
+    .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color; { float other = saturate( - dot( geometryNormal, directLight.direction ) ), glow = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 3.0 ); vec3 deep = material.diffuseColor / max( max( material.diffuseColor.r, max( material.diffuseColor.g, material.diffuseColor.b ) ), 0.08 ); reflectedLight.directDiffuse += ( other * 0.85 + glow * 0.35 ) * gThin * deep * directLight.color * BRDF_Lambert( material.diffuseColor ); }`)); }; return m;
+}
 /** Stone: the colour its points have, broken up by the tile of it, sized to the stone (the first of its two picture numbers), and what lies on it from above. */
 export function rockMaterial(o: { top?: { tile: Tile; tint: RGB; other: RGB; amount: number }; wet?: number }, air: Air, seed: number): THREE.MeshStandardMaterial {
   const kinds: Tile[] = ['rock', ...(o.top ? [o.top.tile] : [])], tiles = tilesOf(kinds, seed), m = own(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, vertexColors: true }), 'armature-rock'); m.defines = { ...m.defines, USE_UV: '' };
