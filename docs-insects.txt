@@ -1,6 +1,6 @@
-INSECTS, and spiders: insect(id, spec), not body(). It knows no species: your numbers and colours make it one. Only length is in metres (a bee is 0.015; for a small one put the camera close); every other measure is a share of its length from the front of the head to the end of the hind body. Leave out what this one does not have.
+INSECTS, and spiders: insect(id, spec), not body(). It knows no species: your numbers and colours make it one. Every measure but the facts is a share of its length; for a small one put the camera close. Leave out what this one does not have.
   const i = insect('insect', {
-    length: 0.03,
+    real: { length: 0.03, span: 0.09 },   // FIRST, the facts a book gives: the front of the head to the end of the hind body, and from wing tip to wing tip (a spider: across its legs), in metres
     on: leaf, at: [0, 0.4, 0],        // what it stands on (a part) and where on it: its feet come down there; in the air at is its place
     facing: 50,                       // 0 faces the viewer, 90 a plain side view with the head to the right, -90 to the left
     pose: 'standing',                 // standing walking resting (wings spread flat) feeding flying; pitch: degrees nose up

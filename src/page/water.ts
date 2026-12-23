@@ -3,6 +3,7 @@
 // The scene is drawn once more from below the surface, as a mirror sees it, just before the water itself is drawn; it
 // works the same in the harness's passes and in an exported scene, since both draw through the mesh.
 import * as THREE from 'three';
+import { apart } from './openness.ts';
 
 const SIZE = 768;
 export function mirrorWater(mesh: THREE.Mesh, ripple: number): void {
@@ -42,6 +43,6 @@ vec2 wSlope(vec2 p){ float e = 0.15; return vec2(wN(p + vec2(e, 0.0)) - wN(p - v
     const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, tone = renderer.toneMapping; busy = true; mesh.visible = false; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.NoToneMapping;
     // The harness takes a plain background out while it draws; the water still mirrors it, as it will in a browser.
     const back = scene.background, plain = scene.userData.armaturePlain as THREE.Color | undefined; if (!back && plain) scene.background = plain;
-    try { renderer.setRenderTarget(target); if (renderer.autoClear === false) renderer.clear(); renderer.render(scene, eye); } finally { scene.background = back; mesh.visible = true; renderer.shadowMap.autoUpdate = auto; renderer.toneMapping = tone; renderer.setRenderTarget(was); busy = false; }
+    try { renderer.setRenderTarget(target); if (renderer.autoClear === false) renderer.clear(); apart(() => renderer.render(scene, eye)); } finally { scene.background = back; mesh.visible = true; renderer.shadowMap.autoUpdate = auto; renderer.toneMapping = tone; renderer.setRenderTarget(was); busy = false; }
   };
 }

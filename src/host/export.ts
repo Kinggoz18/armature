@@ -15,7 +15,7 @@ export interface ExportResult { revision: number; dir: string; files: { name: st
 
 /** What src/page/geo/index.ts gives the SDK and the player, for an export whose program never used geo. */
 /** The kit's describing calls by the folder that makes them (src/page). */
-const FAMILIES: Record<string, string[]> = { life: ['body', 'bird', 'fish'], people: ['human'], wings: ['bird', 'fish', 'insect', 'body', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks'], places: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft', 'body'] };
+const FAMILIES: Record<string, string[]> = { life: ['body', 'bird', 'fish'], people: ['human'], wings: ['bird', 'fish', 'insect', 'body', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks', 'branch', 'outdoor'], places: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft', 'body'] };
 const NO_GEO = `export const READY = new Set();
 export function makeGeo() { throw new Error('this export was made without the geometry helpers'); }
 export const provenance = () => undefined, levelsOf = () => [], manifoldUsed = () => false, lighter = () => null;

@@ -70,6 +70,7 @@ Lay gSteep( int i, vec3 p, vec3 N, vec3 dx, vec3 dy ) {
     l.n += vec3( 0.0, f.n.y, f.n.x ) * w.x * z; }
   if ( w.y > 0.02 ) { Face f = gTile( L, s, p.xz + vec2( 11.7, 53.9 ), dx.xz, dy.xz ); l.c += f.c * w.y; l.h += f.h * w.y; l.ao += f.ao * w.y; l.n += vec3( f.n.x, 0.0, f.n.y ) * w.y * z; }
   if ( w.z > 0.02 ) { Face f = gTile( L, s, p.xy, dx.xy, dy.xy ); l.c += f.c * w.z; l.h += f.h * w.z; l.ao += f.ao * w.z; l.n += vec3( f.n.x, f.n.y, 0.0 ) * w.z * z; }
+  float close = 1.0 - smoothstep( 5.0, 16.0, length( vViewPosition ) ); if ( close > 0.0 ) { float k = s * 5.3; bool side = w.x > w.z; Face f = gTile( L, k, side ? p.zy + vec2( 5.7, 9.3 ) : p.xy + vec2( 3.1, 1.9 ), side ? dx.zy : dx.xy, side ? dy.zy : dy.xy ); l.c *= mix( vec3( 1.0 ), clamp( f.c * 1.05, 0.55, 1.5 ), 0.6 * close ); l.n += ( side ? vec3( 0.0, f.n.y, f.n.x ) : vec3( f.n.x, f.n.y, 0.0 ) ) * 0.55 * close * z; l.ao *= mix( 1.0, f.ao, 0.5 * close ); }
   float bend = gN( p.xz * 0.05 ) * 3.0 + gN( p.xz * 0.4 ) * 0.5, y = p.y / gBands.y + bend, b = gN( vec2( y, 3.0 ) ) * 0.6 + gN( vec2( y * 3.3, 9.0 ) ) * 0.4, big = gN( p.xz * 0.09 + p.y * 0.07 );
   vec3 hue = mix( gTint[ i ], gOther[ i ], clamp( mix( big, smoothstep( 0.34, 0.62, b ), gBands.x ), 0.0, 1.0 ) ); l.c *= hue * ( 0.84 + 0.3 * big ); return l;
 }
@@ -108,6 +109,13 @@ export function leafMaterial(o: { map?: THREE.Texture; cut?: number; rough?: num
 	float behind = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 2.0 ) * gThrough.x; vec3 irradiance = ( dotNL + behind * vec3( 1.1, 1.0, 0.55 ) ) * directLight.color;`)).replace('#include <fog_fragment>', AIR);
   };
   return m;
+}
+/** What is thin and seen from near, a petal or a leaf with a form of its own: each side has its own light, and what falls on the other side comes
+ * through it in the deeper colour of what it has passed. `relief` is how far its veins stand up or lie deep, in metres. */
+export function thinMaterial(o: { veins?: { map: THREE.Texture; bump: THREE.Texture }; through?: number; rough?: number; relief?: number; sheen?: number }, air: Air): THREE.MeshStandardMaterial {
+  const m = own(new THREE.MeshPhysicalMaterial({ color: o.veins ? new THREE.Color(1.15, 1.15, 1.15) : 0xffffff, map: o.veins?.map ?? null, bumpMap: o.veins?.bump ?? null, bumpScale: o.relief ?? 0.0005, roughness: o.rough ?? 0.6, metalness: 0, side: THREE.DoubleSide, vertexColors: true, ...(o.sheen ? { sheen: o.sheen, sheenRoughness: 0.55, sheenColor: new THREE.Color(1, 0.97, 0.92) } : {}) }), 'armature-thin'); m.shadowSide = THREE.DoubleSide;
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gThin: { value: o.through ?? 0.5 } }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS + '\nuniform float gThin;').replace('#include <fog_fragment>', AIR)
+    .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color; { float other = saturate( - dot( geometryNormal, directLight.direction ) ), glow = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 3.0 ); vec3 deep = material.diffuseColor / max( max( material.diffuseColor.r, max( material.diffuseColor.g, material.diffuseColor.b ) ), 0.08 ); reflectedLight.directDiffuse += ( other * 0.85 + glow * 0.35 ) * gThin * deep * directLight.color * BRDF_Lambert( material.diffuseColor ); }`)); }; return m;
 }
 /** Stone: the colour its points have, broken up by the tile of it, sized to the stone (the first of its two picture numbers), and what lies on it from above. */
 export function rockMaterial(o: { top?: { tile: Tile; tint: RGB; other: RGB; amount: number }; wet?: number }, air: Air, seed: number): THREE.MeshStandardMaterial {

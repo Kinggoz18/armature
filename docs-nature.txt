@@ -4,8 +4,8 @@ NATURE: land, trees, plants and rocks make a place out to the horizon, round a s
     cover: ['grass', 'stones'],      // one, or two in patches: grass meadow (flowers in it) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock; or { kind: 'meadow', color: ['#667b38', '#8f944c'], height: 0.36, amount: 0.5, flowers: ['#fff', '#f2c832'], dry: 0 }   (amount: of the second one)
     rock: '#8b857b', bands: 0.25,    // steep places: a colour or two, how banded
     path: { wide: 1.5, kind: 'earth' },   // true, or along: [[x, z], ...]
-    water: { kind: 'lake', side: 'behind', from: 9, wide: 90, waves: 0.1, clear: 0.5, color: '#1d4147' },   // lake pond river stream sea fall (with its cliff, pool and stream; height: 13) flood (terraces under water) puddles; waves: 0.6 breaks as surf; ice: true; from: metres from the middle to its edge; side: 'middle' for a pool to look at
-    far: { kind: 'mountains', height: 620, from: 1300, snow: 0.4, forest: 0.3 },   // mountains hills mesas cliffs islands; snow and forest: shares of the height
+    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river stream sea fall (with its cliff, pool and stream; height: 13) flood (terraces under water) puddles; waves: 0.6 breaks as surf; ice: true; from: metres from the middle to its edge; side: 'middle' for a pool to look at
+    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; snow and forest: shares of the height
   });
   trees('wood', {                    // a tree if at is given, else a wood
     leaf: 'broad',                   // broad needle palm bare

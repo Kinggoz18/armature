@@ -14,7 +14,7 @@ after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true 
 type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const source = (body: string) => `import * as THREE from 'three';
 export default async function (arm) {
-  const { building, street, fence, way, stairs, room, seat, table, shelf, bed, lamp, rug, hanging, potted } = arm.sdk, out = {};
+  const { building, street, fence, way, stairs, room, seat, table, shelf, bed, lamp, rug, hanging, potted, vehicle, thing } = arm.sdk, out = {};
   const box = g => { const b = new THREE.Box3().setFromObject(g); return [...b.min.toArray(), ...b.max.toArray()]; };
   const triangles = g => { let t = 0; g.traverse(o => { if (o.isMesh) t += o.geometry.index.count / 3; }); return t; };
   const sum = g => { let s = 0; g.traverse(o => { if (o.isMesh) { const p = o.geometry.attributes.position.array, c = o.geometry.attributes.color.array; for (let i = 0; i < p.length; i += 7) s += p[i] * (i % 13 + 1); for (let i = 0; i < c.length; i += 11) s += c[i]; } }); return s; };
@@ -56,6 +56,19 @@ test('the land rises under what is to stand high, stairs reach the gallery, and 
   assert.equal(error, undefined); assert.ok(out.rise[4] > 3.9 && out.rise[4] < 4.4, `the rise is ${out.rise[4]} high`); assert.ok(out.rise[3] - out.rise[0] > 20, 'and falls off softly'); assert.ok(out.c[4] > 9, 'the house stands on it'); assert.ok(out.f[4] > 1.2, 'and the wall follows it');
   const o = await inPage(`const r = room({ size: [7, 7, 5.4], windows: [{ wall: 'back', along: 0, width: 2 }], door: { wall: 'back', along: 0 }, gallery: { height: 2.7, sides: ['back'] } }), s = stairs('s', { against: 'left' }), b = shelf('b', { on: 'gallery', against: 'back', along: -0.9, width: 1, height: 9 }); out.places = r.places; out.s = s.places.top; out.b = box(b);`);
   assert.equal(o.error, undefined); assert.ok(Math.abs(o.out.s[1] - 2.7) < 0.02, `the stairs end at ${o.out.s[1]}`); assert.ok(o.out.b[1] > 2.69 && o.out.b[4] < 5.4, 'the shelf stands on the gallery and under the ceiling'); assert.ok(Math.abs(o.out.places.door[0]) > 1.4 || Math.abs(o.out.places.door[2]) < 3, 'the door is beside the window'); assert.match(o.out.notes.join('\n'), /door/);
+});
+
+test('what is put into a street by somebody who does not know where its houses stand goes to the nearest free place, a tram onto its rails', async () => {
+  const { out, error } = await inPage(`street('s', { houses: 4, sides: 1, width: 5, washing: 1 }); const v = vehicle('tram', { at: [0, 0, -8], length: 7, width: 2.2, height: 3, wheels: { rim: 'rail', diameter: 0.7 } }), t = table('t', { at: [2, -5], shape: 'round', width: 0.7 }), w = way('path', { points: [[-3, 12], [-3, -9]], made: 'gravel' }), p = potted('p', { in: 's', along: 0.5, side: -1 }); out.v = box(v); out.t = box(t); out.w = box(w); out.p = box(p); out.rails = !!arm.scene.getObjectByName('s-rails'); out.washing = triangles(arm.scene.getObjectByName('s-washing'));`);
+  assert.equal(error, undefined); const said = out.notes.join('\n'); assert.ok(out.v[3] - out.v[0] > 6.5 && Math.abs(out.v[2] + out.v[5]) < 0.4, `the tram lies along the road: ${out.v}`); assert.ok(out.rails && out.v[1] > -0.05 && out.v[1] < 0.12, 'on its rails'); assert.match(said, /vehicle "tram".*stood in s-a\d; it is put on the road/);
+  assert.ok(out.t[2] > -4.3, 'the table is out of the house'); assert.ok(out.w[2] > -4.2, 'and the path ends at the front'); assert.match(said, /way "path" ran through/); assert.ok(out.p[2] > -4.2 && out.p[5] < -2 && out.p[0] > 2, `the pot stands at the wall, further along: ${out.p}`); assert.ok(out.washing > 500);
+  const o = await inPage(`for (const [i, x] of [-4.5, 4.5].entries()) for (const z of [-3, -10]) building('b' + i + z, { at: [x, z], facing: i ? -90 : 90, width: 6.5, depth: 5 }); out.t = box(thing('crate', { at: [4, 0, -4], parts: [{ part: 'case', size: [0.8, 0.8, 0.8] }] })); const c = new THREE.PerspectiveCamera(40, 1, 0.1, 100); c.position.set(-3, 2, 6); c.lookAt(-1, 2, -8); arm.camera('hero', c); await arm.sdk.solve(); out.c = c.position.toArray();`);
+  assert.equal(o.error, undefined); assert.ok(o.out.t[3] < 2.1, `two rows somebody built are a street too: ${o.out.t}`); assert.ok(Math.abs(o.out.c[0]) < 1.3, 'and who looks down it stands in the road');
+});
+
+test('a room has no wall on the viewer\'s side: what is tall goes to the far end, and the eye is above the table', async () => {
+  const { out, error } = await inPage(`room({ size: [5, 4.4, 2.7], windows: [{ wall: 'left' }], camera: { height: 0.3 } }); const a = shelf('a', { at: [0, 0, 1.9], facing: 180, size: [1.4, 0.4, 2] }), t = thing('range', { at: [0.4, 0, 1.6], facing: 180, parts: [{ part: 'case', size: [1, 1.1, 0.6] }] }), c = seat('c', { at: [-1.4, 0.8], back: { height: 0.9 } }), p = arm.sdk.part('press', arm.sdk.geo.box(1.2, 1.5, 0.6), 'white', { at: [0, 0.75, 1.5] }); await arm.sdk.solve(); out.a = box(a); out.t = box(t); out.p = box(p); out.y = arm.cameras.get('hero').camera.position.y;`);
+  assert.equal(error, undefined); assert.ok(out.a[5] < -1.7 && out.a[4] > 1.9 && out.a[4] < 2.2, `the shelf is at the back and as high as its size says: ${out.a}`); assert.ok(out.t[5] < 0 || out.t[3] > 1.8 || out.t[0] < -1.8, `so is the range: ${out.t}`); assert.ok(out.p[5] < 0, `and what was built by hand: ${out.p}`); assert.ok(out.y >= 0.9); assert.match(out.notes.join('\n'), /far end is at negative z/);
 });
 
 test('the same seed makes the same thing, another a different one', async () => {

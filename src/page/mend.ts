@@ -20,7 +20,8 @@ export function nearest(x: string, allowed: readonly string[]): string | null {
   const a = x.trim().toLowerCase().replace(/[\s_]+/g, '-'), low = allowed.map(k => k.toLowerCase()), same = low.indexOf(a); if (same >= 0) return allowed[same];
   const bare = (s: string) => s.replace(/[^a-z0-9]/g, ''), b = bare(a), flat = low.findIndex(k => bare(k) === b || bare(k) === `${b}s` || `${bare(k)}s` === b); if (flat >= 0) return allowed[flat];
   if (b.length < 3) return null;   // one letter for another is a guess, not a slip
-  let best = -1, least = Math.max(1, Math.floor(b.length / 4)) + 1; low.forEach((k, i) => { const d = distance(b, bare(k)); if (d < least) { least = d; best = i; } }); if (best >= 0) return allowed[best];
+  // In a word of four letters one other letter makes another word: a bail is no ball, and a belt no bell.
+  let best = -1, least = (b.length < 5 ? 0 : Math.floor(b.length / 4)) + 1; low.forEach((k, i) => { const d = distance(b, bare(k)); if (d < least) { least = d; best = i; } }); if (best >= 0) return allowed[best];
   const part = low.filter(k => b.length > 3 && (k.includes(b) || b.includes(bare(k)))); return part.length === 1 ? allowed[low.indexOf(part[0])] : null;
 }
 /** Letters to change, add or take away to make one word the other; two neighbours that changed places are one slip. */
