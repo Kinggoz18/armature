@@ -39,7 +39,7 @@ export interface Bones { size: Size; pelvis: Joint; waist: Joint; chest: Joint; 
 
 export interface ArmPose { reach?: string; to?: unknown; bend?: number; palm?: string; elbow?: string; hand?: string; wrist?: number; swing?: number; /** What is held: how thick it is in the hand and which way it points; null: up, or ahead from an arm that hangs. */ thing?: { r: number; way: V3 | null }; /** Where the wrist is and how the hand is turned, when what is held says so; and which way the elbow goes, from the chest. */ exact?: { wrist: V3; hand: Turn; elbow: V3 } }
 export interface LegPose { raise?: string; by?: number; bend?: number; to?: unknown; turn?: number; apart?: number }
-export interface PoseSpec { name: Stance; spine: { bend?: number; side?: number; twist?: number }; head: { turn?: number; nod?: number; tilt?: number }; arms: [ArmPose, ArmPose]; legs: [LegPose, LegPose]; weight?: 'left' | 'right' | 'both'; seat?: number; stoop?: number; /** How far clothes stand off the trunk and the legs, for hands that are laid on them. */ pad?: { trunk: number; legs: number; knees?: number } }
+export interface PoseSpec { name: Stance; spine: { bend?: number; side?: number; twist?: number }; head: { turn?: number; nod?: number; tilt?: number }; arms: [ArmPose, ArmPose]; legs: [LegPose, LegPose]; weight?: 'left' | 'right' | 'both'; seat?: number; /** How far before them the edge of the seat is. */ front?: number; /** With the knees together, as in a skirt. */ close?: boolean; stoop?: number; /** How far clothes stand off the trunk and the legs, for hands that are laid on them. */ pad?: { trunk: number; legs: number; knees?: number } }
 
 /** One foot in a stance: ahead and aside of the hips' middle in heights, how far it is turned out, its heel up in degrees, off the ground in heights. */
 interface Step { z: number; x?: number; out?: number; heel?: number; y?: number; pitch?: number }
@@ -90,6 +90,7 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     if (pitch < 0) { const f = both(flat, turned(pitch, 0)), h = add3([x, 0, z], flat[2], -sizeFoot.heel); return { at: add3(h, by(f, [0, s.ankle, sizeFoot.heel])), foot: f, toes: 0 }; } return { at: [x, s.ankle, z], foot: flat, toes: 0 };
   };
   const hipJoint = (side: number, at: V3): V3 => add3(at, by(pelvisTurn, [side * s.hx, 0, 0]));
+  if (p.close && (p.name === 'sit' || p.name === 'crouch')) for (const r of raised) if (r.l.apart === undefined && r.l.turn === undefined) r.step = { ...r.step, x: 0.024, out: 2 };
   const stance = raised.map(({ side, l, step }) => { const apart = l.apart ?? 0; return ankleOf(side * ((step.x ?? 0.05) * H + (s.hx - 0.05 * H) * 0.6 + apart * 0.5) + (p.name === 'stand' && !even ? hipsAt[0] * 0.55 : 0), (step.z) * H, side * (l.turn ?? step.out ?? 8), step.heel ?? 0, step.pitch !== undefined && step.y === undefined ? step.pitch : 0); });
   // How high the hips are: as high as the leg that carries lets them, with its knee bent as much as this stance has it.
   let up: number, seat: number | null = null;
@@ -100,6 +101,10 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     const carry = (i: number, bend: number) => { const h = hipJoint(raised[i].side, hipsAt), a = stance[i].at, d = reach(thigh, shin, bend), flat = Math.hypot(h[0] - a[0], h[2] - a[2]); return a[1] + Math.sqrt(Math.max(0.01, d * d - flat * flat)) - h[1]; };
     const first = raised[0].lift && !raised[1].lift ? 1 : 0, bend = p.legs[raised[first].side > 0 ? 1 : 0].bend ?? P.knee; up = carry(first, bend); const other = 1 - first; if (!raised[other].lift && P.steps[other].y === undefined) up = Math.min(up, carry(other, 1.5));
   }
+  // On a deep seat one sits so far forward that the knees are past its edge; on a high one the feet come off the floor, toes last.
+  if (p.name === 'sit' && p.front !== undefined) hipsAt[2] += clamp(p.front + 0.012 * H - (thigh * 0.97 - s.rCalf), 0, 0.17 * H);
+  const dangle = seat === null ? 0 : clamp(seat + s.rKnee * 0.92 - (s.knee - 0.006 * H), 0, 0.3 * H); if (dangle > 0) stance.forEach((q, i) => { if (raised[i].lift) return; const tip2 = clamp((dangle / (0.62 * s.foot)) * 57, 0, 38); q.at = [q.at[0], q.at[1] + dangle, q.at[2]]; q.foot = both(q.foot, turned(tip2, 0)); });
+  if (p.name === 'sit') stance.forEach(q => { q.at = [q.at[0], q.at[1], q.at[2] + hipsAt[2]]; });
   let pelvisAt: V3 = [hipsAt[0], up, hipsAt[2]]; const place2 = (said: boolean) => raised.forEach(({ side, l, step }, i) => {
     const h = hipJoint(side, pelvisAt), out = side * (l.turn ?? step.out ?? 8), ahead = by(turned(0, out), Z); let ankle = stance[i].at, foot = stance[i].foot, toes = stance[i].toes, pole = add3(ahead, by(pelvisTurn, Z), 0.6), flat = !toes && !(step.pitch ?? 0);
     if (Array.isArray(l.to)) { ankle = l.to as V3; flat = ankle[1] <= s.ankle * 1.3; foot = turned(flat ? 0 : 20, out); toes = 0; }

@@ -5,7 +5,7 @@ import type { Bones } from './bones.ts';
 
 /** Everything a cut is, in metres on the one who stands straight. */
 export interface Cut {
-  /** Where it begins and where the trunk of it ends. */ top: 'neck' | 'waist'; topAt: number; hem: number; /** How much higher it ends in front, over a lap. */ lap: number;
+  /** Where it begins and where the trunk of it ends. */ top: 'neck' | 'waist'; topAt: number; hem: number; /** How much higher it ends in front, over a lap. */ lap: number; /** And behind, where somebody sits on it. */ rear: number;
   /** Room between body and cloth; how far it follows the waist, 0 to 1; how much wider the hem is than what is above it. */ ease: number; waisted: number; flare: number; /** How much the hem is drawn in (a jumper's). */ drawn: number;
   sleeves: null | { to: number; ease: number; cuff: number; slack: number; /** Where it begins to narrow to the cuff, as a share of its length. */ from: number }; legs: null | { to: number; ease: number; knee: number; hem: number; slack: number };
   neck: { width: number; front: number; back: number; vee: number; /** How high it comes behind, above the shoulder joint, as a share of the height. */ nape: number }; /** How the front is open: down to a height, so wide at the top and at that height. */ open: null | { to: number; top: number; end: number }; /** Nothing of it behind (an apron): how far round the sides it comes, 0 to 1. */ frontOnly: number | null;
@@ -48,7 +48,7 @@ export function shape(c: Cut, b: Bones): Shape {
   return {
     solids, cut: c, bones: b, axis: p => (p === 0 || p >= 5 ? [0, 1, 0] : p < 3 ? armDir[p - 1] : unit3(sub3(L[p - 3].ankle, L[p - 3].hip))), round: p => (p >= GORE ? 1e9 : 6.2832 * (p === 0 || p === 5 ? chest : p < 3 ? armRound : legRound)), piece(x, y, z) { const p = this.part(x, y, z); if (p === 0 && c.flare > 0.035 && !c.legs && y < hip + 0.075 * H) return (GORE + Math.min(GORES - 1, Math.floor(((Math.atan2(x, z) + Math.PI) / 6.2832) * GORES))) as Part; return p === 0 && c.top === 'neck' && y > sy - 0.05 * H && z < ridgeZ ? 5 : p; },
     gone(x, y, z) {
-      let g = c.legs ? c.legs.to - y : c.hem + (c.lap ? c.lap * smooth(-0.045 * H, 0.03 * H, z) : 0) - y; if (c.top !== 'neck') g = Math.max(g, y - c.topAt + (z > 0 ? 0.01 * H * Math.min(1, z / s.hipD) : 0), Math.min(side(x, y), alongArm(x < 0 ? 0 : 1, x, y, z).along - 0.1 * H));
+      let g = c.legs ? c.legs.to - y : c.hem + (c.lap ? c.lap * smooth(-0.045 * H, 0.03 * H, z) : 0) + (c.rear ? c.rear * smooth(0.035 * H, -0.05 * H, z) : 0) - y; if (c.top !== 'neck') g = Math.max(g, y - c.topAt + (z > 0 ? 0.01 * H * Math.min(1, z / s.hipD) : 0), Math.min(side(x, y), alongArm(x < 0 ? 0 : 1, x, y, z).along - 0.1 * H));
       else {
         // The neck: round it, deeper in front, or down to a point.
         const dx = x / nk.width, dz = z - N[2], d = Math.sqrt(dx * dx + (dz / (dz > 0 ? nk.front : nk.back)) ** 2); g = Math.max(g, Math.min((1 - d) * nk.width, y - (sy + mix(nk.nape, -0.09, smooth(-0.011 * H, 0.009 * H, dz)) * H))); if (nk.vee > 0) g = Math.max(g, Math.min(z - 0.004 * H, veeAt(nk, sy, H, y) - Math.abs(x)));
