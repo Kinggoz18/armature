@@ -55,9 +55,17 @@ export interface ShotSpec {
   from?: { side?: number; height?: number };
   /** A photograph (photo()): the viewer stands at +Z whichever way the subject faces; the camera is held where a photographer would
    * hold it for a thing of that size; the picture's own shape is what it fills; and what looks to one side has room before it. */
-  photo?: { view: View; shape: number; lead?: [number, number]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean; /** Nobody said how much of the picture it fills. */ open?: boolean; /** How far down the rock it stands on is seen, in metres. */ below?: number };
+  photo?: { view: View; shape: number; lead?: [number, number]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean; /** Nobody said how much of the picture it fills. */ open?: boolean; /** How far down the rock it stands on is seen, in metres. */ below?: number;
+    /** The picture's lower edge cuts its subject here: a head and shoulders, a half figure. */ crop?: Crop };
 }
 export type View = 'eye' | 'low' | 'high' | 'above' | number;
+/** The height a subject is cut at, and, for a head and shoulders, how far from its middle it is looked at: an arm held out is let go past the edge. */
+export interface Crop { y: number; about?: [number, number]; reach?: number }
+/** What of a subject is framed: all of it, or what is above the cut, which goes down to it. */
+function framed(points: THREE.Vector3[], crop?: Crop): THREE.Vector3[] {
+  if (!crop) return points; const { y, about, reach } = crop, up = points.filter(p => p.y >= y && (!about || !reach || Math.hypot(p.x - about[0], p.z - about[1]) < reach)); if (up.length < 8) return points;
+  const tall = Math.max(...up.map(p => p.y)) - y; return [...up, ...up.filter(p => p.y < y + 0.25 * tall).map(p => new THREE.Vector3(p.x, y, p.z))];
+}
 export type Axis = '+x' | '-x' | '+z' | '-z';
 export interface ShotResult {
   az: number; el: number; distance: number; fill: number; coverage: number; occlusion: number;
@@ -106,7 +114,7 @@ class Projector {
   readonly xs: Float64Array; readonly ys: Float64Array; readonly zs: Float64Array;
   constructor(points: THREE.Vector3[]) { this.xs = new Float64Array(points.map(p => p.x)); this.ys = new Float64Array(points.map(p => p.y)); this.zs = new Float64Array(points.map(p => p.z)); }
   /** Normalised device box of the points, or null when any point is behind the near plane. */
-  box(eye: THREE.Vector3, aim: THREE.Vector3, t: number, shape = 1) {
+  box(eye: THREE.Vector3, aim: THREE.Vector3, t: number, shape = 1, cropped = false) {
     const z = eye.clone().sub(aim).normalize(), x = new THREE.Vector3(0, 1, 0).cross(z);
     if (x.lengthSq() < 1e-12) x.set(1, 0, 0); x.normalize();
     const y = z.clone().cross(x);
@@ -117,7 +125,7 @@ class Projector {
       const u = (qx * x.x + qy * x.y + qz * x.z) / (depth * t * Math.max(1, shape)), v = ((qx * y.x + qy * y.y + qz * y.z) / (depth * t)) * Math.min(1, shape);
       if (u < minX) minX = u; if (u > maxX) maxX = u; if (v < minY) minY = v; if (v > maxY) maxY = v;
     }
-    return { fill: Math.max((maxX - minX) / 2, (maxY - minY) / 2), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, edge: Math.max(-minX, maxX, -minY, maxY), x, y };
+    return { fill: Math.max((maxX - minX) / 2, (maxY - minY) / 2), cx: (minX + maxX) / 2, cy: cropped ? minY + 1.01 : (minY + maxY) / 2, edge: Math.max(-minX, maxX, cropped ? 0 : -minY, maxY), x, y };
   }
 }
 
@@ -128,17 +136,17 @@ function direction(front: THREE.Vector3, az: number, el: number): THREE.Vector3 
 
 /** Place the camera along `dir` from the subject so that it fills `fill` of the frame, centred.
  * Distance by bisection on the projected points; aim moved to centre them (no renders). */
-function frame(P: Projector, centre: THREE.Vector3, radius: number, dir: THREE.Vector3, fill: number, t: number, shape = 1, lead: [number, number] = [0, 0]) {
+function frame(P: Projector, centre: THREE.Vector3, radius: number, dir: THREE.Vector3, fill: number, t: number, shape = 1, lead: [number, number] = [0, 0], cropped = false) {
   const aim = centre.clone(), eye = new THREE.Vector3();
   let d = radius / Math.max(0.05, Math.sin(Math.atan(t)));
   for (let k = 0; k < 3; k++) {
     // On the log of the distance: 26 halvings of a 1:20,000 range leave under 0.02% error.
-    d = Math.exp(bisect(ld => { const b = P.box(eye.copy(aim).addScaledVector(dir, Math.exp(ld)), aim, t, shape); return b ? b.fill : 1e9; }, fill, Math.log(radius * 0.02), Math.log(radius * 400 + 1), false, 26));
-    const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape), cx = b ? b.cx - lead[0] : 0, cy = b ? b.cy - lead[1] : 0;
+    d = Math.exp(bisect(ld => { const b = P.box(eye.copy(aim).addScaledVector(dir, Math.exp(ld)), aim, t, shape, cropped); return b ? b.fill : 1e9; }, fill, Math.log(radius * 0.02), Math.log(radius * 400 + 1), false, 26));
+    const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape, cropped), cx = b ? b.cx - lead[0] : 0, cy = b ? b.cy - (cropped ? 0 : lead[1]) : 0;
     if (!b || (Math.abs(cx) < 0.003 && Math.abs(cy) < 0.003)) break;
     aim.addScaledVector(b.x, cx * t * Math.max(1, shape) * d).addScaledVector(b.y, (cy * t * d) / Math.min(1, shape));
   }
-  const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape);
+  const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape, cropped);
   return { aim, eye: eye.clone(), d, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity };
 }
 
@@ -197,7 +205,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   if (!subject.size) throw new Error(`shot "${spec.name}": the subject has no visible mesh`);
   arm.scene.updateMatrixWorld(true);
   meter.refresh();
-  const points = silhouettePoints(subject, 1500), P = new Projector(points);
+  const points = framed(silhouettePoints(subject, spec.photo?.crop ? 6000 : 1500), spec.photo?.crop), P = new Projector(points);
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
   // What stands on a headland is seen with the rock it stands on: smaller than it would be by itself, in the upper part of the picture, from a little below. Said otherwise, it is as it was said.
@@ -219,7 +227,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     return { az: side * az, rawAz: az, el: F.hard.el[0] + x[1] * (F.hard.el[1] - F.hard.el[0]), s: 0.7 + 0.6 * x[2] };
   };
   const place = (az: number, el: number, s: number) => {
-    const f = frame(P, centre, radius, direction(front, az, el), spec.fill * s, t, ph?.shape, ph?.lead);
+    const f = frame(P, centre, radius, direction(front, az, el), spec.fill * s, t, ph?.shape, ph?.lead, !!ph?.crop);
     cam.position.copy(f.eye); cam.up.set(0, 1, 0); cam.lookAt(f.aim); cam.updateMatrixWorld(true);
     return f;
   };
@@ -317,8 +325,8 @@ export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THRE
   const objs = subjectOf(arm, spec), subject = meshesUnder(objs); if (objs.length === 1 && COUNTRY.has(objs[0])) return { coverage: 1, occlusion: 0, fill: spec.fill, edge: 0.9, subject: subjectLabel(objs) };   // a land is looked over, not framed
   arm.scene.updateMatrixWorld(true); meter.refresh();
   const v = meter.view(camera, subject, px);
-  const P = new Projector(silhouettePoints(subject)), eye = camera.getWorldPosition(new THREE.Vector3());
+  const crop = spec.photo?.crop, P = new Projector(framed(silhouettePoints(subject, crop ? 6000 : undefined), crop)), eye = camera.getWorldPosition(new THREE.Vector3());
   const aim = eye.clone().add(camera.getWorldDirection(new THREE.Vector3()));
-  const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)), spec.photo?.shape);
+  const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)), spec.photo?.shape, !!crop);
   return { coverage: v.coverage, occlusion: v.occlusion, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity, subject: subjectLabel(objs) };
 }
