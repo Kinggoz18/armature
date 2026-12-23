@@ -130,6 +130,12 @@ look.outdoor({ ground: { kind: 'water' } }); const wet = boat('wet', { length: 6
   assert.equal(error, undefined); near(out.dry.min[1], 0, 0.004, 'ashore it stands on the ground'); assert.ok(out.keel[1] > 0.5, 'and its waterline is above it'); near(out.line[1], 0, 0.06, 'afloat its waterline is at the water'); near(out.wet.min[1], -0.5, 0.09, 'and it reaches down as deep as it draws');
 });
 
+test('water that was asked for with the light is there for a boat without a land, and is in the land when one comes after it', async () => {
+  const { out, error } = await inPage(`look.outdoor({ ground: { kind: 'water' } }); const b = boat('b', { length: 6, draft: 0.5, rudder: false }); out.open = b.places.waterline; out.discs = arm.scene.children.filter(o => o.name === 'land').length;
+land({ relief: 'level' }); b.updateMatrixWorld(true); out.after = box(b); out.left = arm.scene.children.filter(o => o.name === 'land' && o.geometry && o.geometry.type === 'CylinderGeometry').length; out.moved = b.position.y;`);
+  assert.equal(error, undefined); near(out.open[1], 0, 0.06, 'it floats on open water'); assert.equal(out.discs, 1); assert.equal(out.left, 0, 'the open water is gone when there is a land'); assert.ok(out.after.min[1] < 0, 'and the boat lies in the water of the land');
+});
+
 test('the same seed makes the same thing, and all of it is within the cost of a thing', async () => {
   const program = `const t = Date.now(), a = vehicle('a', { length: 7, width: 2.4, height: 3.2, box: { from: 0.3, style: 'planks' }, body: { to: 0.27 } }), b = thing('b', { parts: [{ part: 'case', id: 'c', size: [0.3, 0.2, 0.2], material: 'worn oak', screws: true }, { part: 'cord', from: 'c back', to: [0.4, 0, 0.2] }] }); out.sum = [sum(a), sum(b)]; out.tris = count(a) + count(b);`;
   const [a, b] = [await inPage(program, 7), await inPage(program, 7)]; assert.equal(a.error, undefined); assert.deepEqual(a.out.sum, b.out.sum); assert.ok(a.out.tris < 330000, `${a.out.tris} triangles`);

@@ -731,7 +731,7 @@ export class Kit {
     const has = (...k: string[]) => k.some(n => this.kinds.has(n)), out = has('land', 'trees', 'rocks', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'body', 'bird', 'insect');
     if (has('fish') && !out) this.look.underwater(); else if (out) this.look.outdoor(); else this.look.studio(); mended(`nothing was said of the light: ${has('fish') && !out ? 'look.underwater()' : out ? 'look.outdoor()' : 'look.studio()'} is used`);
   }
-  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.lightIfNone(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) { this.placed?.hills(q => { this.natureInstance!.hill(q); }); this.placed?.bridges(b => { this.natureInstance!.cross(b); }); } for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
+  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.lightIfNone(); this.openWater(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) { this.placed?.hills(q => { this.natureInstance!.hill(q); }); this.placed?.bridges(b => { this.natureInstance!.cross(b); }); } for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
   /** What was put a step behind the wall of the room that everything else is in, or half into it (its middle on the wall's own line), stands in the room, with its back to
    * that wall, and what stands on it comes along. */
   private comeIn(): void {
@@ -791,7 +791,15 @@ export class Kit {
   private whitened = false;
   /** Water asked for with the light ("ground: { kind: 'water' }"), or as a cover: it is the land's, and is given to it. */
   private wetness: LandSpec['water'] | null = null;
+  /** Water that was asked for with the light, and nobody has made a land that it could lie in: a boat wants it now, and at the end the picture does. A lake or a sea is open water to the
+   * horizon, a river or a pond has its banks. A land that comes after all takes it in, and the boats with it. */
+  private openWater(): boolean {
+    const w = this.wetness; if (!w || !this.outdoor || this.grown.has('land') || this.arm.scene.getObjectByName('land')) return false; const kind = String((typeof w === 'object' ? (w as { kind?: unknown }).kind : w) ?? 'lake').toLowerCase();
+    if (!/^(water|lake|sea|ocean)$/.test(kind)) { this.land({}); return true; } this.layGround({ kind: 'water' }); this.open = (this.arm.scene.getObjectByName('land') as THREE.Mesh | undefined) ?? null; fitOutdoor(this.arm, this.outdoor); return true;
+  }
+  private open: THREE.Mesh | null = null;
   land = (given: LandSpec = {}): Land => {
+    if (this.open) { const m = this.open; this.open = null; this.ids.delete(m.name); this.fixed.delete(m); HORIZON.delete(m); m.removeFromParent(); }
     let spec = given && typeof given === 'object' ? given : {}; const cover = Array.isArray(spec.cover) ? spec.cover : [spec.cover], wet = (c: unknown): boolean => /^(water|river|lake|sea|canal|pond)$/i.test(String((c as { kind?: unknown } | null)?.kind ?? c)); if (cover.some(wet)) { const dry = cover.filter(c => c !== undefined && !wet(c)) as NonNullable<LandSpec['cover']>[]; spec = { ...spec, cover: (dry.length ? dry : ['grass']) as LandSpec['cover'], water: spec.water ?? this.wetness ?? { kind: String((cover.find(wet) as { kind?: unknown } | null)?.kind ?? cover.find(wet)) === 'water' ? 'lake' : String(cover.find(wet)) as 'lake' } }; }
     if (spec.water === undefined && this.wetness) { spec = { ...spec, water: this.wetness }; mended('land: the water that was asked for with the light is in the land'); } this.wetness = null; this.grown.add('land'); this.whitened = /"snow"/.test(JSON.stringify((spec as { cover?: unknown } | null)?.cover ?? '') ?? ''); const l = this.nature.land(spec); this.launch(); return l;
   };
@@ -865,7 +873,7 @@ export class Kit {
   private bare<S>(spec: S): S { if (!spec || typeof spec !== 'object' || !('in' in spec || 'street' in spec || 'air' in spec || 'move' in spec)) return spec; const { in: _i, street: _s, along: _a, side: _d, air: _f, move: _m, ...rest } = spec as Record<string, unknown>; void _i; void _s; void _a; void _d; void _f; void _m; return rest as S; }
   /** Whatever floats, from its hull, its houses and its rig (things/boat.ts): afloat where there is water, on chocks where there is none. */
   boat = (id: string, spec: BoatSpec = {}) => {
-    const g0 = spec && typeof spec === 'object' ? spec : typeof spec === 'string' ? { kind: spec } : {}, spot = Array.isArray(g0.at) ? (g0.at as unknown[]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v)) : [], sea = this.wet();
+    const g0 = spec && typeof spec === 'object' ? spec : typeof spec === 'string' ? { kind: spec } : {}, spot = Array.isArray(g0.at) ? (g0.at as unknown[]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v)) : [], sea = this.wet() ?? (g0.afloat !== false && this.openWater() ? this.wet() : null);
     // A small open boat that is put on dry land beside the water has been drawn up there: it lies on its side with its oars in it.
     const up = g0.afloat === undefined && (g0 as { beached?: unknown }).beached === undefined && spot.length > 1 && !!sea?.settled && sea.waters.level(spot[0], spot[2] ?? spot[1]) === null && draggedUp(String(id), g0 as Record<string, unknown>), g: BoatSpec = up ? { ...g0, beached: true } as BoatSpec : g0, dry = !!(g as { beached?: unknown }).beached, wet = g.afloat !== false && !dry && !!sea, b = boat(String(id), this.bare(g), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }, wet || g.afloat === true), made = this.standing(id, b, wet || g.afloat === true, 'boat', g), e = b.m.elements, q = b.hulk!;
     this.craft.push({ of: made, name: `boat "${id}"`, hulk: { x: e[12], z: e[14], facing: THREE.MathUtils.radToDeg(Math.atan2(e[8], e[10])), long: q.long, beam: q.beam, draft: q.draft }, y: e[13], ashore: q.dry && g.afloat !== false && !dry, chocks: made.moves.chocks, said: g.at !== undefined }); if (wet && this.natureInstance?.water()) this.natureInstance.float(this.craft[this.craft.length - 1]); this.setOff(id, 'boat', made, g); return made;
