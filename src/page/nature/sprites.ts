@@ -46,12 +46,13 @@ const least = (a: Float32Array, want: number): number => { const h = new Uint32A
 /** A picture as the graphics card wants it, every smaller copy of it made so that as much of it is covered as in the first: made the usual way, a
  * crown thins out to nothing with distance. Clear places take the colour beside them, so that no edge is dark. */
 const textures = new WeakMap<Sheet, THREE.DataTexture>();
-export function sheetTexture(s: Sheet, cut = 0.42): THREE.DataTexture { let t = textures.get(s); if (!t) textures.set(s, (t = textured(s, cut))); return t; }
-function textured(s: Sheet, cut: number): THREE.DataTexture {
+/** `full`: how much more of it is covered where it is seen small, for one that stands for several. */
+export function sheetTexture(s: Sheet, cut = 0.42, full = 1): THREE.DataTexture { let t = textures.get(s); if (!t) textures.set(s, (t = textured(s, cut, full))); return t; }
+function textured(s: Sheet, cut: number, full: number): THREE.DataTexture {
   let n = s.n, c = s.c, a = s.a; const levels: { data: Uint8Array; width: number; height: number }[] = [], want = share(a, cut);
   let mean: RGB = [0, 0, 0], w = 0; for (let i = 0; i < a.length; i++) { w += a[i]; for (let q = 0; q < 3; q++) mean[q] += c[3 * i + q] * a[i]; } mean = mean.map(v => v / Math.max(1e-6, w)) as RGB;
   for (;;) {
-    let k = 1; if (n < s.n && want > 0) k = cut / Math.max(0.04, least(a, want));
+    let k = 1; if (n < s.n && want > 0) k = (full * cut) / Math.max(0.04, least(a, want));
     const d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const o = a[i] > 0.004 ? 1 : 0; for (let q = 0; q < 3; q++) d[4 * i + q] = ENC[Math.min(2047, Math.max(0, ((o ? c[3 * i + q] : mean[q]) / BRIGHT) * 2047)) | 0]; d[4 * i + 3] = 255 * clamp(a[i] * k); } levels.push({ data: d, width: n, height: n }); if (n === 1) break;
     const h = n / 2, c2 = new Float32Array(h * h * 3), a2 = new Float32Array(h * h); for (let y = 0; y < h; y++) for (let x = 0; x < h; x++) { let t = 0; const o = y * h + x; for (const i of [2 * y * n + 2 * x, 2 * y * n + 2 * x + 1, (2 * y + 1) * n + 2 * x, (2 * y + 1) * n + 2 * x + 1]) { t += a[i]; for (let q = 0; q < 3; q++) c2[3 * o + q] += c[3 * i + q] * a[i]; } if (t > 0) for (let q = 0; q < 3; q++) c2[3 * o + q] /= t; else for (let q = 0; q < 3; q++) c2[3 * o + q] = mean[q]; a2[o] = t / 4; } n = h; c = c2; a = a2;
   }
