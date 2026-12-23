@@ -61,6 +61,8 @@ const STUFFED = /^(chesterfield|sofa|booth|throne|piano stool|foot stool|cushion
 
 // ---------- tables ----------
 const TABLES: Form[] = [
+  // What is sold there stands on it, under its canvas.
+  ['market stall', /\b(market|fruit|vegetable|flower|bread|cheese|fish|food|spice|sweet|street|trading|farmers?'?s?|lemonade) ?(stalls?|stands?|booths?|tables?)\b|(?<!(horse|stable|shower|toilet|cow) ?)\bstalls?\b/, n => ({ width: 2.2, depth: 0.86, height: 0.8, made: 'planks', legs: 'trestle', awning: true, cloth: { color: '#e4dbc6', hang: 0.62 }, holds: /flower/.test(n) ? ['flowers', 'baskets', 'flowers'] : /bread|bak/.test(n) ? ['bread', 'baskets', 'bread', 'cake'] : /cheese/.test(n) ? ['cheese', 'jars', 'cheese'] : /spice|sweet|lemonade/.test(n) ? ['jars', 'bowls', 'bottles'] : ['crates', 'fruit', 'baskets', 'scales'] })],
   ['picnic table', /\bpicnic\b/, { legs: 'picnic', made: 'planks', width: 1.8, depth: 0.76, height: 0.74, color: '#a9825a' }],
   ['kitchen island', /\b(kitchen )?island\b/, { width: 1.9, depth: 0.95, height: 0.92, made: 'marble', front: true }],
   ['high table', /\b(bar|high|poseur|standing) ?table\b/, { shape: 'round', width: 0.62, height: 1.08, legs: 'pedestal' }],
