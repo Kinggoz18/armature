@@ -2,6 +2,7 @@
 // camera and subject; its fill is set from a measured key-to-fill ratio; exposure is then solved on
 // the rendered pixels so the subject lands in a luminance band.
 import * as THREE from 'three';
+import { COUNTRY } from './marks.ts';
 import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, CARD } from './meter.ts';
 import { exposureStats } from './sense.ts';
@@ -34,7 +35,8 @@ export interface Rig {
 export interface ExposureSpec { shot: string | null; band: [number, number];
   /** The band is for a grey card where the subject stands, not for the subject's own colour: the harness's default. Judged on
    * the subject's pixels, a white horse and a black camera both came out the same middle grey. */
-  card?: boolean; solved?: ExposureResult }
+  card?: boolean;
+  /** What the card may look like where the light falls full on it. Averaged over sun and the shade of a tree, a brown coat came out salmon in the sun. */ top?: number; solved?: ExposureResult }
 export interface ExposureResult { exposure: number; meanLuminance: number; clippedHigh: number; clippedLow: number; problems: string[]; lines: string[]; shots?: { name: string; subject: { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number }; all: { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number } }[] }
 
 /** Make a rig's lights (placed later by placeRig) and add them to the scene. */
@@ -170,7 +172,7 @@ export function relieveClipping(arm: Arm, meter: Meter, rig: Rig, spec: Exposure
  * white floor set the exposure and a black puck on it went solid black), or every object pixel of
  * a camera that is not a shot. */
 export interface ExposureView { name: string; camera: THREE.Camera; subject: Set<THREE.Object3D> | null; label: string }
-type Stats = { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number };
+type Stats = { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number; bright: number };
 
 /** The renderer's exposure is one number for the whole scene, so it is solved for every shot at
  * once (a second shot read 0.64 and nothing failed). Each shot's subject gets the
@@ -185,7 +187,7 @@ export function solveExposure(arm: Arm, meter: Meter, spec: ExposureSpec, views:
     const ids = meter.ids(v.camera, px);
     if (!v.subject) return ids;
     const out = new Uint32Array(ids.length); let n = 0;
-    for (let i = 0; i < ids.length; i++) { const m = ids[i] ? meter.mesh(ids[i]) : undefined; if (m && v.subject.has(m)) { out[i] = ids[i]; n++; } }
+    for (let i = 0; i < ids.length; i++) { const m = ids[i] ? meter.mesh(ids[i]) : undefined; if (m && v.subject.has(m) && !(COUNTRY.has(m) && i < 0.62 * ids.length)) { out[i] = ids[i]; n++; } }   // of a land, what is near: its distance is haze, as bright as the sky is shown
     return n ? out : ids;
   });
   const small = masks(PX);
@@ -206,6 +208,7 @@ export function solveExposure(arm: Arm, meter: Meter, spec: ExposureSpec, views:
     // Lit as a grey card asks, a black thing is black: only a band on the subject itself lifts it.
     else if (w.l >= 0.01 && !spec.card) ev = Math.min(H, bisect(e => worst(e).l, 0.008, ev, H, false, 12));
   } else ev = (L + H) / 2;
+  if (spec.card && spec.top) { const full = (e: number) => Math.max(...views.map((_, k) => at(k, e).bright)); if (full(ev) > spec.top) ev = bisect(full, spec.top, ev - 2.5, ev, true, 12); }
   r.toneMappingExposure = 2 ** ev;
   const per = views.map((v, k) => ({ v, s: exposureStats(meter.passes.beauty(arm.scene, v.camera, 256).rgba, big[k]), all: meter.exposure(v.camera, 256) }));
   const problems: string[] = [];

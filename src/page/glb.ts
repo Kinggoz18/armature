@@ -38,7 +38,11 @@ export async function exportGlb(arm: Arm, motion: MotionSystem | null, fps: numb
   }
   let hemis = 0; arm.scene.traverse(o => { if ((o as THREE.HemisphereLight).isHemisphereLight) hemis++; });
   if (hemis) notes.push(`${hemis} hemisphere light${hemis > 1 ? 's are' : ' is'} left out: glTF carries directional, point and spot lights only`);
-  const buffer = await new GLTFExporter().parseAsync(arm.scene, { binary: true, animations, onlyVisible: false }) as ArrayBuffer;
+  // The exporter turns a normal map round on a canvas, which takes no raw numbers: those maps go in as pictures. A sun over a wide land has two
+  // shadow maps, which it does not know: the ordinary sun stands in for it.
+  const back: (() => void)[] = [], drawn = new Map<THREE.Texture, THREE.Texture>(), pictured = (t: THREE.DataTexture): THREE.Texture => { let c = drawn.get(t); if (!c) { const { data, width, height } = t.image as { data: Uint8Array; width: number; height: number }, el = document.createElement('canvas'); el.width = width; el.height = height; el.getContext('2d')!.putImageData(new ImageData(new Uint8ClampedArray(data), width, height), 0, 0); c = new THREE.CanvasTexture(el); c.wrapS = t.wrapS; c.wrapT = t.wrapT; c.flipY = t.flipY; c.repeat.copy(t.repeat); drawn.set(t, c); } return c; };
+  arm.scene.traverse(o => { for (const m of [(o as THREE.Mesh).material].flat() as THREE.MeshStandardMaterial[]) { const n = m?.normalMap as THREE.DataTexture | null | undefined; if (n?.isDataTexture && (n.image as { data?: unknown })?.data instanceof Uint8Array) { m.normalMap = pictured(n); back.push(() => { m.normalMap = n; }); } } }); const wide = arm.scene.getObjectByName('look-sun-wide') as THREE.Light | undefined, sun = arm.scene.getObjectByName('look-sun') as THREE.Light | undefined; if (wide && sun && !sun.intensity) { sun.intensity = wide.intensity; back.push(() => { sun.intensity = 0; }); }
+  let buffer: ArrayBuffer; try { buffer = await new GLTFExporter().parseAsync(arm.scene, { binary: true, animations, onlyVisible: false }) as ArrayBuffer; } finally { back.forEach(f => f()); }
   const b = new Uint8Array(buffer);
   let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));
   return { base64: btoa(s), bytes: b.length, animated, seconds, notes };

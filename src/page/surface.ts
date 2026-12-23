@@ -103,8 +103,10 @@ const KINDS: Record<string, Kind> = {
   water: { color: 0x3f7f9c, tile: 5, roughness: 0.12, relief: 0.5, draw: (c, h, s, r) => { h.fillStyle = grey(128); h.fillRect(0, 0, s, s); grain(c, h, s, r, 5, 5, 0.25, 0.9); } },
 };
 export const SURFACES = Object.keys(KINDS);
+/** What the ground is made of, and what grows on it. */
+const OPEN_AIR = new Set(['rock', 'grass', 'earth', 'sand', 'gravel', 'foliage', 'snow', 'cobbles', 'bark', 'moss', 'mud', 'stone', 'pebbles', 'leaves', 'straw'].filter(k => k in KINDS));
 /** What a surface is also called. */
-const LIKE: Record<string, string> = { wood: 'planks', 'wood-planks': 'planks', floorboards: 'planks', timber: 'planks', tiles: 'paving', tile: 'paving', 'floor-tiles': 'paving', flagstones: 'paving', pavement: 'paving', roof: 'roof-tiles', slate: 'shingles', stone: 'stone-wall', stones: 'stone-wall', masonry: 'stone-wall', bricks: 'brick', stucco: 'plaster', render: 'plaster', paint: 'plaster', snow: 'plaster', ice: 'plaster', cement: 'concrete', asphalt: 'gravel', tarmac: 'gravel', dirt: 'earth', soil: 'earth', mud: 'earth', ground: 'earth', moss: 'grass', lawn: 'grass', leaves: 'foliage', hedge: 'foliage', fabric: 'cloth', wool: 'cloth', linen: 'cloth', cotton: 'cloth', velvet: 'cloth', carpet: 'cloth', rug: 'cloth', fur: 'hair', feathers: 'hair', steel: 'metal', iron: 'metal', brass: 'metal', copper: 'metal', rust: 'metal', sea: 'water', flesh: 'skin', hide: 'leather', scales: 'leather', suede: 'leather', cliff: 'rock', granite: 'rock', marble: 'rock', boulder: 'rock' };
+const LIKE: Record<string, string> = { boards: 'planks', logs: 'bark', straw: 'thatch', adobe: 'plaster', clay: 'plaster', setts: 'cobbles', flags: 'paving', wood: 'planks', 'wood-planks': 'planks', floorboards: 'planks', timber: 'planks', tiles: 'paving', tile: 'paving', 'floor-tiles': 'paving', flagstones: 'paving', pavement: 'paving', roof: 'roof-tiles', slate: 'shingles', stone: 'stone-wall', stones: 'stone-wall', masonry: 'stone-wall', bricks: 'brick', stucco: 'plaster', render: 'plaster', paint: 'plaster', snow: 'plaster', ice: 'plaster', cement: 'concrete', asphalt: 'gravel', tarmac: 'gravel', dirt: 'earth', soil: 'earth', mud: 'earth', ground: 'earth', moss: 'grass', lawn: 'grass', leaves: 'foliage', hedge: 'foliage', fabric: 'cloth', wool: 'cloth', linen: 'cloth', cotton: 'cloth', velvet: 'cloth', carpet: 'cloth', rug: 'cloth', fur: 'hair', feathers: 'hair', steel: 'metal', iron: 'metal', brass: 'metal', copper: 'metal', rust: 'metal', sea: 'water', flesh: 'skin', hide: 'leather', scales: 'leather', suede: 'leather', cliff: 'rock', granite: 'rock', marble: 'rock', boulder: 'rock' };
 
 export interface SurfaceOptions { color?: THREE.ColorRepresentation; scale?: number; roughness?: number; relief?: number; seed?: number }
 const textures = new Map<string, { map: THREE.CanvasTexture; bump: THREE.CanvasTexture }>();
@@ -116,7 +118,11 @@ export function surface(kind: string, opts: SurfaceOptions, runSeed: number, fai
   const k = KINDS[kind]; opts = options<SurfaceOptions>('mat.surface', opts ?? {}, ['color', 'scale', 'roughness', 'relief', 'seed']);
   const within = (name: string, v: unknown, lo: number, hi: number, d: number): number => (typeof v !== 'number' || !Number.isFinite(v) ? d : num('mat.surface', name, v, lo, hi));
   const scale = within('scale', opts.scale, 0.05, 50, 1), relief = within('relief', opts.relief, 0, 3, 1), roughness = within('roughness', opts.roughness, 0, 1, k.roughness), seed = Math.round(within('seed', opts.seed, 0, 2 ** 31, runSeed));
-  const color = new THREE.Color(opts.color ?? k.color), key = `${kind}|${color.getHexString()}|${seed}`;
+  const color = new THREE.Color(opts.color ?? k.color);
+  // Nothing that lies out of doors is darker than charcoal, which gives back four hundredths of the light. A scene said to be at night was given ground of almost no
+  // colour as well as almost no light, and there was nothing to see: the hour is the light's business.
+  if (OPEN_AIR.has(kind)) { const l = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b; if (l < 0.04) { if (l < 1e-4) color.setRGB(0.04, 0.04, 0.04); else { color.multiplyScalar(0.04 / l); const most = Math.max(color.r, color.g, color.b); if (most > 0.3) color.lerp(new THREE.Color(0.04, 0.04, 0.04), 0.5); } } }
+  const key = `${kind}|${color.getHexString()}|${seed}`;
   let t = textures.get(key);
   if (!t) {
     const make = () => { const c = document.createElement('canvas'); c.width = c.height = SIZE; return c; };

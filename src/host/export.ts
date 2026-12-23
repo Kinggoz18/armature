@@ -14,6 +14,8 @@ export type ExportFormat = 'html' | 'module' | 'glb';
 export interface ExportResult { revision: number; dir: string; files: { name: string; bytes: number }[]; notes: string[]; failing: string[] }
 
 /** What src/page/geo/index.ts gives the SDK and the player, for an export whose program never used geo. */
+/** The kit's describing calls by the folder that makes them (src/page). */
+const FAMILIES: Record<string, string[]> = { life: ['body', 'bird', 'fish'], people: ['human'], wings: ['bird', 'fish', 'insect', 'body', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks', 'branch'], places: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft', 'body'] };
 const NO_GEO = `export const READY = new Set();
 export function makeGeo() { throw new Error('this export was made without the geometry helpers'); }
 export const provenance = () => undefined, levelsOf = () => [], manifoldUsed = () => false, lighter = () => null;
@@ -99,8 +101,12 @@ export function mount(container, options) { return play(program, frozen, contain
       b.onLoad({ filter: /.*/, namespace: 'armature-no-solids' }, () => ({ contents: "export default async function () { throw new Error('this export was made without the solid kernel'); }", loader: 'js' }));
       // The geometry helpers bring an unwrapper, a tangent generator and a simplifier (about 140 KB): a scene that never reached for geo is exported without them, as before they existed.
       if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]index\.ts$/ }, () => ({ contents: NO_GEO, loader: 'js' }));
-      // What is described rather than modelled (animals, people, places) is built with those helpers, and stays out with them.
-      if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/ }, a => { const names = [...readFileSync(a.path, 'utf8').matchAll(/^export \{([^}]*)\} from/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type ')); return { contents: `const no = () => { throw new Error('this export was made without the geometry helpers'); };\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' }; });
+      // What is described rather than modelled (animals, people, places) goes in by families, those the program calls on.
+      b.onLoad({ filter: /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/ }, a => {
+        const family = path.basename(path.dirname(a.path)); if (frozen.geo && (FAMILIES[family] ?? []).some(n => new RegExp(`\\b${n}\\b`).test(program))) return undefined;
+        const names = [...readFileSync(a.path, 'utf8').matchAll(/^export \{([^}]*)\} from/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type '));
+        return { contents: `const no = () => { throw new Error('this export was made without the part of the kit that describes it'); };\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' };
+      });
       if (frozen.solids) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]embedded\.ts$/ }, () => ({ contents: `export const MANIFOLD_WASM_BASE64 = ${JSON.stringify(readFileSync(path.join(kernelDir, 'manifold.wasm')).toString('base64'))};`, loader: 'js' }));
     } };
     const bundle = async (format: 'esm' | 'iife') => {

@@ -5,13 +5,13 @@
 import * as THREE from 'three';
 import { gradePixels, ungrade, type Grade } from './grade.ts';
 import { Creases } from './creases.ts';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Output } from './output.ts';
 
 export interface Frame { width: number; height: number; rgba: Uint8Array } // rows top-down
 
 export class Passes {
   readonly renderer: THREE.WebGLRenderer;
-  private output = new OutputPass();
+  private output = new Output();
   private targets = new Map<string, THREE.WebGLRenderTarget>();
   private idMaterials = new Map<string, THREE.ShaderMaterial>();
   private clay = new THREE.MeshStandardMaterial({ color: 0xbfbfbf, roughness: 0.85, metalness: 0 });
@@ -57,12 +57,11 @@ export class Passes {
     if (plain) { scene.background = null; scene.userData.armaturePlain = plain; this.renderer.setClearColor(0x000000, 0); }
     let hdr: THREE.WebGLRenderTarget; try { hdr = this.renderBeauty(scene, camera, w, h); } finally { if (plain) { scene.background = plain; delete scene.userData.armaturePlain; this.renderer.setClearColor(clear, alpha); } }
     const ldr = this.target('ldr', w, h, { type: THREE.UnsignedByteType });
-    this.output.render(this.renderer, ldr, hdr, 0, false);
+    // The plain colour goes in before the grade, as the colour that comes out of it as asked for: the order an exported page has (player.ts).
+    this.output.under(plain ? (this.grade ? ungrade(plain.getHex(THREE.SRGBColorSpace), this.grade) : plain.getHex(THREE.SRGBColorSpace)) : null, this.renderer); this.output.render(this.renderer, ldr, hdr, 0, false);
     if (this.creases && !scene.overrideMaterial) (this.darken ??= new Creases(this.renderer)).draw(scene, camera as THREE.PerspectiveCamera, ldr, w, h, this.creases);
     this.renderer.setRenderTarget(null);
     const rgba = flipRows(readU8(this.renderer, ldr), w, h);
-    // The plain colour goes in before the grade, as the colour that comes out of it as asked for: the order an exported page has (player.ts).
-    if (plain) { const s = this.grade ? ungrade(plain.getHex(THREE.SRGBColorSpace), this.grade) : plain.getHex(THREE.SRGBColorSpace), c = [(s >> 16) & 255, (s >> 8) & 255, s & 255]; for (let i = 0; i < rgba.length; i += 4) { const a = rgba[i + 3] / 255; if (a < 1) for (let k = 0; k < 3; k++) rgba[i + k] = Math.min(255, rgba[i + k] + c[k] * (1 - a)); rgba[i + 3] = 255; } }
     if (this.grade) gradePixels(rgba, this.grade);
     return { width: w, height: h, rgba };
   }
@@ -97,13 +96,14 @@ export class Passes {
   // pass sees the posed mesh.
   private idMaterial(baseId: number, src: THREE.Material | THREE.Material[]): THREE.ShaderMaterial {
     const m = Array.isArray(src) ? src[0] : src;
-    const key = `${baseId}:${m.side}:${m.polygonOffset}:${m.polygonOffsetFactor}:${m.polygonOffsetUnits}:${m.depthTest}:${m.depthWrite}`;
+    const own = m as THREE.MeshStandardMaterial, cut = own.map && own.alphaTest > 0 ? own.map : null;
+    const key = `${baseId}:${cut ? `${cut.id}/${own.alphaTest}` : ''}:${m.side}:${m.polygonOffset}:${m.polygonOffsetFactor}:${m.polygonOffsetUnits}:${m.depthTest}:${m.depthWrite}`;
     let mat = this.idMaterials.get(key);
     if (!mat) {
       mat = new THREE.ShaderMaterial({
-        uniforms: { baseId: { value: baseId } },
-        vertexShader: '#include <common>\n#include <skinning_pars_vertex>\n#include <morphtarget_pars_vertex>\nvarying float vInst;\nvoid main(){\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <morphtarget_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\n#ifdef USE_INSTANCING\n vInst = float(gl_InstanceID);\n#else\n vInst = 0.0;\n#endif\n}',
-        fragmentShader: 'uniform float baseId; varying float vInst; void main(){ float id = baseId + floor(vInst + 0.5); gl_FragColor = vec4(floor(id / 65536.0), mod(floor(id / 256.0), 256.0), mod(id, 256.0), 255.0) / 255.0; }',
+        uniforms: { baseId: { value: baseId }, ...(cut ? { cut: { value: cut }, cutAt: { value: own.alphaTest } } : {}) }, defines: cut ? { CUT: '' } : {},
+        vertexShader: '#include <common>\n#include <skinning_pars_vertex>\n#include <morphtarget_pars_vertex>\nvarying float vInst; varying vec2 vCut;\nvoid main(){ vCut = uv;\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <morphtarget_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\n#ifdef USE_INSTANCING\n vInst = float(gl_InstanceID);\n#else\n vInst = 0.0;\n#endif\n}',
+        fragmentShader: 'uniform float baseId; varying float vInst; varying vec2 vCut;\n#ifdef CUT\nuniform sampler2D cut; uniform float cutAt;\n#endif\nvoid main(){\n#ifdef CUT\n if (texture2D(cut, vCut).a < cutAt) discard;\n#endif\n float id = baseId + floor(vInst + 0.5); gl_FragColor = vec4(floor(id / 65536.0), mod(floor(id / 256.0), 256.0), mod(id, 256.0), 255.0) / 255.0; }',
         blending: THREE.NoBlending, side: m.side,
         polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits,
         depthTest: m.depthTest, depthWrite: m.depthWrite,
@@ -148,7 +148,7 @@ export class Passes {
       scene.overrideMaterial = this.wireLines; scene.background = null; this.renderer.autoClear = false;
       this.renderer.render(scene, camera);
     } finally { scene.overrideMaterial = prev; scene.background = bg; this.renderer.autoClear = auto; }
-    this.output.render(this.renderer, ldr, hdr, 0, false);
+    this.output.under(null, this.renderer); this.output.render(this.renderer, ldr, hdr, 0, false);
     this.renderer.setRenderTarget(null);
     return { width: w, height: h, rgba: flipRows(readU8(this.renderer, ldr), w, h) };
   }

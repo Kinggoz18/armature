@@ -1,0 +1,22 @@
+BIRDS: bird(id, spec), not body(), makes anything with feathers. It knows no species: your numbers and colours make it one. Only length and height are in metres: every other measure is a share of its BODY (breast to root of the tail; 0.4 is four tenths of it). Leave out what it does not have.
+  const b = bird('bird', {
+    length: 0.3,                      // tip of the bill to end of the tail, metres; or height: as it stands
+    on: branch,                       // the part it sits or lands on (branch, post, wire, wall): its toes close round it; at: [x, y, z] picks the place on it. Without on, at is where it stands, swims or flies
+    facing: 60,                       // 0 faces the viewer, 90 a plain side view with the head to the right, -90 to the left; 30 to 65 is best
+    pose: 'perched',                  // perched standing one-leg walking wading sitting swimming pecking calling sleeping; in the air gliding flapping hovering diving landing
+    upright: 44,                      // degrees the body is raised: 5 to 20 for most birds on the ground or on water, long-legged ones too; 45 a songbird on a twig, 75 an owl, 82 a penguin; bank: 25 leans a flying one
+    body: { deep: 0.56, wide: 0.52, plump: 1 },
+    neck: { length: 0.12, thick: 0.3, hold: 's' },   // hold: s up tucked forward down; hackles: 1 gives a cock's long neck feathers
+    head: { size: 0.4, wide: 0.86, deep: 0.86, look: 'viewer' },   // size: how long it is; wide, deep: against that; look: 'viewer' or [x, y, z], or turn and nod in degrees; flat: 1 a broad flat face with both eyes in front, an owl's; brow: 1 stern
+    bill: { length: 0.22, deep: 0.08, wide: 0.06, shape: 'straight', color: '#3a3432' },   // straight down up hooked flat (duck) spoon bent (flamingo); color: one, or a list from root to tip; lower: another colour; open: 1
+    eyes: { color: '#241a14', size: 1 },             // ring: a colour round it
+    legs: { length: 0.45, thick: 0.034, feet: 'perching', color: '#5a4a40', feathered: 0.4 },   // feet: perching webbed wading talons running; feathered: 0.4 to the heel, 0.95 to the toes
+    tail: { length: 0.7, shape: 'round' },           // square round forked wedge fan streamers sickle (a cock's) train (long plumes; spread: 200 raises them in a wheel); spread: degrees; hold: degrees above level, if not in line with the back
+    wings: { hold: 'folded', length: 1.9, tip: 'rounded' },   // folded half spread (spread by itself in the air); length: shoulder to tip when open; tip: pointed rounded fingered flipper; breadth; beat: 1 raised, 0 level, -1 down
+    color: '#8a7660',                 // all over, and then by place:
+    paint: { breast: '#d8742a', belly: '#f0ece2' },   // upperparts underparts head crown forehead face cheek throat chin nape eye-stripe eyebrow moustache lores disc disc-rim neck collar breast breast-band belly flanks vent back shoulders rump wings coverts greater-coverts wing-bar flight primaries speculum wing-tips underwing tail tail-tip tail-edges tail-coverts undertail thighs crest
+    fluff: 0.4,                       // 0 sleek, 1 puffed up
+  });
+Only where the bird has them: crest: { shape: 'swept', length: 0.7, raise: 34, color } (swept plumes fan rays ears puff; its length in heads); comb: { height: 0.5, points: 5 }; wattle: { length: 0.5 }; bare: ['face'] (skin, no feathers); gloss: { on: ['head', 'back'], color: '#2a4ab0' } (shines, turning to this colour from the side); pattern: { kind: 'bars', color: '#2a2018', size: 0.07, amount: 0.4, on: ['tail', 'flight'] } or a list (bars spots streaks scales speckles tips patches, eyes for a peacock's).
+b is one assembly; b.places.head, ['bill-tip'], .back, .breast, ['tail-tip'], ['foot-left'] ... are [x, y, z].
+Real ones, to start from: robin length 0.14, head 0.43, bill 0.2, tail 0.85, legs 0.5. Crow 0.47, head 0.36, bill 0.3. Barn owl 0.34, upright 74, neck 0.02, head 0.52 wide 1.1 flat 1, bill 0.13 hooked, wings 2.6. Duck 0.58, neck 0.4, head 0.3, bill 0.23, legs 0.26, tail 0.3, wings 1.7. Swan 1.5, neck 1.05 thick 0.13, head 0.2, bill 0.19. Heron 0.94, neck 1.25 thick 0.12, head 0.22, bill 0.36, legs 1.1. Flamingo height 1.35, upright 14, neck 1.8 thick 0.11, head 0.24, bill 0.32 deep 0.15, legs 2.1, tail 0.2. Eagle 0.88, neck 0.24, head 0.3, bill 0.2 deep 0.14, talons, wings 2.7 fingered. Hummingbird 0.1, head 0.5, bill 0.8 deep 0.05. Cock height 0.6, upright 34, neck 0.5, head 0.24, legs 0.7, tail 1.1. Parrot 0.85, bill 0.24 deep 0.24 hooked, tail 2 wedge.

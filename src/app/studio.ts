@@ -147,7 +147,9 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
         const said = String(e.text ?? '').trim();
         // A description-only model replies with JSON, which is not conversation.
         // What was studied and judged is told in its own words below, not as the model's talk.
-        if (said && tier !== 'T0' && !['study', 'review'].includes(String(e.about))) push(id, { kind: 'model', text: said.slice(0, 6000) });
+        // A described build answers with programs and edits, which the window shows as the scene they make: of those only what is said beside them is talk.
+        const talk = ['first', 'mend', 'look', 'change'].includes(String(e.about)) && !calls.length ? said.replace(/```[\s\S]*?(```|$)/g, '').replace(/^\s*(import \* as THREE|export default)[\s\S]*$/m, '').replace(/^\W*DONE\W*$/i, 'Nothing more to better.').trim() : said;
+        if (talk && tier !== 'T0' && !['study', 'review', 'pages'].includes(String(e.about))) push(id, { kind: 'model', text: talk.slice(0, 6000) });
       } else if (e.event === 'retry') { a.doing = `the connection to the model dropped; trying again (${e.attempt} of ${e.of})`;
       } else if (noteOf(e) !== null) { push(id, { kind: 'note', text: noteOf(e) });
       } else if (e.event === 'tool') {

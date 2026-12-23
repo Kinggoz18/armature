@@ -41,13 +41,21 @@ export const USAGE: Record<string, string> = {
   person: "await person(id, { base: 'male', height, pose, hair: { style: 'buzzed' }, top: { kind: 'jacket' } }): a person from a modelled human body; its .joints place what they hold",
   figure: "figure(id, { height, build, pose, top: { kind: 'jacket' }, bottom: { kind: 'trousers' } }): a person, posed and dressed; its .joints place what it holds",
   scatter: "scatter(id, [{ shape, material, lift }], { count, within: [xMin, zMin, xMax, zMax] }): copies standing clear of the other parts, one mesh per layer",
+  land: "land({ relief: 'rolling', cover: ['grass', 'stones'], path, water: { kind: 'river', side: 'left' }, far: 'hills' }): the ground out to the horizon; .at(x, z) is its height",
+  trees: "trees(id, { leaf: 'broad', crown: 'round', height: [9, 13], where: 'behind', from: 12, to: 90 }), or at: [x, z] for one",
+  plants: "plants(id, { form: 'flower', head: 'daisy', height: 0.4, where: 'near' }); form: flower tuft reed fern bush mushroom cactus rosette pads vine",
+  branch: "branch(id, { from: [x, y, z], to: [x, y, z], thick: 0.12, leaf: 'broad', twigs: 0.5, moss: 0.3 }): what stands on it takes on: branch; lying: true is a log, stump: true a stump",
+  rocks: "rocks(id, { shape: 'boulder', size: [0.3, 2], where: 'around' }), or at: [x, z] for one",
+  thing: "thing('kettle', { parts: [{ part: 'vessel', id: 'pot', width: 0.2, height: 0.14 }, { part: 'lid', on: 'pot top' }] }): any made object, from its parts",
+  vehicle: "vehicle('van', { length: 4.7, width: 1.85, height: 2.1, body: { screen: [0.02, 0.12] } }): whatever goes on wheels", boat: "boat('dinghy', { length: 4, beam: 1.5, open: true, oars: true }): whatever floats", aircraft: "aircraft('trainer', { length: 7, span: 9, wings: { count: 2 } }): whatever flies on wings",
+  'look.studio': "look.studio({ background: '#d8d7d3', light: 'soft' }): the light and ground for one thing by itself",
   'look.preset': "look.preset('studio-soft')",
   'look.outdoor': "look.outdoor({ time: 'day', sun: { azimuth: -40, elevation: 48 }, clouds: 0.4, haze: 0.3, ground: 'grass' }): sky, a sun with shadows, haze",
   'mat.surface': "mat.surface(kind, { color, scale, relief }), e.g. mat.surface('roof-tiles', { color: 0xb5583a }); kinds: mat.surfaces()",
 };
 /** Names a model reaches for, and what to use instead. */
 const INSTEAD: Record<string, string> = {
-  human: "geo.form(masses): build the body from blended masses (topic form)", character: "geo.form(masses): build the body from blended masses (topic form)", mannequin: "geo.form(masses) (topic form)", body: "geo.form(masses) (topic form)", instances: 'scatter(id, shape, material, { count, within })', instance: 'scatter(id, shape, material, { count, within })', forest: 'scatter(id, layers, { count, within })', 'mat.texture': "mat.surface(kind, { color })", 'mat.textured': "mat.surface(kind, { color })", 'look.sky': "look.outdoor({ time: 'day' })", 'look.sun': "look.outdoor({ sun: { azimuth, elevation } })", 'look.shadows': 'look.outdoor() (its sun casts shadows)', 'light.sun': "look.outdoor({ time: 'day' })", 'light.shadows': 'look.outdoor() (its sun casts shadows)', 'mat.basic': 'mat.pbr({ color })', 'mat.standard': 'mat.pbr({ color, roughness, metalness })', 'mat.color': 'mat.pbr({ color })', 'mat.phong': 'mat.pbr({ color })', 'mat.lambert': 'mat.pbr({ color })',
+  human: "geo.form(masses): build the body from blended masses (topic form)", character: "geo.form(masses): build the body from blended masses (topic form)", mannequin: "geo.form(masses) (topic form)", body: "geo.form(masses) (topic form)", instances: 'scatter(id, shape, material, { count, within })', instance: 'scatter(id, shape, material, { count, within })', forest: "trees(id, { where: 'behind', from: 12, to: 90 })", tree: "trees(id, { at: [x, z] })", plant: "plants(id, { form: 'flower', at: [x, z] })", rock: "rocks(id, { at: [x, z] })", terrain: "land({ relief: 'hills', cover: 'grass' })", ground: "land({ cover: 'grass' })", water: "land({ water: { kind: 'pond' } })", 'mat.texture': "mat.surface(kind, { color })", 'mat.textured': "mat.surface(kind, { color })", 'look.sky': "look.outdoor({ time: 'day' })", 'look.sun': "look.outdoor({ sun: { azimuth, elevation } })", 'look.shadows': 'look.outdoor() (its sun casts shadows)', 'light.sun': "look.outdoor({ time: 'day' })", 'light.shadows': 'look.outdoor() (its sun casts shadows)', 'mat.basic': 'mat.pbr({ color })', 'mat.standard': 'mat.pbr({ color, roughness, metalness })', 'mat.color': 'mat.pbr({ color })', 'mat.phong': 'mat.pbr({ color })', 'mat.lambert': 'mat.pbr({ color })',
   'part.mesh': 'part(id, shape, material)', 'part.create': 'part(id, shape, material)', 'part.add': 'part(id, shape, material)',
   'rel.to': 'attach(child, anchor).to(parent, anchor), or rel.on(object, support)', 'rel.at': "part(id, shape, material, { at: [x, y, z] })", 'rel.position': "part(id, shape, material, { at: [x, y, z] })", 'rel.attach': 'attach(child, anchor).to(parent, anchor)',
   'shapes.camera': "shot('hero', { subject }) for a solved camera, or arm.camera('hero', new THREE.PerspectiveCamera(40, 1, 0.1, 100))", 'shapes.plane': 'shapes.box(width, 0.02, depth) (a thin box)', 'shapes.cube': 'shapes.box(width, height, depth)', 'shapes.mesh': 'part(id, shape, material)',
@@ -63,9 +71,12 @@ const isSpace = (v: unknown, name?: string): v is Record<string, unknown> => !!v
 const clean = (s: string) => s.replace(/[^\x20-\x7e]/g, '?').slice(0, 40);
 const close = (a: string, b: string) => { a = a.toLowerCase(); b = b.toLowerCase(); return a.includes(b) || b.includes(a) || (a.length > 3 && b.startsWith(a.slice(0, 4))); };
 
+/** The kit's calls in the order they matter to somebody who has just named one that is not there: what describes a thing, what makes a part, what shows it. */
+const FIRST = ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'building', 'street', 'room', 'seat', 'table', 'vehicle', 'boat', 'aircraft', 'thing', 'part', 'assembly', 'attach', 'geo', 'mat', 'shapes', 'scatter', 'rel', 'look', 'photo', 'shot', 'picture', 'light', 'solve', 'animate', 'timeline'], LAST = ['param', 'objective', 'figurePoses'];
 /** What an object offers, as text: each member, with how it is called where that is recorded. */
 function offers(owner: string, target: object): string {
-  const names = Object.keys(target).filter(k => !k.startsWith('_'));
+  const all = [...Object.keys(target), ...(owner ? [] : ['geo'].filter(k => k in target))].filter(k => !k.startsWith('_') && k !== 'settleDown'),   // geo is made when it is first reached for, so it is no key of the kit's own
+    names = owner ? all : [...FIRST.filter(k => all.includes(k)), ...all.filter(k => !FIRST.includes(k) && !LAST.includes(k)), ...LAST.filter(k => all.includes(k))];
   const lines = names.filter(n => typeof (target as Record<string, unknown>)[n] === 'function' || isSpace((target as Record<string, unknown>)[n])).slice(0, 40);
   // The kit itself is listed by name; a namespace is listed with how each member is called.
   if (!owner) return lines.join(', ');
@@ -109,13 +120,15 @@ function guardSpace(owner: string, space: Record<string, unknown>): unknown {
   });
   made.set(space, p); return p;
 }
+/** A name the kit does not have, taken out of it in a program's first line with the others and perhaps never used: the answer comes when it is. */
+const absent = (e: Error): unknown => { const say = (): never => { throw e; }; return new Proxy(function () { /* nothing */ }, { get: (t, p, r) => (typeof p !== 'string' || PASS.has(p) ? Reflect.get(t, p, r) : say()), set: say, apply: say, construct: say, has: () => false }); };
 /** The kit as a program sees it. */
 export function guardKit<T extends object>(kit: T): T {
   return new Proxy(kit, {
     get(t, prop) {
       // The kit's own methods are bound to it, so the kit itself is always the receiver.
       if (typeof prop !== 'string' || PASS.has(prop)) return Reflect.get(t, prop, t);
-      if (!(prop in t)) throw unknown('', prop, t);
+      if (!(prop in t)) return absent(unknown('', prop, t));
       const v = Reflect.get(t, prop, t);
       if (typeof v === 'function') return guardFunction(prop, v as (...a: unknown[]) => unknown);
       return isSpace(v, prop) ? guardSpace(prop, v) : v;
