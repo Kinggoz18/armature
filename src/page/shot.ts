@@ -73,7 +73,8 @@ export const subjectLabel = (objs: THREE.Object3D[]) => (objs.length === 1 ? obj
  * Flattened to the ground. */
 function frontOf(objs: THREE.Object3D[], axis: Axis = '+z'): THREE.Vector3 {
   const local = new THREE.Vector3(axis[1] === 'x' ? 1 : 0, 0, axis[1] === 'z' ? 1 : 0).multiplyScalar(axis[0] === '-' ? -1 : 1);
-  const f = objs.length === 1 ? local.transformDirection(objs[0].matrixWorld) : local;
+  // What was made already turned (its corners stand where they are in the scene) says itself which way it faces.
+  const turned = objs.length ? objs[0].userData.armatureFacing as number | undefined : undefined, f = turned !== undefined ? local.applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(turned)) : objs.length === 1 ? local.transformDirection(objs[0].matrixWorld) : local;
   f.y = 0; return f.lengthSq() < 1e-6 ? new THREE.Vector3(0, 0, 1) : f.normalize();
 }
 
