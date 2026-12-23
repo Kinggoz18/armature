@@ -201,7 +201,7 @@ export function overlook(cam: THREE.PerspectiveCamera, height: Country, lens: nu
 export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTerms, budget: number, search: 'cmaes' | 'random' = 'cmaes'): ShotResult {
   const cam = spec.camera, objs = subjectOf(arm, spec), subject = meshesUnder(objs), country = objs.length ? COUNTRY.get(objs[0]) : undefined;
   if (country && objs.length === 1) { cam.aspect = 1; const v = overlook(cam, country, spec.lens, spec.from?.side ?? 0, spec.from?.height ?? (spec.framing === 'high' || spec.framing === 'top' ? 22 : 0)); return { az: spec.from?.side ?? 0, el: 0, distance: v.position.length(), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 1.6, evaluations: 0, problems: [], lines: [`shot "${spec.name}": a view over the land from (${v3(v.position)})`], cost: 0, ...v }; }
-  let land = false, fall = 0, set = 0; arm.scene.traverse(o => { const c = COUNTRY.get(o); if (c) { const d = c.drop(); land = true; fall = d?.show ?? 0; set = d?.set ?? 0; } });
+  let land = false, fall = 0, set = 0, floor = (_x: number, _z: number): number => 0; arm.scene.traverse(o => { const c = COUNTRY.get(o); if (c) { floor = c.over; const d = c.drop(); land = true; fall = d?.show ?? 0; set = d?.set ?? 0; } });
   if (!subject.size) throw new Error(`shot "${spec.name}": the subject has no visible mesh`);
   arm.scene.updateMatrixWorld(true);
   meter.refresh();
@@ -238,7 +238,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     const c = clearance(solids, f.eye);
     const v = meter.view(cam, subject, px), counts = meter.counts(v.ids), m = { counts, pixels: px * px, camera: cam };
     const hard = (c.inside ? 10 + 1 : 0) + (c.distance < room ? 10 + 100 * (room - c.distance) : 0)
-      + (ground && f.eye.y < room ? 10 + 100 * (room - f.eye.y) : 0)
+      + (ground && f.eye.y < floor(f.eye.x, f.eye.z) + room ? 10 + 100 * (floor(f.eye.x, f.eye.z) + room - f.eye.y) : 0)
       + (f.edge > 0.97 ? 10 + 100 * (f.edge - 0.97) : 0)
       + terms.hard.reduce((a, h) => { const x = h.cost(m); return a + (x > 0 ? 10 + 100 * x : 0); }, 0);
     const pref = (outside(rawAz, F.pref.az) / 15) ** 2 + (outside(el, F.pref.el) / 15) ** 2;

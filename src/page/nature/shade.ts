@@ -3,21 +3,22 @@
 // and no tile is seen to repeat; leaves let light through; and what is far off goes over to the colour of the air before it.
 import * as THREE from 'three';
 import { tile, MEASURE, SIDE, TOP, type Bark, type Tile } from './tiles.ts';
+import { CRAG, type Crag } from './crag.ts';
 import { lerp, smooth, type RGB } from './tools.ts';
 
 /** The air between the eye and what is far: how thick it is, how that grows with distance, and how much bluer it is above the horizon. */
-export interface Air { thick: { value: THREE.Vector2 }; high: { value: THREE.Color } }
-export const newAir = (): Air => ({ thick: { value: new THREE.Vector2(1 / 900, 1.15) }, high: { value: new THREE.Color(1, 1, 1) } });
+export interface Air { thick: { value: THREE.Vector2 }; high: { value: THREE.Color }; /** What lies low between the trunks and over the fields: how soon it is thick, how soon it ends upwards, how much of what is behind it it takes at most, and where the ground is. */ mist: { value: THREE.Vector4 } }
+export const newAir = (): Air => ({ thick: { value: new THREE.Vector2(1 / 900, 1.15) }, high: { value: new THREE.Color(1, 1, 1) }, mist: { value: new THREE.Vector4(1 / 140, 1 / 12, 0, 0) } });
 const AIR_PARS = `#include <fog_pars_fragment>
-uniform vec2 gAir; uniform vec3 gHigh;`;
+uniform vec2 gAir; uniform vec3 gHigh; uniform vec4 gMist;`;
 const AIR = `#ifdef USE_FOG
-{ float airD = length( vViewPosition ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airD;
+{ float airD = length( vViewPosition ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airD; airF = 1.0 - ( 1.0 - airF ) * ( 1.0 - gMist.z * ( 1.0 - exp( - pow( airD * gMist.x, 1.8 ) ) ) * exp( - max( 0.0, cameraPosition.y + airUp * airD - gMist.w ) * gMist.y ) );
 gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), gHigh, smoothstep( 0.0, 0.22, airUp ) ), airF ); }
 #endif`;
 const HASH = `
 float gH( vec2 p ) { uint h = uint( int( p.x ) ) * 374761393u + uint( int( p.y ) ) * 668265263u; h = ( h ^ ( h >> 13u ) ) * 1274126177u; return float( ( h ^ ( h >> 16u ) ) & 65535u ) / 65535.0; }
 float gN( vec2 p ) { vec2 i = floor( p ), f = fract( p ); f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( gH( i ), gH( i + vec2( 1.0, 0.0 ) ), f.x ), mix( gH( i + vec2( 0.0, 1.0 ) ), gH( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }`;
-const hash = (x: number, y: number): number => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) & 65535) / 65535; };
+export const hash = (x: number, y: number): number => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) & 65535) / 65535; };
 /** The same slow noise the ground is coloured by, for what grows on it. */
 export function slow(x: number, y: number): number { const i = Math.floor(x), j = Math.floor(y); let u = x - i, v = y - j; u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v); const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; }
 /** The colour the ground has at a place, by which of its covers lies there. */
@@ -47,22 +48,23 @@ Face gTile( float layer, float s, vec2 p, vec2 dx, vec2 dy ) {
 
 /** What covers the ground in one place: its tile, its two colours that take turns over the land, how strong its relief is, how wide a tile is laid. */
 export interface Skin { tile: Tile; tint: RGB; other: RGB; relief?: number; scale?: number; rough?: number; /** How much darker it is under what grows on it, seen near. */ under?: number }
-export interface GroundLook { skins: { base: Skin; second: Skin; path: Skin; shore: Skin; steep: Skin }; near: THREE.Texture; far: THREE.Texture; nearAt: [number, number, number]; farAt: [number, number, number];
+export interface GroundLook { /** The beds its rock is made of, and where that is wet: x, z, how far round, how much. */ crag?: Crag | null; wet?: [number, number, number, number]; skins: { base: Skin; second: Skin; path: Skin; shore: Skin; steep: Skin }; near: THREE.Texture; far: THREE.Texture; nearAt: [number, number, number]; farAt: [number, number, number];
   /** From where to where blades and leaves stop being drawn one by one, in metres from the eye. */ blades: [number, number]; /** The height of the water, how high it wets the shore, and how wide the shore's own cover is above it. */ water: [number, number, number]; /** Bands of the rock: how strong and how high each. */ bands: [number, number]; snow?: { color: RGB; from: number }; /** Far slopes grown with wood: its colour, from how far off, and how high up. */ wood?: { tint: RGB; from: number; top: number } }
 export function groundMaterial(o: GroundLook, air: Air, seed: number): THREE.MeshStandardMaterial {
   const order = ['base', 'second', 'path', 'shore', 'steep'] as const, kinds = [...new Set([...order.map(k => o.skins[k].tile), ...(o.wood ? ['moss' as const] : [])])], tiles = tilesOf(kinds, seed), m = own(new THREE.MeshStandardMaterial({ color: new THREE.Color(...o.skins.base.tint), roughness: 1, metalness: 0 }), 'armature-ground');   // (the colour is for a viewer that does not run what follows)
   const v3 = (c: RGB) => new THREE.Vector3(...c), S = order.map(k => o.skins[k]);
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gTiles: { value: tiles }, gSkin: { value: S.map(k => new THREE.Vector4(kinds.indexOf(k.tile), 1 / (MEASURE[k.tile].wide * (k.scale ?? 1)), k.relief ?? 1, k.rough ?? MEASURE[k.tile].rough)) }, gTint: { value: S.map(k => v3(k.tint)) }, gOther: { value: S.map(k => v3(k.other)) }, gUnder: { value: S.map(k => k.under ?? 1) }, gEven: { value: order.map(k => (o.skins[k].tile === 'snow' ? 0.72 : 0)) }, gNear: { value: o.near }, gFar: { value: o.far }, gNearAt: { value: v3(o.nearAt as RGB) }, gFarAt: { value: v3(o.farAt as RGB) }, gBlades: { value: new THREE.Vector2(...o.blades) }, gWater: { value: v3(o.water as RGB) }, gBands: { value: new THREE.Vector2(...o.bands) }, gSnow: { value: new THREE.Vector4(...(o.snow?.color ?? [1, 1, 1]), o.snow?.from ?? 1e6) }, gWood: { value: new THREE.Vector4(o.wood ? kinds.indexOf('moss') : -1, o.wood?.from ?? 0, o.wood?.top ?? 0, 0) }, gWoodTint: { value: v3(o.wood?.tint ?? [0, 0, 0]) } });
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vOut = mat3( modelMatrix ) * objectNormal;');
+    Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist, gTiles: { value: tiles }, gSkin: { value: S.map(k => new THREE.Vector4(kinds.indexOf(k.tile), 1 / (MEASURE[k.tile].wide * (k.scale ?? 1)), k.relief ?? 1, k.rough ?? MEASURE[k.tile].rough)) }, gTint: { value: S.map(k => v3(k.tint)) }, gOther: { value: S.map(k => v3(k.other)) }, gUnder: { value: S.map(k => k.under ?? 1) }, gEven: { value: order.map(k => (o.skins[k].tile === 'snow' ? 0.72 : 0)) }, cBeds: { value: o.crag?.map ?? null }, cHow: { value: o.crag ? new THREE.Vector4(o.crag.slant[0], o.crag.slant[1], o.crag.span, o.crag.thick) : new THREE.Vector4(0, 0, 1, 0) }, cTurn: { value: new THREE.Vector4(Math.cos(o.crag?.turn ?? 0), Math.sin(o.crag?.turn ?? 0), o.crag?.wide ?? 1, 0) }, cWet: { value: new THREE.Vector4(...(o.wet ?? [0, 0, 1, 0])) }, gNear: { value: o.near }, gFar: { value: o.far }, gNearAt: { value: v3(o.nearAt as RGB) }, gFarAt: { value: v3(o.farAt as RGB) }, gBlades: { value: new THREE.Vector2(...o.blades) }, gWater: { value: v3(o.water as RGB) }, gBands: { value: new THREE.Vector2(...o.bands) }, gSnow: { value: new THREE.Vector4(...(o.snow?.color ?? [1, 1, 1]), o.snow?.from ?? 1e6) }, gWood: { value: new THREE.Vector4(o.wood ? kinds.indexOf('moss') : -1, o.wood?.from ?? 0, o.wood?.top ?? 0, 0) }, gWoodTint: { value: v3(o.wood?.tint ?? [0, 0, 0]) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut; varying vec3 vRaw;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vOut = mat3( modelMatrix ) * objectNormal; vRaw = vec3( uv.x, vAt.y, uv.y );');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vAt; varying vec3 vOut;
-uniform vec4 gSkin[ 5 ]; uniform vec3 gTint[ 5 ]; uniform vec3 gOther[ 5 ]; uniform float gUnder[ 5 ]; uniform float gEven[ 5 ]; uniform sampler2D gNear, gFar; uniform vec3 gNearAt, gFarAt; uniform vec2 gBlades; uniform vec3 gWater; uniform vec2 gBands; uniform vec4 gSnow, gWood; uniform vec3 gWoodTint;
+uniform vec4 gSkin[ 5 ]; uniform vec3 gTint[ 5 ]; uniform vec3 gOther[ 5 ]; uniform float gUnder[ 5 ]; uniform float gEven[ 5 ]; uniform sampler2D gNear, gFar; uniform vec3 gNearAt, gFarAt; uniform vec2 gBlades; uniform vec3 gWater; uniform vec2 gBands; uniform vec4 gSnow, gWood, cWet; uniform vec3 gWoodTint;
 ${HASH}${TILING}
 struct Lay { vec3 c; float h; vec3 n; float ao; float r; };
 void gOver( inout Lay l, Lay s, float m ) { if ( m <= 0.0 ) return; float k = m >= 1.0 ? 1.0 : smoothstep( 0.0, 1.0, ( s.h - l.h ) * 1.5 + ( m - 0.5 ) * 5.0 + 0.5 ); l.c = mix( l.c, s.c, k ); l.h = mix( l.h, s.h, k ); l.n = mix( l.n, s.n, k ); l.ao = mix( l.ao, s.ao, k ); l.r = mix( l.r, s.r, k ); }
 vec3 gHue( int i, vec2 p ) { float a = gN( p * 0.9 + float( i ) * 3.1 ), b = gN( p * 0.17 + float( i ) * 5.7 ), c = gN( p * 0.031 + 11.0 ); return mix( gTint[ i ], gOther[ i ], smoothstep( 0.3, 0.72, b * 0.55 + a * 0.25 + c * 0.2 ) ) * mix( 0.8 + 0.22 * a + 0.2 * c, 1.0, gEven[ i ] ); }
 Lay gFlat( int i, vec2 p, vec2 dx, vec2 dy, float near ) { Face f = gTile( gSkin[ i ].x, gSkin[ i ].y, p, dx, dy ); return Lay( gHue( i, p ) * f.c * mix( gUnder[ i ], 1.0, 1.0 - near ), f.h, vec3( f.n.x, 0.0, f.n.y ) * gSkin[ i ].z, f.ao, gSkin[ i ].w ); }
+${CRAG}
 /** What is steep is seen from the side: laid on along the way it faces. */
 Lay gSteep( int i, vec3 p, vec3 N, vec3 dx, vec3 dy ) {
   vec3 w = pow( abs( N ), vec3( 5.0 ) ); w /= w.x + w.y + w.z; Lay l = Lay( vec3( 0.0 ), 0.0, vec3( 0.0 ), 0.0, gSkin[ i ].w ); float s = gSkin[ i ].y * ( length( vViewPosition ) > 420.0 ? 0.022 : length( vViewPosition ) > 90.0 ? 0.16 : 1.0 ), L = gSkin[ i ].x, z = gSkin[ i ].z;
@@ -72,7 +74,11 @@ Lay gSteep( int i, vec3 p, vec3 N, vec3 dx, vec3 dy ) {
   if ( w.z > 0.02 ) { Face f = gTile( L, s, p.xy, dx.xy, dy.xy ); l.c += f.c * w.z; l.h += f.h * w.z; l.ao += f.ao * w.z; l.n += vec3( f.n.x, f.n.y, 0.0 ) * w.z * z; }
   float close = 1.0 - smoothstep( 5.0, 16.0, length( vViewPosition ) ); if ( close > 0.0 ) { float k = s * 5.3; bool side = w.x > w.z; Face f = gTile( L, k, side ? p.zy + vec2( 5.7, 9.3 ) : p.xy + vec2( 3.1, 1.9 ), side ? dx.zy : dx.xy, side ? dy.zy : dy.xy ); l.c *= mix( vec3( 1.0 ), clamp( f.c * 1.05, 0.55, 1.5 ), 0.6 * close ); l.n += ( side ? vec3( 0.0, f.n.y, f.n.x ) : vec3( f.n.x, f.n.y, 0.0 ) ) * 0.55 * close * z; l.ao *= mix( 1.0, f.ao, 0.5 * close ); }
   float bend = gN( p.xz * 0.05 ) * 3.0 + gN( p.xz * 0.4 ) * 0.5, y = p.y / gBands.y + bend, b = gN( vec2( y, 3.0 ) ) * 0.6 + gN( vec2( y * 3.3, 9.0 ) ) * 0.4, big = gN( p.xz * 0.09 + p.y * 0.07 );
-  vec3 hue = mix( gTint[ i ], gOther[ i ], clamp( mix( big, smoothstep( 0.34, 0.62, b ), gBands.x ), 0.0, 1.0 ) ); l.c *= hue * ( 0.84 + 0.3 * big ); return l;
+  if ( cHow.w <= 0.0 ) { vec3 hue = mix( gTint[ i ], gOther[ i ], clamp( mix( big, smoothstep( 0.34, 0.62, b ), gBands.x ), 0.0, 1.0 ) ); l.c *= hue * ( 0.84 + 0.3 * big ); return l; }
+  // Rock of beds: each its own shade, dark where it is undercut or split, streaked by what runs down it, black and shining where it is wet.
+  float far = length( vViewPosition ); vec3 cr = cragAt( vRaw, N, far ); float run = gN( vec2( ( abs( N.x ) > abs( N.z ) ? p.z : p.x ) * 0.9, p.y * 0.05 ) ), run2 = gN( vec2( ( abs( N.x ) > abs( N.z ) ? p.z : p.x ) * 3.7, p.y * 0.11 + 7.0 ) );
+  vec3 hue = mix( gTint[ i ], gOther[ i ], clamp( mix( big * 0.6 + 0.4 * cr.x, smoothstep( 0.3, 0.7, cr.x ), gBands.x ), 0.0, 1.0 ) ); l.c = mix( vec3( dot( l.c, vec3( 0.33 ) ) ), l.c, 0.6 ) * hue * ( 0.62 + 0.52 * cr.x + 0.2 * big ) * ( 1.0 - 0.66 * cr.y ) * ( 1.0 - 0.34 * smoothstep( 0.5, 0.8, run ) * ( 0.5 + run2 ) ); l.ao *= 1.0 - 0.55 * cr.y; l.h += 0.3 * cr.z;
+  float round = length( p.xz - cWet.xy ) / max( cWet.z, 0.01 ) + ( run2 - 0.5 ) * 0.5 + ( gN( p.xz * 0.7 + p.y * 0.3 ) - 0.5 ) * 0.4, tide = gWater.z > 0.5 ? smoothstep( 2.1, 0.7, p.y - gWater.x + ( run2 - 0.5 ) * 1.4 ) : 0.0, wet = max( cWet.w * smoothstep( 1.25, 0.65, round ), tide ); l.c = mix( l.c, l.c * vec3( 0.36, 0.39, 0.37 ), wet ); l.r = mix( l.r, 0.42, wet ); l.n *= 1.0 - 0.45 * wet; return l;
 }
 Lay gOut;`).replace('#include <fog_pars_fragment>', AIR_PARS)
       .replace('#include <map_fragment>', `
@@ -103,7 +109,7 @@ export function leafMaterial(o: { map?: THREE.Texture; cut?: number; rough?: num
   const m = own(new THREE.MeshStandardMaterial({ color: o.color ?? 0xffffff, map: o.map ?? null, roughness: o.rough ?? 0.72, metalness: 0, side: THREE.DoubleSide, vertexColors: true, ...(o.map ? { alphaTest: o.cut ?? 0.42, alphaToCoverage: true } : {}) }), 'armature-leaf');
   m.shadowSide = THREE.DoubleSide;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gThrough: { value: new THREE.Vector2(o.through ?? 0.55, o.soft ?? 0.35) } });
+    Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist, gThrough: { value: new THREE.Vector2(o.through ?? 0.55, o.soft ?? 0.35) } });
     s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS + '\nuniform vec2 gThrough;').replace('#include <normal_fragment_begin>', THREE.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'))
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('float dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n\n\tvec3 irradiance = dotNL * directLight.color;', `float dotNL = saturate( ( dot( geometryNormal, directLight.direction ) + gThrough.y ) / ( 1.0 + gThrough.y ) );
 	float behind = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 2.0 ) * gThrough.x; vec3 irradiance = ( dotNL + behind * vec3( 1.1, 1.0, 0.55 ) ) * directLight.color;`)).replace('#include <fog_fragment>', AIR);
@@ -114,14 +120,14 @@ export function leafMaterial(o: { map?: THREE.Texture; cut?: number; rough?: num
  * through it in the deeper colour of what it has passed. `relief` is how far its veins stand up or lie deep, in metres. */
 export function thinMaterial(o: { veins?: { map: THREE.Texture; bump: THREE.Texture }; through?: number; rough?: number; relief?: number; sheen?: number }, air: Air): THREE.MeshStandardMaterial {
   const m = own(new THREE.MeshPhysicalMaterial({ color: o.veins ? new THREE.Color(1.15, 1.15, 1.15) : 0xffffff, map: o.veins?.map ?? null, bumpMap: o.veins?.bump ?? null, bumpScale: o.relief ?? 0.0005, roughness: o.rough ?? 0.6, metalness: 0, side: THREE.DoubleSide, vertexColors: true, ...(o.sheen ? { sheen: o.sheen, sheenRoughness: 0.55, sheenColor: new THREE.Color(1, 0.97, 0.92) } : {}) }), 'armature-thin'); m.shadowSide = THREE.DoubleSide;
-  m.onBeforeCompile = s => { Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gThin: { value: o.through ?? 0.5 } }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS + '\nuniform float gThin;').replace('#include <fog_fragment>', AIR)
+  m.onBeforeCompile = s => { Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist, gThin: { value: o.through ?? 0.5 } }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS + '\nuniform float gThin;').replace('#include <fog_fragment>', AIR)
     .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color; { float other = saturate( - dot( geometryNormal, directLight.direction ) ), glow = pow( saturate( dot( - geometryViewDir, directLight.direction ) ), 3.0 ); vec3 deep = material.diffuseColor / max( max( material.diffuseColor.r, max( material.diffuseColor.g, material.diffuseColor.b ) ), 0.08 ); reflectedLight.directDiffuse += ( other * 0.85 + glow * 0.35 ) * gThin * deep * directLight.color * BRDF_Lambert( material.diffuseColor ); }`)); }; return m;
 }
 /** Stone: the colour its points have, broken up by the tile of it, sized to the stone (the first of its two picture numbers), and what lies on it from above. */
 export function rockMaterial(o: { top?: { tile: Tile; tint: RGB; other: RGB; amount: number }; wet?: number }, air: Air, seed: number): THREE.MeshStandardMaterial {
   const kinds: Tile[] = ['rock', ...(o.top ? [o.top.tile] : [])], tiles = tilesOf(kinds, seed), m = own(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, vertexColors: true }), 'armature-rock'); m.defines = { ...m.defines, USE_UV: '' };
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gTiles: { value: tiles }, gTop: { value: new THREE.Vector4(1, 1 / MEASURE[o.top?.tile ?? 'moss'].wide, o.top?.amount ?? 0, MEASURE[o.top?.tile ?? 'moss'].rough) }, gTopA: { value: new THREE.Vector3(...(o.top?.tint ?? [1, 1, 1])) }, gTopB: { value: new THREE.Vector3(...(o.top?.other ?? [1, 1, 1])) }, gWet: { value: o.wet ?? -1e4 } });
+    Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist, gTiles: { value: tiles }, gTop: { value: new THREE.Vector4(1, 1 / MEASURE[o.top?.tile ?? 'moss'].wide, o.top?.amount ?? 0, MEASURE[o.top?.tile ?? 'moss'].rough) }, gTopA: { value: new THREE.Vector3(...(o.top?.tint ?? [1, 1, 1])) }, gTopB: { value: new THREE.Vector3(...(o.top?.other ?? [1, 1, 1])) }, gWet: { value: o.wet ?? -1e4 } });
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vOut = mat3( modelMatrix ) * objectNormal;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vAt; varying vec3 vOut; uniform vec4 gTop; uniform vec3 gTopA, gTopB; uniform float gWet; vec3 gNormal; float gRough; float gOpen;
@@ -149,6 +155,6 @@ export function barkMaterial(kind: Bark, o: { moss?: number; snow?: number }, ai
 }
 /** Anything else made here, with the air before it. `more` puts lines in after the colour is known. */
 export function plainMaterial(o: THREE.MeshStandardMaterialParameters, air: Air, key = 'armature-plain', more?: (s: THREE.WebGLProgramParametersWithUniforms) => void): THREE.MeshStandardMaterial {
-  const m = own(new THREE.MeshStandardMaterial(o), key); m.onBeforeCompile = s => { Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS).replace('#include <fog_fragment>', AIR); more?.(s); }; return m;
+  const m = own(new THREE.MeshStandardMaterial(o), key); m.onBeforeCompile = s => { Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS).replace('#include <fog_fragment>', AIR); more?.(s); }; return m;
 }
 export { AIR, AIR_PARS, HASH, TILING };
