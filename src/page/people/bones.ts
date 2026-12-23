@@ -35,7 +35,7 @@ export interface Arm { side: 1 | -1; shoulder: V3; elbow: V3; wrist: V3; upper: 
 export interface Leg { side: 1 | -1; hip: V3; knee: V3; ankle: V3; thigh: Turn; shin: Turn; foot: Turn; /** Degrees the toes are bent up against the foot. */ toes: number; bend: number; flat: boolean }
 export interface Bones { size: Size; pelvis: Joint; waist: Joint; chest: Joint; neck: Joint; head: Joint; arms: [Arm, Arm]; legs: [Leg, Leg]; stance: Stance; seat: number | null; /** How far the upper back is rounded, in degrees. */ stoop: number }
 
-export interface ArmPose { reach?: string; to?: unknown; bend?: number; palm?: string; elbow?: string; hand?: string; wrist?: number; swing?: number }
+export interface ArmPose { reach?: string; to?: unknown; bend?: number; palm?: string; elbow?: string; hand?: string; wrist?: number; swing?: number; /** What is held: how thick it is in the hand and which way it points; null: up, or ahead from an arm that hangs. */ thing?: { r: number; way: V3 | null } }
 export interface LegPose { raise?: string; by?: number; bend?: number; to?: unknown; turn?: number; apart?: number }
 export interface PoseSpec { name: Stance; spine: { bend?: number; side?: number; twist?: number }; head: { turn?: number; nod?: number; tilt?: number }; arms: [ArmPose, ArmPose]; legs: [LegPose, LegPose]; weight?: 'left' | 'right' | 'both'; seat?: number; stoop?: number; /** How far clothes stand off the trunk and the legs, for hands that are laid on them. */ pad?: { trunk: number; legs: number } }
 
@@ -128,13 +128,21 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     if (elbow) { const e = wayOf(elbow); if (e) pole = chestWay(e); }
     // The shoulder goes along with an arm that is raised or reaches forward.
     const lift = back(chestTurn, unit3(sub3(wrist, S0))), rise = smooth(-0.35, 1, lift[1]); S = local([s.sx * (1 - 0.06 * rise - 0.1 * Math.max(0, lift[2]) * (1 - rise)), 0.026 * H * rise, 0.014 * H * Math.max(0, lift[2]) - 0.008 * H * Math.max(0, -lift[2])]);
-    const J = joint(S, wrist, s.upper, s.fore, pole); if (place?.exact && len3(sub3(J.end, wrist)) > 0.012 * H) say(`the ${side > 0 ? 'left' : 'right'} hand cannot reach [${place.at.map(v => +v.toFixed(2)).join(', ')}] from where the person is (it is ${len3(sub3(J.end, wrist)).toFixed(2)} m too far${len3(sub3(place.at, S0)) < 0.2 * H ? ' in' : ''}); it goes as far as the arm does`); wrist = J.end;
-    const u1 = unit3(sub3(S, J.mid)), u2 = unit3(sub3(J.mid, wrist)), bend = angle(u1, u2); let f = add3([-u2[0], -u2[1], -u2[2]], u1, dot3(u2, u1)); if (len3(f) < 0.05) f = [-pole[0], -pole[1], -pole[2]]; const T1 = frame(u1, f), T2: Turn = [T1[0], u2, cross3(T1[0], u2)];
-    // The hand: thumb forward when it hangs, thumb up when it reaches, or the palm the way it is told, as far as a forearm turns.
+    // What the hand closes on lies in front of the wrist and beside it, and where that is depends on how the hand is turned: found in a few steps.
     const word = given.palm ?? a.palm, W: Record<string, V3> = { in: chestWay([-1, 0, 0]), out: chestWay([1, 0, 0]), down: [0, -1, 0], up: [0, 1, 0], forward: by(chestTurn, Z), front: by(chestTurn, Z), back: by(chestTurn, [0, 0, -1]) }; if (word && W[word]) palmWay = W[word]; else if (word) say(`a palm faces in, out, down, up, forward or back, not "${String(word).slice(0, 20)}"`);
-    let twist2 = 0; if (palmWay) { const q = add3(palmWay, u2, -dot3(palmWay, u2)); if (len3(q) > 0.12) { const n = unit3(q), x = dot3(n, T2[0]) * -side, z = dot3(n, T2[2]); twist2 = clamp(degs(Math.atan2(z, x)) * side, -115, 115); } } else twist2 = side * (lift[1] < -0.6 ? -16 : 0);
-    let hand = both(T2, turned(0, twist2)); if (along2) { const y: V3 = [-along2[0], -along2[1], -along2[2]], lim = clamp(angle(y, u2), 0, 74), ax = cross3(u2, y); if (len3(ax) > 1e-3) hand = both(spin(unit3(ax), lim), hand); } else hand = both(hand, turned(lift[1] < -0.6 ? -4 : -8, 0, side * (a.wrist !== undefined ? clamp(a.wrist, -70, 80) : lift[1] < -0.6 ? 7 : -14)));
-    const palm = add3(wrist, by(hand, [-side * 0.13 * s.hand, -grip, 0.03 * s.hand])); return { side, shoulder: S, elbow: J.mid, wrist, upper: T1, fore: T2, hand, raised: rise, bend, palm };
+    const solve = (at: V3) => {
+      const J = joint(S, at, s.upper, s.fore, pole), u1 = unit3(sub3(S, J.mid)), u2 = unit3(sub3(J.mid, J.end)), bend = angle(u1, u2); let f = add3([-u2[0], -u2[1], -u2[2]], u1, dot3(u2, u1)); if (len3(f) < 0.05) f = [-pole[0], -pole[1], -pole[2]]; const T1 = frame(u1, f), T2: Turn = [T1[0], u2, cross3(T1[0], u2)];
+      // The hand: thumb forward when it hangs, thumb up when it reaches, or the palm the way it is told, as far as a forearm turns.
+      let twist2 = 0; if (palmWay) { const q = add3(palmWay, u2, -dot3(palmWay, u2)); if (len3(q) > 0.12) { const n = unit3(q), x = dot3(n, T2[0]) * -side, z = dot3(n, T2[2]); twist2 = clamp(degs(Math.atan2(z, x)) * side, -115, 115); } } else twist2 = side * (lift[1] < -0.6 ? -16 : 0);
+      let hand = both(T2, turned(0, twist2)); if (along2) { const y: V3 = [-along2[0], -along2[1], -along2[2]], lim = clamp(angle(y, u2), 0, 74), ax = cross3(u2, y); if (len3(ax) > 1e-3) hand = both(spin(unit3(ax), lim), hand); } else hand = both(hand, turned(lift[1] < -0.6 ? -4 : -8, 0, side * (a.wrist !== undefined ? clamp(a.wrist, -70, 80) : lift[1] < -0.6 ? 7 : -14)));
+      if (given.thing) {
+        // Turned so that the thing points where it should, the fingers going on from the forearm as nearly as a wrist allows.
+        const F: V3 = [-u2[0], -u2[1], -u2[2]], G = given.thing.way ?? (Math.abs(F[1]) > 0.72 && F[1] < 0 ? unit3(add3(by(chestTurn, Z), Y, 0.35)) : Y); let D = add3(F, G, -dot3(F, G)); D = len3(D) < 0.2 ? unit3(add3(add3(by(chestTurn, Z), G, -dot3(by(chestTurn, Z), G)), chestWay([-0.5, 0, 0]), 0.4)) : unit3(D); const off = angle(D, F), most = 68; if (off > most) { const ax = cross3(F, D); if (len3(ax) > 1e-3) D = by(spin(unit3(ax), most), F); } const Z2 = unit3(add3(G, D, -dot3(G, D))), Y2: V3 = [-D[0], -D[1], -D[2]]; hand = both([cross3(Y2, Z2), Y2, Z2], turned(-6.8));
+      } return { J, bend, T1, T2, hand };
+    };
+    let R = solve(wrist); if (place?.exact) for (let i = 0; i < 4; i++) { const r = given.thing?.r ?? 0.017; wrist = add3(place.at, by(R.hand, [-side * (0.066 * s.hand + r), -0.41 * s.hand, 0]), -1); R = solve(wrist); } const { J } = R;
+    if (place?.exact && len3(sub3(J.end, wrist)) > 0.012 * H) say(`the ${side > 0 ? 'left' : 'right'} hand cannot reach [${place.at.map(v => +v.toFixed(2)).join(', ')}] from where the person is (it is ${len3(sub3(J.end, wrist)).toFixed(2)} m too far${len3(sub3(place.at, S0)) < 0.2 * H ? ' in' : ''}); it goes as far as the arm does`); wrist = J.end;
+    const palm = add3(wrist, by(R.hand, [-side * 0.13 * s.hand, -grip, 0.03 * s.hand])); return { side, shoulder: S, elbow: J.mid, wrist, upper: R.T1, fore: R.T2, hand: R.hand, raised: rise, bend: R.bend, palm };
   }) as [Arm, Arm];
   return { size: s, pelvis: { at: pelvisAt, turn: pelvisTurn }, waist: { at: waistAt, turn: waistTurn }, chest: { at: chestAt, turn: chestTurn }, neck: { at: neckAt, turn: neckTurn }, head: { at: headAt, turn: headWay }, arms, legs: legs as [Leg, Leg], stance: p.name, seat, stoop };
 }
