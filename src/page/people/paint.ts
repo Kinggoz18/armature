@@ -31,7 +31,7 @@ export function paintHead(s: Skin, F: Features, t: Tone, grown: (p: V3, n: V3) =
     red = clamp(red * t.flush * (1 + 0.5 * slow(x * 0.05, y * 0.05, z * 0.05)), 0, 0.8); let c = blend(t.base, t.warm, red); const tone = 1 + 0.055 * slow(x * 0.028, y * 0.028, z * 0.028 + 7) + 0.035 * fine(x * 0.16, y * 0.16, z * 0.16) + 0.045 * smooth(24, 60, y) * face; c = times(c, tone);
     if (t.makeup.cheeks) c = blend(c, t.makeup.cheeks, 0.4 * d([cheek[0] + 3, cheek[1] + 3, cheek[2]], 18));
     // Freckles across the nose and cheeks; the brown spots of old skin on the temples and brow.
-    if (t.freckles > 0) { const v = dots(x * 0.42, y * 0.42, z * 0.42) + 0.35 * dots(x * 0.9, y * 0.9, z * 0.9), k = face * (0.35 + 0.65 * hump(y + 18, 24)) * t.freckles; c = blend(c, times(t.base, [0.62, 0.42, 0.3]), 0.62 * k * smooth(0.2, 0.42, v)); } if (t.spots > 0.02) { const v = dots(x * 0.13 + 40, y * 0.13, z * 0.13); c = blend(c, times(t.base, [0.66, 0.5, 0.4]), 0.42 * t.spots * smooth(0.27, 0.4, v)); }
+    if (t.freckles > 0) { const v = dots(x * 0.62, y * 0.62, z * 0.62), k = face * (0.35 + 0.65 * hump(y + 18, 24)) * t.freckles; c = blend(c, times(t.base, [0.62, 0.42, 0.3]), 0.55 * k * smooth(0.16, 0.36, v)); } if (t.spots > 0.02) { const v = dots(x * 0.13 + 40, y * 0.13, z * 0.13); c = blend(c, times(t.base, [0.66, 0.5, 0.4]), 0.42 * t.spots * smooth(0.27, 0.4, v)); }
     // Round the eyes: thinner, darker, a little violet below; the edge of the upper lid carries the lashes' shade, the lower one is pink and wet.
     const e = F.eyes[x > 0 ? 1 : 0], ex = x - e.at[0], a = (e.tilt * Math.PI) / 180, u = ex * Math.cos(a) + (y - e.mid) * Math.sin(a), v = -ex * Math.sin(a) + (y - e.mid) * Math.cos(a), ring = Math.sqrt((ex / (eh + 4)) ** 2 + ((v + 1) / 13) ** 2);
     if (ring < 1.6 && z > e.at[2]) {
@@ -44,7 +44,7 @@ export function paintHead(s: Skin, F: Features, t: Tone, grown: (p: V3, n: V3) =
     if (Math.abs(y - m.y) < 26 && ax < m.half + 6 && z > 60) {
       const du = F.lips.upper.d(x, y, z), dl = F.lips.lower.d(x, y, z), far = smooth(m.half + 1.5, m.half - 4, ax), k = smooth(0.95, 0.22, Math.min(du + 0.05, dl)) * far, lower = dl < du ? 1 : 0; let l = times(lipMine, 1 + 0.1 * lower + 0.09 * fine(x * 0.9, y * 0.16, 3)); if (t.dark > 0.45 && lower && !t.makeup.lips) l = blend(l, times(t.warm, [1.35, 1.1, 1.15]), 0.4); c = blend(c, l, k * (t.makeup.lips ? 0.94 : 0.78));
       // Inside an open mouth.
-      if (m.open > 0.6 && z < m.line(clamp(x, -m.half, m.half))[2] - 3.4) { const q = m.line(clamp(x, -m.half, m.half)); if (y < q[1] + 1.5 && y > q[1] - m.open - 2) { c = blend(c, times(wet, 0.42), smooth(q[2] - 3.4, q[2] - 6, z)); open *= 0.75; } }
+      if (m.open > 0.6 && ax < m.half * 0.98 && z < m.line(x)[2] - 3.4) { const q = m.line(x), lo2 = m.low(x), slack = 1.2 * smooth(1, 0.7, ax / m.half); if (y < q[1] + slack && y > lo2 - slack) { c = blend(c, times(wet, 0.42), smooth(q[2] - 3.4, q[2] - 6, z)); open *= 0.75; } }
     }
     // Nostrils go dark; a shaved chin, cropped hair and brows shade what is under them.
     c = times(c, 1 - 0.55 * hump(ax - F.paintAt.under[0] - 6.3, 3.6) * hump(y - F.paintAt.under[1] - 2.6, 3.2) * hump(z - F.paintAt.under[2] - 0.5, 6)); const b = beard(p); if (b > 0) { const cool = times(blend(c, t.hair, 0.45), [0.86, 0.93, 1.0]); c = blend(c, cool, b * (0.6 + 0.25 * dots(x * 1.6, y * 1.6, z * 1.6))); } const g = grown(p, n); if (g > 0) c = blend(c, times(t.hair, 0.8), g);

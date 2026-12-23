@@ -48,7 +48,7 @@ export function shape(c: Cut, b: Bones): Shape {
       else {
         // The neck: round it, deeper in front, or down to a point.
         const dx = x / nk.width, dz = z - N[2], d = Math.sqrt(dx * dx + (dz / (dz > 0 ? nk.front : nk.back)) ** 2); g = Math.max(g, Math.min((1 - d) * nk.width, y - (sy - 0.09 * H))); if (nk.vee > 0) g = Math.max(g, Math.min(z - 0.004 * H, nk.width * clamp((y - (sy - nk.vee)) / nk.vee, -0.2, 1.4) - Math.abs(x)));
-        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along + 0.004 * H, side(x, y) + 0.01 * H));
+        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along - 0.009 * H, side(x, y) - 0.002 * H));
       }
       if (c.open && z > 0 && y > c.open.to - 0.02) { const t = clamp((sy + 0.02 * H - y) / Math.max(0.03, sy + 0.02 * H - c.open.to), 0, 1.05), w = mix(c.open.top, c.open.end, t ** 0.85) / 2; g = Math.max(g, Math.min(w - Math.abs(x), y - c.open.to)); } if (c.frontOnly !== null) { const [w] = ringAt(y), waist = hip + 0.085 * H, bib = mix(0.098, 0.066, smooth(waist, sy - 0.06 * H, y)) * H; g = Math.max(g, -z - mix(-0.6, 0.6, c.frontOnly) * w * 0.5, y - (sy - 0.052 * H), y > waist - 0.012 * H ? Math.abs(x) - mix(w * 1.2, bib, smooth(waist - 0.012 * H, waist + 0.03 * H, y)) : -1); } return g;
     },
@@ -71,6 +71,6 @@ export function shape(c: Cut, b: Bones): Shape {
 /** The base layer that is part of everybody's skin: how far outside it a place of the one who stands straight is, below nothing where it
  * covers. A close top and shorts to the middle of the thigh; on a child a whole T-shirt. There is nobody without it. */
 export function baseLayer(b: Bones): (x: number, y: number, z: number) => number {
-  const s = b.size, H = s.height, R = b.arms, sy = R[0].shoulder[1], N = b.neck.at, kid = s.child > 0.05, wide = s.neckW + (kid ? 0.012 : 0.026) * H, ahead = s.neckD + (kid ? 0.026 : 0.044) * H, behind = s.neckD + 0.012 * H, dir = [0, 1].map(i => unit3(sub3(R[i].wrist, R[i].shoulder))), arm = kid ? 0.62 * s.upper : -0.004 * H, end = s.hip - 0.52 * (s.hip - s.knee);
-  return (x, y, z) => { const dz = z - N[2], d = Math.sqrt((x / wide) ** 2 + (dz / (dz > 0 ? ahead : behind)) ** 2), neck = Math.min((1 - d) * wide, y - (sy - 0.1 * H)), high = y - (N[1] + 0.02 * H), i = x < 0 ? 0 : 1, a = R[i].shoulder, along = (x - a[0]) * dir[i][0] + (y - a[1]) * dir[i][1] + (z - a[2]) * dir[i][2], out = Math.abs(x) - trunkAt(b, y - s.hip)[0] + 0.004 * H; return Math.max(neck, high, Math.min(along - arm, out), end - y); };
+  const s = b.size, H = s.height, R = b.arms, sy = R[0].shoulder[1], N = b.neck.at, kid = s.child > 0.05, wide = s.neckW + (kid ? 0.012 : 0.026) * H, ahead = s.neckD + (kid ? 0.026 : 0.044) * H, behind = s.neckD + 0.012 * H, dir = [0, 1].map(i => unit3(sub3(R[i].wrist, R[i].shoulder))), arm = kid ? 0.62 * s.upper : -0.012 * H, end = s.hip - 0.45 * (s.hip - s.knee);
+  return (x, y, z) => { const dz = z - N[2], d = Math.sqrt((x / wide) ** 2 + (dz / (dz > 0 ? ahead : behind)) ** 2), neck = Math.min((1 - d) * wide, y - (sy - 0.1 * H)), high = y - (N[1] + 0.02 * H), i = x < 0 ? 0 : 1, a = R[i].shoulder, along = (x - a[0]) * dir[i][0] + (y - a[1]) * dir[i][1] + (z - a[2]) * dir[i][2], out = Math.abs(x) - trunkAt(b, y - s.hip)[0] + 0.012 * H; return Math.max(neck, high, Math.min(along - arm, out), end - y); };
 }
