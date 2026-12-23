@@ -37,6 +37,10 @@ export interface BoxOptions { /** How round its edges are, in metres. */ r?: num
 export interface LatheOptions { at?: V3; seg?: number; /** Degrees. */ from?: number; to?: number; /** Which way its axis points (up). */ axis?: V3; /** Corners sharper than this many degrees stay corners. */ crease?: number; tone?: number; /** Radius for the angle: ribs, facets, a spout. */ shape?: (a: number, v: number) => number }
 export interface SweepOptions { closed?: boolean; /** The way out of the plane the path lies in: up for a cornice, towards the viewer for a picture frame. */ up?: V3; crease?: number; tone?: number; ends?: boolean }
 
+/** How something goes by itself, from the time alone, in seconds: turned about a line through the middle of the frame it is made in, by degrees; moved along; or, cloth and fire,
+ * each place of it shifted. It is where it was made when the time is nought. */
+export type Go = { about: V3; turn(t: number): number; seconds: number; /** It goes on for ever and does not come round. */ on?: boolean } | { slide: V3; by(t: number): number; seconds: number } | { /** `i` is which corner it is of what was made with one skin. */ shift(p: THREE.Vector3, t: number, to: THREE.Vector3, i: number, skin: string): void; seconds: number };
+export interface Mover { name: string; bench: Bench; frame: THREE.Matrix4; go: Go }
 export class Bench {
   readonly bags = new Map<string, Bag>();
   readonly rnd: () => number;
@@ -49,7 +53,18 @@ export class Bench {
   /** Edges rounder than this are drawn round: what is seen from across a street needs no soft edge on a sash bar. */
   fine = 0;
   private readonly q = new Float64Array(6);
-  constructor(seed: number) { this.rnd = seeded(seed); }
+  constructor(seed: number | (() => number)) { this.rnd = typeof seed === 'number' ? seeded(seed) : seed; }
+  /** How fast what can move by itself does; at 0 it stands still. */
+  pace = 0;
+  goes(k: number): this { this.pace = k; return this; }
+  paced(k: number, make: () => void): void { const was = this.pace; this.pace = k; try { make(); } finally { this.pace = was; } }
+  /** What was made to move by itself, each on a bench of its own. */
+  readonly movers: Mover[] = [];
+  /** Make something with parts of its own, so that it can move. Without a way to go, or where it is bent round something, it is made like the rest. */
+  apart(name: string, go: Go | null, make: (b: Bench) => void): void {
+    if (!go || this.warp) { make(this); return; } const frame = this.at.clone(), b = new Bench(this.rnd), g = this.grime, v = new THREE.Vector3(); b.fine = this.fine; b.pace = this.pace; if (g) b.grime = (x, y, z, up) => { v.set(x, y, z).applyMatrix4(frame); return g(v.x, v.y, v.z, up); };
+    make(b); this.movers.push({ name, bench: b, frame, go }); for (const m of b.movers) this.movers.push({ ...m, frame: frame.clone().multiply(m.frame) });
+  }
 
   /** Make things inside another frame: moved, then turned about the vertical (degrees), or by a matrix. */
   within(m: THREE.Matrix4 | { x?: number; y?: number; z?: number; yaw?: number; pitch?: number; roll?: number; scale?: number }, make: () => void): void {

@@ -3,6 +3,7 @@
 // and is given with the skin (`lie`). (Colours at the vertices are asked for here: the kit would copy a material without them, and a copy
 // loses its shader.)
 import * as THREE from 'three';
+import { seeded } from '../geo/noise.ts';
 
 const NOISE = `varying vec3 vFurP; varying vec3 vFurT; uniform float furSize;
 float furH(vec3 p) { p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -11,17 +12,46 @@ float furN(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f
 float furLay(vec3 p, vec3 t, float wide) { float near = length(fwidth(p)) / wide, keep = 1.0 - smoothstep(0.45, 1.1, near); if (keep < 0.01) return 0.5; float s = 0.0; for (int i = 0; i < 7; i++) s += furN((p + t * (float(i) - 3.0) * wide * 1.15) / wide); return mix(0.5, clamp((s / 7.0 - 0.5) * 2.7 + 0.5, 0.0, 1.0), keep); }`;
 
 /** `size`: how high the animal is; a lock is a share of it. */
-export function sleek(size: number, laid: boolean): THREE.MeshPhysicalMaterial {
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.66, sheen: 0.14, sheenRoughness: 0.42, sheenColor: new THREE.Color(0xfff1e0) }); if (!laid) return m;
+export function sleek(size: number, laid: boolean, /** Under long hair, where only the face and the legs show it: a rougher grain without a sheen. */ under = false): THREE.MeshPhysicalMaterial {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: under ? 0.85 : 0.66, sheen: under ? 0 : 0.14, sheenRoughness: 0.42, sheenColor: new THREE.Color(0xfff1e0) }); if (!laid) return m; const fine = under ? '0.0052' : '0.0036', broad = under ? '0.016' : '0.013';
   m.onBeforeCompile = s => {
     s.uniforms.furSize = { value: size };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 lie; varying vec3 vFurP; varying vec3 vFurT;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vFurP = position; vFurT = lie;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}`)
-      .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 furT = dot(vFurT, vFurT) > 0.01 ? normalize(vFurT) : vec3(0.0, -1.0, 0.0); float furA = furLay(vFurP, furT, furSize * 0.0036), furB = furLay(vFurP + 3.1, furT, furSize * 0.013), fur = 0.45 * furA + 0.55 * furB; diffuseColor.rgb *= mix(0.74, 1.22, fur);')
+      .replace('#include <color_fragment>', '#include <color_fragment>\n vec3 furT = dot(vFurT, vFurT) > 0.01 ? normalize(vFurT) : vec3(0.0, -1.0, 0.0); float furA = furLay(vFurP, furT, furSize * ' + fine + '), furB = furLay(vFurP + 3.1, furT, furSize * ' + broad + '), fur = 0.45 * furA + 0.55 * furB; diffuseColor.rgb *= mix(' + (under ? '0.66, 1.3' : '0.74, 1.22') + ', fur);')
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + 0.24 * (0.5 - fur), 0.3, 1.0);')
       .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\n { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1) * faceDirection, h = furSize * 0.0011; vec3 g = sign(det) * (dFdx(fur) * h * r1 + dFdy(fur) * h * r2); normal = normalize(abs(det) * normal - g); }');
   };
-  m.customProgramCacheKey = () => 'armature-sleek'; m.userData.armatureLiving = `sleek ${size}`; return m;
+  m.customProgramCacheKey = () => `armature-sleek-${under}`; m.userData.armatureLiving = `sleek ${size} ${under}`; return m;
+}
+
+let tuft: THREE.DataTexture | null = null;
+/** Four tufts side by side, root at the bottom: seven locks each, of nine hairs, lighter and darker, no two as long. */
+function tufts(): THREE.DataTexture {
+  if (tuft) return tuft; const W = 128, H = 256, N = 4, px = new Uint8Array(W * N * H * 4), rnd = seeded(4711); for (let i = 0; i < px.length; i += 4) { px[i] = px[i + 1] = px[i + 2] = 205; px[i + 3] = 0; }
+  // Hairs keep together in locks that run out to a point, each lock of its own length: from afar the edge is made of points, from near of hairs.
+  const hair = (c: number, x0: number, x1: number, bend: number, long: number, r0: number, tone: number): void => {
+    for (let y = 0; y < H * long - 1; y++) { const f = y / (H * long), x = x0 + (x1 - x0) * f + bend * f * (1 - f), r = Math.max(0.55, r0 * (1 - 0.8 * f * f)); for (let q = Math.max(1, Math.floor(x - r - 1)); q <= Math.min(W - 2, Math.ceil(x + r + 1)); q++) { const a = Math.max(0, Math.min(1, r + 0.5 - Math.abs(q + 0.5 - x))); if (a <= 0) continue; const i = 4 * (y * W * N + c * W + q), lit = 255 * Math.min(1, tone * (1.04 - 0.24 * Math.min(1, Math.abs(q + 0.5 - x) / r))); for (let j = 0; j < 3; j++) px[i + j] = px[i + 3] ? px[i + j] * (1 - a) + lit * a : lit; px[i + 3] = Math.max(px[i + 3], Math.round(255 * a)); } }
+  };
+  for (let c = 0; c < N; c++) for (let k = 0; k < 7; k++) {
+    const mid = 14 + ((k * 3) % 7 + 0.2 + 0.6 * rnd()) * ((W - 28) / 7), tip = mid + (rnd() - 0.5) * 34, long = (0.56 + 0.44 * rnd()) * (1 - 0.3 * Math.abs(mid / W - 0.5) * 2), bend = (rnd() - 0.5) * 22, tone = 0.62 + 0.4 * rnd(), broad = 9 + 6 * rnd();
+    for (let h = 0; h < 9; h++) { const o = (h / 8 - 0.5) * 2; hair(c, mid + o * broad, tip + o * 1.6, bend, long * (1 - 0.16 * Math.abs(o) * rnd()), 1.5 + rnd(), tone * (0.82 + 0.4 * rnd())); }
+  }
+  tuft = new THREE.DataTexture(px, W * N, H, THREE.RGBAFormat); tuft.colorSpace = THREE.NoColorSpace; tuft.wrapS = tuft.wrapT = THREE.ClampToEdgeWrapping; tuft.minFilter = THREE.LinearMipmapLinearFilter; tuft.magFilter = THREE.LinearFilter; tuft.generateMipmaps = true; tuft.anisotropy = 8; tuft.name = 'tufts'; tuft.needsUpdate = true; return tuft;
+}
+/** Hairs, drawn as flat strokes: lit as the skin they stand on whichever of their sides is seen (turned round with the side that shows, every other hair along
+ * the edge of an animal was black), and let through by light from behind, which gives fur its bright rim. */
+export function fleece(close: boolean, /** Its strips have tufts drawn on them. */ drawn = false): THREE.MeshPhysicalMaterial {
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: close ? 0.7 : 0.88, side: THREE.DoubleSide, ...(close ? { sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0) } : {}) });
+  m.onBeforeCompile = s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize( vNormal ); nonPerturbedNormal = normal;')
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+ #if NUM_DIR_LIGHTS > 0
+ { vec3 furV = normalize( vViewPosition ); float furIn = pow( clamp( dot( -furV, directionalLights[ 0 ].direction ), 0.0, 1.0 ), 4.0 ), furEdge = 1.0 - abs( dot( normal, furV ) ); reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * ( ${close ? '0.1' : '0.3'} * furIn * furEdge * furEdge ); }
+ #endif`);
+  };
+  if (drawn) { m.map = tufts(); m.alphaTest = 0.34; m.color.setScalar(1.22); }
+  m.customProgramCacheKey = () => `armature-fleece-${close}-${drawn}`; m.userData.armatureLiving = `fleece ${close} ${drawn}`; return m;
 }
 
 const HIDE = `varying vec3 vFurP; uniform float furSize;

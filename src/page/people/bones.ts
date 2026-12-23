@@ -39,10 +39,10 @@ export interface Bones { size: Size; pelvis: Joint; waist: Joint; chest: Joint; 
 
 export interface ArmPose { reach?: string; to?: unknown; bend?: number; palm?: string; elbow?: string; hand?: string; wrist?: number; swing?: number; /** What is held: how thick it is in the hand and which way it points; null: up, or ahead from an arm that hangs. */ thing?: { r: number; way: V3 | null }; /** Where the wrist is and how the hand is turned, when what is held says so; and which way the elbow goes, from the chest. */ exact?: { wrist: V3; hand: Turn; elbow: V3 } }
 export interface LegPose { raise?: string; by?: number; bend?: number; to?: unknown; turn?: number; apart?: number }
-export interface PoseSpec { name: Stance; spine: { bend?: number; side?: number; twist?: number }; head: { turn?: number; nod?: number; tilt?: number }; arms: [ArmPose, ArmPose]; legs: [LegPose, LegPose]; weight?: 'left' | 'right' | 'both'; seat?: number; /** How far before them the edge of the seat is. */ front?: number; /** With the knees together, as in a skirt. */ close?: boolean; stoop?: number; /** How far clothes stand off the trunk and the legs, for hands that are laid on them. */ pad?: { trunk: number; legs: number; knees?: number } }
+export interface PoseSpec { name: Stance; spine: { bend?: number; side?: number; twist?: number }; head: { turn?: number; nod?: number; tilt?: number }; arms: [ArmPose, ArmPose]; legs: [LegPose, LegPose]; weight?: 'left' | 'right' | 'both'; seat?: number; /** How far before them the edge of the seat is. */ front?: number; /** With the knees together, as in a skirt. */ close?: boolean; /** Where both feet stand, right and left, when the work or a stride says so; how far the hips tip, how far the knee that carries is bent and where the hips are over the feet, in metres. */ feet?: [Step, Step]; tip?: number; knee?: number; hips?: [number, number]; stoop?: number; /** How far clothes stand off the trunk and the legs, for hands that are laid on them. */ pad?: { trunk: number; legs: number; knees?: number } }
 
 /** One foot in a stance: ahead and aside of the hips' middle in heights, how far it is turned out, its heel up in degrees, off the ground in heights. */
-interface Step { z: number; x?: number; out?: number; heel?: number; y?: number; pitch?: number }
+export interface Step { z: number; x?: number; out?: number; heel?: number; y?: number; pitch?: number }
 interface Posture { /** Bend of the knee that carries, in degrees. */ knee: number; steps: [Step, Step]; tip?: number; bend?: number; roll?: number; shift?: number; twist?: number; arms: [Partial<ArmPose>, Partial<ArmPose>]; low?: number; back?: number; nod?: number }
 // The first of each pair is the leg that carries (for a stance with two feet down: the one the weight is on).
 const POSTURES: Record<Stance, Posture> = {
@@ -72,13 +72,13 @@ const angle = (a: V3, b: V3) => degs(Math.acos(clamp(dot3(unit3(a), unit3(b)), -
 export interface Asked { /** A point of the scene, in the person's own frame. */ point: V3 }
 /** Where everything is. `lean` is what a hand does by default; nothing in here is random: the seed only picks the leg that carries. */
 export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) => void = () => {}): Bones {
-  const H = s.height, P = POSTURES[p.name], heavy = p.weight === 'left' ? 1 : p.weight === 'right' ? -1 : seed % 2 ? 1 : -1, order: [1 | -1, 1 | -1] = [heavy as 1 | -1, -heavy as 1 | -1], stoop = p.stoop ?? 26 * smooth(62, 90, s.age), even = p.weight === 'both';
+  const H = s.height, P = POSTURES[p.name], heavy = p.weight === 'left' ? 1 : p.weight === 'right' ? -1 : seed % 2 ? 1 : -1, order: [1 | -1, 1 | -1] = [heavy as 1 | -1, -heavy as 1 | -1], stoop = p.stoop ?? 26 * smooth(62, 90, s.age), even = p.weight === 'both' || !!p.feet;
   const spine = { bend: (p.spine.bend ?? P.bend ?? 0), side: p.spine.side ?? 0, twist: p.spine.twist ?? 0 };
   // What the back cannot do the hips do: past forty degrees a person folds at the hip.
-  const own = clamp(spine.bend, -26, 42), hinge = spine.bend - own, tip = (P.tip ?? 0) + hinge, roll = even ? 0 : (P.roll ?? 0) * heavy, twist = (P.twist ?? 0) * -heavy;
-  const pelvisTurn = turned(tip, -twist * 0.4, -roll), hipsAt: V3 = [even ? 0 : (P.shift ?? 0) * H * heavy, 0, hinge > 0 ? -0.0016 * hinge * H : 0];
+  const own = clamp(spine.bend, -26, 42), hinge = spine.bend - own, tip = (p.tip ?? P.tip ?? 0) + hinge, roll = even ? 0 : (P.roll ?? 0) * heavy, twist = (P.twist ?? 0) * -heavy;
+  const pelvisTurn = turned(tip, -twist * 0.4, -roll), hipsAt: V3 = [(even ? 0 : (P.shift ?? 0) * H * heavy) + (p.hips?.[0] ?? 0), 0, (hinge > 0 ? -0.0016 * hinge * H : 0) + (p.hips?.[1] ?? 0)];
   const thigh = s.hip - s.knee, shin = s.knee - s.ankle, legs: Leg[] = [], raised = order.map((side, i) => {
-    let l = p.legs[side > 0 ? 1 : 0], step = P.steps[i]; const way = l.raise === undefined || l.to !== undefined ? null : wayOf(String(l.raise));
+    let l = p.legs[side > 0 ? 1 : 0], step = p.feet ? p.feet[side > 0 ? 1 : 0] : P.steps[i]; const way = l.raise === undefined || l.to !== undefined ? null : wayOf(String(l.raise));
     // A leg moved less than a step stands on the ground there: it is put, not raised.
     if (way && (l.by ?? 60) <= 24 && (l.bend ?? 0) <= 25 && p.name !== 'sit' && p.name !== 'kneel' && p.name !== 'crouch') { const far = Math.sin(((l.by ?? 0) * Math.PI) / 180) * (s.hip - s.ankle) / H, out = way[0] > 0.5 ? far : 0, z = way[2] > 0.5 ? far : way[2] < -0.4 ? -far : 0; step = { ...step, y: undefined, heel: z < -0.05 ? 24 : undefined, pitch: undefined, x: Math.max(step.x ?? 0.05, 0.036) + out, z: out ? 0 : z }; l = { ...l }; delete l.raise; delete l.by; }
     return { side, l, step, lift: l.raise !== undefined || l.to !== undefined };
@@ -99,7 +99,7 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
   else if (P.low !== undefined) up = P.low * H;
   else {
     const carry = (i: number, bend: number) => { const h = hipJoint(raised[i].side, hipsAt), a = stance[i].at, d = reach(thigh, shin, bend), flat = Math.hypot(h[0] - a[0], h[2] - a[2]); return a[1] + Math.sqrt(Math.max(0.01, d * d - flat * flat)) - h[1]; };
-    const first = raised[0].lift && !raised[1].lift ? 1 : 0, bend = p.legs[raised[first].side > 0 ? 1 : 0].bend ?? P.knee; up = carry(first, bend); const other = 1 - first; if (!raised[other].lift && P.steps[other].y === undefined) up = Math.min(up, carry(other, 1.5));
+    const first = raised[0].lift && !raised[1].lift ? 1 : 0, bend = p.legs[raised[first].side > 0 ? 1 : 0].bend ?? p.knee ?? P.knee; up = carry(first, bend); const other = 1 - first; if (!raised[other].lift && raised[other].step.y === undefined) up = Math.min(up, carry(other, 1.5));
   }
   // On a deep seat one sits so far forward that the knees are past its edge; on a high one the feet come off the floor, toes last.
   if (p.name === 'sit' && p.front !== undefined) hipsAt[2] += clamp(p.front + 0.012 * H - (thigh * 0.97 - s.rCalf), 0, 0.17 * H);
