@@ -76,6 +76,15 @@ test('who works sitting is drawn up to the work with their seat; a tool nobody m
   assert.deepEqual([o.cook.gone, o.cook.one, o.cook.skirt, o.cook.twice], [true, 1, true, true]); assert.ok(o.cook.spoon < 0.12 && o.cook.hand < 0.14, `the spoon is ${o.cook.spoon} m from the pot and ${o.cook.hand} m from the hand`); for (const y of o.kneel) assert.ok(y > -0.02 && y < 0.03, `who kneels begins at ${y} m`);
 });
 
+test('whoever is drawn up to the work sits on their seat afterwards, from whatever side and however far off it stood', async () => {
+  const o = await inPage(`const { seat, thing } = arm.sdk; out.rows = []; let i = 0;
+    for (const [a, d, height, back] of [[45, 0.9, 1.8, false], [200, 1.1, 1.55, false], [290, 0.6, 1.65, true]]) { i++; const c = [i * 4, 0, 0], s = Math.sin(a * Math.PI / 180), k = Math.cos(a * Math.PI / 180);
+      const w = thing('wheel-' + i, { at: c, material: 'iron', parts: [{ part: 'case', id: 'box', size: [0.5, 0.6, 0.5] }, { part: 'turned', at: [0, 0.6, 0], width: 0.24, height: 0.05 }] }); seat('stool-' + i, { at: [c[0] + s * d, 0, c[2] + k * d], facing: a + 180, ...(back ? {} : { back: 0 }) });
+      const p = human('p' + i, { at: [c[0] + s * (d + 0.1) + 0.06, 0, c[2] + k * (d - 0.12)], height, on: 'stool-' + i, doing: { what: 'shape', at: w } }); arm.sdk.settleDown(); const q = arm.scene.getObjectByName('stool-' + i).places.seat, h = p.places.seat, f = p.userData.armatureFacing * Math.PI / 180, dx = h[0] - q[0], dz = h[2] - q[2];
+      out.rows.push({ ahead: dx * Math.sin(f) + dz * Math.cos(f), aside: dx * Math.cos(f) - dz * Math.sin(f), up: h[1] - q[1], hands: Math.max(...['right-hand', 'left-hand'].map(n => Math.hypot(p.places[n][0] - c[0], p.places[n][2] - c[2]))) }); }`);
+  for (const r of o.rows) { assert.ok(Math.abs(r.aside) < 0.03 && r.ahead > -0.03 && r.ahead < 0.13 /* who is short for it sits on the front of it */ && Math.abs(r.up) < 0.03, `they are ${r.aside.toFixed(3)} m beside, ${r.ahead.toFixed(3)} m before and ${r.up.toFixed(3)} m over the middle of the seat`); assert.ok(r.hands < 0.25, `a hand is ${r.hands} m from the work`); }
+});
+
 const LINES = everything().filter(r => r.family === 'people');
 for (let k = 0; k < 4; k++) test(`every line of the book of people runs as it is written, with nothing to put right, within the cost of a person (${k + 1} of 4)`, async () => {
   const bad: string[] = []; for (const { name, code } of LINES.filter((_, i) => i % 4 === k)) {
