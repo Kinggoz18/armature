@@ -466,7 +466,7 @@ const api = {
     return off > 0.3 ? null : `#${mid.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
   },
   /** What is where in the delivered picture, in words (pictured.ts). */
-  pictured(shape: number) { const s = need(); return pictured(s.arm, s.passes, s.idOf, s.arm.usedKit()?.photographed() ?? [], shape); },
+  pictured(shape: number) { const s = need(), kit = s.arm.usedKit(), seen = pictured(s.arm, s.passes, s.idOf, kit?.photographed() ?? [], shape); return { ...seen, lines: [...(kit?.unmet() ?? []), ...seen.lines] }; },
   /** Pixel count and pixel centroid per object from one camera; instances keyed name#i. */
   coverage(camera: string | undefined, size: number) {
     const s = need(), ids = s.passes.ids(s.arm.scene, cam(camera), s.idOf, size);
