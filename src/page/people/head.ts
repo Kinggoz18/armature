@@ -75,7 +75,7 @@ export function faceOf(f: Face): Features {
     const gon = hump(y + 78, 34) * smooth(56, 26, z) * smooth(-40, -4, z), taper = smooth(-36, -98, y) * smooth(2, 46, z); x *= 1 + (f.jaw * mix(1, 0.8, w * (1 - c)) * mix(1, 0.84, c) - 1) * gon + 0.08 * full * gon; x *= 1 - (0.03 + 0.245 * w * (1 - c) + 0.12 * c) * taper;
     z += low * (f.chin - 1) * 13 * hump(y + 106, 20) * smooth(20, 70, z) - w * 1.5 * hump(y + 104, 22) * smooth(20, 70, z); if (w > 0) z += w * (-2.6 * hump(y - 24, 15) * smooth(40, 80, z) + 2 * hump(y - 58, 26) * smooth(20, 70, z)); if (c > 0) { z += c * (-3.4 * hump(y - 24, 16) + 5 * hump(y - 54, 28)) * smooth(20, 70, z); z -= c * 13 * smooth(4, -84, y) * smooth(10, 70, z); }
     // Flesh on the cheeks, or none; hollow temples and cheeks with age.
-    const cheek = hump(y + 46, 27) * hump(z - 56, 32), young = Math.max(1.35 * c, 0.95 * w * (1 - old)); x += cheek * (4.2 * full + 6 * (f.cheeks - 1) + 5 * young - 2.2 * thin * (1 - 0.4 * w) - 2.3 * old * (1 - 0.7 * w)); z += cheek * (2.4 * full + 4.4 * (f.cheeks - 1) + 4 * young - 1.4 * thin * (1 - 0.4 * w) - 1.6 * old * (1 - 0.7 * w)); const temple = hump(y - 22, 20) * hump(z - 45, 20); x -= temple * (1.6 * thin + 2.6 * old);
+    const cheek = hump(y + 46, 27) * hump(z - 56, 32), young = Math.max(1.35 * c, 0.95 * w * (1 - old)); x += cheek * (4.2 * full + 6 * (f.cheeks - 1) + 5 * young - 2.2 * thin * (1 - 0.4 * w) - 2.3 * old * (1 - 0.7 * w)); z += cheek * (2.4 * full + 4.4 * (f.cheeks - 1) + 4 * young - 1.4 * thin * (1 - 0.4 * w) - 1.6 * old * (1 - 0.7 * w)); /* A child's cheek is the widest of the face and runs down round to the chin. */ x += (6.8 * c + 1.8 * w * (1 - old) * (1 - c)) * hump(y + 50, 30) * hump(z - 34, 36); const temple = hump(y - 22, 20) * hump(z - 45, 20); x -= temple * (1.6 * thin + 2.6 * old);
     y = y < 6 ? down(y) : y * up; return [x, y, z];
   };
   const lowRow = (i: number) => i >= 10; s.push(starry(ROWS.flatMap((r, i) => r.map(p => (lowRow(i) ? jaw(shape(p)) : shape(p)))), [0, -8, 4], 1));
@@ -94,7 +94,7 @@ export function faceOf(f: Face): Features {
   const ridge = f.brow * mix(1, 0.2, w) * mix(1, 0.05, c); two(q => {
     const lo = -2.4 * f.frown; return [
       limb([F(q * 4, 17 + lo, 88), F(q * 17, 20.5 + lo * 0.7, 87), F(q * 33, 21.8 + lo * 0.3, 82), F(q * 48, 15, 68)], [4 + 1.3 * ridge, 3.8 + 1.9 * ridge, 3.9 + 1.7 * ridge, 4.6 + 0.6 * ridge], { k: 11 }),
-      limb([F(q * 30, -20, 73), F(q * 46, -15.5, 67), F(q * 58, -11.5, 50), F(q * 65.5, -8.5, 22)], [6.5, 7.6 + 4 * (f.cheekbones - 1), 6 + 4 * (f.cheekbones - 1), 3.6], { k: 13 }),
+      limb([F(q * 30, -20, 73), F(q * 46, -15.5, 67), F(q * mix(56.5, 58, old), -11.5, 50), F(q * mix(63, 65.5, old), -8.5, 22)], [6.5, 7.5 + 4 * (f.cheekbones - 1), mix(4.8, 6, old) + 4 * (f.cheekbones - 1), mix(2.6, 3.6, old)].map(v => v * mix(1, 0.7, c) * mix(1, 0.93, w)), { k: mix(13, 17, c) }),
       soft(J(q * (45.5 - 1.6 * w - 1.5 * c), -60, 14), [7 - 2.4 * w * (1 - c) - 2.4 * c, 19, 15], 13, turned(24)),
       limb([J(q * 43.5, -73, 3), J(q * 39.5, -86, 24), J(q * 29, -98.5, 52), J(q * 13.5, -109, 74)], [3.8 + 1.4 * f.jaw, 4.4 + 1.4 * f.jaw, 5 + f.jaw * 0.8, 6.8].map(v => v * mix(1, 0.74, w * (1 - c)) * mix(1, 0.72, c)), { k: 12 }),
     ];
