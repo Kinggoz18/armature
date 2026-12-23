@@ -16,6 +16,7 @@ import type { Grade } from './grade.ts';
 import { shift } from './replay.ts';
 import { batchStatic, unbatch } from './batch.ts';
 import { putDown, setApart } from './apart.ts';
+import { CARD } from './meter.ts';
 
 export interface Tone { /** The mean colour of what has next to none of its own (white, grey, steel), each beside their mean, and what share of the picture that is. */ grey?: { at: [number, number, number]; share: number }; /** Mean luminance, its spread, and the mean strength of colour, 0 to 1, of a picture's own things (a plain background left out). */ mean: number; spread: number; chroma: number }
 /** What was taken from the reference picture for a revision, with what it took the place of: a later change keeps it as long as the program still says what it said then. */
@@ -256,6 +257,16 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
   }
   // Where things meet it is darker (creases.ts), as long as drawing the scene once more for it is affordable.
   passes.creases = 0; if (hero) { const b = { ...PROFILES['desktop-web'], ...arm.stageOptions.budget }; passes.creases = 0.85; const n = drawnNow(arm, passes, hero); if (n.triangles > b.triangles * 0.98 || n.calls > b.drawCalls * 0.98) passes.creases = 0; }
+  // A photograph is exposed for what it is of. Somebody on a stage at night, or before a lamp, was left a shape in the dark: how much light falls on the subject is
+  // measured with a grey card in its place, so that a black cat stays black, and the shutter stays open for longer, as far as the rest bears it.
+  let longer = 0; if (kit?.describes() && hero && !keep && !o.tone) {
+    const main = new Set(kit.photographed()), mine2 = new Set<number>(); for (const [m, id] of idOf) { let p: THREE.Object3D | null = m; while (p && !main.has(p)) p = p.parent; if (p) for (let k = 0; k < ((m as THREE.InstancedMesh).isInstancedMesh ? Math.min(2000, (m as THREE.InstancedMesh).count) : 1); k++) mine2.add(id + k); }
+    const lum = (c: ArrayLike<number>, i: number) => (LUMA[0] * c[4 * i] + LUMA[1] * c[4 * i + 1] + LUMA[2] * c[4 * i + 2]) / 255, where = small(arm, passes, idOf, hero).ids, falls = (): number | null => { const was = arm.scene.overrideMaterial; arm.scene.overrideMaterial = CARD; try { const f = framed(arm, hero, 128, (c, w, h) => passes.beauty(arm.scene, c, w, h)), ids = where; let s = 0, n = 0; for (let i = 0; i < ids.length; i++) if (mine2.has(ids[i])) { s += lum(f.rgba, i); n++; } return n > 60 ? s / n : null; } finally { arm.scene.overrideMaterial = was; } }, rest = (): { burnt: number; mean: number } => { const { f } = small(arm, passes, idOf, hero), n = f.rgba.length / 4; let b = 0, s = 0; for (let i = 0; i < n; i++) { const l = lum(f.rgba, i); s += l; if (l > 0.96) b++; } return { burnt: b / n, mean: s / n }; };
+    const first = mine2.size ? falls() : null; if (first !== null && first < 0.33) {
+      const was = rest(); let got = first, by = 0; for (const step of [0.5, 1, 1.5, 2, 2.5, 3]) { const go = 2 ** (step - by); if (kit.ownExposure()) kit.brighten(step - by); else arm.renderer.toneMappingExposure *= go; const now = rest(); if (now.burnt > was.burnt + 0.04 || now.mean > 0.5) { if (kit.ownExposure()) kit.brighten(by - step); else arm.renderer.toneMappingExposure /= go; break; } by = step; got = falls() ?? got; if (got >= 0.37) break; }
+      longer = by; if (by > 0) lines.push(`exposed for the subject: hardly any light fell on it (${Math.round(first * 100)}% of white on a grey card), so the picture is ${by} stops brighter`);
+    }
+  }
   // 3. Light and colour as strong as the reference's; without one, a little more than the film curve leaves.
   let grade: Grade | null = kit?.graded ?? null;
   if (keep && !grade) { grade = taken.grade = keep.grade ?? null; if (keep.stops && kit?.ownExposure()) { kit.brighten(keep.stops); taken.stops = keep.stops; } }
@@ -269,9 +280,12 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
       if (kit && kit.ownExposure() && Math.abs(mine.mean - o.tone.mean) > 0.04) { kit.expose(o.tone.mean, () => look()?.mean ?? 0); mine = look() ?? mine; }
       const contrast = Math.max(0.94, Math.min(1.22, o.tone.spread / Math.max(0.02, mine.spread))), saturation = Math.max(0.95, Math.min(o.tone.chroma < 0.05 ? 1.05 : 1.5, o.tone.chroma / Math.max(0.01, mine.chroma * contrast)));   // porcelain and black leather have no colour to strengthen, only a cast
       grade = { saturation: +saturation.toFixed(2), contrast: +contrast.toFixed(2), ...(gain ? { gain } : {}) };
-    } else { const f = kit?.describes() ? small(arm, passes, idOf, hero) : null; grade = (f && levelsOf(f.f.rgba, i => !plain || f.ids[i] > 0)) ?? { saturation: 1.22, contrast: 1.05 }; }
+    } else {
+      const f = kit?.describes() ? small(arm, passes, idOf, hero) : null; grade = (f && levelsOf(f.f.rgba, i => !plain || f.ids[i] > 0)) ?? { saturation: 1.22, contrast: 1.05 };
+    }
     taken.grade = grade; if (arm.renderer.toneMappingExposure !== lit) taken.stops = +Math.log2(arm.renderer.toneMappingExposure / lit).toFixed(4);
   }
+  if (longer) taken.stops = +((taken.stops ?? 0) + longer).toFixed(4);
   passes.grade = grade;
   return { lines, moved, grade, unshadowed, creases: passes.creases, ...(background ? { background } : {}), ...(refit ? { refit: { camera: refit, ...(entry!.orbit ? { orbit: entry!.orbit } : {}) } } : {}), taken };
 }

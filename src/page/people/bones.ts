@@ -24,9 +24,9 @@ export function sizesOf(b: Build): Size {
   return {
     ...b, child: c, head: H / heads, hip, knee: hip * 0.54, ankle: 0.045 * H, upper: k(0.172, 0.17, 0.163), fore: k(0.146, 0.143, 0.14), hand: k(0.108, 0.106, 0.108), foot: k(0.152, 0.146, 0.15), footWide: k(0.056, 0.052, 0.058),
     sx: k(0.0935, 0.0885, 0.085) * b.shoulders * (1 + 0.05 * m), hx: k(0.05, 0.0545, 0.047) * mix(1, b.hips, 0.6), shoulderUp: k(0.283, 0.285, 0.276) * t, neckUp: k(0.322, 0.322, 0.31) * t, atlas: (H - hip) - (H / heads) * 0.602,
-    chestW: k(0.093, 0.086, 0.084) * b.chest * (1 + 0.08 * m + 0.22 * fat + 0.12 * thin), chestD: k(0.0655, 0.0625, 0.062) * b.chest * (1 + 0.08 * m + 0.35 * fat + 0.12 * thin), waistW: k(0.084, 0.0725, 0.079) * b.waist * (1 + 0.62 * fat + 0.24 * thin), waistD: k(0.059, 0.052, 0.06) * b.waist * (1 + 0.55 * fat + 0.24 * thin),
+    chestW: k(0.093, 0.086, 0.084) * b.chest * (1 + 0.08 * m + 0.22 * fat + 0.12 * thin), chestD: k(0.0655, 0.0625, 0.062) * b.chest * (1 + 0.08 * m + 0.35 * fat + 0.12 * thin), waistW: k(0.084, 0.0762, 0.079) * b.waist * (1 + 0.62 * fat + 0.24 * thin), waistD: k(0.059, 0.052, 0.06) * b.waist * (1 + 0.55 * fat + 0.24 * thin),
     hipW: k(0.097, 0.1055, 0.089) * b.hips * (1 + 0.42 * fat + 0.2 * thin), hipD: k(0.066, 0.07, 0.062) * b.hips * (1 + 0.42 * fat + 0.2 * thin), belly: Math.max(0, fat * 0.075 * H + 0.006 * H * c + 0.0035 * H * (b.waist - 1) * 4),
-    neckW: k(0.0312, 0.0264, 0.0278) * b.neck * (1 + 0.16 * m + 0.42 * fat + 0.12 * thin), neckD: k(0.0338, 0.0288, 0.0294) * b.neck * (1 + 0.12 * m + 0.42 * fat + 0.12 * thin),
+    neckW: k(0.0312, 0.0246, 0.0268) * b.neck * (1 + 0.16 * m + 0.42 * fat + 0.12 * thin), neckD: k(0.0338, 0.0276, 0.0288) * b.neck * (1 + 0.12 * m + 0.42 * fat + 0.12 * thin),
     rArm: k(0.0268, 0.0252, 0.0262) * girth * (1 + 0.08 * m), rElbow: k(0.0208, 0.0196, 0.0212) * (1 + 0.05 * m + 0.3 * fat + 0.25 * thin), rFore: k(0.0248, 0.0222, 0.0232) * (1 + 0.14 * m + 0.3 * fat + 0.4 * thin), rWrist: k(0.0156, 0.0146, 0.0162) * (1 + 0.04 * m + 0.2 * fat + 0.15 * thin),
     rThigh: k(0.0505, 0.054, 0.05) * mix(girth, 1, 0.15), rKnee: k(0.0335, 0.0335, 0.0345) * (1 + 0.05 * m + 0.36 * fat + 0.2 * thin), rCalf: k(0.0335, 0.0335, 0.033) * mix(girth, 1, 0.3), rAnkle: k(0.0196, 0.0192, 0.0206) * (1 + 0.03 * m + 0.3 * fat + 0.15 * thin),
   };
@@ -37,9 +37,9 @@ export interface Arm { side: 1 | -1; shoulder: V3; elbow: V3; wrist: V3; upper: 
 export interface Leg { side: 1 | -1; hip: V3; knee: V3; ankle: V3; thigh: Turn; shin: Turn; foot: Turn; /** Degrees the toes are bent up against the foot. */ toes: number; bend: number; flat: boolean }
 export interface Bones { size: Size; pelvis: Joint; waist: Joint; chest: Joint; neck: Joint; head: Joint; arms: [Arm, Arm]; legs: [Leg, Leg]; stance: Stance; seat: number | null; /** How far the upper back is rounded, in degrees. */ stoop: number }
 
-export interface ArmPose { reach?: string; to?: unknown; bend?: number; palm?: string; elbow?: string; hand?: string; wrist?: number; swing?: number; /** What is held: how thick it is in the hand and which way it points; null: up, or ahead from an arm that hangs. */ thing?: { r: number; way: V3 | null }; /** Where the wrist is and how the hand is turned, when what is held says so; and which way the elbow goes, from the chest. */ exact?: { wrist: V3; hand: Turn; elbow: V3 } }
-export interface LegPose { raise?: string; by?: number; bend?: number; to?: unknown; turn?: number; apart?: number }
-export interface PoseSpec { name: Stance; spine: { bend?: number; side?: number; twist?: number }; head: { turn?: number; nod?: number; tilt?: number }; arms: [ArmPose, ArmPose]; legs: [LegPose, LegPose]; weight?: 'left' | 'right' | 'both'; seat?: number; /** How far before them the edge of the seat is. */ front?: number; /** With the knees together, as in a skirt. */ close?: boolean; /** Where both feet stand, right and left, when the work or a stride says so; how far the hips tip, how far the knee that carries is bent and where the hips are over the feet, in metres. */ feet?: [Step, Step]; tip?: number; knee?: number; hips?: [number, number]; stoop?: number; /** How far clothes stand off the trunk and the legs, for hands that are laid on them. */ pad?: { trunk: number; legs: number; knees?: number } }
+export interface ArmPose { reach?: string; to?: unknown; bend?: number; palm?: string; elbow?: string; hand?: string; wrist?: number; swing?: number; /** What is held: how thick it is in the hand and which way it points; null: up, or ahead from an arm that hangs. */ thing?: { r: number; way: V3 | null }; /** Where the wrist is and how the hand is turned, when what is held says so; and which way the elbow goes, from the chest. */ exact?: { wrist: V3; hand: Turn; elbow: V3 }; /** An arm that swings: how far forward and how far out it is from hanging, and the bend of the elbow, in degrees. */ angles?: { swing: number; out: number; bend: number } }
+export interface LegPose { raise?: string; by?: number; bend?: number; to?: unknown; turn?: number; apart?: number; /** Where the ankle is and how the foot is turned, at a moment of a stride. */ exact?: { ankle: V3; foot: Turn; toes: number } }
+export interface PoseSpec { name: Stance; spine: { bend?: number; side?: number; twist?: number }; head: { turn?: number; nod?: number; tilt?: number }; arms: [ArmPose, ArmPose]; legs: [LegPose, LegPose]; weight?: 'left' | 'right' | 'both'; seat?: number; /** How far before them the edge of the seat is. */ front?: number; /** With the knees together, as in a skirt. */ close?: boolean; /** Where both feet stand, right and left, when the work or a stride says so; how far the hips tip, how far the knee that carries is bent and where the hips are over the feet, in metres. */ feet?: [Step, Step]; tip?: number; knee?: number; hips?: [number, number]; /** For a moment of a movement: how high the hips are, how they are turned and which side of them is lower, in metres and degrees. */ up?: number; yaw?: number; list?: number; stoop?: number; /** How far clothes stand off the trunk and the legs, for hands that are laid on them. */ pad?: { trunk: number; legs: number; knees?: number } }
 
 /** One foot in a stance: ahead and aside of the hips' middle in heights, how far it is turned out, its heel up in degrees, off the ground in heights. */
 export interface Step { z: number; x?: number; out?: number; heel?: number; y?: number; pitch?: number }
@@ -76,12 +76,12 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
   const spine = { bend: (p.spine.bend ?? P.bend ?? 0), side: p.spine.side ?? 0, twist: p.spine.twist ?? 0 };
   // What the back cannot do the hips do: past forty degrees a person folds at the hip.
   const own = clamp(spine.bend, -26, 42), hinge = spine.bend - own, tip = (p.tip ?? P.tip ?? 0) + hinge, roll = even ? 0 : (P.roll ?? 0) * heavy, twist = (P.twist ?? 0) * -heavy;
-  const pelvisTurn = turned(tip, -twist * 0.4, -roll), hipsAt: V3 = [(even ? 0 : (P.shift ?? 0) * H * heavy) + (p.hips?.[0] ?? 0), 0, (hinge > 0 ? -0.0016 * hinge * H : 0) + (p.hips?.[1] ?? 0)];
+  const pelvisTurn = turned(tip, p.yaw ?? -twist * 0.4, -(p.list ?? roll)), hipsAt: V3 = [(even ? 0 : (P.shift ?? 0) * H * heavy) + (p.hips?.[0] ?? 0), 0, (hinge > 0 ? -0.0016 * hinge * H : 0) + (p.hips?.[1] ?? 0)];
   const thigh = s.hip - s.knee, shin = s.knee - s.ankle, legs: Leg[] = [], raised = order.map((side, i) => {
     let l = p.legs[side > 0 ? 1 : 0], step = p.feet ? p.feet[side > 0 ? 1 : 0] : P.steps[i]; const way = l.raise === undefined || l.to !== undefined ? null : wayOf(String(l.raise));
     // A leg moved less than a step stands on the ground there: it is put, not raised.
     if (way && (l.by ?? 60) <= 24 && (l.bend ?? 0) <= 25 && p.name !== 'sit' && p.name !== 'kneel' && p.name !== 'crouch') { const far = Math.sin(((l.by ?? 0) * Math.PI) / 180) * (s.hip - s.ankle) / H, out = way[0] > 0.5 ? far : 0, z = way[2] > 0.5 ? far : way[2] < -0.4 ? -far : 0; step = { ...step, y: undefined, heel: z < -0.05 ? 24 : undefined, pitch: undefined, x: Math.max(step.x ?? 0.05, 0.036) + out, z: out ? 0 : z }; l = { ...l }; delete l.raise; delete l.by; }
-    return { side, l, step, lift: l.raise !== undefined || l.to !== undefined };
+    return { side, l, step, lift: l.raise !== undefined || l.to !== undefined || l.exact !== undefined };
   });
   const sizeFoot = { ball: 0.5 * s.foot, heel: 0.22 * s.foot };
   /** Where the ankle is for a foot that stands on the ground at x, z: on its heel, flat, or on its toes. */
@@ -101,13 +101,14 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     const carry = (i: number, bend: number) => { const h = hipJoint(raised[i].side, hipsAt), a = stance[i].at, d = reach(thigh, shin, bend), flat = Math.hypot(h[0] - a[0], h[2] - a[2]); return a[1] + Math.sqrt(Math.max(0.01, d * d - flat * flat)) - h[1]; };
     const first = raised[0].lift && !raised[1].lift ? 1 : 0, bend = p.legs[raised[first].side > 0 ? 1 : 0].bend ?? p.knee ?? P.knee; up = carry(first, bend); const other = 1 - first; if (!raised[other].lift && raised[other].step.y === undefined) up = Math.min(up, carry(other, 1.5));
   }
+  if (p.up !== undefined) up = p.up;
   // On a deep seat one sits so far forward that the knees are past its edge; on a high one the feet come off the floor, toes last.
   if (p.name === 'sit' && p.front !== undefined) hipsAt[2] += clamp(p.front + 0.012 * H - (thigh * 0.97 - s.rCalf), 0, 0.17 * H);
   const dangle = seat === null ? 0 : clamp(seat + s.rKnee * 0.92 - (s.knee - 0.006 * H), 0, 0.3 * H); if (dangle > 0) stance.forEach((q, i) => { if (raised[i].lift) return; const tip2 = clamp((dangle / (0.62 * s.foot)) * 57, 0, 38); q.at = [q.at[0], q.at[1] + dangle, q.at[2]]; q.foot = both(q.foot, turned(tip2, 0)); });
   if (p.name === 'sit') stance.forEach(q => { q.at = [q.at[0], q.at[1], q.at[2] + hipsAt[2]]; });
   let pelvisAt: V3 = [hipsAt[0], up, hipsAt[2]]; const place2 = (said: boolean) => raised.forEach(({ side, l, step }, i) => {
     const h = hipJoint(side, pelvisAt), out = side * (l.turn ?? step.out ?? 8), ahead = by(turned(0, out), Z); let ankle = stance[i].at, foot = stance[i].foot, toes = stance[i].toes, pole = add3(ahead, by(pelvisTurn, Z), 0.6), flat = !toes && !(step.pitch ?? 0);
-    if (Array.isArray(l.to)) { ankle = l.to as V3; flat = ankle[1] <= s.ankle * 1.3; foot = turned(flat ? 0 : 20, out); toes = 0; }
+    if (l.exact) { ankle = l.exact.ankle; foot = l.exact.foot; toes = l.exact.toes; flat = false; pole = add3(by(l.exact.foot, Z), by(pelvisTurn, Z), 1.4); } else if (Array.isArray(l.to)) { ankle = l.to as V3; flat = ankle[1] <= s.ankle * 1.3; foot = turned(flat ? 0 : 20, out); toes = 0; }
     else if (l.raise !== undefined) {
       const way = wayOf(String(l.raise)) ?? [0, -0.1, 1], b = l.by ?? 60, a = clamp(b, 0, 175), dir = unit3([way[0], 0, way[2]]), d: V3 = [dir[0] * Math.sin((a * Math.PI) / 180) * side, -Math.cos((a * Math.PI) / 180), dir[2] * Math.sin((a * Math.PI) / 180)], bend = l.bend ?? (way[2] > 0.5 ? 55 : 8);
       // The leg is raised by that much at the hip and bent by that much at the knee.
@@ -131,7 +132,11 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     const a: ArmPose = { ...P.arms[order[0] === side ? 0 : 1], ...p.arms[side > 0 ? 1 : 0] }, given = p.arms[side > 0 ? 1 : 0]; if (given.reach !== undefined && given.to === undefined) delete a.to; if (given.to !== undefined) delete a.reach; if (given.reach !== undefined && given.swing === undefined) delete a.swing; if (given.reach !== undefined && given.bend === undefined) a.bend = /up/.test(given.reach) ? 24 : /down|back/.test(given.reach) ? 16 : 28;
     const local = (v: V3): V3 => add3(add3(chestAt, by(chestTurn, [0, s.shoulderUp - 0.17 * H * t, -0.012 * H])), by(chestTurn, [v[0] * side, v[1], v[2]])), S0 = local([s.sx, 0, 0]), place = a.to === undefined ? null : Array.isArray(a.to) ? { at: a.to as V3, exact: true, word: '' } : { at: S0, exact: false, word: String(a.to) }; let wrist: V3, pole: V3, palmWay: V3 | null = null, elbow = a.elbow, along2: V3 | null = null;
     const chestWay = (v: V3): V3 => by(chestTurn, [v[0] * side, v[1], v[2]]), grip = 0.42 * s.hand; let S = S0;
-    const ex = given.exact; if (ex) { wrist = ex.wrist; pole = chestWay(ex.elbow); }
+    const ex = given.exact, an = given.angles; if (ex) { wrist = ex.wrist; pole = chestWay(ex.elbow); }
+    else if (an) {
+      // From hanging: forward or back at the shoulder, a little out, and the forearm brought up before it.
+      const t3 = turned(-an.swing, 0, side * an.out), E = add3(S0, by(both(chestTurn, t3), [0, -s.upper, 0])), fw = by(both(chestTurn, both(t3, turned(-an.bend, side * -12))), [0, -1, 0]); wrist = add3(E, fw, s.fore); pole = sub3(E, lerp3(S0, wrist, 0.5)); if (len3(pole) < 1e-3) pole = by(chestTurn, [side * 0.3, 0, -1]);
+    }
     else if (place && !place.exact) { const got = bodyPlace(place.word, side, s, { pelvisAt, pelvisTurn, chestAt, chestTurn, headAt, headTurn: headWay, legs: legs as [Leg, Leg], waistAt, waistTurn, S0, pad: p.pad ?? { trunk: 0, legs: 0 } }); wrist = got.wrist; palmWay = got.palm; pole = got.pole; along2 = got.fingers ?? null; if (!got.known) say(`there is no place "${place.word.slice(0, 30)}" for a hand to go; it hangs down (there are hip, thigh, knee, chest, belly, chin, cheek, mouth, brow, head, ear, neck, shoulder, elbow, back, pocket, together, pray, or a point [x, y, z])`); }
     else if (place) { const g = place.at, d = unit3(sub3(g, S0)); wrist = add3(g, d, -grip); pole = chestWay(d[1] > 0.55 ? [0.9, 0.05, -0.1] : [0.55, -0.9, -0.35]); }
     else {

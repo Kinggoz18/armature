@@ -36,7 +36,7 @@ const SYSTEM = 'You are an experienced 3D artist who builds finished, realistic 
  * to look at its own work found it good; asked like this, of a picture alone, it named the faults a person names. */
 const CRITIC = 'You are the art director who asked for a picture. You are exact, fair and hard to please, and you say only what you see.';
 const FAULTS = 'Name what is wrong with it, at most five faults, the one that costs the picture most first, one short line each. Go through these in turn: (1) what you asked for that is not there or not happening (who does what with what); (2) the features by which anybody knows such a thing, that are missing or wrong in shape, proportion or marking; (3) what is broken, floats, goes through something else or is held by nobody; (4) what is turned away, cut off, too small, too dark or bare. For each say where in the picture it is and what should be there instead. No praise, and nothing you are not sure to see. If there is no fault worth a change, answer with the one word GOOD.';
-const EDITS = `Reply with edits, one \`\`\`edit block each: the lines as they stand in the program, copied exactly, then a line =====, then what takes their place. Or, if most of it changes, the whole program in one \`\`\`js block.`;
+const EDITS = `Reply with nothing but edits, one \`\`\`edit block each: the lines as they stand in the program, copied exactly, then a line =====, then what takes their place. Only the lines that change: a call that is new goes in after a line that is repeated. Do not write the program out again.`;
 
 /** The program in a reply: its longest fenced block, or the reply itself when it is nothing but a program. */
 export function programIn(reply: string): string | null {
@@ -58,7 +58,7 @@ export function applyEdits(program: string, reply: string): { code: string; done
   return { code, done, lost };
 }
 
-interface Standing { code: string; rev: number; png: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
+interface Standing { code: string; rev: number; png: string | null; /** The same, smaller: enough to tell which of two is better. */ small?: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
 /** What a check says, for a program that describes: it is offered no exception to write, only what would put it right. */
 export const plainly = (message: string): string => message.replace(/,? or (if (?:it is|they are) mounted, )?declare arm\.allow\.(\w+)\([^)]*\)/g, (_, hung: string | undefined, kind: string) => (hung ? ', or put its back against a wall' : kind === 'floating' ? ', or give it air: true if it is really meant to be in the air' : ''));
 /** Of what was measured in a picture, what somebody would object to. */
@@ -76,14 +76,14 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   const ended = (stop: Stop) => ({ stop: error ? 'error' as const : over() ?? stop, usage: { ...total, minutes: minutes() }, error });
 
   /** The picture that would be handed over, in its own shape. */
-  const shoot = async (wide = 1000): Promise<string | null> => { try { const p = await s.ensurePage(), h = Math.round(60 / shape), r = await p.call('referenceFrame', refs.length ? readFileSync(refs.at(-1)!).toString('base64') : WHITE, 60, Math.max(8, h), wide); return r.png.replace(/^data:image\/png;base64,/, ''); } catch { return null; } };
+  const shoot = async (pixels = 780_000): Promise<string | null> => { try { const p = await s.ensurePage(), h = Math.round(60 / shape), wide = Math.round(Math.sqrt(pixels * shape)), r = await p.call('referenceFrame', refs.length ? readFileSync(refs.at(-1)!).toString('base64') : WHITE, 60, Math.max(8, h), wide); return r.png.replace(/^data:image\/png;base64,/, ''); } catch { return null; } };
   const measured = async (): Promise<string[]> => { try { return (await (await s.ensurePage()).call('pictured', shape)).lines; } catch { return []; } };
   const changed = (notes: string[]): string[] => notes.filter(n => /^put right: /.test(n)).map(n => n.slice(11, 250)).slice(0, 7);
   const run = async (code: string): Promise<{ ran: boolean; st: Standing; said: string }> => {
     const r = await (c.around ?? (<T>(w: () => Promise<T>) => w()))(() => s.run(code, { seed: c.seed ?? 1 })), failing = r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${plainly(g.message ?? '').slice(0, 420)}`), put = r.notes.filter(n => n.startsWith('put right')).slice(0, 6), own = s.program(r.revision);
     c.log({ event: 'tool', name: 'arm_run', isError: !r.facts, text: r.digest.slice(0, 6000), images: 0, revision: r.revision }); c.passed?.();
     const slow = !r.facts && failing.some(f => /timed out after/.test(f));   // no fault of the program's words: it asks for more than can be measured in the time
-    return { ran: !!r.facts, st: { code: own, rev: r.revision, png: r.facts && c.sees ? await shoot() : null, failing, seen: r.facts ? await measured() : [], put: changed(r.notes) }, said: slow ? 'It is right as it is written, but there is too much of it to be made and measured in the time there is. Take what is heaviest and ask for less of it (fewer copies, a smaller amount, less far), and leave everything else exactly as it is.' : [...failing.map(f => `FAIL ${f}`), ...put].join('\n') };
+    return { ran: !!r.facts, st: { code: own, rev: r.revision, png: r.facts && c.sees ? await shoot() : null, small: r.facts && c.sees ? await shoot(360_000) : null, failing, seen: r.facts ? await measured() : [], put: changed(r.notes) }, said: slow ? 'It is right as it is written, but there is too much of it to be made and measured in the time there is. Take what is heaviest and ask for less of it (fewer copies, a smaller amount, less far), and leave everything else exactly as it is.' : [...failing.map(f => `FAIL ${f}`), ...put].join('\n') };
   };
 
   /** One version from nothing: the program, and its mending until it runs. */
@@ -107,7 +107,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   const better = async (now: Standing, next: Standing): Promise<boolean> => {
     if (!now.png || !next.png) return next.failing.length <= now.failing.length; if (now.png === next.png) return next.failing.length < now.failing.length;
     for (const swap of [false, true]) {
-      const [a, b] = swap ? [next, now] : [now, next], said = await reply('review', 'You judge pictures of 3D scenes for the person who asked for them. You are hard to please and fair.', [{ role: 'user', parts: [text(`The request: ${c.brief}${c.change ? `\nThen they asked: ${c.change}` : ''}`), ...(refPart.length ? [text('The picture to match:'), refPart.at(-1)!] : []), text(`Picture 1:${facts(a)}`), picture(a.png!), text(`Picture 2:${facts(b)}`), picture(b.png!), text('Which is the better picture of what was asked for: the one with what was asked in it, whole and well placed, believable, finished? Answer with its number first, 1 or 2, then one short sentence why.')] }]);
+      const [a, b] = swap ? [next, now] : [now, next], said = await reply('review', 'You judge pictures of 3D scenes for the person who asked for them. You are hard to please and fair.', [{ role: 'user', parts: [text(`The request: ${c.brief}${c.change ? `\nThen they asked: ${c.change}` : ''}`), ...(refPart.length ? [text('The picture to match:'), refPart.at(-1)!] : []), text(`Picture 1:${facts(a)}`), picture(a.small ?? a.png!), text(`Picture 2:${facts(b)}`), picture(b.small ?? b.png!), text('Which is the better picture of what was asked for: the one with what was asked in it, whole and well placed, believable, finished? Answer with its number first, 1 or 2, then one short sentence why.')] }]);
       const pick = /\b([12])\b/.exec(said ?? '')?.[1]; if (!pick || (pick === '1') !== swap) return false;
     }
     return true;
@@ -161,17 +161,17 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   const where = () => (now.seen.length ? `\n\nMeasured in the picture:\n${now.seen.map(l => `- ${l}`).join('\n')}` : '');
   const other = () => (now.put.length ? `\n\nWhat the kit did not know, or took otherwise than you wrote it (is it what you meant? if not, say it in the words of the pages):\n${now.put.map(l => `- ${l}`).join('\n')}` : '');
   const wrong = () => (now.failing.length ? `\n\nThe harness measured this:\n${now.failing.slice(0, 5).map(f => `FAIL ${f}`).join('\n')}` : '');
-  for (let k = 1; k <= c.looks + 2 && !over(); k++) {
+  for (let k = 1; k <= c.looks + 1 && !over(); k++) {
     // Beyond the looks that were asked for only what the checks say is mended: a build does not end on a scene that fails them.
     const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if (!c.sees && !now.failing.length && !amiss(now.seen).length) break;
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks });
     const eyes = only || !c.sees || !now.png || c.change ? null : told.get(now.rev) ?? await reply('critic', CRITIC, [{ role: 'user', parts: [text(`You asked for: ${c.brief}`), ...(refPart.length ? [text('This is the picture it was to match:'), refPart.at(-1)!] : []), text('This is what came:'), picture(now.png), text(FAULTS)] }]); if (over()) break; if (eyes) told.set(now.rev, eyes);
     if (eyes && /^\W*GOOD\W*$/i.test(eyes.trim()) && !now.failing.length && !amiss(now.seen).length) break; const faults = eyes && !/^\W*GOOD\W*$/i.test(eyes.trim()) ? eyes.trim().slice(0, 2400) : null;
-    const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\n${EDITS}`
+    const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\nThe program as it stands:\n\`\`\`js\n${now.code}\n\`\`\`\n\nReply with nothing but edits, one \`\`\`edit block each: the lines as they stand in it, copied exactly, then a line =====, then what takes their place. Do not write the program out again.`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${EDITS}`
       : faults ? `They asked for: ${c.brief}\n\nWhoever asked has looked at the picture, without knowing how it is made, and says:\n${faults}${where()}${other()}${wrong()}\n\nPut these right, the first ones first, in the words of the pages: change proportions, markings, parts, poses, places, light; make what is missing; let what is to happen be seen to happen. A fault that is none, or that no word of the pages can mend, is left. Everything else stays exactly as it is. ${EDITS}`
       : `They asked for: ${c.brief}\n\nLook at the picture as they will. What looks wrong in shape, size or colour? What is missing, bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${other()}${wrong()}\n\n${EDITS}`;
-    const message: Message = { role: 'user', parts: [...(now.png && !only ? [text('This is the picture it makes:'), picture(now.png)] : []), text(newly() + ask)] }, said = await reply(only ? 'mend' : 'look', system, [...talk, message]); if (said === null) break;
+    const message: Message = { role: 'user', parts: [...(now.png && !only ? [text('This is the picture it makes:'), picture(now.png)] : []), text(newly() + ask)] }, said = await reply(only ? 'mend' : 'look', system, only ? [message] : [...talk, message]); if (said === null) break;
     if (/^\W*DONE\W*$/i.test(said.trim())) { if (!now.failing.length) break; continue; }
     const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(newly())] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];
     if (!code || squeeze(code) === squeeze(now.code)) { lost++; talk.push({ role: 'user', parts: [text('Nothing in the program was changed by that: the lines to be replaced have to be copied exactly. The program stands as it was.')] }, { role: 'assistant', text: 'Understood.', calls: [] }); continue; }
