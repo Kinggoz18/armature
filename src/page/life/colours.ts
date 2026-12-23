@@ -15,7 +15,7 @@ export interface Colours { /** A coat of hair, not bare skin or scales. */ hairy
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
 /** A colour as a coat wears it. Hairs shade one another, so a coat gives back less light than a board painted its colour; and the browns and reds of hair lean to
  * orange and never to pink, which is what a red-brown off a colour chart turned into where the sun fell on it. */
-const pelt = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation), h = { h: 0, s: 0, l: 0 }; k.getHSL(h, THREE.SRGBColorSpace); const a = h.h * 360; if (a > 3 && a < 23 && h.s > 0.18) k.setHSL((a + (23 - a) * 0.8) / 360, Math.min(1, h.s * 1.08), h.l, THREE.SRGBColorSpace); const d = 0.8 + 0.2 * Math.max(k.r, k.g, k.b) ** 2; return [k.r * d, k.g * d, k.b * d]; };
+const pelt = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation), h = { h: 0, s: 0, l: 0 }; k.getHSL(h, THREE.SRGBColorSpace); const a = h.h * 360; if (a > 3 && a < 33 && h.s > 0.18) k.setHSL((a + (33 - a) * 0.62) / 360, Math.min(1, h.s * 1.04), h.l, THREE.SRGBColorSpace); const most = Math.max(k.r, k.g, k.b), d = 0.64 + 0.36 * most ** 2, y = 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b, grey = 0.14 * (1 - most ** 2); return [k.r, k.g, k.b].map(v => (v + (y - v) * grey) * d) as V3; };
 const lin = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation); return [k.r, k.g, k.b]; };
 /** How much a point of the skin belongs to each place, 0 to 1. */
 export type Belongs = (p: THREE.Vector3, n: THREE.Vector3) => Partial<Record<Place, number>> & { /** Along the body, round it and out along a limb, in metres: what a pattern runs by. */ along: number; round: number; under: number };
@@ -78,7 +78,7 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
       mix(of(s.color), t * smooth(0.15, 0.6, on));
     }
     for (const [k, v] of order) { const t = depth(k) ? w[k] ?? 0 : 0; if (t > 0) mix(v, smooth(0.28, 0.62, t)); }
-    const light = 1 + c.shade * (0.3 * w.under - 0.22 * smooth(0.3, 0.95, n.y)) + 0.13 * tone(p.x * 9 / H, p.y * 9 / H, p.z * 9 / H); for (let q = 0; q < 3; q++) K.setComponent(i, q, Math.max(0, (0.013 + 0.987 * out[q]) * light * K.getComponent(i, q)));
+    const light = 1 + c.shade * ((c.hairy && !c.paint.belly ? 0.52 : 0.3) * w.under - (c.hairy ? 0.27 : 0.22) * smooth(0.3, 0.95, n.y)) + 0.13 * tone(p.x * 9 / H, p.y * 9 / H, p.z * 9 / H); for (let q = 0; q < 3; q++) K.setComponent(i, q, Math.max(0, (0.013 + 0.987 * out[q]) * light * K.getComponent(i, q)));
   }
   g.deleteAttribute('own'); g.userData.painted = true;
 }
