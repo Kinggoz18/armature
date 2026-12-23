@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { absent, edited, happenings, storyOf, telling, wanted } from '../src/host/described.ts';
-import { falseOf, meaning, saidOf } from '../src/page/meant.ts';
+import { falseOf, meaning, meanings, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
 
@@ -76,4 +76,13 @@ test('an edit finds its line in a program that was given sentences since, and th
   // One that writes sentences of its own keeps those, and a line that is nowhere is still nowhere.
   assert.deepEqual(storyOf(edited(told, edit("  photo({ of: 'jar', fill: 0.12 });", "  photo({ of: 'jar', story: ['A jar of plums'] });")).code), ['A jar of plums']); assert.deepEqual(edited(told, edit('  lamp();', '  x();')).lost, ['lamp();']);
   assert.match(edited(told, edit("thing('jar', {})", "thing('jar', { wear: 1 })")).code, /wear: 1[\s\S]*story: \['A jar on a sill/);
+});
+
+test('whoever does something to a thing stands at it, and what they put there is on it', () => {
+  const of = (s: string) => meanings(s).map(m => `${m.a} | ${m.how} | ${m.b}`);
+  assert.deepEqual(of('A bricklayer spreading mortar on a half built wall'), ['bricklayer | at | half built wall']);
+  assert.deepEqual(of('Old men slamming dominoes down on the table'), ['Old men | at | table', 'dominoes | on | table']);
+  assert.deepEqual(of('A baker puts loaves on a shelf'), ['baker | at | shelf', 'loaves | on | shelf']); assert.deepEqual(of('A boy writing on a blackboard'), ['boy | at | blackboard']); assert.deepEqual(of('A stonemason in medieval clothes chiselling a face into a block')[0], 'stonemason | at | block');
+  // What one stands on to do it stays what one stands on, and whoever only sits there does.
+  assert.deepEqual(of('A man painting a window frame on a ladder'), ['man | on | ladder']); assert.deepEqual(of('A girl flying a kite on a hill'), ['girl | on | hill']); assert.deepEqual(of('A cat sitting on a wall'), ['cat | on | wall']);
 });
