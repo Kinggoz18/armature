@@ -148,20 +148,20 @@ Crabs and what is built like them: pincers: { length: 0.66, hold: 'ready', big: 
 i.places.head .back ['wing-tip-left'] are [x, y, z].
 To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 0.05 on thorax, elbow antennae 0.3. Butterfly 0.03, thorax wide 0.17, abdomen long wide 0.12, scaled wings length 1.4, club antennae, legs 0.6 thick 0.018, pattern veins, edge and edge-spots. Dragonfly 0.07, head 0.1 wide 0.17, thorax 0.2 wide 0.14, abdomen 0.7 wide 0.06 long rings 9, wings length 0.72 breadth 0.2 spread. Stag beetle 0.05, head 0.16 wide 0.3, thorax 0.24 wide 0.4 deep 0.24, abdomen 0.5 wide 0.42 deep 0.26, wings shell, antlers 0.42, elbow antennae, legs 0.95 thick 0.05. Ladybird 0.007, thorax 0.16 wide 0.5, abdomen 0.74 round wide 0.8 deep 0.74, shell with spots size 0.22 amount 0.2, legs 0.5. Ant 0.01, head 0.24, thorax wide 0.15, waisted wide 0.3. Spider 0.015, head 0.16, thorax wide 0.4, abdomen round wide 0.5 rings 0, fangs 0.16, fur 0.05.` },
 
-  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as one. They keep clear of the subject and the view to it. Every member has a default. Add look.outdoor; weather: 'storm' (rain snow fog clear) in it, or wind: 0.3: grass, leaves and water move.
+  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or alone, clear of the view to it. Every member has a default. Add look.outdoor (weather: 'storm' rain snow fog clear; wind: 0.3: what grows moves).
   const ground = land({
-    relief: 'rolling',   // level rolling hills dunes; valley, gorge (slopes, rock walls both sides) cliff (rock behind) terraces slope (rising behind); headland (it stands ON the rock above a sea or a valley); edge (you look down from a brink); cave, below. Or { kind, height, size, side, from }: how high, from rise to rise, which side, where it begins
-    cover: ['grass', 'stones'],   // one, or two in patches: grass meadow (flowers in it) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock wheat barley stubble furrows; paving cobbles tarmac concrete (a yard in the middle); or { kind: 'meadow', color: ['#667b38'], height: 0.36, flowers: ['#fff', '#f2c832'] }
+    relief: 'rolling',   // level rolling hills dunes; valley, gorge (slopes, rock on both sides) cliff (behind) terraces slope (behind); headland (it stands ON the rock above a sea or valley); edge (looks down from a brink); tunnel, cave: below. Or { kind, height, size, side, from }: how high, from rise to rise, which side, where it begins
+    cover: ['grass', 'stones'],   // one, or two in patches: grass meadow lawn heath moss leaves needles earth mud sand snow gravel stones rock wheat barley stubble furrows; paving cobbles tarmac concrete (a yard in the middle); or { kind: 'meadow', color: ['#667b38'], height: 0.36, flowers: ['#fff', '#f2c832'] }
     rock: '#8b857b', bands: 0.25,   // steep places: a colour or basalt, chalk ...
     path: { wide: 1.5, kind: 'earth' },   // gravel tarmac cobbles paving; kerb: true; along: [[x, z], ...]
-    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river canal stream sea (tide: 'low': wet sand, pools) shallows (deep: 0.3, everywhere: the subject is in it) fall (cliff, pool, stream; height: 13) flood (terraces under water) puddles; waves: 0.6 breaks as surf; ice: true frozen, 0.4 floes; from: metres from the middle to its edge; side: 'middle' for a pool to look at
-    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; left out, trees or hills come by themselves; or 'none'
+    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river canal stream sea (tide: 'low': wet sand, pools) shallows (deep: 0.3: the subject is in it) fall (cliff, pool, stream; height: 13) flood (on terraces) puddles; waves: 0.6 surf; ice: true, 0.4 floes; from: metres to its edge; side: 'middle' a pool
+    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; left out, some come by themselves; or 'none'
     falling: 'snow',   // rain leaves petals ash; or { kind, amount }
   });
   trees('wood', {   // with at a tree, else a wood
     leaf: 'broad',   // broad needle palm bare
-    crown: 'round',   // round oval spreading flat (umbrella) column cone weeping open
-    height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: share of the height without branches
+    crown: 'round',   // round oval spreading flat column cone weeping open
+    height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: stem without branches
     trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',   // furrowed smooth papery (white) plates ringed
     season: 'summer',   // spring summer autumn winter; or color: '#5f8430'
     leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', fruit: { color: '#c42a1e', size: 0.08, count: 60 }, snow: 0, moss: 0,   // oval round long lobed hand heart
@@ -173,12 +173,13 @@ To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 
     head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14,   // daisy cup bell spike ball umbel plume ear club none; flower is its colour; fruit as trees
     where: 'shore', each: 0.5,
   });
-  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.5, tall: 0.7, color: '#8b857b', moss: 0.3, where: 'around', from: 3, to: 60 });   // boulder slab spire columns (basalt) floe (ice in water: at [0, 0], then on: its id); sharp: 0 worn round, 1 broken
-  branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, moss: 0.4, twigs: 0.5, leaf: 'broad' });   // to sit on (on: bough); lying: true a fallen log, stump: true
-WHERE, for the three: at: [x, z] (or a list) sets single ones, in: 'pot' puts one in it; else where, in the picture: left right sides near behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; rows: metres between rows (field, orchard); along: [[x, z], ...].
+  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.5, tall: 0.7, color: '#8b857b', moss: 0.3, where: 'around', from: 3, to: 60 });   // boulder slab spire columns (basalt) floe (in water: at [0, 0], then on: its id); sharp: 0 worn, 1 broken; a slab with tall: 0.9 stands upright
+  branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, moss: 0.4, twigs: 0.5, leaf: 'broad' });   // to sit on (on: bough); lying: true a log, stump: true
+WHERE: at: [x, z] (or a list) sets single ones, in: 'pot' puts one in it; else where, in the picture: left right sides near behind front, or around shore water path; from, to: metres from the middle; count, or amount 0 to 1; each: metres apart; rows: metres between rows; along: [[x, z], ...].
 ground.at(x, z) is the land's height; .perches of a tree or rock are [{ at: [x, y, z] }].
 A picture of the place: photo({ of: 'land', lens: 30 }).
-A CAVE, seen from within: land({ relief: { kind: 'cave', wide: 16, height: 8, deep: 24, opening: 'end', hangs: 0.3, stands: 0.2 }, rock: 'sandstone', water: 'stream' }). opening: above end front left right, none (then lamp('fire', { kind: 'fire', at })); rock: limestone (drips) basalt sandstone ice granite; also mine tunnel grotto overhang slot ice-cave sea-cave.` },
+A CAVE from within: land({ relief: { kind: 'cave', wide: 16, height: 8, deep: 24, opening: 'end', hangs: 0.3, stands: 0.2 }, rock: 'sandstone', water: 'stream' }). opening: above end front left right, none (then lamp('fire', { kind: 'fire', at })); rock: limestone (drips) basalt sandstone ice granite; also mine grotto overhang slot ice-cave sea-cave.
+From OUTSIDE: relief: { kind: 'tunnel', wide: 6, height: 6, mouth: 'stone' }: a hillside, its mouth behind the middle; a train or car facing the viewer comes out. mouth: brick concrete timber rock; { kind: 'cave', seen: 'outside' }.` },
 
   flowers: { about: 'flowers seen from close by, a bunch in a vase, a flower bed', calls: ['flower'], text: `FLOWERS seen from close by: flower(id, spec) makes one, a bunch in a vase or a bed of them, fine enough to fill the picture: petals with veins and light through them. It knows no species: say how this one is built. (Those of a meadow are land's.) Every member has a default for its form; leave out what this one has not.
   const f = flower('flower', {
