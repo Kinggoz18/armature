@@ -17,6 +17,7 @@ import { Things, Taken, reachOf } from './things.ts';
 import { bed } from './bed.ts';
 import type { Stage } from './place.ts';
 import { waters } from './water.ts';
+import { berth, type Hulk, type Waters } from '../things/afloat.ts';
 import { kindOf, lone, wood, type Dress, type TreesSpec } from './grove.ts';
 import { growPlant, plantKind, type PlantsSpec } from './plants.ts';
 import { climb, plantSkin, plot } from './plot.ts';
@@ -47,6 +48,34 @@ export class Nature implements Stage {
   readonly lent: Lent; ground!: Ground; eye!: Eye; readonly seed: number; things = new Things(); taken = new Taken(); private readonly made = new Map<string, THREE.Mesh>(); private mesh: THREE.Mesh | null = null; private spec: LandSpec = {}; covers: [Cover, Cover | null] = [coverOf('land cover', undefined, 'grass'), null]; readonly air: Air = newAir(); private sun: SunLight | null = null; private grown = '';
   constructor(lent: Lent) { this.lent = lent; this.seed = lent.seed; }
   get landed(): boolean { return !!this.mesh; }
+  /** What floats, told by whoever made it. Where the water lies is only known with the camera: then it comes to them, or they are brought to it. */
+  readonly floats: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }[] = [];
+  /** The water a boat can lie in: how high it stands, and where, if that was said in the world and not as a side of the picture. */
+  water(): { level: number; settled: boolean; waters: Waters } | null {
+    const g = this.ground as Ground | undefined, w = g?.water; if (!g || !w || w.kind === 'puddles' || w.ice > 0.5) return null; const o = this.spec.water && typeof this.spec.water === 'object' ? this.spec.water : {}; return { level: w.kind === 'flood' ? w.level + 0.04 : w.level, settled: !!o.at || (Array.isArray(o.along) && o.along.length > 1), waters: { level: (x, z) => (w.edge(x, z) < -0.12 ? w.level : null), bed: () => -Infinity } };
+  }
+  /** A boat lies in the water of this land. The land that stands in until the camera is known gives way to it at once: a hull below the level of a
+   * meadow was looked for through the grass. */
+  float(f: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }): void {
+    this.floats.push(f); const g = this.ground as Ground | undefined; if (!g || !this.mesh || this.grown) return; this.told2(); g.face(g.turned, g.mid); const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), { at: [f.hulk.x, 3, f.hulk.z + Math.max(12, f.hulk.long)], way: [0, -1], up: -0.1, tan: 0.4, wide: 2 }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, this.seed); old.dispose();
+  }
+  /** What floats, and what stands on dry land beside it. */
+  private told2(): void {
+    const g = this.ground, afloat = this.floats.filter(f => f.of.parent), hulls = new Set(afloat.map(f => f.of)); g.afloat = afloat.map(f => ({ ...f.hulk })); g.ashore = afloat.length ? this.others().filter(o => !hulls.has(o) && !this.hung.has(o)).flatMap(o => { const b = new THREE.Box3(), q = new THREE.Box3(); o.traverse(m => { if (!(m as THREE.Mesh).isMesh) return; q.setFromObject(m, false); if (q.max.y - q.min.y > 0.3) b.union(q); }); const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return b.isEmpty() || Math.max(s.x, s.z) > 80 || b.min.y > 2 || this.within(c) ? [] : [{ x: c.x, z: c.z, rx: s.x / 2, rz: s.z / 2 }]; }) : [];
+  }
+  /** Whether a place is inside one of the hulls: who stands there is aboard. */
+  private within(c: THREE.Vector3, f0?: Hulk): boolean { return (f0 ? [f0] : this.floats.map(f => f.hulk)).some(h => { const a = THREE.MathUtils.degToRad(h.facing), x = c.x - h.x, z = c.z - h.z; return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < h.long * 0.5 && Math.abs(x * Math.cos(a) - z * Math.sin(a)) < h.beam * 0.5; }); }
+  /** Whoever stands in a boat goes with it. */
+  private aboard(f: { of: THREE.Object3D; hulk: Hulk }, dx: number, dz: number, turn: number): void {
+    const h = f.hulk, up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3(h.x, 0, h.z), hulls = new Set(this.floats.map(q => q.of)); for (const o of this.others()) { if (hulls.has(o)) continue; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty() || b.max.x - b.min.x > h.long || !this.within(b.getCenter(new THREE.Vector3()), h)) continue; if (turn) { o.position.sub(c).applyAxisAngle(up, THREE.MathUtils.degToRad(turn)).add(c); o.rotateOnWorldAxis(up, THREE.MathUtils.degToRad(turn)); } o.position.x += dx; o.position.z += dz; o.updateMatrixWorld(true); }
+  }
+  /** Boats that would lie dry in the land as it is seen go to the nearest water with room for them, where the picture shows it. */
+  private moor(eye: Eye): boolean {
+    const w = this.water(); let any = false; if (!w) return false; for (const f of this.floats) { if (!f.of.parent) continue; const h = f.hulk, line = this.ground.water!.line, tries = [h.facing]; if (line) { const q = line.near(h.x, h.z); if (q) { const p = line.at(q.t), a = (Math.atan2(p.wx, p.wz) * 180) / Math.PI; tries.push(...[a, a + 180].sort((m, n) => Math.abs(((m - h.facing + 540) % 360) - 180) - Math.abs(((n - h.facing + 540) % 360) - 180))); } }
+      const out = (x: number, z: number): number => { const dx = x - eye.at[0], dz = z - eye.at[2], deep = dx * eye.way[0] + dz * eye.way[1], side = Math.abs(dx * eye.way[1] - dz * eye.way[0]); return deep < h.long ? 60 : side > deep * eye.wide * 0.85 ? 25 : 0; };
+      for (const a of tries) { const to = berth(w.waters, { ...h, facing: a }, 260, out); if (!to) continue; const dx = to.x - h.x, dz = to.z - h.z, turn = a - h.facing; if (Math.hypot(dx, dz) < 0.02 && Math.abs(turn) < 0.5) break; if (turn) { f.of.position.sub(new THREE.Vector3(h.x, 0, h.z)).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(turn)).add(new THREE.Vector3(h.x, 0, h.z)); f.of.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(turn)); } f.of.position.x += dx; f.of.position.z += dz; f.of.updateMatrixWorld(true); any = true; this.aboard(f, dx, dz, turn);
+        if (Math.hypot(dx, dz) > 0.3 || Math.abs(turn) > 4) mended(`${f.name} lay at [${h.x.toFixed(1)}, ${h.z.toFixed(1)}], where the land is dry; it lies in the water at [${to.x.toFixed(1)}, ${to.z.toFixed(1)}]${Math.abs(turn) > 4 ? ', along it' : ''}`); h.x = to.x; h.z = to.z; h.facing = a; break; } } return any;
+  }
   get plain(): boolean { return !this.rocky; }
   get stone(): [RGB, RGB] { return this.rockTones(); }
   private rocky = false;
@@ -176,7 +205,8 @@ export class Nature implements Stage {
   /** The land turns to who looks at it, its middle where its subject stands, with level ground a little wider than that. */
   private facing(eye: Eye, subject: THREE.Box3): void {
     const g = this.ground, mid = g.mid = this.middle(eye, subject); g.bare = subject.isEmpty(); if (this.spec.clear === undefined) g.clear = this.room4(mid);
-    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = [];
+    this.told2();
+    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = []; if (this.moor(eye)) this.told2();
   }
   /** How much level ground what stands in the middle needs; on a headland no more than it covers, so that it stands near the brink. */
   private room4(mid: V2): number { const b = new THREE.Box3(); for (const o of this.about()) b.expandByObject(o); if (b.isEmpty()) return 2.5; const x = Math.max(b.max.x - mid[0], mid[0] - b.min.x), z = Math.max(b.max.z - mid[1], mid[1] - b.min.z); return this.ground.kind === 'headland' ? 0.4 + Math.max(x, z) : Math.max(2.5, 0.8 + Math.hypot(x, z)); }
@@ -197,7 +227,7 @@ export class Nature implements Stage {
     // Without land of its own a wood stands on level ground, which the program laid itself.
     if (!this.ground) { this.ground = new Ground({ relief: { kind: 'level', height: 0 } }, this.seed); this.ground.lumps = { high: 0, wide: 1 }; }
     const g = this.ground; let eye = this.eyeOf(cam); const subject = reachOf(this.about()); this.things = new Things(); this.taken = new Taken(); this.canopy = []; for (const o of this.others()) this.things.add(o);
-    this.facing(eye, subject); g.promised = []; for (const q of this.asked) if (Math.abs(g.height(q.x, q.z) - q.y) > 0.015) g.promised.push(q);
+    this.facing(eye, subject); if (this.floats.length) { this.things = new Things(); for (const o of this.others()) this.things.add(o); } g.promised = []; for (const q of this.asked) if (Math.abs(g.height(q.x, q.z) - q.y) > 0.015) g.promised.push(q);
     // The land meets what was stood about where the land is, and keeps below the line from the eye to what the picture is of.
     this.meet();
     if (!subject.isEmpty()) { const c = subject.getCenter(new THREE.Vector3()), s = subject.getSize(new THREE.Vector3()); g.sight.push({ eye: eye.at, to: [c.x, subject.min.y + 0.12 * s.y, c.z], half: Math.max(s.x, s.z) * 0.6 }); const reach = g.out(c.x, c.z) + Math.max(s.x, s.z) * 0.55 + 0.04; this.clear = this.spec.clear === undefined ? reach : Math.max(g.clear, reach); this.tall = subject.max.y; } else { this.clear = this.spec.clear === undefined ? 0.2 : g.clear; this.tall = 1; }
