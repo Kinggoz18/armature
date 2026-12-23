@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { batchStatic, unbatch } from './batch.ts';
 import { MeshBVH } from 'three-mesh-bvh';
+import { SOFT } from './marks.ts';
 import type { Arm, OrbitRange } from './arm.ts';
 import { PROFILES } from './arm.ts';
 import type { Passes } from './passes.ts';
@@ -80,6 +81,7 @@ function overlapGate({ arm, facts }: Ctx, allowed: ReturnType<typeof exceptions>
     if (allowed('no-overlap', [a.id, a.assembly], [b.id, b.assembly]) || decalPair(a.id, b.id)) continue;
     const tol = Math.max(0.002, 0.005 * Math.min(Math.max(...a.size), Math.max(...b.size)));
     if (p.depth! <= tol) continue;
+    if (p.depth! < 0.3 && [p.a, p.b].some(id => { const o = arm.scene.getObjectByName(id); return !!o && SOFT.has(o); })) continue;   // fur lies against what it touches
     const opposite = p.direction!.replace(/^[+-]/, s => (s === '+' ? '-' : '+'));
     const groupHint = a.assembly !== a.id && b.assembly === b.id ? ` If ${b.id} is part of ${a.assembly}, add it to that group (parts of one group may overlap).` : b.assembly !== b.id && a.assembly === a.id ? ` If ${a.id} is part of ${b.assembly}, add it to that group (parts of one group may overlap).` : '';
     items.push({ msg: `${a.id} x ${b.id}: ${mm(p.depth!)} deep. Move ${a.id} ${p.direction} or ${b.id} ${opposite} by ${mm(p.depth!)}, or declare arm.allow.overlap(${a.id}, ${b.id}, reason).${groupHint}`, ids: [a.id, b.id] });

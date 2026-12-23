@@ -6,7 +6,7 @@ import type { Mass } from '../geo/form.ts';
 import { coat as grow, type CoatOptions } from '../geo/coat.ts';
 import { restamp, type Provenance } from '../geo/check.ts';
 import { asPoint, mended, nearest, brief } from '../mend.ts';
-import { bonesOf, POSES, type Bones, type Build, type Feet, type Leg, type Pose, type V3 } from './bones.ts';
+import { bonesOf, POSES, POSTURES, type Posture, type Bones, type Build, type Feet, type Leg, type Pose, type V3 } from './bones.ts';
 import { chance, locksOf, type Lock } from './hair.ts';
 import { armourOn, tailLine, trunkLine, wingsOf, ARMOURS, WINGS, type Armour } from './extras.ts';
 import { momentOf, moveOf, Rig, type Move, type MoveSpec } from './moves.ts';
@@ -15,6 +15,7 @@ import { onBody, onHead, paintSkin, PLACES, PATTERNS, type Colours, type Pattern
 
 const COATS = ['fur', 'hair', 'wool', 'bare', 'feathers', 'scales'] as const, FEET = ['paws', 'hooves', 'cloven', 'pads', 'claws'] as const, TAILS = ['thin', 'brush', 'tuft', 'hair', 'stub', 'thick', 'none'] as const, HOLDS = ['down', 'level', 'up', 'curled', 'round'] as const;
 export interface BeastSpec {
+  /** What it stands on: a part, an assembly or an id. What is under it, when nobody says. */ on?: unknown;
   height?: number; pose?: Pose | { name?: Pose; raise?: string; by?: number }; at?: V3; facing?: number;
   trunk?: Partial<Build['trunk']>; neck?: Partial<Build['neck']>; legs?: Partial<Build['legs']>; head?: Partial<Head> & { /** Turned to somebody: 'viewer', or to a place. */ look?: 'viewer' | V3 };
   ears?: Partial<Ears> | 'none'; eyes?: Partial<Eyes>; nose?: 'leather' | 'skin' | { /** A nose that hangs or reaches, as long as this share of the height. */ length?: number; thick?: number; hold?: 'down' | 'forward' | 'up' };
@@ -86,13 +87,22 @@ function hooves(b: Bones, t: number, cloven: boolean): Mass[] {
   return b.legs.filter(l => !l.free).flatMap(l => { const { x, y, z } = l.foot, one = (dx: number, w: number): Mass[] => [{ path: [[x + dx * 0.6, y + 1.12 * t, z + 0.52 * t], [x + dx, y + 0.12 * t, z + 1.0 * t]], r: [[0.92 * t * w, 0.94 * t], [1.14 * t * w, 1.26 * t]], blend: 0.12 * t }]; return [...(cloven ? [...one(0.5 * t, 0.54), ...one(-0.5 * t, 0.54)] : one(0, 1)), { at: [x, y - 1.6 * t, z + t], size: [3 * t, 1.6 * t, 3.4 * t], cut: true, square: 1, blend: 0.02 * t } as Mass, { at: [x, y + 2.4 * t, z + 0.3 * t], size: [3 * t, 1.1 * t, 3 * t], cut: true, square: 1, blend: 0.02 * t } as Mass]; });
 }
 
+/** Each foot on what is under it, the trunk tilted with the slope. A foot over an edge stays level with the others. */
+function footingOf(under: Under, b: Bones, pose: Pose, at: V3, facing: number, H: number): { base: number; posture: Posture } | null {
+  const q = THREE.MathUtils.degToRad(facing), world = (x: number, z: number): [number, number] => [at[0] + x * Math.cos(q) + z * Math.sin(q), at[2] - x * Math.sin(q) + z * Math.cos(q)], mid = under(...world(0, 0)), P = POSTURES[pose];
+  const hs = b.legs.map(l => (l.free ? null : under(...world(l.foot.x, l.foot.z)))), known = hs.filter((h): h is number => h !== null); if (!known.length) return mid === null ? null : { base: mid, posture: P };
+  const base = known.reduce((s, h) => s + h, 0) / known.length, off = (i: number) => { const h = hs[i]; return h === null || h === undefined ? 0 : Math.max(-0.16 * H, Math.min(0.16 * H, h - base)) / H; }; if (pose === 'lie' || pose === 'sit' || b.legs.length !== 4) return { base: pose === 'lie' || pose === 'sit' ? Math.max(...known) : base, posture: P };
+  const front = (off(0) + off(1)) / 2, back = (off(2) + off(3)) / 2, slope = THREE.MathUtils.radToDeg(Math.atan2(front - back, 0.7 * b.build.trunk.length)), lift = (s: Posture['fore'][0], i: number) => ({ ...s, y: (s.y ?? 0) + off(i) }); return { base, posture: { ...P, pitch: (P.pitch ?? 0) + slope, hip: (P.hip ?? 1) + back * 0.9, fore: [lift(P.fore[0], 0), lift(P.fore[1], 1)], hind: [lift(P.hind[0], 2), lift(P.hind[1], 3)] } };
+}
 /** What is part of the head and goes with it whole. */
 const HEAD = /^(head|eye|nose|horns|tusks|whiskers|tongue|teeth)/;
 /** How far the neck goes along with a turned head: hardly for a glance, half the way for a look over the shoulder. */
 const bowOf = (turn: number): number => Math.sign(turn) * Math.min(80, Math.max(0, Math.abs(turn) - 12) * 0.56);
 
 /** The pieces of the animal, where they stand, and the places on it that other things can be put. */
-export function beast(name: string, given: BeastSpec, kit: Lent): { pieces: Piece[]; places: Record<string, V3>; facing: number; bare: boolean; /** A short coat, seen as a sheen and not as hairs. */ close: boolean; /** What it takes to move it, when it is to move. */ rig: { rig: Rig; move: Move; at(t: number): void } | null } {
+/** The height of what is under a place in the scene, or null where there is nothing: a body stands on what is there. */
+export type Under = (x: number, z: number) => number | null;
+export function beast(name: string, given: BeastSpec, kit: Lent, under?: Under): { pieces: Piece[]; places: Record<string, V3>; facing: number; /** How high it stands: where it was put, or on what is under it. */ base: number; bare: boolean; /** A short coat, seen as a sheen and not as hairs. */ close: boolean; /** What it takes to move it, when it is to move. */ rig: { rig: Rig; move: Move; at(t: number): void } | null } {
   const w = `body "${name}"`, H = held(`${w} height`, given.height, 0.02, 40, 1), poseName = typeof given.pose === 'object' ? given.pose?.name : given.pose, asked = named(`${w} pose`, poseName, POSES, 'stand'), moving = moveOf(w, given.move, H, (asPoint(given.at) ?? [0, 0, 0]) as V3, typeof given.facing === 'number' ? given.facing : 0, given.legs?.feet === 'pads'), pose = moving && moving.kind !== 'idle' ? 'stand' as const : asked, tr = given.trunk ?? {}, nk = given.neck ?? {}, lg = given.legs ?? {}, hd = given.head ?? {};
   const feet = named(`${w} legs.feet`, lg.feet, FEET, 'paws'), hoofed = feet === 'hooves' || feet === 'cloven', build: Build = {
     height: H, trunk: { length: held(`${w} trunk.length`, tr.length, 0.4, 4, 1.05), deep: held(`${w} trunk.deep`, tr.deep, 0.15, 0.84, 0.46), wide: held(`${w} trunk.wide`, tr.wide, 0.08, 1.2, 0.3), waist: held(`${w} trunk.waist`, tr.waist, 0.4, 1.2, 0.82), rump: held(`${w} trunk.rump`, tr.rump, -0.35, 0.25, 0), hump: held(`${w} trunk.hump`, tr.hump, 0, 0.8, 0), belly: held(`${w} trunk.belly`, tr.belly, 0, 1.5, 0), pitch: held(`${w} trunk.pitch`, tr.pitch, -30, 85, 0) },
@@ -110,7 +120,7 @@ export function beast(name: string, given: BeastSpec, kit: Lent): { pieces: Piec
   // Looking at somebody: how far to turn follows from where it stands and which way it faces, which no program should have to work out.
   const face0 = held(`${w} facing`, given.facing, -360, 360, 0), stand = asPoint(given.at) ?? [0, 0, 0]; if (hd.look !== undefined) { const to = hd.look === 'viewer' || typeof hd.look === 'string' ? [0, H * 0.95, 9 * H + Math.abs(stand[2] ?? 0)] : asPoint(hd.look); if (to) { const q = THREE.MathUtils.degToRad(face0), eyeAt = [stand[0] + Math.sin(q) * 0.6 * build.trunk.length * H, stand[1] + H * 1.1, (stand[2] ?? 0) + Math.cos(q) * 0.6 * build.trunk.length * H], dx = to[0] - eyeAt[0], dy = to[1] - eyeAt[1], dz = (to[2] ?? 0) - eyeAt[2], a = ((THREE.MathUtils.radToDeg(Math.atan2(dx, dz)) - face0 + 540) % 360) - 180; head.turn = Math.max(-125, Math.min(125, a)); if (hd.nod === undefined) head.nod = Math.max(-50, Math.min(40, THREE.MathUtils.radToDeg(Math.atan2(dy, Math.hypot(dx, dz))) * 0.8 + (hoofed ? -16 : -4))); } }
   const gape = { closed: 0, open: 20, wide: 38 }[named(`${w} mouth`, given.mouth, ['closed', 'open', 'wide'] as const, 'closed')];
-  const neckEnd = Math.min((build.neck.thick * H) / 2 * (furred ? 0.95 : 0.86), (furred ? 0.6 : 0.52) * head.deep * H), b = bonesOf(build, pose, raise, bowOf(head.turn)), pieces: Piece[] = [],  kind = coatKind === 'feathers' ? 'feathers' : 'fur', long = held(`${w} coat.length`, ct.length, 0.002, 0.8, coatKind === 'hair' ? 0.018 : coatKind === 'wool' ? 0.07 : 0.05) * H, lift = held(`${w} coat.lift`, ct.lift, 0, 1, coatKind === 'hair' ? 0.12 : coatKind === 'wool' ? 0.8 : 0.32);
+  const neckEnd = Math.min((build.neck.thick * H) / 2 * (furred ? 0.95 : 0.86), (furred ? 0.6 : 0.52) * head.deep * H), footing = under ? footingOf(under, bonesOf(build, pose, raise), pose, stand as V3, face0, H) : null, b = bonesOf(build, pose, raise, bowOf(head.turn), footing?.posture), pieces: Piece[] = [],  kind = coatKind === 'feathers' ? 'feathers' : 'fur', long = held(`${w} coat.length`, ct.length, 0.002, 0.8, coatKind === 'hair' ? 0.018 : coatKind === 'wool' ? 0.07 : 0.05) * H, lift = held(`${w} coat.lift`, ct.lift, 0, 1, coatKind === 'hair' ? 0.12 : coatKind === 'wool' ? 0.8 : 0.32);
   const coatOn = (what: string, g: THREE.BufferGeometry, o: CoatOptions, k = 1) => { if (!bare && !furred) { pieces.push({ name: what, geometry: stamped(grow(g, 'hair', { length: Math.min(long, 0.024 * H), count: what === 'body-coat' ? 34000 : 5000, ...o }, kit.seed + what.length * 7), { op: 'coat', args: { painted: true }, seed: kit.seed }), kind: 'close' }); return; } if (furred) pieces.push({ name: what, geometry: stamped(grow(g, kind, { length: long * k, lift, count: Math.round((coatKind === 'wool' ? 24000 : 28000) * (what === 'body-coat' ? 1 : 0.26)), ...o }, kit.seed + what.length * 7), { op: 'coat', args: { painted: true }, seed: kit.seed }), kind: 'coat' }); };
   const skinned = (what: string, g: THREE.BufferGeometry) => { restamp(g, { op: 'form', args: { painted: true }, seed: kit.seed }); pieces.push({ name: what, geometry: g, kind: 'skin' }); };
 
@@ -151,7 +161,7 @@ export function beast(name: string, given: BeastSpec, kit: Lent): { pieces: Piec
   whiskersOf(given, m, head, H, feet === 'paws' && leather, g => pieces.push({ name: 'whiskers', geometry: turned(g), kind: 'gloss' }), kit);
   const places: Record<string, V3> = { back: v3(b.trunk(0, H + 0.01 * D)), withers: v3(b.trunk(0.26 * L, H + 0.03 * D)), rump: v3(b.trunk(-0.34 * L, H * (1 + build.trunk.rump))), chest: v3(b.trunk(0.46 * L, H - 0.55 * D)), neck: v3(b.neck[2]), head: v3(new THREE.Vector3(0, m.hy, 0).applyMatrix4(place)), nose: v3(new THREE.Vector3(0, noseAt[1], m.nose).applyMatrix4(place)), mouth: v3(new THREE.Vector3(0, noseAt[1] - 0.6 * m.hy * head.snout, m.nose - 0.04 * m.long).applyMatrix4(place)) };
   let rigged: { rig: Rig; move: Move; at(t: number): void } | null = null; if (moving) { const rig = new Rig({ bones: b, tail: tail?.P ?? [], turn: head.turn, nod: head.nod, tilt: head.tilt }, H), bow = bowOf(head.turn); rigged = { rig, move: moving, at: s => rig.at(momentOf(moving, s, build, pose, bow)) }; for (const p of pieces) rig.weigh(p.geometry, HEAD.test(p.name) ? 'head' : /^tail/.test(p.name) && p.name !== 'tail-armour' ? ['tail'] : /^mane/.test(p.name) ? ['neck', 'head'] : /^wing/.test(p.name) ? ['trunk'] : ['trunk', 'neck', 'leg', ...(tail?.shape === 'thick' ? ['tail' as const] : [])]); }
-  for (const l of b.legs) places[`${l.fore ? 'fore' : 'hind'}-foot-${l.side > 0 ? 'left' : 'right'}`] = v3(l.foot); return { pieces, places, rig: rigged, bare, close: !bare && !furred, facing: face0 };
+  for (const l of b.legs) places[`${l.fore ? 'fore' : 'hind'}-foot-${l.side > 0 ? 'left' : 'right'}`] = v3(l.foot); return { pieces, places, rig: rigged, base: footing?.base ?? stand[1], bare, close: !bare && !furred, facing: face0 };
 }
 
 function whiskersOf(given: BeastSpec, m: { wx: number; hy: number; long: number; nose: number }, h: Head, H: number, usual: boolean, put: (g: THREE.BufferGeometry) => void, kit: Lent): void {

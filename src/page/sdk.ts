@@ -28,7 +28,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { HORIZON, WATER, SCATTER } from './marks.ts';
+import { HORIZON, WATER, SCATTER, SOFT } from './marks.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
@@ -485,7 +485,7 @@ export class Kit {
   /** Whatever stands on four legs, from its measures, its pose, its coat and the colours of its places (life/beast.ts). It comes back as one
    * assembly, with the places on it that other things can be put. */
   body = (id: string, spec: BeastSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
-    const made = beast(String(id), spec && typeof spec === 'object' ? spec : {}, { form: (m, o) => this.geo.form(m, o), strands: (l, o) => this.geo.strands(l, o), seed: this.arm.seed }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(made.facing)).setPosition(at[0], at[1], at[2] ?? 0), bare = spec?.material instanceof THREE.Material ? spec.material : null;
+    const made = beast(String(id), spec && typeof spec === 'object' ? spec : {}, { form: (m, o) => this.geo.form(m, o), strands: (l, o) => this.geo.strands(l, o), seed: this.arm.seed }, this.underneath(spec?.on, (asPoint(spec?.at) ?? [0, 0, 0])[1], typeof spec?.height === 'number' ? spec.height : 1)), at0 = asPoint(spec?.at) ?? [0, 0, 0], at = [at0[0], made.base, at0[2] ?? 0], turn = new THREE.Matrix4().makeRotationY(deg(made.facing)).setPosition(at[0], at[1], at[2] ?? 0), bare = spec?.material instanceof THREE.Material ? spec.material : null;
     // A short coat has no hairs to see, only the sheen they give a skin.
     const sleek = (): THREE.Material => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.7, sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0) }); return m; };
     const of = (p: BodyPiece): THREE.Material => (bare && p.kind !== 'eye' ? bare : p.kind === 'eye' ? new THREE.MeshPhysicalMaterial({ map: p.map ?? null, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }) : p.kind === 'coat' ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide }) : p.kind === 'close' ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.7, sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0), side: THREE.DoubleSide }) : p.kind === 'skin' ? (made.bare ? this.mat.surface('leather', { color: 0xffffff, relief: 0.8, scale: 1.4 }) : made.close ? sleek() : this.mat.surface('hair', { color: 0xffffff, relief: 0.4 })) : mat.pbr(p.kind === 'gloss' ? { color: 0xffffff, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 } : p.kind === 'horn' ? { color: 0xffffff, roughness: 0.5 } : p.kind === 'thin' ? { color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide } : { color: 0xffffff, roughness: 0.82 }));
@@ -493,11 +493,12 @@ export class Kit {
       const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig ? p.geometry : p.geometry.applyMatrix4(turn), of(p), { fixed: true, finish: false }); let own: THREE.Mesh = mesh;
       // A body that moves is one skin over a skeleton; its parts stay the parts they were.
       if (made.rig) { const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); own = s; }
-      if (p.kind === 'close') { own.castShadow = false; own.userData.armatureFlat = true; } return own;
+      if (p.kind === 'close') { own.castShadow = false; own.userData.armatureFlat = true; } if (['coat', 'close', 'own', 'thin'].includes(p.kind)) SOFT.add(own); return own;
     }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     if (made.rig) {
       const { rig, move } = made.rig, still = turn.clone(), P = new THREE.Vector3(), W = new THREE.Vector3(); for (const b of rig.bones) group.add(b); turn.decompose(group.position, group.quaternion, group.scale); group.updateMatrixWorld(true); for (const o of parts) (o as THREE.SkinnedMesh).bind(rig.skeleton, new THREE.Matrix4());
+      if (move.path) { const box = new THREE.Box3(); for (const o of parts) { const g = (o as THREE.Mesh).geometry; if (!g.boundingBox) g.computeBoundingBox(); box.union(g.boundingBox!); } const way: THREE.Vector3[] = []; for (let i = 0; i <= 24; i++) { const p = move.path.getPointAt(i / 24), w = move.path.getTangentAt(i / 24), m = new THREE.Matrix4().makeRotationY(Math.atan2(w.x, w.z)).setPosition(p.x, at[1], p.z); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) way.push(new THREE.Vector3(x, y, z).applyMatrix4(m)); } group.userData.armatureWay = way; }
       const height = typeof (spec as { ground?: unknown }).ground === 'function' ? (spec as unknown as { ground: (x: number, z: number) => number }).ground : null;
       this.motion.animate(`${normalId(id)}-${move.kind}`, t => {
         made.rig!.at(t); if (!move.path) { still.decompose(group.position, group.quaternion, group.scale); return; }
@@ -506,6 +507,12 @@ export class Kit {
     }
     Object.assign(group.userData, { armatureDescribed: 'subject', armatureFacing: made.facing }); return Object.assign(group, { places });
   };
+  /** What is under a place, for whatever is put down to stand: the top of the thing named, or of anything that is there within a man's reach of the height it was given. */
+  private underneath(on: unknown, y: number, tall: number): (x: number, z: number) => number | null {
+    const named = on instanceof THREE.Object3D ? on : typeof on === 'string' ? this.arm.scene.getObjectByName(normalId(on)) ?? null : null, up = named ? 1e3 : Math.max(0.6, 0.7 * tall), ray = new THREE.Raycaster(), list: THREE.Object3D[] = []; this.arm.scene.updateMatrixWorld(true);
+    (named ?? this.arm.scene).traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || !m.visible || isBackdropMesh(m) || SCATTER.has(m) || SOFT.has(m) || (m as THREE.InstancedMesh).isInstancedMesh || (m.material as THREE.Material)?.userData?.armatureSurface?.kind === 'water') return; list.push(m); });
+    return (x, z) => { if (!list.length) return null; ray.set(new THREE.Vector3(x, (named ? 0 : y) + up, z), new THREE.Vector3(0, -1, 0)); ray.near = 0; ray.far = 2 * up; const hit = ray.intersectObjects(list, false).find(h => (h.face?.normal.clone().transformDirection(h.object.matrixWorld).y ?? 1) > 0.2); return hit ? hit.point.y : null; };
+  }
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
@@ -817,7 +824,7 @@ export class Kit {
     const near = (p: number[]): THREE.Object3D | null => { let best: THREE.Object3D | null = null, d = Infinity; const at = new THREE.Vector3(p[0], p[1], p[2] ?? 0); for (const m of main.length ? main : [...this.arm.assemblies.keys()].filter((x): x is THREE.Object3D => x instanceof THREE.Object3D)) { const x = new THREE.Box3().setFromObject(m).distanceToPoint(at); if (x < d) { d = x; best = m; } } return best; };
     const asked = o.of ?? o.subject, all = asked === undefined || asked === null ? [] : Array.isArray(asked) && !asked.every(x => typeof x === 'number') ? (asked as unknown[]).flat(2) : [asked], list = all.map(x => (x instanceof THREE.Object3D ? x : typeof x === 'string' ? this.arm.scene.getObjectByName(normalId(x)) ?? null : Array.isArray(x) && x.length > 1 && x.every(q => typeof q === 'number') ? near(x) : null)).filter((x): x is THREE.Object3D => !!x);
     if (all.length > list.length) mended(`${w}: of is what a call returned, or its id; ${all.length - list.length} of what was given is none of these, so ${list.length ? 'the rest is' : main.length ? `${main.map(m => m.name).slice(0, 3).join(' and ')} is` : 'the whole scene is'} its subject`);
-    const subject = list.length ? [...new Set(list)] : main, view = o.height ?? 'eye', shape = this.arm.shape, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : 0, height: View = typeof view === 'number' && Number.isFinite(view) ? Math.max(-20, Math.min(85, view)) : oneOf(w, 'height', String(view), ['eye', 'low', 'high', 'above'] as const);
+    const living = list.filter(o => o.userData.armatureDescribed === 'subject'), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(list)] : main, view = o.height ?? 'eye', shape = this.arm.shape, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : 0, height: View = typeof view === 'number' && Number.isFinite(view) ? Math.max(-20, Math.min(85, view)) : oneOf(w, 'height', String(view), ['eye', 'low', 'high', 'above'] as const);
     const camera = this.shot(name, { ...(subject.length ? { subject } : {}), framing: 'front', fill: o.fill === undefined ? 0.66 : o.fill, lens: o.lens === undefined ? 60 : o.lens, from: { side } }), spec = this.shots.at(-1)!, face = subject.length === 1 ? subject[0].userData.armatureFacing as number | undefined : undefined;
     // What looks to one side has more room on that side; a thing on the ground stands a little below the middle.
     const at = Array.isArray(o.at) && o.at.length === 2 && o.at.every(n => typeof n === 'number' && Number.isFinite(n)) ? [2 * Math.max(0.1, Math.min(0.9, o.at[0])) - 1, 1 - 2 * Math.max(0.1, Math.min(0.9, o.at[1]))] as [number, number] : [face === undefined ? 0 : -0.1 * Math.sin(deg(face - side)), -0.05] as [number, number];

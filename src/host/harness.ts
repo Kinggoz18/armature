@@ -6,6 +6,7 @@ import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSy
 type ClaimLine = { text: string; ok: boolean; detail: string; pending?: boolean };
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { putRight } from './names.ts';
 import { launchBrowser, isSoftwareRenderer, type Launched } from './browser.ts';
 import { startServer, ROOT, type Server } from './server.ts';
 import { GRAPHICS_LOST, openRunPage, type RunPage } from './page.ts';
@@ -252,6 +253,8 @@ export class Session {
   run(code: string, { seed = 1, hands = this.hands, after }: { seed?: number; hands?: boolean; after?: string } = {}): Promise<RunResult> { return this.serial(() => this.runNow(code, seed, { ...(hands === false ? { hands } : {}), ...(after ? { after } : {}) })); }
 
   private async runNow(code: string, seed: number, opts: LoadOptions = {}): Promise<RunResult> {
+    // What stops a program before anything is built, and can be read off its text alone, is put right and said; the evaluation runs what was sent.
+    const put = opts.hands === false ? { code, said: [] as string[] } : await putRight(code); code = put.code;
     // A change to a scene that was put right stays put right, and keeps its camera, background and light: else a chair moved by hand would bring back every gap and lose the picture's colours.
     const from = this.standing(), before = from && this.assist !== true && existsSync(path.join(this.revisionDir(from), 'run.json')) ? this.record(from) as unknown as { taken?: Taken; options?: LoadOptions } : null;
     if (opts.assist === undefined && (this.assist || before?.options?.assist)) opts = { ...opts, assist: await this.assistFor(code, this.assist === true ? undefined : before?.taken ?? before?.options?.assist?.keep ?? {}) };
@@ -275,7 +278,7 @@ export class Session {
           // The result must have the expected shape: a program cannot opt out of measurement.
           const names = new Set(res?.gates?.map(g => g.gate));
           if (!res || !res.facts || !Array.isArray(res.facts.objects) || !GATES.every(g => g === 'runs' || g === 'hygiene' || g === 'facts' || names.has(g))) problem = 'the measurement returned an incomplete result; the program may have changed the harness interface';
-          else { ({ facts, gates: pageGates, notes } = res); declared = Array.isArray(res.declared) ? res.declared.map(String) : []; solve = Array.isArray(res.solve) ? res.solve.map(String) : []; claims = Array.isArray(res.claims) ? res.claims : []; responds = Number(res.responds) || 0; measures = cleanMeasures(res.measures, THRESHOLDS); }
+          else { ({ facts, gates: pageGates, notes } = res); notes = [...put.said.map(n => `put right: ${n}`), ...notes]; declared = Array.isArray(res.declared) ? res.declared.map(String) : []; solve = Array.isArray(res.solve) ? res.solve.map(String) : []; claims = Array.isArray(res.claims) ? res.claims : []; responds = Number(res.responds) || 0; measures = cleanMeasures(res.measures, THRESHOLDS); }
         } catch (e) {
           problem = isTimeout(e) ? `measuring the scene timed out after ${CHECK_MS / 1000} s` : `measuring the scene failed: ${String((e as Error).message ?? e).split('\n')[0].slice(0, 300)}`;
         }
