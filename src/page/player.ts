@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { lensAt } from './picture.ts';
 import './tone.ts';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Output } from './output.ts';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Arm } from './arm.ts';
 import { poseCamera, type Frozen } from './sdk.ts';
@@ -71,7 +71,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   if (frozen.grade) { const gain = frozen.grade.gain; let balance = '';
     if (gain) { const id = `armature-balance-${Math.round(gain[0] * 1000)}-${Math.round(gain[2] * 1000)}`; if (!document.getElementById(id)) { const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), f = document.createElementNS(NS, 'filter'), m = document.createElementNS(NS, 'feColorMatrix'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute'; f.id = id; f.setAttribute('color-interpolation-filters', 'sRGB'); m.setAttribute('type', 'matrix'); m.setAttribute('values', `${gain[0]} 0 0 0 0 0 ${gain[1]} 0 0 0 0 0 ${gain[2]} 0 0 0 0 0 1 0`); f.append(m); svg.append(f); document.body.append(svg); } balance = `url(#${id}) `; }
     canvas.style.filter = `${balance}saturate(${frozen.grade.saturation}) contrast(${frozen.grade.contrast})`; const bg = arm.scene.background as THREE.Color | null; if (bg?.isColor) arm.scene.background = new THREE.Color().setHex(ungrade(bg.getHex(THREE.SRGBColorSpace), frozen.grade), THREE.SRGBColorSpace); }
-  const creases = frozen.creases ? new Creases(renderer) : null, light = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new OutputPass() : null; let frameOf: THREE.WebGLRenderTarget | null = null; if (light) light.renderToScreen = true;
+  const creases = frozen.creases ? new Creases(renderer) : null, light = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Output() : null; let frameOf: THREE.WebGLRenderTarget | null = null; if (light) light.renderToScreen = true;
   arm.scene.updateMatrixWorld(true);
   if (frozen.batch) batchStatic(arm);
 
@@ -148,7 +148,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
       if (plain) { arm.scene.background = null; arm.scene.userData.armaturePlain = plain; }
       renderer.setClearColor(0x000000, plain ? 0 : 1);   // no background at all is black, as the harness has it, and not the page behind the canvas
       try { renderer.setRenderTarget(frameOf); renderer.render(arm.scene, seen); } finally { renderer.setRenderTarget(null); if (plain) { arm.scene.background = plain; delete arm.scene.userData.armaturePlain; } }
-      light.render(renderer, frameOf, frameOf, 0, false);
+      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer); light.render(renderer, frameOf, frameOf, 0, false);
     } else { renderer.setClearColor(0x000000, 1); renderer.render(arm.scene, seen); }
     if (creases) { creases.draw(arm.scene, seen as THREE.PerspectiveCamera, null, size.x, size.y, frozen.creases!); }
   };

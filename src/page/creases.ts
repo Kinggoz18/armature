@@ -21,10 +21,10 @@ void main(){
   }
   float open = 1.0 - clamp(1.9 * sum / max(part, 1e-3), 0.0, 1.0); gl_FragColor = vec4(vec3(mix(open, 1.0, clamp(-p.z / haze, 0.0, 1.0))), 1.0);
 }`;
-/** The spiral's pattern taken out over its own 4 by 4 cell, not across an edge. */
+/** The spiral's pattern taken out over its own 4 by 4 cell, not across an edge. Each look is at the middle of a pixel: half way between two, either may be read, and stripes of the pattern stay. */
 const smooth = `precision highp float; varying vec2 vUv; uniform sampler2D shade, depth; uniform vec2 px; uniform float strength, near, far;
 float line(vec2 u){ float z = texture2D(depth, u).r * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
-void main(){ float z = line(vUv), s = 0.0, w = 0.0; for (int i = -2; i < 2; i++) for (int j = -2; j < 2; j++) { vec2 u = vUv + (vec2(float(i), float(j)) + 0.5) * px; float k = exp(-abs(line(u) - z) / (0.02 * z)) + 1e-4; s += k * texture2D(shade, u).r; w += k; }
+void main(){ float z = line(vUv), s = 0.0, w = 0.0; for (int i = -2; i < 2; i++) for (int j = -2; j < 2; j++) { vec2 u = vUv + vec2(float(i), float(j)) * px; float k = exp(-abs(line(u) - z) / (0.02 * z)) + 1e-4; s += k * texture2D(shade, u).r; w += k; }
   gl_FragColor = vec4(vec3(1.0 - strength * (1.0 - s / w)), 1.0); }`;
 
 export class Creases {
