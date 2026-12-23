@@ -344,6 +344,7 @@ export const MOVES_TOO = `MOVEMENT: the scene is to move. Everything that moves 
   What opens says so itself: door: { open: 0.6, moves: true } goes from 0.6 open to shut and back; so do windows: { shutters: { moves: true } }, a portcullis, fence(..., { gate: { at: 0.5, moves: true } }) and bridge: { moves: true }, a drawbridge let down before the door.
   When the time is 0 everything is as it was said; all of it comes round in 12 seconds.
   smoke(id, { ..., moves: true }) rises and drifts.
+  look.outdoor({ ..., wind: 0.3 }) moves grass, reeds, leaves and branches in gusts, waves and streams, what falls (land falling: 'snow') and the clouds. Where something else moves there is a light wind by itself; wind: 0 keeps the air still.
   Anything else: arm.sdk.animate('name', t => { thing.rotation.y = t * 0.8; thing.position.y = 1 + 0.1 * Math.sin(t * 2); }, { duration: 8, loop: 'repeat', objects: [thing] }) with t in seconds; let a loop end as it began (whole turns, whole waves). part() and assembly() return three.js objects with position and rotation.`;
 /** The frame, the pages of these names (all of them but the last when none are given) and the light. */
 export const book = (names: string[] = Object.keys(PAGES).filter(n => n !== LAST)): string => [FRAME.replace('CALLS', [...Object.keys(PAGES).filter(n => names.includes(n)).flatMap(n => PAGES[n].calls), 'look', 'smoke', 'photo', 'solve'].join(', ')), ...Object.keys(PAGES).filter(n => names.includes(n)).map(n => PAGES[n].text), LIGHT].join('\n\n');

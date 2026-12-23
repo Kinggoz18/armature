@@ -7,7 +7,7 @@ import { stamp } from '../geo/check.ts';
 import { mended } from '../mend.ts';
 import { COUNTRY, LAID, LIVES, HORIZON, GROWN, SCATTER, SOFT, STREWN, WATER } from '../marks.ts';
 import { isBackdropMesh } from '../sense.ts';
-import type { Outdoor } from '../outdoor.ts';
+import { skyColours, type Outdoor } from '../outdoor.ts';
 import { clamp, held, known, lerp, lin, seeded, mixed, smooth, times, type RGB, type V2, type V3 } from './tools.ts';
 import { Ground, groundMesh, type Eye, type Pad, type FarKind, type FarSpec, type PathSpec, type ReliefKind, type ReliefSpec, type WaterKind, type WaterSpec } from './ground.ts';
 import { coverOf, lumpsOf, type Cover, type CoverKind, type CoverSpec } from './covers.ts';
@@ -398,6 +398,17 @@ export class Nature implements Stage {
   private open(x: number, z: number): number { const g = this.taken.gap(x, z, 1.2); let o = this.things.all.length ? this.things.open(x, z, this.ground.height(x, z)) : 1; if (g < 1.2) o *= 0.45 + 0.55 * smooth(-0.1, 1.1, g); return o; }
   onPath(x: number, z: number): number { const p = this.ground.path; if (!p) return 0; const q = p.line.near(x, z); if (!q) return 0; const e = q.d / p.half + 0.22 * this.ground.rough.sum(x / 0.9, z / 0.9, 2); return smooth(1.12, 0.78, e); }
 
+  /** Mist that was asked for (smoke(), kind mist) lies in layers in the air over the land: thin before what the picture is of, thicker behind it, in wisps, in the colour of the air. */
+  private lay(eye: Eye, near: number, o: Outdoor): void {
+    const B = this.air.banks, g = this.ground!, list: { at: number[] | null; wide: number; high: number; thick: number; color: string | null }[] = []; this.lent.scene.traverse(x => { const b = x.userData.armatureBank; if (b) { x.visible = false; list.push(b); } }); for (const h of B.how.value) h.set(0, 1, 0, 0); if (!list.length) return;
+    if (!o.fog) { o.fog = new THREE.Fog(skyColours(o).horizon, 1e5, 1e6); this.lent.scene.fog = o.fog; } const c = o.fog.color, lum = (q: THREE.Color): number => 0.21 * q.r + 0.72 * q.g + 0.07 * q.b, dir = o.sun.position.clone().sub(o.sun.target.position).normalize(); B.sun.value.set(dir.x, dir.y, dir.z, o.time === 'overcast' || o.time === 'night' ? 0.08 : lerp(0.35, 0.8, smooth(35, 6, o.elevation)));
+    list.sort((a, b) => b.thick * b.high - a.thick * a.high).slice(0, 3).forEach((b, i) => {
+      const sx = eye.at[0] + eye.way[0] * near, sz = eye.at[2] + eye.way[1] * near, small = b.at && b.wide > 0 && b.wide < 40, R = small ? Math.max(b.wide, 2.2 * b.high, 2.5) : 0, x = b.at?.[0] ?? sx, z = b.at?.[2] ?? sz, foot = Math.min(g.height(x, z), small ? 1e9 : g.height(sx, sz)) - 0.05, up = 1 / clamp(0.55 * b.high, 0.12, 40), thick = Math.max((0.18 + 1.1 * b.thick) / (0.55 * near + 1), small ? (0.3 + 1.3 * b.thick) / R : 0);
+      // What the picture is of is seen through it, whatever was said.
+      let on = 0; const y1 = g.height(sx, sz) + Math.min(this.tall * 0.4, 2); for (let q = 0; q < 12; q++) { const t = (q + 0.5) / 12, d = Math.hypot(lerp(eye.at[0], sx, t) - x, lerp(eye.at[2], sz, t) - z); on += (Math.exp(-Math.max(0, lerp(eye.at[1], y1, t) - foot) * up) * (R ? 1 - smooth(0.25 * R, 1.5 * R, d) : 1) * near) / 12; } const most = 0.12 + 0.5 * b.thick; B.how.value[i].set(on * thick > most ? most / on : thick, up, 0.75, 0); B.at.value[i].set(x, foot, z, R);
+      const said = b.color ? new THREE.Color(b.color) : null, t = B.tint.value[i].copy(c).multiplyScalar(1.05); if (said && lum(said) > 0.02) t.lerp(said.multiplyScalar(lum(c) / lum(said)), 0.4);
+    });
+  }
   /** One air for everything that is there. */
   private breathe(): void { if (!this.mesh) return; const own = new Set<THREE.Object3D>(this.made.values()); this.lent.scene.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh || own.has(m) || m === this.mesh || isBackdropMesh(m)) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) if (q) aired(q, this.air); }); }
   /** Light and air for a wide land: the sun's shadow in two depths, fine about what is near, and haze that parts the distances. */
@@ -417,7 +428,7 @@ export class Nature implements Stage {
     // Between trunks the air is full of light; over open ground a little lies low.
     this.air.mist.value.set(this.wooded ? 1 / 48 : 1 / 170, this.wooded ? 1 / 16 : 1 / 11, clamp((this.wooded ? 0.1 : 0.05) + 0.38 * o.haze, 0, 0.5), this.ground.height(eye.at[0] + eye.way[0] * 20, eye.at[2] + eye.way[1] * 20));
     // What the picture is of stands off from what is behind it: something dark before pale mist, something light before a wood in its own shade (dim). Where the hour has no light to give, it is left.
-    const m = this.air.mist.value, pale = o.fog ? 0.21 * o.fog.color.r + 0.72 * o.fog.color.g + 0.07 * o.fog.color.b : 0; if (this.tone !== null && of.length && near < 90) { const dark = smooth(0.2, 0.09, this.tone) * smooth(0.16, 0.4, pale), k = clamp(near, 1.5, 40); if (dark > 0) { m.set(lerp(m.x, 1 / (7 + 1.7 * k), dark), lerp(m.y, 1 / 26, dark), Math.max(m.z, 0.52 * dark * clamp(0.5 + 1.7 * o.haze, 0.5, 1)), m.w); this.air.thick.value.z = lerp(this.air.thick.value.z, Math.min(70, 0.97 * near), dark); } else if (this.dim < 0.9 && o.haze < 0.55) m.z *= lerp(1, 0.3, (1 - this.dim) * 2); }
+    this.lay(eye, near, o); const m = this.air.mist.value, pale = o.fog ? 0.21 * o.fog.color.r + 0.72 * o.fog.color.g + 0.07 * o.fog.color.b : 0; if (this.tone !== null && of.length && near < 90) { const dark = smooth(0.2, 0.09, this.tone) * smooth(0.16, 0.4, pale), k = clamp(near, 1.5, 40); if (dark > 0) { m.set(lerp(m.x, 1 / (7 + 1.7 * k), dark), lerp(m.y, 1 / 26, dark), Math.max(m.z, 0.52 * dark * clamp(0.5 + 1.7 * o.haze, 0.5, 1)), m.w); this.air.thick.value.z = lerp(this.air.thick.value.z, Math.min(70, 0.97 * near), dark); } else if (this.dim < 0.9 && o.haze < 0.55) m.z *= lerp(1, 0.3, (1 - this.dim) * 2); }
   }
 }
 /** The sun's shadow over a wide land: one map for what is near the eye, as far as `split`, and one for the rest. three.js shares the depth out by the
