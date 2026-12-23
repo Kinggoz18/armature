@@ -510,7 +510,7 @@ test('real runs, 2026-12-20 (third and fourth): a reply cut off at its length li
 test('a model that says it is done on a passing scene of flat colours is sent back with what the picture lacks, and only where asked', async () => {
   const flat = () => scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: CUBE(0.25) } }] } : { content: 'Done.' }));
   // The app asks for it.
-  const a = flat(), r = await drive({ host, client: local(a.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 'finish', finishLook: true });
+  const a = flat(), r = await drive({ host, client: local(a.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 'finish', finishLook: true, flow: 'rounds' });
   // Answered in words alone, the suggestion is declined and the run is complete (never "gave up").
   assert.equal(r.stop, 'complete'); assert.equal(r.passes, true); assert.equal(r.usage.turns, 3);
   const told = String(a.bodies[2].messages.at(-1)!.content);
@@ -519,12 +519,12 @@ test('a model that says it is done on a passing scene of flat colours is sent ba
   // Anyone else (the command line, an evaluation) is taken at their word, as before.
   const b = flat(), r2 = await drive({ host, client: local(b.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 'finish-plain' });
   assert.equal(r2.usage.turns, 2);
-  const c = flat(), r3 = await drive({ host, client: local(c.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 'finish-eval', finishLook: true, coach: false });
+  const c = flat(), r3 = await drive({ host, client: local(c.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 'finish-eval', finishLook: true, flow: 'rounds', coach: false });
   assert.equal(r3.usage.turns, 2);
   // A model that acts on it is not reminded again.
   const better = `export default async function (arm) { const { part, geo, mat, look, shot, solve } = arm.sdk; part('floor', geo.box(4, 0.1, 4, { radius: 0 }), mat.surface('planks'), { at: [0, -0.05, 0], fixed: true }); const c = part('cube', geo.box(0.5, 0.5, 0.5), mat.surface('plaster', { color: 0xaa3333 }), { at: [0, 0.25, 0] }); shot('hero', { subject: c, fill: 0.4 }); look.outdoor({ ground: { kind: 'grass', y: -0.1 } }); await solve(); }`;
   const d = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: CUBE(0.25) } }] } : n === 3 ? { calls: [{ name: 'arm_run', args: { code: better } }] } : { content: 'Done.' }));
-  const r4 = await drive({ host, client: local(d.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 'finish-acted', finishLook: true });
+  const r4 = await drive({ host, client: local(d.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 'finish-acted', finishLook: true, flow: 'rounds' });
   assert.equal(r4.passes, true); assert.equal(r4.revisions, 2); assert.equal(r4.usage.turns, 4);
 });
 
@@ -539,7 +539,7 @@ test('with a reference picture, a model that says it is done is shown both pictu
   give('cmp'); await hh.session('cmp').run('export default function () {}');
   const m = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: better('night') } }] } : n === 3 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "time: 'night'", replace: "time: 'day'" }] } }] } : n === 5 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "fill: 0.4", replace: "fill: 0.41" }] } }] } : { content: 'Done.' }));
   const events: Record<string, unknown>[] = [];
-  const r = await drive({ host, client: local(m.fetcher), brief: 'this picture, in 3D', tier: 'T2', session: 'cmp', finishLook: true, user: { answers: {} }, onLog: e => events.push(e) });
+  const r = await drive({ host, client: local(m.fetcher), brief: 'this picture, in 3D', tier: 'T2', session: 'cmp', finishLook: true, flow: 'rounds', user: { answers: {} }, onLog: e => events.push(e) });
   assert.equal(r.passes, true); assert.equal(r.revisions, 4);
   const rounds = events.filter(e => e.event === 'reference-compare').map(e => [e.revision, e.round]);
   assert.deepEqual(rounds, [[2, 1], [3, 2]]);
@@ -553,7 +553,7 @@ test('with a reference picture, a model that says it is done is shown both pictu
   // A model that cannot see gets the words alone; with no reference, or outside the app, nothing changes.
   give('cmp-blind');
   const blind = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: better('day') } }] } : { content: 'Done.' }));
-  await drive({ host, client: local(blind.fetcher), brief: 'this picture, in 3D', tier: 'T1', session: 'cmp-blind', finishLook: true });
+  await drive({ host, client: local(blind.fetcher), brief: 'this picture, in 3D', tier: 'T1', session: 'cmp-blind', finishLook: true, flow: 'rounds' });
   assert.equal(typeof blind.bodies[2].messages.at(-1)!.content, 'string'); assert.match(String(blind.bodies[2].messages.at(-1)!.content), /^Every check passes on revision 1\. Now compare it with the user's reference picture \(round 1 of 3\)\.\nREFERENCE match/); assert.doesNotMatch(String(blind.bodies[2].messages.at(-1)!.content), /pictures follow/);
   give('cmp-plain');
   const plain = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: better('day') } }] } : { content: 'Done.' }));

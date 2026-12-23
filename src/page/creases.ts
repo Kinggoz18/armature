@@ -21,10 +21,10 @@ void main(){
   }
   float open = 1.0 - clamp(1.9 * sum / max(part, 1e-3), 0.0, 1.0); gl_FragColor = vec4(vec3(mix(open, 1.0, clamp(-p.z / haze, 0.0, 1.0))), 1.0);
 }`;
-/** The spiral's pattern taken out over its own 4 by 4 cell, not across an edge. */
+/** The spiral's pattern taken out over its own 4 by 4 cell, not across an edge. Each look is at the middle of a pixel: half way between two, either may be read, and stripes of the pattern stay. */
 const smooth = `precision highp float; varying vec2 vUv; uniform sampler2D shade, depth; uniform vec2 px; uniform float strength, near, far;
 float line(vec2 u){ float z = texture2D(depth, u).r * 2.0 - 1.0; return 2.0 * near * far / (far + near - z * (far - near)); }
-void main(){ float z = line(vUv), s = 0.0, w = 0.0; for (int i = -2; i < 2; i++) for (int j = -2; j < 2; j++) { vec2 u = vUv + (vec2(float(i), float(j)) + 0.5) * px; float k = exp(-abs(line(u) - z) / (0.02 * z)) + 1e-4; s += k * texture2D(shade, u).r; w += k; }
+void main(){ float z = line(vUv), s = 0.0, w = 0.0; for (int i = -2; i < 2; i++) for (int j = -2; j < 2; j++) { vec2 u = vUv + vec2(float(i), float(j)) * px; float k = exp(-abs(line(u) - z) / (0.02 * z)) + 1e-4; s += k * texture2D(shade, u).r; w += k; }
   gl_FragColor = vec4(vec3(1.0 - strength * (1.0 - s / w)), 1.0); }`;
 
 export class Creases {
@@ -41,8 +41,9 @@ export class Creases {
   draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, into: THREE.WebGLRenderTarget | null, w: number, h: number, strength: number): void {
     if (!camera.isPerspectiveCamera) return; const r = this.renderer;
     if (!this.depths || this.depths.width !== w || this.depths.height !== h) { this.dispose(); this.depths = new THREE.WebGLRenderTarget(w, h, { depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.shade = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); }
-    // The depth of what is solid. Glass, water and what is seen from inside (a sky) take no part.
-    const hidden: THREE.Object3D[] = [], own: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []; scene.traverse(o => { const m = o as THREE.Mesh; if (!o.visible || (!m.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine)) return; const mat = Array.isArray(m.material) ? m.material[0] : m.material; if (!m.isMesh || !mat || mat.transparent || !mat.depthWrite || mat.side === THREE.BackSide || (mat as THREE.ShaderMaterial).isShaderMaterial || o.userData.armatureHorizon) hidden.push(o); else { own.push([m, m.material]); const s = mat as THREE.MeshStandardMaterial; m.material = s.map && s.alphaTest > 0 ? this.cut(s.map, s.alphaTest) : this.flat; } });
+    // The depth of what is solid. Glass, water and what is seen from inside (a sky) take no part, nor does what lies flat on a skin and
+    // is meant to be one with it: every hair of a short coat had a dark line round it.
+    const hidden: THREE.Object3D[] = [], own: [THREE.Mesh, THREE.Material | THREE.Material[]][] = []; scene.traverse(o => { const m = o as THREE.Mesh; if (!o.visible || (!m.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine)) return; const mat = Array.isArray(m.material) ? m.material[0] : m.material; if (!m.isMesh || !mat || mat.transparent || !mat.depthWrite || mat.side === THREE.BackSide || (mat as THREE.ShaderMaterial).isShaderMaterial || o.userData.armatureHorizon || o.userData.armatureFlat) hidden.push(o); else { own.push([m, m.material]); const s = mat as THREE.MeshStandardMaterial; m.material = s.map && s.alphaTest > 0 ? this.cut(s.map, s.alphaTest) : this.flat; } });
     const layers = hidden.map(o => o.layers.mask), was = { target: r.getRenderTarget(), override: scene.overrideMaterial, back: scene.background, auto: r.shadowMap.autoUpdate, clear: r.autoClear }; hidden.forEach(o => { o.layers.mask = 0; });
     try {
       scene.overrideMaterial = null; scene.background = null; r.shadowMap.autoUpdate = false; r.autoClear = true; r.setRenderTarget(this.depths); r.render(scene, camera);

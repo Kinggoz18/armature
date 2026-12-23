@@ -8,6 +8,7 @@ import * as THREE from 'three';
 import type { Arm } from './arm.ts';
 import { type MotionSystem, fingerprint } from './motion.ts';
 import { bodies, pairFacts } from './sense.ts';
+import { SOFT } from './marks.ts';
 import type { GateResult } from './gates.ts';
 
 const mm = (x: number) => (x < 0.01 ? `${(x * 1000).toFixed(1)} mm` : `${x.toFixed(3)} m`);
@@ -93,7 +94,8 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
   //    passing through a post. Thin parts (a plane, a sheet) only need their boxes to touch.
   // Bodies the simulation moves (free, pulled, motor) are left out: they touch by
   //    contact, with solver slop. Keyed bodies are in.
-  const meshes: THREE.Mesh[] = []; scene.traverse(o => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+  // Hair and hanging cloth give way to what they touch, and posing every hair of a coat at every frame took a minute: the skin under them is tested.
+  const meshes: THREE.Mesh[] = []; scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !SOFT.has(o)) meshes.push(o as THREE.Mesh); });
   const driven = sys.drivenNames();
   const deep = (bs: ReturnType<typeof bodies>, x: { a: string; b: string; depth?: number }) => {
     const size = (id: string) => { const b = bs.find(q => q.id === id); return b ? Math.max(...b.box.getSize(new THREE.Vector3()).toArray()) : 0; };
@@ -107,7 +109,9 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
   if (movingMeshes.length && items.length < 6) {
     const gbox = new Map<THREE.Mesh, THREE.Box3>();
     const boxOf = (m: THREE.Mesh) => {
-      if ((m as THREE.SkinnedMesh).isSkinnedMesh || m.morphTargetInfluences?.length || (m as THREE.InstancedMesh).isInstancedMesh) return new THREE.Box3().setFromObject(m, true);
+      if (m.morphTargetInfluences?.length || (m as THREE.InstancedMesh).isInstancedMesh) return new THREE.Box3().setFromObject(m, true);
+      // A skin over a skeleton moves about the box it was made in: that box with room for a stride, where the exact test then looks.
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) { let g = gbox.get(m); if (!g) { m.geometry.computeBoundingBox(); g = m.geometry.boundingBox!.clone(); const z = g.getSize(new THREE.Vector3()); g.expandByVector(new THREE.Vector3(0.04 * z.x, 0, 0.12 * Math.max(z.y, z.z))); gbox.set(m, g); } return g.clone().applyMatrix4(m.matrixWorld); }
       let g = gbox.get(m); if (!g) { m.geometry.computeBoundingBox(); g = m.geometry.boundingBox!.clone(); gbox.set(m, g); }
       return g.clone().applyMatrix4(m.matrixWorld);
     };
@@ -134,9 +138,10 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
       for (const k of [...open.keys()]) if (!seen.has(k)) open.delete(k);
     }
     // Frames to test: in each run, nearest box centres first, then evenly spread; runs share the budget.
-    const per = Math.max(2, Math.floor(SWEEP_CHECKS / Math.max(1, runs.length)));
+    const share = Math.max(2, Math.floor(SWEEP_CHECKS / Math.max(1, runs.length)));
     const picks: Hit[] = [];
     for (const run of runs) {
+      const per = [run[0].a, run[0].b].some(m => (m as THREE.SkinnedMesh).isSkinnedMesh) ? Math.min(share, 5) : share;   // each look at a posed skin makes it anew
       if (run.length <= per) { picks.push(...run); continue; }
       const nearest = run.reduce((x, y) => (y.centres < x.centres ? y : x));
       const spread = Array.from({ length: per - 1 }, (_, k) => run[Math.round((k * (run.length - 1)) / Math.max(1, per - 2))]);

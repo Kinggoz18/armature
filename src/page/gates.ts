@@ -4,11 +4,11 @@
 import * as THREE from 'three';
 import { batchStatic, unbatch } from './batch.ts';
 import { MeshBVH } from 'three-mesh-bvh';
+import { COUNTRY, GROWN, SOFT, wholeOf } from './marks.ts';
 import type { Arm, OrbitRange } from './arm.ts';
 import { PROFILES } from './arm.ts';
 import type { Passes } from './passes.ts';
 import { type Body, type Facts, type Unwrapped, CONTACT, normaliseId, measure, offLevel, isLand } from './sense.ts';
-import { COUNTRY, GROWN } from './marks.ts';
 import type { MotionSystem } from './motion.ts';
 import { supportedGate, connectedGate } from './support.ts';
 import { liveRelations } from './solve.ts';
@@ -82,6 +82,7 @@ function overlapGate({ arm, facts }: Ctx, allowed: ReturnType<typeof exceptions>
     if (allowed('no-overlap', [a.id, a.assembly], [b.id, b.assembly]) || decalPair(a.id, b.id)) continue;
     const tol = Math.max(0.002, 0.005 * Math.min(Math.max(...a.size), Math.max(...b.size)));
     if (p.depth! <= tol) continue;
+    if (p.depth! < 0.3 && [p.a, p.b].some(id => { const o = arm.scene.getObjectByName(id); return !!o && SOFT.has(o); })) continue;   // fur lies against what it touches
     const opposite = p.direction!.replace(/^[+-]/, s => (s === '+' ? '-' : '+'));
     const groupHint = a.assembly !== a.id && b.assembly === b.id ? ` If ${b.id} is part of ${a.assembly}, add it to that group (parts of one group may overlap).` : b.assembly !== b.id && a.assembly === a.id ? ` If ${a.id} is part of ${b.assembly}, add it to that group (parts of one group may overlap).` : '';
     items.push({ msg: `${a.id} x ${b.id}: ${mm(p.depth!)} deep. Move ${a.id} ${p.direction} or ${b.id} ${opposite} by ${mm(p.depth!)}, or declare arm.allow.overlap(${a.id}, ${b.id}, reason).${groupHint}`, ids: [a.id, b.id] });
@@ -177,7 +178,8 @@ export function sampleCameras(camera: THREE.Camera, orbit?: OrbitRange): THREE.C
 export interface Conflict { a: string; b: string; area: number; gap: number; step: number; normal: THREE.Vector3 }
 /** Faces that lie in one plane, or so near it that a camera cannot tell which is in front: which two, how near, and which way they face. */
 export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: THREE.Camera[]; candidates: number; covered: number } {
-  const live = bodies.filter(b => b.finite && !b.backdrop);
+  // A hair has no face to share with anything, and a coat has a hundred thousand of them; what the kit made as one thing is not tried against itself.
+  const live = bodies.filter(b => b.finite && !b.backdrop && !SOFT.has(b.mesh)), wholes = new Map(live.map(b => [b, wholeOf(b.mesh)]));
   const cams = [...arm.cameras.values()].flatMap(e => sampleCameras(e.camera, e.orbit));
   // Widest gap any sampled camera could fail to resolve inside a box: 3 depth steps at its farthest point. Taken over the
   // whole scene first, then over the region two objects share: one distant hill used to make every pair of parts on a
@@ -190,12 +192,12 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
   const decalOk = (a: Body, b: Body) => [a, b].some(x => arm.decals.has(x.mesh) && (Array.isArray(x.mesh.material) ? x.mesh.material[0] : x.mesh.material).polygonOffset);
   const candidates: Candidate[] = [];
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-    const a = live[i], b = live[j];
+    const a = live[i], b = live[j]; if (wholes.get(a) && wholes.get(a) === wholes.get(b)) continue;
     const grown = (x: Body, y: Body) => GROWN.has(x.mesh) && (GROWN.has(y.mesh) || isLand(y.mesh)); if (grown(a, b) || grown(b, a)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
     // Narrowed until it settles: over a land kilometres wide the first answer is metres, and every face of what stands on it was held against all the
     // ground about it. A face that is too near another lies in the box of its own part, so the smaller of the two says how far off that can be.
-    let maxGap = sceneGap; for (let q = 0; q < 6; q++) { const g = Math.min(maxGap, gapIn(region.copy(b.box).expandByScalar(maxGap).intersect(a.box)), gapIn(region.copy(a.box).expandByScalar(maxGap).intersect(b.box))), done = g > maxGap * 0.8; maxGap = g; if (done) break; } region.copy(a.box).expandByScalar(maxGap); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
+    let maxGap = Math.min(sceneGap, gapIn(a.box.clone().union(b.box))); for (let q = 0; q < 6; q++) { const g = Math.min(maxGap, gapIn(region.copy(b.box).expandByScalar(maxGap).intersect(a.box)), gapIn(region.copy(a.box).expandByScalar(maxGap).intersect(b.box))), done = g > maxGap * 0.8; maxGap = g; if (done) break; } region.copy(a.box).expandByScalar(maxGap); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
     const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];
     const toT = new THREE.Matrix4().copy(t.matrix).invert();
     const bvh: MeshBVH = t.bvh, tMirrored = t.matrix.determinant() < 0;
@@ -238,12 +240,12 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
 }
 function depthConflictGate({ arm, passes, idOf, bodies }: Ctx): GateResult {
   const { hits, cams, candidates, covered } = conflicts(arm, bodies);
-  // What writes no depth (mist, a pane, clear water) has none to share: it is left out while the order is turned round.
-  const clear = [...idOf.keys()].filter(o => { const m = (o as THREE.Mesh).material, q = Array.isArray(m) ? m[0] : m; return o.visible && q?.transparent && !q.depthWrite; }); clear.forEach(o => { o.visible = false; });
   // Pixel backup: winners that change when the draw order is reversed, at each sampled camera.
   const nameOf = new Map<number, string>(); for (const [m, base] of idOf) { const n = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1; for (let i = 0; i < n; i++) nameOf.set(base + i, n > 1 ? `${m.name}#${i}` : m.name); }
   let worstShare = 0, worstCam = -1, worstPair = '';
-  cams.forEach((c, i) => {
+  // Glass that leaves no depth behind it is in front or behind by where it is, whatever is drawn first: it has nothing to share.
+  const clear = [...idOf.keys()].filter(o => { const m = (o as THREE.Mesh).material; return o.visible && (Array.isArray(m) ? m : [m]).every(k => k?.transparent && !k.depthWrite); }); for (const o of clear) o.visible = false;
+  try { cams.forEach((c, i) => {
     const f = passes.ids(arm.scene, c, idOf, 256, 256, 'forward'), r = passes.ids(arm.scene, c, idOf, 256, 256, 'reverse');
     // Count flips only where all four neighbours agree in both renders: a tie along a shared
     // edge between adjacent faces is a 1-pixel seam, not an area that z-fights.
@@ -254,7 +256,7 @@ function depthConflictGate({ arm, passes, idOf, bodies }: Ctx): GateResult {
       const pairs = new Map<string, number>(); for (let k = 0; k < f.length; k++) if (f[k] !== r[k]) { const key = [nameOf.get(f[k]) ?? 'background', nameOf.get(r[k]) ?? 'background'].sort().join(' and '); pairs.set(key, (pairs.get(key) ?? 0) + 1); }
       worstPair = [...pairs.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
     }
-  }); clear.forEach(o => { o.visible = true; });
+  }); } finally { for (const o of clear) o.visible = true; }
   const items = hits.map(h => ({ msg: `${h.a} and ${h.b}: ` + (h.gap < 5e-5 ? `coplanar faces over ${h.area.toFixed(4)} m2 share depth from every camera. ` : `parallel faces ${fine(h.gap)} apart over ${h.area.toFixed(4)} m2, closer than 3 depth steps (${fine(3 * h.step)}) from a camera in the allowed range. `) +
     (3 * h.step > 0.01 ? `The depth buffer is too coarse there: raise the camera near plane, lower its far plane or reduce the maximum zoom distance; or declare a decal with arm.decal(mesh, on).` : `Offset one along its normal by at least ${mm(Math.max(3 * h.step, 0.001))}, merge them, or declare a decal with arm.decal(mesh, on).`), ids: [h.a, h.b] }));
   if (worstShare > 0.0005) { const p = cams[worstCam].position; items.push({ msg: `${worstPair}: ${(worstShare * 100).toFixed(2)}% of pixels change object when the draw order is reversed, seen from (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) within the allowed camera range. They share depth there.`, ids: worstPair.split(' and ').filter(x => x !== 'background') }); }

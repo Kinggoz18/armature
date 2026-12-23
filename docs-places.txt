@@ -1,0 +1,34 @@
+PLACES: buildings, streets, furnished rooms. No call knows a kind of house or chair: your words and numbers make it one. c is a colour; all has defaults. After // stand other words.
+OUTSIDE, with look.outdoor and shot:
+  street(id, { houses: 10, sides: 2, house: { as building }, colors: [c], road: 'cobbles', width: 5 })   // no two alike, running away from the viewer; sides: 1 a row from the front; brings its camera
+  building(id, { at: [x, z], facing: 0, width: 8.5, depth: 6.5, plan: 'rect',   // round six eight
+    storeys: 2, height: 2.8,
+    walls: { made: 'brick', color: c },   // stone blocks plaster boards battens logs shingles timber concrete adobe glass metal open; a list goes from the ground up
+    trim: c, corners: 'quoins', bands: true, jetty: 0.4,
+    windows: { across: 3, sides: 2, size: [1, 1.5], shape: 'flat', kind: 'sash', panes: [2, 4], shutters: c, lit: 0.3 },   // low round pointed; casement plain steel leaded paper stained slit
+    door: { at: 0, made: 'panels', color: c, steps: 1, porch: 'gable' },   // at -1 to 1; boards glass paper barn; hood columns veranda
+    roof: { kind: 'gable', made: 'slate', color: c, pitch: 42, gables: 'front', ends: 'stepped', finial: 'vane' },   // hip gambrel mansard shed flat battlements pyramid spire cone dome onion pagoda; tiles pantiles shingles straw metal copper; gables sides; ends coping bell fretwork
+    dormers: 2, chimneys: 1, balcony: true, shop: { sign: 'TEA', awning: [c, c] }, arcade: true, buttresses: true,
+    towers: [{ at: 'front-left', plan: 'round', width, storeys, roof }], wings: [{ side: 'right', width, depth, storeys }],   // same members
+    age: 0.35, green: 0.35, ground: 'grass' })   // green: bushes, above 0.6 ivy; earth gravel paving snow
+  fence(id, { points: [[x, z], ...], made: 'stone', height, gate: 0.5 })   // brick pickets boards rails iron hedge
+  way(id, { points: [[x, z], ...], made: 'cobbles', width: 2, rail: 'iron' })   // flags gravel boards; from [x, y, z] to a higher one: steps, spiral: true winds them; arches: 2 a bridge
+INSIDE: no look, no shot; room() brings light and camera.
+  room({ size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high, middle at 0, viewer at +z; morning golden dusk night; rain snow; hills sea forest street city
+    floor: { made: 'boards', color: c },   // parquet tiles stone carpet mats; colors: [c, c] chequers tiles
+    walls: { made: 'plaster', color: c, lower: { made: 'panels', color: c } },   // paper boards brick stone tiles timber logs shoji; paper has pattern: stripes damask flowers leaves
+    ceiling: 'plaster', trim: c,   // beams boards coffers sloped
+    windows: [{ wall: 'left', along: 0, width, height, sill, shape, kind, curtains: c }],   // back right; along -1 to 1; curtains also 'drawn' 'short' 'none'
+    door: { wall: 'right', along: 0.5 }, fireplace: { wall: 'back', made: 'marble', holds: ['clock'] },   // stone brick wood, iron: a stove
+    camera: { from: 0.3, lens: 30 } })   // -1 left to 1 right
+Each piece takes width, depth, height, made, color and against: 'back' (a wall) with along; or at: [x, z] with facing: degrees or an id; or on: an id or 'sill'.
+  seat(id, { width: 0.86, made: 'leather', back: { shape: 'square', height: 0.5 }, arms: 'rolled', tufted: true, cushions: [c], throw: c })   // velvet wool linen: round wing tub; wood: spindles ladder cross; back: 0 a stool, width: 2 a sofa; around: 'table', count: 4 chairs at it
+  table(id, { shape: 'rect', made: 'wood', legs: 'turned', drawers: 1, cloth: c, holds: [...] })   // round; polished planks painted marble glass; tapered square trestle pedestal
+  shelf(id, { doors: 0.3, drawers: 2, counter: 'marble', holds: [...], top: [...] })   // doors: share closed; counter: a worktop
+  bed(id, { width: 1.5, cover: c, pattern: 'quilted', pillows: 2, throw: c })
+  lamp(id, { kind: 'table', shade: c, made: 'brass' })   // floor desk hanging chandelier wall candles street
+  rug(id, { shape, pattern: 'medallion', colors: [c] })   // stripes diamonds check
+  hanging(id, { against, along, y: 1.55, kind: 'picture', shows: 'sea' })   // pictures mirror clock pans tools coats herbs
+  potted(id, { height, leaves: 'broad', pot: c })   // long feathered small palm cactus
+  holds: books plates bowls cups teapot jugs jars bottles pans baskets boxes papers candles fruit bread flowers clock photos tools toys
+Sizes: storey 2.6 to 3.2, terrace house 5 wide; pitch 24 tiles, 40 slate, 50 straw, 60 spire.
