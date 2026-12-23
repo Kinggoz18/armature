@@ -43,9 +43,14 @@ export const PAGES: Record<string, Page> = {
 b is one assembly; b.places.back, .withers, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z] where other things can be put. For a statue or a toy give material: mat.pbr({...}) with coat: 'bare'.
 What makes which, as muzzle, snout; ears; the rest. Cat, lynx: 0.3, 0.75; pointed 0.18; pupil slit, size 1.5, side 28. Lion, tiger, leopard: 0.42, 1; round 0.09, out 48; thin tail (a lion: tuft and mane ruff). Wolf, dog: 0.5, 0.6, stop 0.35; pointed; brush. Bear: 0.42, 0.85; round 0.1, out 45; stub, claws, eyes 0.6. Otter, weasel, seal: 0.32, 0.95; round 0.06, out 70; thick tail, all-dark eyes. Badger, raccoon: 0.42, 0.6. Squirrel, mouse, rat: 0.32, 0.6; eyes all, 1.4, side 65; a squirrel's tail brush, thick 0.4, curled. Rabbit, hare: 0.35, 0.8; long 0.5; stub. Deer, antelope: 0.55, 0.65; leaf 0.18, out 65; cloven, coat hair, eyes side 70, nose skin. Goat, sheep: 0.54, 0.75; leaf, out 80; pupil bar; horns back or round. Cattle: 0.58, 1.1; leaf, out 88; tuft; horns out 60. Pig, boar: 0.58, 0.85, stop 0; leaf; nose skin. Lizard, crocodile, dinosaur: coat scales, ears none, tail thick, claws; armour where they have it.` },
 
-  people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose. Say what you know of them (age, height, weight, sex, skin, hair, what they wear and do); what you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+  people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. Say what you know of them; what you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+AT WORK: what somebody does with a thing goes in doing, not in arms. Make the tool and what it is done to first:
+  human('gardener', { at: [0, 0, 1], doing: { what: 'dig', with: spade, at: [0.6, 0, 0.8] } })
+  human('cook', { at: [0, 0, 1], doing: { what: 'stir', with: spoon, at: pot } })
+what: push pull sweep rake dig chop hammer cut stir pour write paint sew knead wipe lift carry 'hold up' reach pick feed steer play drink, or the word for the job; with: what is in the hands (a tool, a cart to push, a crate to lift; none for bare hands; [violin, bow]); at: the thing, or the point [x, y, z], it is done to. Which end works, where both hands hold it, where to stand, how far to bend and where to look are found from the shapes: give no facing, arms, spine, legs, look or hold with it. The viewer sees the work from the side.
+WHO:
   const m = human('waiter', {
-    at: [0, 0, 0], facing: 20,          // facing 0 looks at the viewer, 90 to the right, -90 to the left. at: 'armchair', the id of a chair made before, with pose: 'sit' puts them in it, turned as it is
+    at: [0, 0, 0], facing: 20,          // 0 looks at the viewer, 90 to the right, -90 to the left. at: 'armchair', the id of a chair made before, with pose: 'sit' puts them in it, turned as it is
     sex: 'female', age: 34, height: 1.68, weight: 61,   // 'girl' or 'boy' with its age is a child; build: 'athletic' (slim stocky frail)
     skin: 'light',                      // pale fair light medium olive tan brown dark deep, or a colour
     hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3, curl: 0, volume: 0.5 },   // bald shaved cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back forward side up; tied: bun ponytail plait plaits pigtails; fringe: true; recede, grey: 0 to 1
@@ -53,25 +58,20 @@ What makes which, as muzzle, snout; ears; the rest. Cat, lynx: 0.3, 0.75; pointe
     wear: [
       { kind: 'shirt', color: '#dfe3e6', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
       { kind: 'waistcoat', color: '#2a2c33' }, { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
-    pose: 'stand',                      // stand walk run sit kneel crouch lean; give arms and legs only to change it
-    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip thigh knee chest belly together pray elbow (arms folded) chin cheek head back pocket, or a point [x, y, z] of the scene; or reach: down forward out up back across, bend at the elbow; hand: relaxed fist flat point open
+    pose: 'stand',                      // stand walk run sit kneel crouch lean; arms and legs only to change it
+    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip thigh knee chest belly together pray elbow (arms folded) chin cheek head back pocket, or [x, y, z]; or reach: down forward out up back across; hand: relaxed fist flat point open
     legs: { left: { raise: 'back', by: 40, bend: 20 } },   // forward back out
     spine: { bend: 10, side: 0, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // + is forward, to the person's left, down
-    look: 'viewer',                     // or [x, y, z]: head and eyes turn there
-    hold: { right: lantern },           // see HOLDING
+    look: 'viewer',                     // or [x, y, z]
+    hold: { right: lantern },           // only held: right, left or both (a tray, an open book, a staff on the ground); { part: cup, to: 'mouth' } also 'eye' 'ear' 'chin'
     expression: 'calm',                 // smile grin laughing stern angry effort sad surprised thoughtful singing
-    face: { jaw: 1, chin: 1, cheekbones: 1, cheeks: 1, brow: 1, lips: 1, nose: { length: 1, width: 1, bump: 0 }, eyes: { color: 'brown', size: 1 } }, freckles: 0,   // 1 is usual, 0.8 less, 1.2 more: change two or three
+    face: { jaw: 1, chin: 1, cheekbones: 1, cheeks: 1, brow: 1, lips: 1, nose: { length: 1, width: 1, bump: 0 }, eyes: { color: 'brown', size: 1 } }, freckles: 0,   // 1 is usual: change two or three
   });
-HOLDING: hold is part of the spec, not a call. Make the thing first, at its own origin: the hand closes round its [0, 0, 0], its length runs along y. The arm goes where the use needs it, so give no arms for it:
-  hold: { right: lantern },                               // carried, +y up; { part, points: 'forward' } turns its +y
-  hold: { right: { part: pen, to: [0.1, 0.76, 0.4] } },   // its +y end touches that point (pen on paper); or to: 'mouth' (cup, flute) 'eye' 'ear' 'chin'
-  hold: { left: { part: violin, to: 'chin' }, right: { part: bow, across: 'left' } },   // laid at a right angle over what the other hand holds (strings on its +z side)
-  hold: { both: tray },   // a tray, box, ball or open book before the body; a spade or a broom that stands on the ground
 TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer blazer coat raincoat chef-jacket scrubs dress gown robe leotard overalls dungarees spacesuit (with its helmet, gloves, boots, pack) apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet barefoot socks; hat straw-hat cap flat-cap beanie toque hard-hat hood headscarf; glasses; belt braces tie bow-tie scarf shawl gloves; bag backpack.
-Any may have color, material (cotton wool tweed denim knit silk velvet leather canvas nylon), pattern (stripes hoops check tartan dots flowers), fit (tight close regular loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim. Everybody is dressed: what is missing is filled in.
-m is one assembly; m.places.eyes, .chest, .waist, .lap, ['head-top'], ['right-hand'], ['left-foot'] ... are [x, y, z].
+Any may have color, material (cotton wool tweed denim knit silk velvet leather canvas nylon), pattern (stripes hoops check tartan dots flowers), fit (tight close regular loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim.
+m is one assembly; m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'], ['left-foot'] ... are [x, y, z].
 A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders, 'half' to the hips: the person is whole, the picture's edge cuts it.
-Men are 1.76 and 78 kg, women 1.63 and 64; a child of ten 1.39 and 32; a chair seat is 0.45. At most three people in a scene.` },
+Men are 1.76 and 78 kg, women 1.63 and 64; a child of ten 1.39 and 32. At most three people in a scene.` },
 
   birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours make it one.
   const b = bird('bird', {
@@ -147,26 +147,6 @@ Only where it has them: fur: { length: 0.08, on: ['thorax', 'abdomen'] } (in the
 i is one assembly; i.places.head, .back, ['wing-tip-left'] ... are [x, y, z].
 Real ones, to start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 0.05 on thorax, elbow antennae 0.3. Bumblebee 0.022, thorax wide 0.44, abdomen round wide 0.5, fur 0.1, collar and bars yellow. Butterfly 0.03, thorax wide 0.17, abdomen long wide 0.12, scaled wings length 1.4, club antennae, legs 0.6 thick 0.018, pattern veins, edge and edge-spots. Dragonfly 0.07, head 0.1 wide 0.17, thorax 0.2 wide 0.14, abdomen 0.7 wide 0.06 long rings 9, wings length 0.72 breadth 0.2 spread. Stag beetle 0.05, head 0.16 wide 0.3, thorax 0.24 wide 0.4 deep 0.24, abdomen 0.5 wide 0.42 deep 0.26, wings shell, antlers 0.42, elbow antennae, legs 0.95 thick 0.05. Ladybird 0.007, thorax 0.16 wide 0.5, abdomen 0.74 round wide 0.8 deep 0.74, shell with spots size 0.22 amount 0.2, legs 0.5. Ant 0.01, head 0.24 wide 0.24, thorax wide 0.15, waisted wide 0.3, elbow antennae 0.5. Spider 0.015, head 0.16, thorax wide 0.4, abdomen round wide 0.5 rings 0, fangs 0.16, fur 0.05.` },
 
-  flowers: { about: 'flowers seen from close by: one, a bunch in a vase, a bed of them, with what comes to them', calls: ['flower'], text: `FLOWERS seen from close by: flower(id, spec) makes one, a bunch in a vase or a bed of them, fine enough to fill the picture: petals with veins and light through them. It knows no species: say how this one is built. (Flowers strewn over a meadow are land's and plants'.) Every member has a default for its form; leave out what this one has not.
-  const f = flower('flower', {
-    at: [0, 0],                       // [x, z] where it stands, each its own; on a pond it floats, its leaves round it
-    form: 'rays',                     // rays (round a disc) rings (petals within petals) cup star (spread or bent back) trumpet bell (it hangs) spike (many small ones up the stem) umbel (many on stalks from one point) ball
-    height: 0.35, size: 0.065,        // metres: to its top, and across the head (a spike: how long it is)
-    open: 0.9, tilt: 38, facing: 0,   // 0 a bud, 1 wide open, 1.3 bent back; tilt: 0 looks up, 90 level, 150 hangs; facing 0 the viewer
-    petals: { count: 22, rings: 1, width: 0.24, tip: 'round', curl: 0.1, cup: 0.35, ruffle: 0.05, color: ['#e8d9a0', '#f6f4ee'] },   // count: in each ring; width: a share of the length, 1.2 broader than long; tip: round pointed notched square fringed; curl: the ends bend back; cup: hollow across; color: one, or from root to tip
-    disc: { size: 0.3, high: 0.35, color: ['#b98a1c', '#e0aa22'] },   // the middle, a share of the head; in a cup or star its seed pod
-    stamens: { count: 6, length: 0.36, color: '#d9dcae', tips: '#8a4a1c' },
-    crown: { length: 0.4, width: 0.4, color: '#ef9a12', ruffle: 0.5 },   // a trumpet in the middle of a star
-    florets: { count: 60, form: 'lips', size: 0.014, nod: 60, color: '#7a68c0' },   // the small ones of a spike, umbel or ball, enough to cover it: star cup bell lips; size in metres; nod: 120 hang down; side: true all to one side
-    stem: { thick: 0.004, bend: 0.25, hairs: true, thorns: true, color: '#5c7a34' },
-    leaves: { shape: 'oval', length: 0.08, width: 0.5, count: 6, where: 'along', parts: 1, edge: 'toothed', color: '#4c6e2c' },   // oval long lobed round heart hand strap (blades from the ground); where: along pairs base; parts: leaflets to one leaf; false for none
-    heads: 1, buds: 0,                // more of them on side shoots
-    count: 1, spread: 0.2,            // a bed: so many within so many metres
-  });
-In a vase, jar or pot: make that first, then flower('roses', { in: 'vase', count: 5, height: 0.3, ... }), height above its rim; more kinds with the same in join them.
-insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf (head-2 ...) are [x, y, z].
-Real ones, to start from: daisy rays 0.2 high, size 0.04, petals 30 width 0.18, disc 0.36. Sunflower rays 1.7, size 0.3, petals 32 rings 2 pointed, disc 0.5 brown, leaves heart 0.2. Rose rings 0.6, size 0.1, petals 5 rings 8, open 0.55, leaves parts 5, thorns. Peony rings, size 0.15, petals 8 rings 9 ruffle 0.45. Tulip cup 0.45, open 0.3, leaves strap 3. Poppy cup, open 0.85, tilt 35, petals 4 width 1.25 ruffle 0.5, disc 0.17, stamens 70 length 0.17 black, hairs. Lily star 0.9, size 0.18, curl 0.9, heads 2 buds 2. Daffodil star, open 1, petals width 0.6, crown, leaves strap. Foxglove spike 1.3, size 0.5, florets 40 bell 0.045 nod 118 side true. Cow parsley umbel 1.0, florets 250 size 0.006, leaves lobed parts 9. Allium ball 0.8, florets 150 star 0.015.` },
-
   nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as the subject. They stand on the land, clear of the subject and of the view to it. No species by name: your numbers and colours make it. Every member has a default: a few words make a place. Add look.outdoor.
   const ground = land({
     relief: 'rolling',               // round what stands in the middle: level rolling hills dunes; valley (slopes on both sides) gorge (rock walls on both sides) cliff (a wall of rock behind it) terraces, slope (rising behind it); headland (it stands ON the rock, whose face falls to a sea or a valley before it); edge (you look down from a brink). Or { kind, height, size, side, from }: metres high, metres from rise to rise, on which side, where it begins
@@ -202,21 +182,23 @@ Real sizes: broad trees 8 to 20 high, birch-like oval 15 with bare 0.35 trunk 0.
 
   flowers: { about: 'flowers seen from close by, a bunch in a vase, a flower bed', calls: ['flower'], text: `FLOWERS seen from close by: flower(id, spec) makes one, a bunch in a vase or a bed of them, fine enough to fill the picture: petals with veins and light through them. It knows no species: say how this one is built. (Flowers strewn over a meadow are land's and plants'.) Every member has a default for its form; leave out what this one has not.
   const f = flower('flower', {
+    at: [0, 0],                       // [x, z] where it stands, each its own; on a pond it floats, its leaves round it
     form: 'rays',                     // rays (round a disc) rings (petals within petals) cup star (spread or bent back) trumpet bell (it hangs) spike (many small ones up the stem) umbel (many on stalks from one point) ball
     height: 0.35, size: 0.065,        // metres: to its top, and across the head (a spike: how long it is)
-    open: 0.9, tilt: 38, facing: 0,   // 0 a bud, 1 wide open, 1.3 bent back; tilt: 0 looks up, 90 level, 140 hangs, towards the side it faces (0 the viewer)
+    open: 0.9, tilt: 38, facing: 0,   // 0 a bud, 1 wide open, 1.3 bent back; tilt: 0 looks up, 90 level, 150 hangs; facing 0 the viewer
     petals: { count: 22, rings: 1, width: 0.24, tip: 'round', curl: 0.1, cup: 0.35, ruffle: 0.05, color: ['#e8d9a0', '#f6f4ee'] },   // count: in each ring; width: a share of the length, 1.2 broader than long; tip: round pointed notched square fringed; curl: the ends bend back; cup: hollow across; color: one, or from root to tip
     disc: { size: 0.3, high: 0.35, color: ['#b98a1c', '#e0aa22'] },   // the middle, a share of the head; in a cup or star its seed pod
-    stamens: { count: 6, length: 0.36, color: '#d9dcae', tips: '#8a4a1c' },   // length: a share of the head
+    stamens: { count: 6, length: 0.36, color: '#d9dcae', tips: '#8a4a1c' },
     crown: { length: 0.4, width: 0.4, color: '#ef9a12', ruffle: 0.5 },   // a trumpet in the middle of a star
-    florets: { count: 60, form: 'lips', size: 0.014, nod: 60, color: '#7a68c0' },   // the small ones of a spike, umbel or ball: star cup bell lips (a hood and a lip); size in metres; nod: 120 hang down; side: true all to one side
+    florets: { count: 60, form: 'lips', size: 0.014, nod: 60, color: '#7a68c0' },   // the small ones of a spike, umbel or ball, enough to cover it: star cup bell lips; size in metres; nod: 120 hang down; side: true all to one side
     stem: { thick: 0.004, bend: 0.25, hairs: true, thorns: true, color: '#5c7a34' },
     leaves: { shape: 'oval', length: 0.08, width: 0.5, count: 6, where: 'along', parts: 1, edge: 'toothed', color: '#4c6e2c' },   // oval long lobed round heart hand strap (blades from the ground); where: along pairs base; parts: leaflets to one leaf; false for none
     heads: 1, buds: 0,                // more of them on side shoots
-    count: 1, spread: 0.2,            // a bed of so many within so many metres; in: vase puts them in that part, and a second flower() with the same in joins them
+    count: 1, spread: 0.2,            // a bed: so many within so many metres
   });
-insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf, .stem (head-2 ...) are [x, y, z].
-Real ones, to start from: daisy rays 0.2 high, size 0.04, petals 30 width 0.18, disc 0.36. Sunflower rays 1.7, size 0.3, petals 32 rings 2 pointed yellow, disc 0.5 dark brown, leaves heart 0.2 toothed. Rose rings 0.6, size 0.1, petals 5 rings 8, open 0.55, leaves parts 5 toothed, thorns. Peony rings, size 0.15, petals 8 rings 9 ruffle 0.45, open 0.8. Dahlia rings, petals 13 rings 9 width 0.4 cup 1.2, open 0.95. Tulip cup 0.45, open 0.3, leaves strap 3. Poppy cup, open 0.85, tilt 35, petals 4 width 1.25 ruffle 0.5, disc 0.17 green, stamens 70 length 0.17 black, hairs. Lily star 0.9, size 0.18, curl 0.9, heads 2 buds 2. Daffodil star, open 1, petals width 0.6, crown, leaves strap. Foxglove spike 1.3, size 0.5, florets 40 bell 0.045 nod 118 side true. Cow parsley umbel 1.0, florets 250 size 0.006, leaves lobed parts 9. Allium ball 0.8, florets 150 star 0.015.` },
+In a vase, jar or pot: make that first, then flower('roses', { in: 'vase', count: 5, height: 0.3, ... }), height above its rim; more kinds with the same in join them.
+insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf (head-2 ...) are [x, y, z].
+Real ones, to start from: daisy rays 0.2 high, size 0.04, petals 30 width 0.18, disc 0.36. Sunflower rays 1.7, size 0.3, petals 32 rings 2 pointed, disc 0.5 brown, leaves heart 0.2. Rose rings 0.6, size 0.1, petals 5 rings 8, open 0.55, leaves parts 5, thorns. Peony rings, size 0.15, petals 8 rings 9 ruffle 0.45. Tulip cup 0.45, open 0.3, leaves strap 3. Poppy cup, open 0.85, tilt 35, petals 4 width 1.25 ruffle 0.5, disc 0.17, stamens 70 length 0.17 black, hairs. Lily star 0.9, size 0.18, curl 0.9, heads 2 buds 2. Daffodil star, open 1, petals width 0.6, crown, leaves strap. Foxglove spike 1.3, size 0.5, florets 40 bell 0.045 nod 118 side true. Cow parsley umbel 1.0, florets 250 size 0.006, leaves lobed parts 9. Allium ball 0.8, florets 150 star 0.015.` },
 
   places: { about: 'buildings, streets, fences, steps and bridges; rooms and furniture', calls: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], text: `PLACES. Whatever has walls or a roof is one building() call, domes and chimneys too; never boxes. c: a colour. Leave out what is not there. After //: other words.
 
@@ -356,13 +338,13 @@ export const LAST = 'shapes';
 /** Read as well when the scene is to move. */
 export const MOVES_TOO = `MOVEMENT: the scene is to move. Everything that moves is a function of time, so any moment can be looked at.
   body(id, { ..., move: 'idle' }) breathes, looks about and swishes its tail, in any pose; 'walk', 'trot', 'gallop' go on the spot (for a view that goes along); { kind: 'trot', circle: 4 } goes round a circle of that radius about where it stands; { kind: 'walk', along: [[x, z], [x, z], ...], speed: 1.4 } goes over the ground through those points, and round for ever if it ends where it began. photo() goes along with what travels far and keeps a short way whole in the picture.
+  bird(id, { ..., move: 'fly' }) beats its wings; 'glide', 'soar' (round and round, leaning into it), 'hover', and on the ground 'walk', 'hop', 'peck', 'idle' (looks about, on a branch too), 'swim' on water. { kind: 'fly', along: [[x, y, z], [x, y, z], ...], speed: 9 } flies through those points and banks in the turns; one that walks goes along [x, z].
+  fish(id, { ..., move: 'swim' }) or 'hover', along: [[x, y, z], ...] in the water; a school goes together. insect(id, { ..., move: 'crawl' }) along: [[x, z], ...]; 'fly', 'flutter' (a butterfly), 'hover', 'idle'.
+  For all of them: leave the pose out, it goes with the move; a way that ends where it began, or circle: 3 (metres), goes on for ever; without either it moves on the spot. How fast wings, legs and tails go follows from the size.
   building(), street(), room(), lamp(), hanging(): moves: true sets going what can: sails, a wheel, the hands of a clock, a flag, a vane, smoke: true from the chimneys; washing and bunting; curtains and a fire; candles. moves: 2 is twice as fast.
   What opens says so itself: door: { open: 0.6, moves: true } goes from 0.6 open to shut and back; so do windows: { shutters: { moves: true } }, a portcullis, fence(..., { gate: { at: 0.5, moves: true } }) and bridge: { moves: true }, a drawbridge let down before the door.
   When the time is 0 everything is as it was said; all of it comes round in 12 seconds.
   smoke(id, { ..., moves: true }) rises and drifts.
-  bird(id, { ..., move: 'fly' }) beats its wings; 'glide', 'soar' (round and round, leaning into it), 'hover', and on the ground 'walk', 'hop', 'peck', 'idle' (looks about, on a branch too), 'swim' on water. { kind: 'fly', along: [[x, y, z], [x, y, z], ...], speed: 9 } flies through those points and banks in the turns; one that walks goes along [x, z].
-  fish(id, { ..., move: 'swim' }) or 'hover', along: [[x, y, z], ...] in the water; a school goes together. insect(id, { ..., move: 'crawl' }) along: [[x, z], ...]; 'fly', 'flutter' (a butterfly), 'hover', 'idle'.
-  For all of them: leave the pose out, it goes with the move; a way that ends where it began, or circle: 3 (metres), goes on for ever; without either it moves on the spot. How fast wings, legs and tails go follows from the size.
   Anything else: arm.sdk.animate('name', t => { thing.rotation.y = t * 0.8; thing.position.y = 1 + 0.1 * Math.sin(t * 2); }, { duration: 8, loop: 'repeat', objects: [thing] }) with t in seconds; let a loop end as it began (whole turns, whole waves). part() and assembly() return three.js objects with position and rotation.`;
 /** The frame, the pages of these names (all of them but the last when none are given) and the light. */
 export const book = (names: string[] = Object.keys(PAGES).filter(n => n !== LAST)): string => [FRAME.replace('CALLS', [...Object.keys(PAGES).filter(n => names.includes(n)).flatMap(n => PAGES[n].calls), 'look', 'smoke', 'photo', 'solve'].join(', ')), ...Object.keys(PAGES).filter(n => names.includes(n)).map(n => PAGES[n].text), LIGHT].join('\n\n');
