@@ -890,7 +890,12 @@ export class Kit {
       const stray = this.objectives.find(o => !((o.metric === 'occlusion' || o.metric === 'frameShare') && this.shots.some(s => s.name === o.from)));
       if (stray) fail(`objective ${stray.text}: declare param(...) for the search to change, or make it an occlusion or frameShare objective from a shot's camera`);
     }
-    for (const spec of this.shots) if (!pendingOnly || !spec.solved) { spec.solved = solveShot(this.arm, this.meter, spec, this.shotTerms(spec), budget ?? 240); done.push(`shot "${spec.name}"`); }
+    for (const spec of this.shots) if (!pendingOnly || !spec.solved) {
+      const solve = () => solveShot(this.arm, this.meter, spec, this.shotTerms(spec), budget ?? 240); spec.solved = solve();
+      // A valley or a cliff turns to where it is seen from: the first shot is looked for again in the land as it then lies.
+      if (spec === this.shots[0] && this.natureInstance?.turn(spec.camera)) spec.solved = solve();
+      done.push(`shot "${spec.name}"`);
+    }
     for (const rig of this.rigs) if (!pendingOnly || !rig.solved) {
       const at = this.cameraFor(rig.shot, 'light.rig');
       let replaced = 0;
