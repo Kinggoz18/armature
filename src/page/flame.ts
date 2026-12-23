@@ -31,7 +31,7 @@ vec2 burns(vec3 p){
 }`;
 /** Flames: `width` across at the foot, `height` to their tips. */
 function fire(where: string, g: ShineSpec, seed: number, ball = false): Shine {
-  const high = bound(where, 'height', g.height, 0.01, 90, typeof g.width === 'number' ? 1.5 * g.width : 0.9), wide = bound(where, 'width', g.width, 0.005, 120, 0.62 * high) / 2, thick = bound(where, 'thick', g.thick, 0, 1, 0.7), at = point(g.at) ?? new THREE.Vector3(), tint = [g.color].flat().find((c): c is string => typeof c === 'string');
+  const high = bound(where, 'height', g.height, 0.01, 3000, typeof g.width === 'number' ? 1.5 * g.width : 0.9), wide = bound(where, 'width', g.width, 0.005, 3000, 0.62 * high) / 2, thick = bound(where, 'thick', g.thick, 0, 1, 0.7), at = point(g.at) ?? new THREE.Vector3(), tint = [g.color].flat().find((c): c is string => typeof c === 'string');
   // Said in another colour, all of it is of that colour, pale where it is hot; the common fire goes from red over orange to a pale yellow.
   const C = tint && !/^#?(ff|f)[0-9a-f]*$/i.test(tint) ? new THREE.Color(tint) : null, low = C ? C.clone().multiplyScalar(0.55) : new THREE.Color(0.75, 0.055, 0.004), mid = C ? C.clone() : new THREE.Color(1, 0.25, 0.018), hot = C ? C.clone().lerp(new THREE.Color(1, 1, 1), 0.65) : new THREE.Color(1, 0.72, 0.28);
   const box = new THREE.Box3(new THREE.Vector3(-wide * 1.15, 0, -wide * 1.15), new THREE.Vector3(wide * 1.15, high * 1.2, wide * 1.15)), mid0 = box.getCenter(new THREE.Vector3()), R = box.getSize(new THREE.Vector3()).length() / 2, lump = Math.max(0.006, Math.min(wide * 1.5, high * 0.62)), many = Math.max(0, Math.min(1, (2 * wide) / high - 0.55));
