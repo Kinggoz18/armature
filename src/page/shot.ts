@@ -41,7 +41,11 @@ export interface ShotSpec {
   front: Axis;
   /** The direction the program asked for, in degrees: side round from the subject's front towards its +X, height above level. */
   from?: { side?: number; height?: number };
+  /** A photograph (photo()): the viewer stands at +Z whichever way the subject faces; the camera is held where a photographer would
+   * hold it for a thing of that size; the picture's own shape is what it fills; and what looks to one side has room before it. */
+  photo?: { view: View; shape: number; lead?: [number, number] };
 }
+export type View = 'eye' | 'low' | 'high' | 'above' | number;
 export type Axis = '+x' | '-x' | '+z' | '-z';
 export interface ShotResult {
   az: number; el: number; distance: number; fill: number; coverage: number; occlusion: number;
@@ -54,6 +58,14 @@ export interface ShotTerms {
   soft: { label: string; cost: (m: { counts: Map<THREE.Object3D, number>; pixels: number; camera: THREE.Camera }) => number }[];
   /** Must hold. `unmet` says, on the final camera, why it does not (null when it holds). */
   hard: { label: string; cost: (m: { counts: Map<THREE.Object3D, number>; pixels: number; camera: THREE.Camera }) => number; unmet?: (m: { counts: Map<THREE.Object3D, number>; pixels: number; camera: THREE.Camera }) => string | null }[];
+}
+
+/** How far above level a photographer looks down on it: a small thing from above, an animal or a person from its own height, a building
+ * from where somebody stands. */
+function heightFor(view: View, box: THREE.Box3, away: number): number {
+  if (typeof view === 'number') return view; if (view === 'high') return 24; if (view === 'above') return 52;
+  const h = box.max.y - box.min.y, up = (y: number) => THREE.MathUtils.radToDeg(Math.atan2(y - h / 2, Math.max(1e-3, away)));
+  const eye = h < 0.4 ? 16 - 20 * Math.max(0, h - 0.2) : h < 4 ? Math.max(3.5, up(h * 0.72)) : Math.max(-14, up(2.1)); return view === 'low' ? Math.max(-16, Math.min(eye, 0) - 5) : eye;
 }
 
 export function resolveObjects(arm: Arm, list: (THREE.Object3D | string)[], what: string): THREE.Object3D[] {
@@ -81,7 +93,7 @@ class Projector {
   readonly xs: Float64Array; readonly ys: Float64Array; readonly zs: Float64Array;
   constructor(points: THREE.Vector3[]) { this.xs = new Float64Array(points.map(p => p.x)); this.ys = new Float64Array(points.map(p => p.y)); this.zs = new Float64Array(points.map(p => p.z)); }
   /** Normalised device box of the points, or null when any point is behind the near plane. */
-  box(eye: THREE.Vector3, aim: THREE.Vector3, t: number) {
+  box(eye: THREE.Vector3, aim: THREE.Vector3, t: number, shape = 1) {
     const z = eye.clone().sub(aim).normalize(), x = new THREE.Vector3(0, 1, 0).cross(z);
     if (x.lengthSq() < 1e-12) x.set(1, 0, 0); x.normalize();
     const y = z.clone().cross(x);
@@ -89,7 +101,7 @@ class Projector {
     for (let i = 0; i < this.xs.length; i++) {
       const qx = this.xs[i] - eye.x, qy = this.ys[i] - eye.y, qz = this.zs[i] - eye.z;
       const depth = -(qx * z.x + qy * z.y + qz * z.z); if (depth < 1e-3) return null;
-      const u = (qx * x.x + qy * x.y + qz * x.z) / (depth * t), v = (qx * y.x + qy * y.y + qz * y.z) / (depth * t);
+      const u = (qx * x.x + qy * x.y + qz * x.z) / (depth * t * Math.max(1, shape)), v = ((qx * y.x + qy * y.y + qz * y.z) / (depth * t)) * Math.min(1, shape);
       if (u < minX) minX = u; if (u > maxX) maxX = u; if (v < minY) minY = v; if (v > maxY) maxY = v;
     }
     return { fill: Math.max((maxX - minX) / 2, (maxY - minY) / 2), cx: (minX + maxX) / 2, cy: (minY + maxY) / 2, edge: Math.max(-minX, maxX, -minY, maxY), x, y };
@@ -103,17 +115,17 @@ function direction(front: THREE.Vector3, az: number, el: number): THREE.Vector3 
 
 /** Place the camera along `dir` from the subject so that it fills `fill` of the frame, centred.
  * Distance by bisection on the projected points; aim moved to centre them (no renders). */
-function frame(P: Projector, centre: THREE.Vector3, radius: number, dir: THREE.Vector3, fill: number, t: number) {
+function frame(P: Projector, centre: THREE.Vector3, radius: number, dir: THREE.Vector3, fill: number, t: number, shape = 1, lead: [number, number] = [0, 0]) {
   const aim = centre.clone(), eye = new THREE.Vector3();
   let d = radius / Math.max(0.05, Math.sin(Math.atan(t)));
   for (let k = 0; k < 3; k++) {
     // On the log of the distance: 26 halvings of a 1:20,000 range leave under 0.02% error.
-    d = Math.exp(bisect(ld => { const b = P.box(eye.copy(aim).addScaledVector(dir, Math.exp(ld)), aim, t); return b ? b.fill : 1e9; }, fill, Math.log(radius * 0.02), Math.log(radius * 400 + 1), false, 26));
-    const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t);
-    if (!b || (Math.abs(b.cx) < 0.003 && Math.abs(b.cy) < 0.003)) break;
-    aim.addScaledVector(b.x, b.cx * t * d).addScaledVector(b.y, b.cy * t * d);
+    d = Math.exp(bisect(ld => { const b = P.box(eye.copy(aim).addScaledVector(dir, Math.exp(ld)), aim, t, shape); return b ? b.fill : 1e9; }, fill, Math.log(radius * 0.02), Math.log(radius * 400 + 1), false, 26));
+    const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape), cx = b ? b.cx - lead[0] : 0, cy = b ? b.cy - lead[1] : 0;
+    if (!b || (Math.abs(cx) < 0.003 && Math.abs(cy) < 0.003)) break;
+    aim.addScaledVector(b.x, cx * t * Math.max(1, shape) * d).addScaledVector(b.y, (cy * t * d) / Math.min(1, shape));
   }
-  const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t);
+  const b = P.box(eye.copy(aim).addScaledVector(dir, d), aim, t, shape);
   return { aim, eye: eye.clone(), d, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity };
 }
 
@@ -164,7 +176,8 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   const points = silhouettePoints(subject, 1500), P = new Projector(points);
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
-  const front = frontOf(objs, spec.front), F = framingOf(spec), t = Math.tan(deg(fovFor(spec.lens) / 2));
+  const t = Math.tan(deg(fovFor(spec.lens) / 2)), ph = spec.photo; if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y))))) };
+  const front = ph ? new THREE.Vector3(0, 0, 1) : frontOf(objs, spec.front), F = framingOf(spec);
   // A camera keeps 5 cm from every surface, or the subject's radius if that is smaller (a ring).
   const room = Math.min(CLEARANCE, radius);
   const all: THREE.Mesh[] = []; arm.scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !isBackdropMesh(o)) all.push(o as THREE.Mesh); });
@@ -178,7 +191,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     return { az: side * az, rawAz: az, el: F.hard.el[0] + x[1] * (F.hard.el[1] - F.hard.el[0]), s: 0.7 + 0.6 * x[2] };
   };
   const place = (az: number, el: number, s: number) => {
-    const f = frame(P, centre, radius, direction(front, az, el), spec.fill * s, t);
+    const f = frame(P, centre, radius, direction(front, az, el), spec.fill * s, t, ph?.shape, ph?.lead);
     cam.position.copy(f.eye); cam.up.set(0, 1, 0); cam.lookAt(f.aim); cam.updateMatrixWorld(true);
     return f;
   };
@@ -250,6 +263,6 @@ export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THRE
   const v = meter.view(camera, subject, px);
   const P = new Projector(silhouettePoints(subject)), eye = camera.getWorldPosition(new THREE.Vector3());
   const aim = eye.clone().add(camera.getWorldDirection(new THREE.Vector3()));
-  const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)));
+  const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)), spec.photo?.shape);
   return { coverage: v.coverage, occlusion: v.occlusion, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity, subject: subjectLabel(objs) };
 }

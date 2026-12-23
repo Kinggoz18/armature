@@ -38,8 +38,9 @@ export class Creases {
   draw(scene: THREE.Scene, camera: THREE.PerspectiveCamera, into: THREE.WebGLRenderTarget | null, w: number, h: number, strength: number): void {
     if (!camera.isPerspectiveCamera) return; const r = this.renderer;
     if (!this.depths || this.depths.width !== w || this.depths.height !== h) { this.dispose(); this.depths = new THREE.WebGLRenderTarget(w, h, { depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType), minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.shade = new THREE.WebGLRenderTarget(w, h, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); }
-    // The depth of what is solid. Glass, water and what is seen from inside (a sky) take no part.
-    const hidden: THREE.Object3D[] = []; scene.traverse(o => { const m = o as THREE.Mesh; if (!o.visible || (!m.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine)) return; const mat = Array.isArray(m.material) ? m.material[0] : m.material; if (!m.isMesh || !mat || mat.transparent || !mat.depthWrite || mat.side === THREE.BackSide || (mat as THREE.ShaderMaterial).isShaderMaterial || o.userData.armatureHorizon) hidden.push(o); });
+    // The depth of what is solid. Glass, water and what is seen from inside (a sky) take no part, nor does what lies flat on a skin and
+    // is meant to be one with it: every hair of a short coat had a dark line round it.
+    const hidden: THREE.Object3D[] = []; scene.traverse(o => { const m = o as THREE.Mesh; if (!o.visible || (!m.isMesh && !(o as THREE.Points).isPoints && !(o as THREE.Line).isLine)) return; const mat = Array.isArray(m.material) ? m.material[0] : m.material; if (!m.isMesh || !mat || mat.transparent || !mat.depthWrite || mat.side === THREE.BackSide || (mat as THREE.ShaderMaterial).isShaderMaterial || o.userData.armatureHorizon || o.userData.armatureFlat) hidden.push(o); });
     const layers = hidden.map(o => o.layers.mask), was = { target: r.getRenderTarget(), override: scene.overrideMaterial, back: scene.background, auto: r.shadowMap.autoUpdate, clear: r.autoClear }; hidden.forEach(o => { o.layers.mask = 0; });
     try {
       scene.overrideMaterial = this.flat; scene.background = null; r.shadowMap.autoUpdate = false; r.autoClear = true; r.setRenderTarget(this.depths); r.render(scene, camera);

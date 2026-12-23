@@ -9,18 +9,19 @@ import { num, options } from './geo/check.ts';
 import type { Arm } from './arm.ts';
 import { isBackdropMesh } from './sense.ts';
 
-interface Time { zenith: string; horizon: string; ground: string; sun: number; sunPower: number; sky: number; elevation: number; haze: number; glow: string }
+interface Time { zenith: string; horizon: string; ground: string; sun: number; sunPower: number; sky: number; elevation: number; haze: number; glow: string;
+  /** The colour the sky lights with near the horizon, where it is not the colour that is seen: a low sun reddens the edge of the sky, and what it leaves in shadow is still lit by the blue above. */ fill?: string }
 const TIMES: Record<string, Time> = {
   day: { zenith: '#1f66bd', horizon: '#a8cdea', ground: '#6f7a66', sun: 0xfff1dc, sunPower: 3.2, sky: 0.9, elevation: 48, haze: 0xd3e4ee, glow: 'rgba(255,250,235,' },
   morning: { zenith: '#4b8fd0', horizon: '#f3dcc0', ground: '#75725f', sun: 0xffe2bd, sunPower: 2.8, sky: 0.8, elevation: 24, haze: 0xeadfce, glow: 'rgba(255,236,200,' },
-  golden: { zenith: '#5a7fb8', horizon: '#f6b77a', ground: '#6d5a4a', sun: 0xffb46e, sunPower: 3.0, sky: 0.6, elevation: 12, haze: 0xf0c49a, glow: 'rgba(255,200,130,' },
+  golden: { zenith: '#5a82bd', horizon: '#f3c08c', ground: '#6d6154', sun: 0xffc48a, sunPower: 3.4, sky: 0.85, elevation: 14, haze: 0xeec9a4, glow: 'rgba(255,214,150,', fill: '#c9c6cf' },
   overcast: { zenith: '#aeb6bd', horizon: '#d7dbde', ground: '#77796f', sun: 0xffffff, sunPower: 0.7, sky: 1.6, elevation: 60, haze: 0xd4d8db, glow: 'rgba(255,255,255,' },
-  dusk: { zenith: '#27335e', horizon: '#e08a6a', ground: '#3a3440', sun: 0xff9a70, sunPower: 1.4, sky: 0.5, elevation: 5, haze: 0x9a7f8c, glow: 'rgba(255,170,120,' },
-  night: { zenith: '#070b18', horizon: '#1b2740', ground: '#10131a', sun: 0xb9ccff, sunPower: 0.9, sky: 0.25, elevation: 40, haze: 0x141c2c, glow: 'rgba(200,215,255,' },
+  dusk: { zenith: '#34437a', horizon: '#dd9a80', ground: '#4a4652', sun: 0xffb48c, sunPower: 1.9, sky: 1.25, elevation: 7, haze: 0xa88f9c, glow: 'rgba(255,190,140,', fill: '#8f9abf' },
+  night: { zenith: '#0a1122', horizon: '#2a3a58', ground: '#181d28', sun: 0xc2d2ff, sunPower: 2.3, sky: 1.5, elevation: 40, haze: 0x1e2a40, glow: 'rgba(200,215,255,', fill: '#5a6f9c' },
 };
 /** The sky that is seen, as against the one that lights: the film curve takes a third of a colour's strength away, and a clear day came out grey. */
 const vivid = (hex: string): string => { const h = { h: 0, s: 0, l: 0 }, c = new THREE.Color(hex); c.getHSL(h, THREE.SRGBColorSpace); return `#${c.setHSL(h.h, Math.min(1, h.s * 1.45), h.l * 0.97, THREE.SRGBColorSpace).getHexString()}`; };
-const seen = (t: Time): Time => ({ ...t, zenith: vivid(t.zenith), horizon: vivid(t.horizon) });
+const seen = (t: Time): Time => ({ ...t, ...(t === TIMES.night ? {} : { zenith: vivid(t.zenith), horizon: vivid(t.horizon) }) });
 export const TIMES_OF_DAY = Object.keys(TIMES);
 export interface OutdoorOptions { time?: string; sun?: { azimuth?: number; elevation?: number }; clouds?: number; haze?: number; shadows?: boolean;
   /** Ground out to the horizon: a surface kind, or { kind, color, y }. Laid by the kit. */
@@ -78,11 +79,11 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
   const clouds = within('clouds', opts.clouds, 0, 1, time === 'overcast' ? 1 : 0.4), haze = within('haze', opts.haze, 0, 1, 0.3), shadows = opts.shadows !== false;
   // The outdoor light has a mark of its own: a light.rig declared beside it replaces a preset's lights, not the sun.
   for (const o of [...arm.scene.children]) if (o.userData.armatureLook || o.userData.armatureOutdoor) arm.scene.remove(o);
-  const sky = paintSky(seen(t), time, azimuth, elevation, clouds, arm.seed, true), lit = paintSky(t, time, azimuth, elevation, clouds, arm.seed);
+  const sky = paintSky(seen(t), time, azimuth, elevation, clouds, arm.seed, true), lit = paintSky(t.fill ? { ...t, horizon: t.fill } : t, time, azimuth, elevation, clouds, arm.seed);
   arm.scene.background = sky; arm.scene.environment = lit; arm.scene.environmentIntensity = t.sky * 0.55;
   arm.renderer.toneMapping = THREE.AgXToneMapping;
   const mark = <T extends THREE.Object3D>(o: T, name: string): T => { o.userData.armatureOutdoor = true; o.name = name; arm.scene.add(o); return o; };
-  mark(new THREE.HemisphereLight(new THREE.Color(t.horizon), new THREE.Color(t.ground), t.sky * 0.5), 'look-sky');
+  mark(new THREE.HemisphereLight(new THREE.Color(t.fill ?? t.horizon), new THREE.Color(t.ground), t.sky * 0.5), 'look-sky');
   const sun = mark(new THREE.DirectionalLight(t.sun, t.sunPower), 'look-sun'); mark(sun.target, 'look-sun-target');
   const fog = haze > 0 ? new THREE.Fog(t.haze, 1e5, 1e6) : null; arm.scene.fog = fog;
   const out: Outdoor = { time, azimuth, elevation, clouds, haze, shadows, sun, fog, sky, lit, active: true, lines: [] };
@@ -127,7 +128,7 @@ export function castShadows(arm: Arm, light: THREE.DirectionalLight, box: THREE.
   const size = half > 40 ? 4096 : 2048; if (light.shadow.mapSize.x !== size) { light.shadow.mapSize.set(size, size); light.shadow.map?.dispose(); light.shadow.map = null as never; }
   // A texel of shadow covers 2 * half / size metres: the offsets that hide shadow acne scale with it.
   light.shadow.normalBias = Math.min(0.03, Math.max(0.002, ((2 * half) / size) * 1.5)); light.shadow.bias = -Math.max(0.00005, ((2 * half) / size) * 0.01);
-  arm.scene.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; const back = isBackdropMesh(m), clear = (Array.isArray(m.material) ? m.material : [m.material]).some(k => k?.transparent && k.opacity < 0.9); m.castShadow = !back && !clear; m.receiveShadow = !back; });
+  arm.scene.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; const back = isBackdropMesh(m), clear = (Array.isArray(m.material) ? m.material : [m.material]).some(k => k?.transparent && k.opacity < 0.9); m.castShadow = !back && !clear && !m.userData.armatureFlat; m.receiveShadow = !back; });
 }
 function fit(arm: Arm, o: Outdoor, t: Time, box: THREE.Box3): void {
   const centre = box.getCenter(new THREE.Vector3()), r = Math.max(0.5, box.getSize(new THREE.Vector3()).length() / 2), dir = sunDirection(o.azimuth, o.elevation);

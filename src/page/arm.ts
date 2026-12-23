@@ -28,6 +28,8 @@ export class Arm {
   readonly scene: THREE.Scene;
   readonly renderer: THREE.WebGLRenderer;
   readonly seed: number;
+  /** Width over height of the picture that will be shown (1 when nobody said). */
+  shape = 1;
   readonly cameras = new Map<string, CameraEntry>();
   readonly exceptions: Exception[] = [];
   readonly decals = new Set<THREE.Object3D>();
@@ -71,7 +73,7 @@ export class Arm {
    * (a real run lost three revisions to "Cannot read properties of undefined (reading 'visible')", 2026-12-20). */
   get claim(): Kit['claim'] { return this.sdk.claim; }
   /** Everything else of the SDK is reached through arm too: a program that writes arm.part or arm.picture means arm.sdk.part. */
-  forward(): void { for (const k of ['part', 'shapes', 'geo', 'sdf', 'mat', 'attach', 'socket', 'rel', 'solve', 'shot', 'light', 'look', 'scatter', 'picture', 'param', 'objective', 'pose', 'timeline', 'animate', 'clip', 'bake', 'mover', 'plan', 'blockout', 'state', 'onClick', 'feature', 'duration']) if (!(k in this)) Object.defineProperty(this, k, { configurable: true, enumerable: false, get: () => (this.sdk as unknown as Record<string, unknown>)[k] }); }
+  forward(): void { for (const k of ['part', 'shapes', 'geo', 'sdf', 'mat', 'attach', 'socket', 'rel', 'solve', 'shot', 'photo', 'light', 'look', 'scatter', 'picture', 'param', 'objective', 'pose', 'timeline', 'animate', 'clip', 'bake', 'mover', 'plan', 'blockout', 'state', 'onClick', 'feature', 'duration']) if (!(k in this)) Object.defineProperty(this, k, { configurable: true, enumerable: false, get: () => (this.sdk as unknown as Record<string, unknown>)[k] }); }
   /** The kit as a program sees it: a wrong name or argument is answered with what exists (guard.ts). */
   private guarded: Kit | null = null;
   /** The SDK if the program used it, for the gates and the digest. */

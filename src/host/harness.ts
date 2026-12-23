@@ -127,6 +127,8 @@ export class Session {
    * it, and its later rounds on a scene that stood already ('keep') take nothing new from the reference. Off for everything else:
    * a scene is then measured exactly as it was written, unless it was made from one that was put right (runNow). */
   assist: boolean | 'keep' = false;
+  /** Width over height of the picture that will be shown, when somebody asked for one of a certain shape. */
+  shape: number | null = null;
   /** The sections that are the thing asked for, as the study of a guided build names them. */
   subject: string[] = [];
   private tones = new Map<string, { tone: Tone | null; plain: string | null }>();
@@ -253,6 +255,7 @@ export class Session {
     // A change to a scene that was put right stays put right, and keeps its camera, background and light: else a chair moved by hand would bring back every gap and lose the picture's colours.
     const from = this.standing(), before = from && this.assist !== true && existsSync(path.join(this.revisionDir(from), 'run.json')) ? this.record(from) as unknown as { taken?: Taken; options?: LoadOptions } : null;
     if (opts.assist === undefined && (this.assist || before?.options?.assist)) opts = { ...opts, assist: await this.assistFor(code, this.assist === true ? undefined : before?.taken ?? before?.options?.assist?.keep ?? {}) };
+    if (opts.shape === undefined && (this.shape || before?.options?.shape)) opts = { ...opts, shape: this.shape ?? before?.options?.shape };
     if (opts.reference === undefined) opts = { ...opts, reference: this.referenceSize() ?? null };   // kept with the revision, also when there was none
     // The revision this one was made from: the one the session stood at (an earlier one, after going back), else the newest.
     const parent = this.standing() ?? null;
