@@ -597,6 +597,8 @@ export class Kit {
   }
   /** Something the kit made as one from a description: what a picture is of when nobody says, one thing to the checks, and, when it lives, one that stands by its own strength. */
   private whole(group: THREE.Object3D, facing: number | null, lives: boolean, soft: RegExp | null, places?: Record<string, [number, number, number]>): void {
+    // `thing.at = [0, 38, 0]` after it was made moves it there, as somebody who writes that means it to.
+    let stood = new THREE.Vector3(); Object.defineProperty(group, 'at', { configurable: true, enumerable: false, get: () => stood.toArray(), set: (v: unknown) => { const p = asPoint(v); if (!p) return; const to = new THREE.Vector3(p[0], p[1] ?? 0, p[2] ?? 0); group.position.add(to.clone().sub(stood)); stood = to; group.updateMatrixWorld(true); } });
     WHOLE.add(group); if (lives) { LIVES.add(group); group.userData.armatureRests = Object.entries(places ?? {}).filter(([k]) => /foot|toe|seat|rump|hips?$|pelvis|knee/.test(k)).map(([, v]) => v); } Object.assign(group.userData, { armatureDescribed: 'subject', ...(facing === null ? {} : { armatureFacing: facing }) });
     if (soft) group.traverse(o => { if ((o as THREE.Mesh).isMesh && soft.test(o.name.slice(group.name.length))) SOFT.add(o); });
   }

@@ -5,7 +5,8 @@ import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, defaultSubject } from './meter.ts';
 import { minimizeBox, bisect, rng } from '../shared/optim.ts';
 import { bodies, inside, isBackdropMesh, normaliseId, type Body } from './sense.ts';
-import { COUNTRY } from './marks.ts';
+import { COUNTRY, GROWN, LAID, STREWN } from './marks.ts';
+import { mended } from './mend.ts';
 
 export type Framing = 'front' | 'three-quarter' | 'side' | 'back' | 'high' | 'low' | 'top';
 type Span = [number, number];
@@ -234,6 +235,26 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     if (!best || r.best < best.f - 1e-12) best = { x: r.x, side, f: r.best };
   });
   const b = best!, u = unpack(b.x, b.side);
+  // A photograph is taken from where its subject is seen: with a wall or a trunk in the way the photographer walks round it, or holds the camera
+  // higher, by as little as will do.
+  if (ph) {
+    const eyes = solids.filter(q => !subject.has(q.mesh) && !COUNTRY.has(q.mesh) && !LAID.has(q.mesh) && !GROWN.has(q.mesh) && !STREWN.has(q.mesh)), faces = objs.length === 1 && typeof objs[0].userData.armatureFacing === 'number' ? objs[0].userData.armatureFacing as number : null;
+    /** The share of the picture that something much nearer than the subject stands in, floors left out. */
+    const barred = (f: { aim: THREE.Vector3; eye: THREE.Vector3; d: number }): number => {
+      const m = cam.matrixWorld, x = new THREE.Vector3().setFromMatrixColumn(m, 0), y = new THREE.Vector3().setFromMatrixColumn(m, 1), z = new THREE.Vector3().setFromMatrixColumn(m, 2).negate(), far = Math.max(0.4 * f.d, Math.min(0.75 * f.d, f.d - radius)), ray = new THREE.Ray(), dir = new THREE.Vector3(), inv = new THREE.Matrix4(), hit = new THREE.Vector3(), up = new THREE.Vector3(); let n = 0;
+      const about = eyes.filter(q => q.box.distanceToPoint(f.eye) < far); if (!about.length) return 0;
+      for (let i = 0; i < 12; i++) for (let j = 0; j < 8; j++) {
+        dir.copy(z).addScaledVector(x, ((i + 0.5) / 6 - 1) * t * Math.max(1, ph.shape)).addScaledVector(y, (((j + 0.5) / 4 - 1) * t) / Math.min(1, ph.shape)).normalize(); ray.set(f.eye, dir);
+        for (const q of about) { if (!ray.intersectBox(q.box, hit) || hit.distanceTo(f.eye) > far) continue; inv.copy(q.matrix).invert(); const h = q.bvh.raycastFirst(ray.clone().applyMatrix4(inv), THREE.DoubleSide); if (!h) continue; hit.copy(h.point).applyMatrix4(q.matrix); if (hit.distanceTo(f.eye) > far) continue; if (h.face) { up.copy(h.face.normal).transformDirection(q.matrix); if (Math.abs(up.y) > 0.8 && hit.y < f.eye.y) continue; } n++; break; }
+      }
+      return n / 96;
+    };
+    const worth = (az: number, el: number): number => { const q = cost(az, az, el, u.s, SEARCH_PX), wrong = q.c.inside !== null || q.c.distance < room || (ground && q.f.eye.y < room), away = faces === null ? 0 : Math.abs(((az - faces + 540) % 360) - 180); return 2.2 * Math.max(0, q.v.occlusion - 0.04) + 1.8 * Math.max(0, barred(q.f) - 0.08) + (wrong ? 5 : 0) + 0.0035 * Math.abs(az - u.az) + 0.009 * Math.max(0, el - u.el) + (away > 105 ? 0.3 : 0); };
+    const asked = worth(u.az, u.el); if (asked > 0.2) {
+      let at = { az: u.az, el: u.el }, least = asked; for (const up of [0, 8, 18, 30]) for (const round of [0, 12, -12, 25, -25, 40, -40, 58, -58, 80, -80, 110, -110, 150, -150]) { if (!up && !round) continue; if (0.0035 * Math.abs(round) + 0.009 * up >= least) continue; const w = worth(u.az + round, u.el + up); if (w < least - 0.03) { least = w; at = { az: u.az + round, el: u.el + up }; } }
+      if (at.az !== u.az || at.el !== u.el) { mended(`photo "${spec.name}": from side ${Math.round(u.az)} something stands before ${subjectLabel(objs)}; the camera has gone round to side ${Math.round(((at.az + 540) % 360) - 180)}${at.el > u.el ? `, ${Math.round(at.el)} degrees up` : ''}`); u.az = at.az; u.rawAz = at.az; u.el = at.el; }
+    }
+  }
   const fin = cost(u.az, u.rawAz, u.el, u.s, REPORT_PX); evaluations--;
   // Near and far: clear of the nearest surface, and past the farthest point of the scene.
   const sceneBox = new THREE.Box3(); for (const s of solids) sceneBox.union(s.box);

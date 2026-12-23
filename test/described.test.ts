@@ -31,15 +31,15 @@ before(() => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-described-'))
 after(async () => { await host.stop(); rmSync(work, { recursive: true, force: true }); });
 type Body = { messages: { role: string; content: unknown }[]; tools?: unknown[] };
 const said = (b: Body) => b.messages.map(m => (typeof m.content === 'string' ? m.content : (m.content as { type: string; text?: string }[] ?? []).map(p => p.text ?? `<${p.type}>`).join('\n'))).join('\n');
-/** A stand-in behind an OpenAI-style endpoint; it judges pictures as `better` says and answers everything else in the order given. */
-function scripted(replies: string[], better: (n: number) => 1 | 2) {
-  const asked: string[] = [], judged: string[] = []; let k = 0;
+/** A stand-in behind an OpenAI-style endpoint; it judges pictures as `better` says, asks for the pages `needs` names, and answers everything else in the order given. */
+function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'nature') {
+  const asked: string[] = [], judged: string[] = [], planned: string[] = []; let k = 0;
   const fetcher = (async (_u: unknown, init?: RequestInit) => {
     const b = JSON.parse(String(init!.body)) as Body, t = said(b); assert.ok(!b.tools?.length, 'a described build has no tools'); let a: string;
-    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
+    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
     return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: a }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
-  return { asked, judged, client: makeClient(parseModel('openai:m@http://127.0.0.1:9/v1'), { fetch: fetcher }) };
+  return { asked, judged, planned, client: makeClient(parseModel('openai:m@http://127.0.0.1:9/v1'), { fetch: fetcher }) };
 }
 const scene = (colour: string, extra = '') => `import * as THREE from 'three';
 export default async function (arm) {
@@ -57,7 +57,10 @@ test('a build: a program that does not run is mended, a look that is judged bett
   assert.match(m.asked[0], /ARMATURE: you write one ES module/); assert.match(m.asked[0], /THE REQUEST: a red cube on the grass/); assert.match(m.asked[1], /It does not run\.[\s\S]*fotograf/);
   // The first look won both ways round (2 when it is second, 1 when it is first); the second look won only once.
   const s = (await host.harness()).session('build'), now = s.program(s.standing()!); assert.match(now, /#cc2222/); assert.doesNotMatch(now, /#111111/); assert.equal(m.judged.length, 4);
-  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 8);
+  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 9);
+  // It read the pages it asked for and no others, and is told what is where in the picture it looks at.
+  assert.equal(m.planned.length, 1); assert.match(m.planned[0], /nature: the land, near and far/); assert.match(m.asked[0], /\nNATURE: /); assert.doesNotMatch(m.asked[0], /\nVEHICLES: /); assert.match(m.asked[0], /vehicles \(whatever goes on wheels/);
+  assert.match(m.asked[2], /Measured in the picture:\n- cube \(what photo\(\) is of\): \d+% of the picture's width, \d+% of its height/);
 });
 
 test('a change is made to the scene that stands, and to nothing else in it; "continue" looks at it again', async () => {
@@ -96,4 +99,17 @@ test('what walks further than it is long is gone along with, at every moment the
     const got = await page.evaluate(() => { const w = window as unknown as { armatureError?: string; armature: { renderAt(t: number): void; scene: { getObjectByName(n: string): { position: { x: number } } } } }; if (w.armatureError) return { error: w.armatureError, went: 0 }; const x = () => w.armature.scene.getObjectByName('dog').position.x; w.armature.renderAt(0); const a = x(); w.armature.renderAt(2); return { error: '', went: x() - a }; });
     assert.deepEqual(errors, []); assert.equal(got.error, ''); assert.ok(Math.abs(got.went - (d1 - d0)) < 0.12, `in the page it went ${got.went} m`);
   } finally { await b.close(); }
+});
+
+test('slips that cost a small model a whole reply: a name it never uses, a second land, a photograph of nothing in particular', async () => {
+  const h = await host.harness(), s = h.session('slips'); s.assist = true; s.shape = 1.5;
+  const r = await s.run(`export default async function (arm) {
+  const { water, land, part, assembly, geo, mat, look, photo, solve } = arm.sdk;
+  look.outdoor({ time: 'day' }); land({ relief: 'level', cover: ['grass'] }); land({ relief: 'hills', rock: '#5a5a5a', path: true });
+  assembly('post-box', [part('post', geo.cylinder(0.05, 1.2), mat.pbr({ color: 0x5a4632, roughness: 0.8 }), { at: [0, 0.6, 0] }), part('box', geo.box(0.4, 0.3, 0.25, { radius: 0.02 }), mat.pbr({ color: 0xaa2222, roughness: 0.5 }), { at: [0, 1.35, 0] })]);
+  photo({ fill: 0.6 }); await solve();
+}`);
+  assert.deepEqual(r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); assert.ok(r.notes.some(n => /land\(\) was called again: there is one land, and rock, path of the second call are added to it/.test(n)), r.notes.join('\n'));
+  const p = await s.ensurePage(), q = await p.call('pictured', 1.5), box = q.things.find((x: { name: string }) => x.name === 'post-box')!; assert.ok(box.subject && box.high > 0.4 && box.high < 0.75, JSON.stringify(q.things));
+  const bad = await s.run("export default async function (arm) {\n const { water, land } = arm.sdk;\n land({}); water({ level: 1 });\n}"); assert.match(bad.digest, /water does not exist\./);
 });
