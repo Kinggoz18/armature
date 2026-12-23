@@ -41,3 +41,28 @@ export class Locks {
   }
   mesh(): Mesh { return { pos: Float32Array.from(this.pos), nor: Float32Array.from(this.nor), col: Float32Array.from(this.col), uv: Float32Array.from(this.uv), index: Uint32Array.from(this.index) }; }
 }
+/** Locks with a body: broad, rounded over, pointed at their end, light on top and dark where they dip under the next. Many of them together are one soft
+ * mass with the hair running through it; ribbons alone were strips with the wall between them. */
+const ARCH = [-0.42, 0.42, 1.12, 2.02, 2.72, 3.56].map(a => ({ c: Math.cos(a), s: Math.sin(a), u: a / Math.PI }));
+export class Tresses {
+  private readonly pos: number[] = []; private readonly nor: number[] = []; private readonly col: number[] = []; private readonly uv: number[] = []; private readonly index: number[] = [];
+  get triangles(): number { return this.index.length / 3; }
+  /** w: its half width at the root and at its broadest; `deep` how high it is for that; `end` how blunt it ends, 0 a point. */
+  tress(path: V3[], out: V3[], w: [number, number], deep: number, root: RGB, tip: RGB, shift: number, end = 0.06, broad = 0.32): void {
+    const n = path.length, first = this.pos.length / 3, K = ARCH.length; let run = 0, px = 0, py = 0, pz = 0;
+    for (let i = 0; i < n; i++) {
+      const a = path[Math.max(0, i - 1)], b = path[Math.min(n - 1, i + 1)], p = path[i], o = out[i], t = i / (n - 1), q = t < broad ? 0 : (t - broad) / (1 - broad), h = t < broad ? w[0] + (w[1] - w[0]) * Math.sin((t / broad) * 1.5708) : w[1] * Math.max(end, (1 - q ** 2.4) ** 0.75); if (i) run += Math.sqrt((p[0] - path[i - 1][0]) ** 2 + (p[1] - path[i - 1][1]) ** 2 + (p[2] - path[i - 1][2]) ** 2);
+      let tx = b[0] - a[0], ty = b[1] - a[1], tz = b[2] - a[2]; const l = Math.sqrt(tx * tx + ty * ty + tz * tz) || 1; tx /= l; ty /= l; tz /= l; let sx = ty * o[2] - tz * o[1], sy = tz * o[0] - tx * o[2], sz = tx * o[1] - ty * o[0]; const m = Math.sqrt(sx * sx + sy * sy + sz * sz); if (m > 0.08) { sx /= m; sy /= m; sz /= m; } else { sx = px; sy = py; sz = pz; } if (i && sx * px + sy * py + sz * pz < 0) { sx = -sx; sy = -sy; sz = -sz; } px = sx; py = sy; pz = sz;
+      let nx = sy * tz - sz * ty, ny = sz * tx - sx * tz, nz = sx * ty - sy * tx; if (nx * o[0] + ny * o[1] + nz * o[2] < 0) { nx = -nx; ny = -ny; nz = -nz; } const v = run / 70 + shift, wide = (w[1] * 2.6) / 15;
+      for (const { c, s, u } of ARCH) { const e = c * deep, l2 = Math.sqrt(e * e + s * s), light = 0.72 + 0.33 * Math.max(0, (s + 0.42) / 1.42); this.pos.push(p[0] + h * (sx * c + nx * s * deep), p[1] + h * (sy * c + ny * s * deep), p[2] + h * (sz * c + nz * s * deep)); this.nor.push((sx * e + nx * s) / l2, (sy * e + ny * s) / l2, (sz * e + nz * s) / l2); this.uv.push(u * wide + shift * 7, v); for (let k = 0; k < 3; k++) this.col.push((root[k] + (tip[k] - root[k]) * t) * light); }
+    }
+    for (let i = 0; i < n - 1; i++) for (let k = 0; k < K - 1; k++) { const p = first + K * i + k; this.index.push(p, p + 1, p + K, p + 1, p + K + 1, p + K); }
+  }
+  /** Hairs side by side as one sheet that hangs: `lines` go down it, each with as many points. What lies between the locks above it is hair, and not the wall behind. */
+  sheet(lines: { path: V3[]; out: V3[] }[], tone: (line: number, t: number) => RGB): void {
+    const n = lines.length, m = lines[0]?.path.length ?? 0, first = this.pos.length / 3; if (n < 2 || m < 2) return; const at = (i: number, j: number): V3 => lines[Math.min(n - 1, Math.max(0, i))].path[Math.min(m - 1, Math.max(0, j))];
+    lines.forEach(({ path, out }, i) => { let run = 0; path.forEach((p, j) => { if (j) run += Math.hypot(p[0] - path[j - 1][0], p[1] - path[j - 1][1], p[2] - path[j - 1][2]); const a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), u: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: V3 = [d[0] - c[0], d[1] - c[1], d[2] - c[2]]; let x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0]; const o = out[j], l = Math.hypot(x, y, z) || 1, f = x * o[0] + y * o[1] + z * o[2] < 0 ? -1 / l : 1 / l; x *= f; y *= f; z *= f; const e = Math.hypot(x + 0.5 * o[0], y + 0.5 * o[1], z + 0.5 * o[2]) || 1, q = tone(i, j / (m - 1)); this.pos.push(...p); this.nor.push((x + 0.5 * o[0]) / e, (y + 0.5 * o[1]) / e, (z + 0.5 * o[2]) / e); this.uv.push(i * 0.7, run / 70); this.col.push(...q); }); });
+    for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); if (Math.max(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.hypot(c[0] - d[0], c[1] - d[1], c[2] - d[2])) > 46) continue; const p = first + i * m + j; this.index.push(p, p + m, p + 1, p + m, p + m + 1, p + 1); }
+  }
+  mesh(): Mesh { return { pos: Float32Array.from(this.pos), nor: Float32Array.from(this.nor), col: Float32Array.from(this.col), uv: Float32Array.from(this.uv), index: Uint32Array.from(this.index) }; }
+}
