@@ -67,6 +67,10 @@ export class Arm {
   batch = false;
   /** False in the evaluation's conditions without the hands: the solver's calls are errors (docs/evaluation.md). */
   hands = true;
+  /** What was asked for, in a scene that is to move; null for one that stands still. */
+  goes: string | null = null;
+  /** The program describes its scene and gives no exceptions of its own (describing.ts). */
+  described = false;
   /** `scene` adopts one a page built itself (the evaluation's oracle); a program gets a new one. */
   constructor(renderer: THREE.WebGLRenderer, seed: number, scene?: THREE.Scene) { this.renderer = renderer; this.seed = seed; this.scene = scene ?? new THREE.Scene(); this.forward(); }
 

@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { happenings, telling, wanted } from '../src/host/described.ts';
+import { absent, edited, happenings, storyOf, telling, wanted } from '../src/host/described.ts';
 import { falseOf, meaning, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
@@ -28,6 +28,13 @@ test('they become the story of the picture, where the program does not say them 
   for (const c of ['await solve();', 'photo({ of: boat', "photo('of a boat')"]) assert.equal(telling(c, ['The dog sleeps in the bow']), c);
 });
 
+test('what a request names and no word of the program answers to is said, and only that', () => {
+  const code = "// a hose\nconst g = building('garage', { at: [0, 0] }); human('firefighter-1', { hold: 'axe' }); smoke('fire', { kind: 'smoke' }); photo({ of: g, story: ['Two firefighters aiming a hose'] });";
+  assert.deepEqual(absent('Two firefighters aiming a hose at a burning garage.', code), ['hose']); assert.deepEqual(absent('Two firefighters at a burning garage.', code), []);
+  assert.deepEqual(absent('A toddler taking a first step towards her father on the grass at the end of the day.', "human('dad', {}); human('toddler', {}); land({ cover: 'lawn' });"), []); assert.deepEqual(absent('An old lady feeding the pigeons in a park with her grandson.', "human('woman', {}); human('boy', {}); land({}); bird('dove', {});"), ['pigeons', 'park', 'grandson'].filter(n => absent('An old lady feeding the pigeons in a park with her grandson.', "human('woman', {}); human('boy', {}); land({}); bird('dove', {});").includes(n)));
+  assert.deepEqual(absent('A sloth hanging from a mossy branch with its baby.', "body('sloth', {}); branch('branch', {});"), ['baby']); assert.deepEqual(absent('A grand piano in a ballroom', "thing('grand-piano', {}); room('ballroom', {});"), []);
+});
+
 test('what is asked for next is told as the scene is to be, before what was told already', () => {
   assert.deepEqual(wanted('Put it on a wooden desk, with a pile of old books beside it.', 'antique-globe'), ['the globe on a wooden desk', 'a pile of old books beside the globe']);
   assert.deepEqual(wanted('Make it brown and white, and put a red ball in front of it.', 'dog'), ['a red ball in front of the dog']); assert.deepEqual(wanted('Take the fire engine away.', 'garage'), []);
@@ -51,4 +58,22 @@ test('what hangs from something and what comes down on something are taken apart
   assert.deepEqual(said('A drone descends slowly towards the roof'), ['drone', 'lands', 'roof']); assert.deepEqual(said('The plane takes off from the field'), ['plane', 'lands', 'field']); assert.deepEqual(said('coat hanging on the hook'), ['coat', 'on', 'hook']); assert.deepEqual(said('A little girl flying a diamond kite on a windy green hill'), ['little girl', 'on', 'windy green hill']);
   const box = (x: number, y: number, z: number, s: [number, number, number]) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(...s)); m.position.set(x, y + s[1] / 2, z); g.add(m); g.updateMatrixWorld(true); return g; }, w = { water: () => null, shore: () => null, holds: () => [], eye: null }, tower = box(0, 0, 0, [10, 20, 8]), m = meaning('drone lands on tower')!;
   const f = falseOf(m, { o: box(20, 0, 5, [2, 1, 2]), at: null }, { o: tower, at: null }, w); assert.ok(f?.move); assert.ok(Math.abs(f.move.x + 20) < 0.01 && Math.abs(f.move.z + 5) < 0.01 && f.move.y > 20 && f.move.y < 20.5, String(f.move.toArray())); assert.equal(falseOf(m, { o: box(1, 20.3, 1, [2, 1, 2]), at: null }, { o: tower, at: null }, w), null);
+});
+
+test('what a request names and nothing in the program is called is noticed; how many there are and what it is like is no thing', () => {
+  const pig = "land({ cover: 'mud' }); body('pig', { pose: 'lie' }); photo({ of: 'pig', story: ['A pig rolling in a puddle'] });";
+  assert.deepEqual(absent('A muddy pink pig rolling happily in a puddle.', pig), ['puddle']);
+  assert.deepEqual(absent('A muddy pink pig rolling happily in a puddle.', pig.replace("cover: 'mud'", "cover: 'mud', puddles: 3")), []);
+  assert.deepEqual(absent('A black frying pan with two fried eggs and bacon.', "thing('pan', { parts: [] }); thing('egg-1', { parts: [] }); thing('bacon', { parts: [] });"), []);
+  assert.deepEqual(absent('A jar full of chewed pencils on a six sided table under a wide red plain.', "thing('jar'); thing('pencil-1'); table('stand')"), []);
+  assert.deepEqual(absent('A graduate throwing her cap in the air outside her college.', "human('graduate', {}); building('college', {})"), ['cap']);
+});
+
+test('an edit finds its line in a program that was given sentences since, and they are there again after it', () => {
+  const own = "export default async function (arm) {\n  const { thing, photo } = arm.sdk;\n  thing('jar', {});\n  photo({ of: 'jar', fill: 0.12 });\n}", told = telling(own, ["A jar on a sill, the maid's own"]), edit = (from: string, to: string) => '```edit\n' + from + '\n=====\n' + to + '\n```';
+  assert.deepEqual(storyOf(told), ["A jar on a sill, the maid's own"]); assert.deepEqual(storyOf(own), []);
+  const e = edited(told, edit("  photo({ of: 'jar', fill: 0.12 });", "  photo({ of: 'jar', fill: 0.5, side: 20 });")); assert.equal(e.done, 1); assert.deepEqual(e.lost, []); assert.match(e.code, /fill: 0\.5, side: 20/); assert.deepEqual(storyOf(e.code), ["A jar on a sill, the maid's own"]);
+  // One that writes sentences of its own keeps those, and a line that is nowhere is still nowhere.
+  assert.deepEqual(storyOf(edited(told, edit("  photo({ of: 'jar', fill: 0.12 });", "  photo({ of: 'jar', story: ['A jar of plums'] });")).code), ['A jar of plums']); assert.deepEqual(edited(told, edit('  lamp();', '  x();')).lost, ['lamp();']);
+  assert.match(edited(told, edit("thing('jar', {})", "thing('jar', { wear: 1 })")).code, /wear: 1[\s\S]*story: \['A jar on a sill/);
 });

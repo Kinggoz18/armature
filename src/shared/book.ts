@@ -15,6 +15,15 @@ export function lookUp(asked: string, most: number): Line[] {
   }
   return found.sort((a, b) => a.at - b.at).slice(0, most).map(x => x.q);
 }
+/** Words of a name that tell how a thing is and not what: "umbrella open", "dog sitting", "old town street". */
+const HOW_IT_IS = /^(?:open|closed|standing|sitting|lying|running|walking|flying|sleeping|resting|hanging|empty|full|small|large|little|tall|long|short|round|square|flat|high|wide|old|new|young|modern|antique|vintage|wooden|metal|stone|glass|brick|white|black|brown|green|blue|yellow|grey|gold|silver|with|from|above|below|front|side|back|half|two|three|four|pair|piece|light|dark|winter|summer|autumn|spring|water|night)$/;
+/** Lines that are called by a word of the request and were not picked: of an umbrella blown inside out somebody picked "umbrella closed" and never saw "umbrella open". One for each word, `most` in all, those first that share most with the request. */
+export function siblings(request: string, had: Line[], most: number): Line[] {
+  const one = (w: string): string => w.replace(/(?:ies)$/, 'y').replace(/([^s])s$/, '$1'), words = (s: string): string[] => (s.toLowerCase().match(/[a-z]{3,}/g) ?? []).map(one), said = new Set(words(request).filter(w => !HOW_IT_IS.test(w)));
+  // What a line shows is the last word before it goes on ("golf bag with clubs" is a bag), or the first, if how it is comes after it.
+  const heads = (c: Line): string[] => c.name.split('/').map(n => n.toLowerCase().split(/\s+(?:with|in|on|of|under|over|at|by|from|for|round|as|its|and|to|before|behind)\b/)[0].trim().split(/[^a-z]+/).map(one)).map(l => { const i = l.findIndex((w, k) => k > 0 && (HOW_IT_IS.test(w) || /(?:ing|ed)$/.test(w))); return (i > 0 ? l.slice(0, i) : l).filter(w => !HOW_IT_IS.test(w)).pop() ?? ''; }), taken = new Set<string>();
+  return COOKBOOK.filter(c => !had.some(h => h.name === c.name)).map(c => ({ c, word: heads(c).find(w => w.length > 2 && said.has(w)) ?? null, score: words(`${c.name} ${c.about ?? ''}`).filter(w => said.has(w)).length })).filter(x => x.word).sort((a, b) => b.score - a.score).filter(x => (taken.has(x.word!) ? false : (taken.add(x.word!), true))).slice(0, most).map(x => x.c);
+}
 /** How a line is handed over: its name, how it is known, and the call. */
 export const shown = (l: Line): string => `// ${l.name}${l.about ? `: ${l.about}` : ''}\n${l.code}`;
 export const HOW = 'Is yours such a one, take the line whole and change its sizes, parts, materials and colours to what is asked for; is it only like it, take over how it is said. at, on, facing and the names are yours to give.';
