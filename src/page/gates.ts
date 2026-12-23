@@ -184,7 +184,7 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
   // Widest gap any sampled camera could fail to resolve inside a box: 3 depth steps at its farthest point. Taken over the
   // whole scene first, then over the region two objects share: one distant hill used to make every pair of parts on a
   // table be compared at the hill's gap, and an object of forty rounded parts ran past the time limit.
-  const gapIn = (box: THREE.Box3) => { const size = box.getSize(new THREE.Vector3()).length(); return Math.max(...cams.map(c => 3 * depthStep(c, box.distanceToPoint(c.position) + size))); };
+  const gapIn = (box: THREE.Box3) => Math.max(...cams.map(c => { const p = c.position, far = (k: 'x' | 'y' | 'z'): number => Math.max(Math.abs(box.min[k] - p[k]), Math.abs(box.max[k] - p[k])); return 3 * depthStep(c, Math.hypot(far('x'), far('y'), far('z'))); }));
   const sceneBox = new THREE.Box3(); for (const b of live) sceneBox.union(b.box);
   const sceneGap = gapIn(sceneBox);
   const facesOf = new Map<Body, ReturnType<typeof triangles>>(), faces = (b: Body) => { let f = facesOf.get(b); if (!f) facesOf.set(b, f = triangles(b)); return f; };
@@ -195,13 +195,12 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
     const a = live[i], b = live[j]; if (wholes.get(a) && wholes.get(a) === wholes.get(b)) continue;
     const grown = (x: Body, y: Body) => GROWN.has(x.mesh) && (GROWN.has(y.mesh) || isLand(y.mesh)); if (grown(a, b) || grown(b, a)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
-    // Two faces that a camera cannot tell apart are nearer than the gap to each other, so they lie where the two boxes, each grown by the gap, meet: and the gap
-    // that counts is the one there. Taken again from that place it only gets smaller, and still holds. Land out to the horizon was compared with every feather
-    // and hair of a small animal on it at a gap of metres, which took minutes.
-    let maxGap = Math.min(sceneGap, gapIn(a.box.clone().union(b.box))), apart = false;
-    for (let k = 0; k < 10; k++) { region.copy(a.box).expandByScalar(maxGap).intersect(b.box.clone().expandByScalar(maxGap)); if (region.isEmpty()) { apart = true; break; } const g = Math.min(maxGap, gapIn(region)), settled = g > maxGap * 0.9; maxGap = g; if (settled) break; }
+    // What two faces share lies on one of the smaller mesh's, so in its box, and no farther than the gap from the other's: and the gap that counts is the one there.
+    // Taken again from that place it only gets smaller, and still holds. Land out to the horizon was compared with every feather and hair of a small animal on it
+    // at a gap of metres, which took minutes; and with a greenhouse, from a step away from a watering can, at one of four kilometres.
+    const [q, t] = a.tris <= b.tris ? [a, b] : [b, a]; let maxGap = Math.min(sceneGap, gapIn(q.box)), apart = false;
+    for (let k = 0; k < 14; k++) { region.copy(t.box).expandByScalar(maxGap).intersect(q.box); if (region.isEmpty()) { apart = true; break; } const g = Math.min(maxGap, gapIn(region)), settled = g > maxGap * 0.9; maxGap = g; if (settled) break; }
     if (apart || !a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
-    const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];
     const toT = new THREE.Matrix4().copy(t.matrix).invert();
     const bvh: MeshBVH = t.bvh, tMirrored = t.matrix.determinant() < 0;
     for (const tri of faces(q)) {
