@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { onMend } from '../src/page/mend.ts';
 import { aircraft, boat, crankAt, thing, vehicle, type Built } from '../src/page/things/index.ts';
 import type { Lent, Spec } from '../src/page/things/job.ts';
+import { vehicleGoes } from '../src/page/going.ts';
 
 // Letters and labels are drawn on a canvas, of which there is none here: one that takes everything and shows nothing does for shapes.
 const brush = new Proxy({}, { get: (_t, k) => (k === 'measureText' ? (s: string) => ({ width: String(s).length * 10 }) : k === 'getImageData' || k === 'createImageData' ? (_x: number, _y: number, w = 1, h = 1) => ({ data: new Uint8ClampedArray(4 * w * h), width: w, height: h }) : /^create/.test(String(k)) ? () => ({ addColorStop() { /* a shade */ } }) : typeof k === 'string' && /^(fillStyle|strokeStyle|font|lineWidth|globalAlpha|text|lineCap|lineJoin|filter|shadow)/.test(k) ? '' : () => undefined), set: () => true });
@@ -75,6 +76,14 @@ test('what is named to move is laid apart with all that is on it, and turns wher
   near(scales.axes.get('beam'), [0, 0, 1], 'a beam rocks over its post'); near(scales.pivots.get('beam'), [0, 0.4, 0], 'on the post'); assert.ok(of(scales, 'crank').some(n => /ivory/.test(n)), 'a knob on a crank goes round with it');
   // The rods of an engine: a pin that has gone round once is where it was, and the crosshead runs to and fro by twice the crank.
   const engine = CALLS.vehicle('engine', { kind: 'steam engine' }), rod = engine.cranks.get('rods-left')!, cross = engine.cranks.get('crosshead-left')!; assert.ok(rod && cross && engine.cranks.get('rod-right')); const round = crankAt(rod, Math.PI * 2), z = Array.from({ length: 73 }, (_, i) => crankAt(cross, (i / 72) * Math.PI * 2)); assert.ok(Math.abs(round.y) < 1e-9 && Math.abs(round.z) < 1e-9 && z.every(q => q.y === 0)); assert.ok(Math.abs(Math.max(...z.map(q => q.z)) - Math.min(...z.map(q => q.z)) - 2 * rod.r) < 0.12 * rod.r);
+});
+
+test('the rods of an engine stay on the pins of its wheels all the way, wherever it stands and whichever way it looks', () => {
+  for (const turn of [0, 35, -120]) {
+    const b = CALLS.vehicle('engine', { kind: 'steam engine', at: [3, 0, -2], facing: turn }), T = new THREE.Quaternion().setFromRotationMatrix(b.m), root = new THREE.Group(), moves: Record<string, THREE.Group> = {}; for (const [k, p] of b.pivots) { const g = (moves[k] = new THREE.Group()); g.position.copy(p).applyMatrix4(b.m); g.quaternion.copy(T).multiply(b.axles.get(k) ?? new THREE.Quaternion()); if (b.cranks.has(k)) g.userData.armatureCrank = b.cranks.get(k); root.add(g); } root.updateMatrixWorld(true);
+    const goes = vehicleGoes('engine', { kind: 'drive', along: [[3, -2], [3 + 40 * Math.sin((turn * Math.PI) / 180), -2 + 40 * Math.cos((turn * Math.PI) / 180)]] } as never, { long: 9, wide: 2.5, tall: 3.7, rest: b.m.clone(), moves, word: 'steam engine', rails: true }), wheel = moves['wheel-2-left'], rod = moves['rods-left'], pin = rod.position.clone().sub(wheel.position).applyQuaternion(wheel.quaternion.clone().invert()), cross = moves['crosshead-left'], drive = moves['rod-left'], end = cross.position.clone().sub(drive.position).applyQuaternion(drive.quaternion.clone().invert()); let far = 0;
+    for (let i = 0; i <= 60; i++) { goes.parts((goes.seconds * i) / 60); const at = pin.clone().applyQuaternion(wheel.quaternion).add(wheel.position); far = Math.max(far, at.distanceTo(rod.position)); assert.ok(at.distanceTo(rod.position) < 0.012, `looking ${turn}, the rods are ${at.distanceTo(rod.position)} m off their pin`); assert.ok(end.clone().applyQuaternion(drive.quaternion).add(drive.position).distanceTo(cross.position) < 0.012, 'the rod to the crosshead ends at the crosshead'); } assert.ok(Math.abs(pin.length()) > 0.2, 'and the pin goes round');
+  }
 });
 
 test('every line of the book of vehicles, boats and what flies is made as it is printed, with nothing to put right, on its feet and within its cost', () => {

@@ -57,7 +57,7 @@ export function joints(m: Maker, all: Going[]): void {
 }
 
 /** A rod that goes round with a wheel. In the plane of the wheels, z ahead and y up, the pin it is on stands at r * [sin, cos] of `phase` from the middle of its wheel, as [y, z]. */
-export interface Crank { r: number; phase: number; /** The rod from that pin to the crosshead: how long it is, and how high the crosshead runs over the wheel's middle; what slides with the crosshead has them too. */ long?: number; up?: number; slides?: boolean }
+export interface Crank { r: number; phase: number; /** Half as wide as the wheels it goes round with. */ of: number; /** The rod from that pin to the crosshead: how long it is, and how high the crosshead runs over the wheel's middle; what slides with the crosshead has them too. */ long?: number; up?: number; slides?: boolean }
 /** Where such a rod is when the wheel has rolled on by an angle: how far it is moved, up and ahead, and by how much it is turned about the axle's way. */
 export function crankAt(c: Crank, angle: number): { y: number; z: number; turn: number } {
   const at = (a: number): [number, number] => [c.r * Math.sin(a), c.r * Math.cos(a)], [y0, z0] = at(c.phase), [y1, z1] = at(c.phase - angle); if (c.long === undefined || c.up === undefined) return { y: y1 - y0, z: z1 - z0, turn: 0 };
