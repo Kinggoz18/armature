@@ -195,6 +195,33 @@ ${HASH}${TILING}`).replace('#include <fog_pars_fragment>', AIR_PARS).replace('#i
   };
   return m;
 }
+/** The inside of a cave: rock from all sides, in the colours its points have, with its beds, the streaks of what runs down it, and wet where water comes. The second of its two picture numbers says how near the open sky is: ice lets light in there. */
+export function caveMaterial(o: { /** How strong its beds are and how thick one is. */ beds: V2; other: RGB; /** Streaks, 0 to 1. */ runs: number; /** How wet it is, 0 to 1. */ wet: number; /** The light that comes through it. */ glow: RGB | null; relief: number; fine?: number }, air: Air, seed: number): THREE.MeshStandardMaterial {
+  const tiles = tilesOf(['rock'], seed), m = own(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, metalness: 0, vertexColors: true }), 'armature-cave'); m.defines = { ...m.defines, USE_UV: '' }; m.shadowSide = THREE.DoubleSide;
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, { ...inAir(air), gTiles: { value: tiles }, gBeds: { value: new THREE.Vector4(o.beds[0], o.beds[1], o.runs, o.wet) }, gBand: { value: new THREE.Vector3(...o.other) }, gGlow: { value: new THREE.Vector3(...(o.glow ?? [0, 0, 0])) }, gForm: { value: new THREE.Vector2(o.relief, o.fine ?? 1) } });
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vAt; varying vec3 vOut;').replace('#include <project_vertex>', '#include <project_vertex>\nvAt = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz; vOut = mat3( modelMatrix ) * objectNormal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vAt; varying vec3 vOut; uniform vec4 gBeds; uniform vec3 gBand, gGlow; uniform vec2 gForm; vec3 gNormal; float gRough; float gOpen;
+${HASH}${TILING}
+void gSides( vec3 p, vec3 w, vec3 dx, vec3 dy, float s, inout vec3 c, inout vec3 n, inout float ao, inout float h ) {
+  if ( w.x > 0.03 ) { Face f = gTile( 0.0, s, p.zy, dx.zy, dy.zy ); c += f.c * w.x; ao += f.ao * w.x; h += f.h * w.x; n += vec3( 0.0, f.n.y, f.n.x ) * w.x; }
+  if ( w.y > 0.03 ) { Face f = gTile( 0.0, s, p.xz, dx.xz, dy.xz ); c += f.c * w.y; ao += f.ao * w.y; h += f.h * w.y; n += vec3( f.n.x, 0.0, f.n.y ) * w.y; }
+  if ( w.z > 0.03 ) { Face f = gTile( 0.0, s, p.xy, dx.xy, dy.xy ); c += f.c * w.z; ao += f.ao * w.z; h += f.h * w.z; n += vec3( f.n.x, f.n.y, 0.0 ) * w.z; } }`).replace('#include <fog_pars_fragment>', AIR_PARS).replace('#include <color_fragment>', `#include <color_fragment>
+{ vec3 N = normalize( vOut ), p = vAt, w = pow( abs( N ), vec3( 4.0 ) ), dx = dFdx( vAt ), dy = dFdy( vAt ), c = vec3( 0.0 ), n = vec3( 0.0 ); w /= w.x + w.y + w.z; float ao = 0.0, h = 0.0, s = gForm.y / ${MEASURE.rock.wide.toFixed(1)}, far = length( vViewPosition );
+  gSides( p, w, dx, dy, s, c, n, ao, h ); // close by it has a grain of its own
+  float close = 1.0 - smoothstep( 4.0, 14.0, far ); if ( close > 0.0 ) { vec3 c2 = vec3( 0.0 ), n2 = vec3( 0.0 ); float a2 = 0.0, h2 = 0.0; gSides( p + 3.7, w, dx, dy, s * 4.3, c2, n2, a2, h2 ); c *= mix( vec3( 1.0 ), clamp( c2 * 1.05, 0.6, 1.45 ), 0.7 * close ); n += n2 * 0.6 * close; ao *= mix( 1.0, a2, 0.5 * close ); }
+  c = mix( vec3( dot( c, vec3( 0.34 ) ) ), c, 0.5 );
+  // Beds lie one on another, bent as the ground was; each has its own shade, and thin ones between.
+  if ( gBeds.x > 0.0 ) { float bend = gN( p.xz * 0.13 ) * 2.6 + gN( p.xz * 0.55 + p.y * 0.1 ) * 0.5, y = p.y / gBeds.y + bend, b1 = gN( vec2( y, 3.0 ) ), b2 = gN( vec2( y * 3.7, 9.0 ) ), b3 = gN( vec2( y * 12.0, 5.0 ) ); vec3 tint = mix( vec3( 1.0 ), gBand / max( vColor.rgb, vec3( 0.03 ) ), smoothstep( 0.45, 0.75, b1 * 0.6 + b2 * 0.4 ) * 0.62 ); c *= mix( vec3( 1.0 ), clamp( tint, 0.4, 2.4 ) * ( 0.74 + 0.34 * b2 + 0.2 * b3 ), gBeds.x ); }
+  float along = abs( N.x ) > abs( N.z ) ? p.z : p.x, r1 = gN( vec2( along * 1.3 + gN( p.xz * 0.4 ) * 2.0, p.y * 0.1 ) ), r2 = gN( vec2( along * 5.3, p.y * 0.22 + 7.0 ) ), side = 1.0 - smoothstep( 0.55, 0.9, abs( N.y ) );
+  c *= 1.0 - gBeds.z * side * ( 0.42 * smoothstep( 0.52, 0.78, r1 ) * ( 0.4 + r2 ) ); c *= 1.0 + gBeds.z * side * 0.3 * smoothstep( 0.42, 0.2, r1 ) * r2;
+  float wet = gBeds.w * smoothstep( 0.42, 0.68, gN( p.xz * 0.33 + p.y * 0.21 ) * 0.6 + r1 * 0.4 + 0.12 * N.y ); c *= 1.0 - 0.34 * wet; gRough = mix( 0.92, 0.3, wet ); gNormal = normalize( N + n * gForm.x * ( 1.0 - 0.45 * wet ) ); gOpen = ao; diffuseColor.rgb *= c; }`)
+      .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float into = vUv.y * vUv.y; totalEmissiveRadiance += gGlow * into * ( 0.55 + 0.9 * gN( vAt.xz * 0.7 + vAt.y * 0.6 ) ) * ( 0.6 + 0.4 * gOpen ); }')
+      .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;').replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( gNormal, 0.0 ) ).xyz );').replace('#include <aomap_fragment>', '#include <aomap_fragment>\nreflectedLight.indirectDiffuse *= 0.4 + 0.6 * gOpen; reflectedLight.directDiffuse *= 0.78 + 0.22 * gOpen; reflectedLight.indirectSpecular *= gOpen; reflectedLight.directSpecular *= 0.7;').replace('#include <fog_fragment>', AIR);
+  };
+  return m;
+}
 const barks = new Map<string, [THREE.DataTexture, THREE.DataTexture]>();
 /** A trunk and its boughs: the bark laid round them, the colour their points have, moss up from the ground on one side of them, snow along what lies flat. */
 export function barkMaterial(kind: Bark, o: { moss?: number; snow?: number }, air: Air, seed: number): THREE.MeshStandardMaterial {
