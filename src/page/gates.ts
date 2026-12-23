@@ -237,6 +237,8 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
 }
 function depthConflictGate({ arm, passes, idOf, bodies }: Ctx): GateResult {
   const { hits, cams, candidates, covered } = conflicts(arm, bodies);
+  // What writes no depth (mist, a pane, clear water) has none to share: it is left out while the order is turned round.
+  const clear = [...idOf.keys()].filter(o => { const m = (o as THREE.Mesh).material, q = Array.isArray(m) ? m[0] : m; return o.visible && q?.transparent && !q.depthWrite; }); clear.forEach(o => { o.visible = false; });
   // Pixel backup: winners that change when the draw order is reversed, at each sampled camera.
   const nameOf = new Map<number, string>(); for (const [m, base] of idOf) { const n = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1; for (let i = 0; i < n; i++) nameOf.set(base + i, n > 1 ? `${m.name}#${i}` : m.name); }
   let worstShare = 0, worstCam = -1, worstPair = '';
@@ -251,7 +253,7 @@ function depthConflictGate({ arm, passes, idOf, bodies }: Ctx): GateResult {
       const pairs = new Map<string, number>(); for (let k = 0; k < f.length; k++) if (f[k] !== r[k]) { const key = [nameOf.get(f[k]) ?? 'background', nameOf.get(r[k]) ?? 'background'].sort().join(' and '); pairs.set(key, (pairs.get(key) ?? 0) + 1); }
       worstPair = [...pairs.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
     }
-  });
+  }); clear.forEach(o => { o.visible = true; });
   const items = hits.map(h => ({ msg: `${h.a} and ${h.b}: ` + (h.gap < 5e-5 ? `coplanar faces over ${h.area.toFixed(4)} m2 share depth from every camera. ` : `parallel faces ${fine(h.gap)} apart over ${h.area.toFixed(4)} m2, closer than 3 depth steps (${fine(3 * h.step)}) from a camera in the allowed range. `) +
     (3 * h.step > 0.01 ? `The depth buffer is too coarse there: raise the camera near plane, lower its far plane or reduce the maximum zoom distance; or declare a decal with arm.decal(mesh, on).` : `Offset one along its normal by at least ${mm(Math.max(3 * h.step, 0.001))}, merge them, or declare a decal with arm.decal(mesh, on).`), ids: [h.a, h.b] }));
   if (worstShare > 0.0005) { const p = cams[worstCam].position; items.push({ msg: `${worstPair}: ${(worstShare * 100).toFixed(2)}% of pixels change object when the draw order is reversed, seen from (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) within the allowed camera range. They share depth there.`, ids: worstPair.split(' and ').filter(x => x !== 'background') }); }

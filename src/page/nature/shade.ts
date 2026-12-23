@@ -79,7 +79,7 @@ Lay gOut;`).replace('#include <fog_pars_fragment>', AIR_PARS)
   float flatness = N.y + ( gN( p * 0.8 ) - 0.5 ) * 0.1 + ( gN( p * 3.1 ) - 0.5 ) * 0.06, steep = smoothstep( 0.86, 0.72, flatness );
   if ( steep < 1.0 ) gOut = gFlat( 0, p, dx.xz, dy.xz, near ); else gOut = Lay( vec3( 0.0 ), 0.0, vec3( 0.0 ), 1.0, 1.0 );
   if ( M.r > 0.004 && steep < 1.0 ) gOver( gOut, gFlat( 1, p, dx.xz, dy.xz, near ), M.r );
-  float up = vAt.y - gWater.x, rag = ( gN( p * 1.3 ) - 0.5 ) * 0.5 + ( gN( p * 5.0 ) - 0.5 ) * 0.2, shore = smoothstep( 1.0 + rag, 0.72 + rag, up / gWater.z );
+  float up = vAt.y - gWater.x, rag = ( gN( p * 1.3 ) - 0.5 ) * 0.5 + ( gN( p * 5.0 ) - 0.5 ) * 0.2, by = smoothstep( 0.0, 0.35, M.a ), shore = smoothstep( 1.0 + rag, 0.72 + rag, up / gWater.z ) * step( 0.02, M.a ) * by;
   if ( shore > 0.0 && steep < 1.0 ) gOver( gOut, gFlat( 3, p, dx.xz, dy.xz, near ), shore );
   if ( steep > 0.0 ) gOver( gOut, gSteep( 4, vAt, N, dx, dy ), steep );
   if ( M.g > 0.004 ) gOver( gOut, gFlat( 2, p, dx.xz, dy.xz, near ), M.g );
@@ -87,7 +87,7 @@ Lay gOut;`).replace('#include <fog_pars_fragment>', AIR_PARS)
   if ( gWood.x >= 0.0 && eye > gWood.y ) { float k = smoothstep( gWood.y, gWood.y * 1.25, eye + ( gN( p * 0.02 ) - 0.5 ) * 60.0 ) * smoothstep( 0.0, 0.14, ( gWood.z - vAt.y ) / max( gWood.z, 1.0 ) + ( gN( p * 0.011 ) - 0.5 ) * 0.5 + ( gN( p * 0.05 ) - 0.5 ) * 0.2 ) * smoothstep( 0.5, 0.66, N.y + ( gN( p * 0.03 ) - 0.5 ) * 0.14 ); if ( k > 0.0 ) { Face f = gTile( gWood.x, 0.0105, p, dx.xz, dy.xz ); gOver( gOut, Lay( gWoodTint * ( 0.7 + 0.6 * gN( p * 0.013 ) ) * f.c, f.h + 0.3, vec3( f.n.x, 0.0, f.n.y ) * 1.7, f.ao * f.ao, 1.0 ), k ); } }
   float snow = smoothstep( gSnow.w - 12.0, gSnow.w + 12.0, vAt.y + ( gN( p * 0.006 ) - 0.5 ) * 110.0 + ( gN( p * 0.05 ) - 0.5 ) * 40.0 ) * smoothstep( 0.6, 0.74, N.y + ( gN( p * 0.04 ) - 0.5 ) * 0.2 ); gOut.c = mix( gOut.c, gSnow.rgb, snow ); gOut.ao = mix( gOut.ao, 1.0, snow ); gOut.n *= 1.0 - 0.8 * snow;
   // Wet ground is darker and shines.
-  float wet = max( smoothstep( gWater.y * ( 1.0 + rag ), gWater.y * 0.25, up ), M.a ); gOut.c *= mix( 1.0, 0.5, wet ); gOut.r = mix( gOut.r, 0.32, wet * 0.85 ); gOut.n *= 1.0 - 0.5 * wet;
+  float wet = max( smoothstep( gWater.y * ( 1.0 + rag ), gWater.y * 0.25, up ) * by, step( gWater.x, - 9000.0 ) * smoothstep( 0.5, 0.9, M.a ) ); gOut.c *= mix( 1.0, 0.5, wet ); gOut.r = mix( gOut.r, 0.32, wet * 0.85 ); gOut.n *= 1.0 - 0.5 * wet;
   gOut.c *= mix( 1.0, M.b, 0.92 ); gOut.n = normalize( N + gOut.n * 1.0 );
   diffuseColor.rgb *= gOut.c; }`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gOut.r;').replace('#include <normal_fragment_maps>', 'normal = normalize( ( viewMatrix * vec4( gOut.n, 0.0 ) ).xyz );')

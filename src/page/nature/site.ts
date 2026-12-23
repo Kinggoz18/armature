@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 import { stamp } from '../geo/check.ts';
-import { COUNTRY, LAID, HORIZON, GROWN, SCATTER, STREWN } from '../marks.ts';
+import { COUNTRY, LAID, HORIZON, GROWN, SCATTER, STREWN, WATER } from '../marks.ts';
 import { isBackdropMesh } from '../sense.ts';
 import { skyColours, type Outdoor } from '../outdoor.ts';
 import { paintedSky } from './sky.ts';
@@ -15,6 +15,7 @@ import { groundMaterial, newAir, type Air } from './shade.ts';
 import { Things, Taken } from './things.ts';
 import { bed } from './bed.ts';
 import type { Stage } from './place.ts';
+import { waters } from './water.ts';
 import { kindOf, lone, wood, type Dress, type TreesSpec } from './grove.ts';
 import { lonely, rockKind, rockSkin, strewn, type RocksSpec } from './rocks.ts';
 
@@ -36,6 +37,7 @@ export class Nature implements Stage {
   clear = 2.5; tall = 1; private skyFor: THREE.Texture | null = null; private readonly noted: { id: string; make: (budget: number, salt: number) => void }[] = []; private stood: Stood[] = []; private canopy: { x: number; z: number; r: number; dark: number }[] = [];
   readonly lent: Lent; ground!: Ground; eye!: Eye; readonly seed: number; things = new Things(); taken = new Taken(); private readonly made = new Map<string, THREE.Mesh>(); private mesh: THREE.Mesh | null = null; private spec: LandSpec = {}; covers: [Cover, Cover | null] = [coverOf('land cover', undefined, 'grass'), null]; readonly air: Air = newAir(); private sun: SunLight | null = null; private grown = '';
   constructor(lent: Lent) { this.lent = lent; this.seed = lent.seed; }
+  get landed(): boolean { return !!this.mesh; }
 
   land(given: LandSpec): Land {
     const w = 'land', spec = given && typeof given === 'object' ? given : {}; known(w, spec, ['relief', 'cover', 'rock', 'bands', 'path', 'water', 'far', 'clear', 'seed']); this.spec = spec; const seed = held('land seed', spec.seed, 0, 1e6, this.lent.seed);
@@ -94,6 +96,7 @@ export class Nature implements Stage {
     for (const m of this.made.values()) m.visible = false;
     for (const q of this.stood) { const y = g.height(q.x, q.z); q.group.position.y += y - q.y; q.y = y; q.group.updateMatrixWorld(true); this.taken.add(q.x, q.z, q.trunk); if (q.r) this.canopy.push({ x: q.x, z: q.z, r: q.r, dark: 0.2 }); }
     const each = this.noted.length ? 110_000 / this.noted.length : 0; this.noted.forEach((q, i) => { q.make(each, 200 + i * 31); lap(q.id); });
+    if (this.mesh && g.water) { for (const q of waters(this, g.water.ice, () => ['land-blades', 'land-sprays', 'land-stones'].map(n => this.made.get(n)).filter((m): m is THREE.Mesh => !!m))) { const m = this.put(q.name, q.geometry, q.material, false, false); if (q.water) WATER.add(m); q.after?.(m); m.receiveShadow = false; } lap('water'); }
     if (this.mesh) { for (const b of bed(this, 100_000)) { this.put(b.name, b.geometry, b.material, true, !!b.casts); lap(`${b.name} ${b.geometry.index!.count / 3}`); } this.mesh.material = this.groundSkin(eye); lap('skin'); } this.lens(cam, eye); const o = this.lent.outdoor(); o.wide = () => this.light(eye); this.light(eye);
   }
   /** The camera sees to the horizon, and begins as far out as what is near it allows: a depth buffer that begins at a finger's breadth cannot tell one far hill from the next. */
@@ -113,15 +116,17 @@ export class Nature implements Stage {
     // Near the eye the masks are fine, further off coarse: what covers a place is the same for the picture of the ground and for what grows on it.
     const size = clamp(Math.hypot(eye.at[0], eye.at[2]) * 2.4 + 50, 60, 220), mid: V2 = [eye.at[0] + eye.way[0] * size * 0.36, eye.at[2] + eye.way[1] * size * 0.36], big = 3000;
     const paint = (N: number, x0: number, z0: number, wide: number, fine: boolean): THREE.DataTexture => {
-      const d = new Uint8Array(N * N * 4), e = wide / N; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = x0 + (i + 0.5) * e, z = z0 + (j + 0.5) * e, o = 4 * (j * N + i); d[o] = two ? 255 * this.second(x, z) : 0; d[o + 1] = path ? 255 * this.onPath(x, z) : 0; d[o + 2] = fine ? 255 * this.open(x, z) : 255; d[o + 3] = 0; }
+      const d = new Uint8Array(N * N * 4), e = wide / N; for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) { const x = x0 + (i + 0.5) * e, z = z0 + (j + 0.5) * e, o = 4 * (j * N + i); d[o] = two ? 255 * this.second(x, z) : 0; d[o + 1] = path ? 255 * this.onPath(x, z) : 0; d[o + 2] = fine ? 255 * this.open(x, z) : 255; d[o + 3] = water ? 255 * this.wetness(x, z) : 0; }
       for (const q of this.canopy) { const R = q.r * 1.15, i0 = Math.max(0, Math.floor((q.x - R - x0) / e)), i1 = Math.min(N - 1, Math.ceil((q.x + R - x0) / e)), j0 = Math.max(0, Math.floor((q.z - R - z0) / e)), j1 = Math.min(N - 1, Math.ceil((q.z + R - z0) / e)); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const u = Math.hypot(x0 + (i + 0.5) * e - q.x, z0 + (j + 0.5) * e - q.z) / R; if (u < 1) d[4 * (j * N + i) + 2] *= 1 - q.dark * smooth(1, 0.3, u); } }
       const t = new THREE.DataTexture(d, N, N, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; t.needsUpdate = true; return t;
     };
     const nearAt: V3 = [mid[0] - size / 2, mid[1] - size / 2, 1 / size], farAt: V3 = [eye.at[0] - big / 2, eye.at[2] - big / 2, 1 / big], pathSkin = coverOf('land path', { kind: (path?.kind ?? 'earth') as CoverKind, ...(path?.color ? { color: path.color } : {}) }, 'earth').skin, shore = coverOf('land shore', water?.kind === 'sea' ? 'sand' : water?.kind === 'lake' || water?.kind === 'pond' ? 'earth' : 'gravel', 'earth').skin;
-    return groundMaterial({ skins: { base: one.skin, second: two?.skin ?? one.skin, path: pathSkin, shore, steep: { tile: 'rock', tint: rock[0], other: rockB, relief: 1.5 } }, near: paint(NEAR, nearAt[0], nearAt[1], size, true), far: paint(FAR, farAt[0], farAt[1], big, false), nearAt, farAt, blades: [6, 26], water: water ? [water.level, water.kind === 'sea' ? 0.3 : 0.12, water.kind === 'sea' ? 1.0 : 0.22] : [-1e4, 0.1, 0.1], bands: [this.spec.bands === undefined ? (g.kind === 'gorge' || g.far?.kind === 'mesas' ? 0.75 : 0.25) : held('land bands', this.spec.bands, 0, 1, 0.25), Math.max(0.5, (g.far && (g.far.kind === 'mesas' || g.far.kind === 'cliffs') ? g.far.tall : g.tall) / 9)], ...(g.far?.snow ? { snow: { color: [0.86, 0.9, 0.97] as RGB, from: g.far.tall * lerp(1.05, 0.12, g.far.snow) } } : {}), ...(g.far?.forest ? { wood: { tint: lin(g.far.color ?? '#3f5a30'), from: g.far.from * 0.75, top: g.far.tall * g.far.forest } } : {}) }, this.air, this.lent.seed);
+    return groundMaterial({ skins: { base: one.skin, second: two?.skin ?? one.skin, path: pathSkin, shore, steep: { tile: 'rock', tint: rock[0], other: rockB, relief: 1.5 } }, near: paint(NEAR, nearAt[0], nearAt[1], size, true), far: paint(FAR, farAt[0], farAt[1], big, false), nearAt, farAt, blades: [6, 26], water: water && water.kind !== 'flood' ? [water.level, water.kind === 'sea' ? 0.3 : 0.12, water.kind === 'sea' ? 1.0 : 0.22] : [-1e4, 0.1, 0.1], bands: [this.spec.bands === undefined ? (g.kind === 'gorge' || g.far?.kind === 'mesas' ? 0.75 : 0.25) : held('land bands', this.spec.bands, 0, 1, 0.25), Math.max(0.5, (g.far && (g.far.kind === 'mesas' || g.far.kind === 'cliffs') ? g.far.tall : g.tall) / 9)], ...(g.far?.snow ? { snow: { color: [0.86, 0.9, 0.97] as RGB, from: g.far.tall * lerp(1.05, 0.12, g.far.snow) } } : {}), ...(g.far?.forest ? { wood: { tint: lin(g.far.color ?? '#3f5a30'), from: g.far.from * 0.75, top: g.far.tall * g.far.forest } } : {}) }, this.air, this.lent.seed);
   }
   /** How much of the second cover a place has: patches of it, ragged, as large as the kind of land has them. */
   second(x: number, z: number): number { const two = this.covers[1]; if (!two) return 0; const n = this.ground.rough, v = n.sum(x / 7.5 + 40, z / 7.5, 3, 0.55) * 0.62 + n.at(x / 1.1, z / 1.1 + 7) * 0.16, line = 0.62 - 1.24 * two.amount; return smooth(line - 0.13, line + 0.13, v); }
+  /** How near the water a place is: 1 in it, 0 where it no longer tells. */
+  private wetness(x: number, z: number): number { const g = this.ground, w = g.water!; if (w.kind === 'flood') return smooth(g.floodAt(x, z) + 0.1, g.floodAt(x, z) + 0.02, g.height(x, z)); const e = w.edge(x, z); return smooth(w.kind === 'sea' ? 16 : 3.2, w.kind === 'sea' ? 2 : 0.4, e); }
   /** How much of the sky the ground sees there. */
   private open(x: number, z: number): number { const g = this.taken.gap(x, z, 1.2); let o = this.things.all.length ? this.things.open(x, z, this.ground.height(x, z)) : 1; if (g < 1.2) o *= 0.45 + 0.55 * smooth(-0.1, 1.1, g); return o; }
   onPath(x: number, z: number): number { const p = this.ground.path; if (!p) return 0; const q = p.line.near(x, z); if (!q) return 0; const e = q.d / p.half + 0.22 * this.ground.rough.sum(x / 0.9, z / 0.9, 2); return smooth(1.12, 0.78, e); }
@@ -135,7 +140,7 @@ export class Nature implements Stage {
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; sh.split = near * 1.35; sh.camera.far = clamp(near * 14, 90, 170); sh.mapSize.set(3072, 3072); sh.radius = 2; sh.bias = 0; sh.normalBias = 0.004;
     this.lent.scene.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; const back = isBackdropMesh(m), clear = (Array.isArray(m.material) ? m.material : [m.material]).some(k => k?.transparent && k.opacity < 0.9); m.castShadow = !back && !clear && !m.userData.armatureLight; m.receiveShadow = !back; });
     // Shade out of doors is lit by the whole sky and by the sunlit ground round it, and is not as blue as the sky overhead: the painted sky gives less of it, the soft light more, and paler.
-    const soft = this.lent.scene.getObjectByName('look-sky') as THREE.HemisphereLight | undefined; if (soft && soft.userData.armatureWas === undefined) { const k = soft.intensity; soft.userData.armatureWas = k; soft.color.lerp(new THREE.Color(1, 0.97, 0.93), 0.5); soft.groundColor.lerp(new THREE.Color(...this.covers[0].tints[0]), 0.6).multiplyScalar(1.4); soft.intensity = k * 1.35; this.lent.scene.environmentIntensity *= 0.55; }
+    const soft = this.lent.scene.getObjectByName('look-sky') as THREE.HemisphereLight | undefined; if (soft && soft.userData.armatureWas === undefined) { const k = soft.intensity; soft.userData.armatureWas = k; soft.color.lerp(new THREE.Color(1, 0.97, 0.93), 0.5); soft.groundColor.lerp(new THREE.Color(...this.covers[0].tints[0]), 0.6).multiplyScalar(1.4); soft.intensity = k * 1.15; this.lent.scene.environmentIntensity *= 0.5; }
     // Nothing near is touched by the haze; a range on the horizon keeps about a third of its own colour on an ordinary day.
     const f = this.ground.far, clear = Math.max(2500 * (1 - o.haze) ** 2 + 120, f ? f.from * (f.kind === 'mountains' ? 3.6 : 3) * (1.3 - o.haze) : 0); this.air.thick.value.set(1 / clear, 1.05); if (o.fog) { o.fog.near = near * 2.5 + 8; o.fog.far = clear * 1.8; }
   }

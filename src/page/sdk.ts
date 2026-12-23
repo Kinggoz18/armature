@@ -968,7 +968,8 @@ export class Kit {
     const own = this.exposures.filter(e => !e.card), given = own.length ? own : this.exposures;
     const band: [number, number] = [Math.max(...given.map(e => e.band[0])), Math.min(...given.map(e => e.band[1]))];
     if (band[0] >= band[1] - 0.04) fail(`look.exposure: the declared bands do not overlap by 0.04 (${given.map(e => `${e.band[0]} to ${e.band[1]}`).join(', ')}); exposure is one setting for the scene`);
-    return { shot: this.exposures[0].shot, band, ...(this.exposures.every(e => e.card) ? { card: true } : {}) };
+    const card = this.exposures.every(e => e.card); if (card && this.natureInstance?.landed) { band[0] += 0.05; band[1] += 0.05; }   // grass, earth and leaves are darker than the card
+    return { shot: this.exposures[0].shot, band, ...(card ? { card: true } : {}) };
   }
   /** Each shot's subject; without shots, every object pixel of the named or first camera. */
   private exposureViews(): ExposureView[] {
