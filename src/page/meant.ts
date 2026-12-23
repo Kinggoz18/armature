@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { LIVES } from './marks.ts';
 
-export type How = 'on' | 'in' | 'holds' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
+export type How = 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
 export interface Meant { said: string; a: string; how: How; b: string }
 /** A whole thing; with `at`, the part of it that was named, by where it is. */
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
@@ -15,7 +15,7 @@ const VERB = '(?:(?:is|are|be|stands?|standing|sits?|sitting|lies|lie|lying|rest
 const WAYS: [How, RegExp, boolean?][] = ([
   ['holds', '(?:held|carried) (?:by|in the (?:hands?|paws?|mouth|beak|claws?) of)|in the (?:hands?|paws?|mouth|beak|claws?) of', true], ['holds', '(?:holds?|holding|carries|carrying|lifts?|lifting|raises?|raising|grips?|gripping|plays?|playing|has in (?:hand|its paws|its mouth|its beak|her hands?|his hands?))'],
   ['front', 'in front of|before'], ['beside', '(?:to the )?(?:right|left) of'], ['on', '(?:on top of|upon|onto|on|rides?|riding|astride)'], ['in', '(?:inside|into|within|in|through)'], ['behind', 'behind'], ['under', '(?:underneath|beneath|under|below)'], ['over', '(?:above|over)'], ['against', 'against'],
-  ['beside', '(?:beside|next to|close to|alongside|near|by|at|around|round)'], ['faces', '(?:faces|facing|looks? at|looking at|looks? towards?|turned (?:to|towards?))']] as [How, string, boolean?][]).map(([h, r, back]) => [h, new RegExp(`\\s${VERB}${r}\\s`, 'i'), back]);
+  ['at', '(?:(?:works?|working|waits?|waiting|kneels?|busy) )?at'], ['beside', '(?:beside|next to|close to|alongside|near|by|around|round)'], ['faces', '(?:faces|facing|looks? at|looking at|looks? towards?|turned (?:to|towards?))']] as [How, string, boolean?][]).map(([h, r, back]) => [h, new RegExp(`\\s${VERB}${r}\\s`, 'i'), back]);
 
 /** One sentence taken apart, by the word that says how the two stand to each other. */
 export function meaning(said: string): Meant | null {
@@ -30,10 +30,13 @@ const gap = (a: THREE.Box3, b: THREE.Box3): number => Math.hypot(Math.max(0, a.m
 /** Where one stands from another, as the viewer would say it. */
 const aside = (a: THREE.Vector3, b: THREE.Box3): string => { const l: string[] = []; if (a.x < b.min.x) l.push(`${n2(b.min.x - a.x)} m left of it`); if (a.x > b.max.x) l.push(`${n2(a.x - b.max.x)} m right of it`); if (a.z > b.max.z) l.push(`${n2(a.z - b.max.z)} m in front of it`); if (a.z < b.min.z) l.push(`${n2(b.min.z - a.z)} m behind it`); return l.join(' and ') || 'over the same ground'; };
 /** The surfaces of a thing under a place, from the top down. */
-const tops = (o: THREE.Object3D, x: number, z: number): number[] => { const b = new THREE.Box3().setFromObject(o), r = new THREE.Raycaster(new THREE.Vector3(x, b.max.y + 1, z), new THREE.Vector3(0, -1, 0)); return r.intersectObject(o, true).filter(h => (h.object as THREE.Mesh).isMesh && h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.5).map(h => h.point.y); };
+/** How high what faces up on a thing is at a place, the highest first. */
+export const tops = (o: THREE.Object3D, x: number, z: number): number[] => { const b = new THREE.Box3().setFromObject(o), r = new THREE.Raycaster(new THREE.Vector3(x, b.max.y + 1, z), new THREE.Vector3(0, -1, 0)); return r.intersectObject(o, true).filter(h => (h.object as THREE.Mesh).isMesh && h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.5).map(h => h.point.y); };
 /** Where somebody touches what bears them, and how near that is to it: feet are on it, the hips of who sits are a hand over it. */
 const bears = (o: THREE.Object3D): [THREE.Vector3, number][] => Object.entries((o as { places?: Record<string, number[]> }).places ?? {}).filter(([k]) => /foot|toe|seat|rump|hips?$|pelvis|knee|paw|hoof|claw/.test(k)).map(([k, p]) => [new THREE.Vector3(...(p as [number, number, number])), /seat|rump|hip|pelvis/.test(k) ? 0.26 : 0.09]);
 
+/** Whether somebody sits, stands or lies on a thing. */
+export const restsOn = (a: THREE.Object3D, b: THREE.Object3D): boolean => { const near = new THREE.Box3().setFromObject(b).expandByScalar(0.06); return bears(a).some(([p, by]) => near.containsPoint(p) && tops(b, p.x, p.z).some(y => Math.abs(y - p.y) < by)); };
 /** What is not so of a sentence, or null when it is; with `move` the way to put it right by moving the first of the two. */
 export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'viewer', w: Around): { say: string; move?: THREE.Vector3 } | null {
   const A = box(a), c = mid(A), s = size(A); if (A.isEmpty()) return null; const long = Math.max(s.x, s.y, s.z), B = typeof b === 'string' ? null : box(b); if (B?.isEmpty()) return null;
@@ -58,6 +61,12 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
       return { say: over && bear !== undefined ? (A.min.y > bear ? `it is ${n2(A.min.y - bear)} m over it` : `it stands ${n2(bear - A.min.y)} m below its top`) : `it is ${aside(c, B!)}`, ...(top !== undefined && Math.min(S.x, S.z) > 0.3 * Math.min(s.x, s.z) ? { move: new THREE.Vector3(x - c.x, top - A.min.y + 0.0008, z - c.z) } : {}) };
     }
     case 'in': return new THREE.Box3().copy(B!).expandByVector(S.clone().multiplyScalar(0.08)).containsPoint(c) || (B!.intersectsBox(A) && gap(A, B!) === 0 && B!.clone().intersect(A).getSize(new THREE.Vector3()).length() > 0.25 * s.length()) ? null : { say: `it is outside it, ${aside(c, B!)}` };
+    case 'at': {
+      // Somebody at a wheel, a desk, a piano has it before them, within reach, and not on their lap or behind their back. Nothing else is particular about it.
+      const h = a.o.userData.armatureHands as { at: number[] } | undefined; if (!h || a.at) return falseOf({ ...m, how: 'beside' }, a, b, w); const f = THREE.MathUtils.degToRad((a.o.userData.armatureFacing as number | undefined) ?? 0), dx = Math.sin(f), dz = Math.cos(f), [px, , pz] = h.at, nx = Math.max(B!.min.x, Math.min(B!.max.x, px)), nz = Math.max(B!.min.z, Math.min(B!.max.z, pz)), d = Math.hypot(nx - px, nz - pz), before = d > 0.03 ? ((nx - px) * dx + (nz - pz) * dz) / d : ((C.x - px) * dx + (C.z - pz) * dz) / Math.max(1e-6, Math.hypot(C.x - px, C.z - pz)), inside = d < 0.03 && A.max.y > B!.min.y;
+      if (!inside && d < 0.5 + 0.25 * s.y && before > 0.25) return null; const deep = (Math.abs(dx) * S.x + Math.abs(dz) * S.z) / 2, reach = 0.2 * Math.min(1.8, Math.max(0.9, s.y)) + 0.04;
+      return { say: inside ? `${a.o.name} is in the middle of it` : before <= 0.25 ? `it is not before ${a.o.name}, but ${aside(C, A).replace(/it$/, 'them').replace(/ of it/g, ' of them')}` : `it is ${n2(d)} m away`, move: new THREE.Vector3(C.x - dx * (deep + reach) - px, 0, C.z - dz * (deep + reach) - pz) };
+    }
     case 'beside': { const g = gap(A, B!), most = 0.4 + 0.6 * Math.max(long, S.x, S.y, S.z); return g < most ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'against': { const g = gap(A, B!); return g < 0.12 ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'front': case 'behind': { const e = w.eye, da = e ? Math.hypot(e.x - c.x, e.z - c.z) : -c.z, db = e ? Math.hypot(e.x - C.x, e.z - C.z) : -C.z; return (m.how === 'front' ? da < db : da > db) ? null : { say: `it is ${m.how === 'front' ? 'farther from' : 'nearer to'} the viewer than ${b.o.name}, at [${n2(c.x)}, ${n2(c.z)}] (x, z) with ${b.o.name} at [${n2(C.x)}, ${n2(C.z)}]` }; }

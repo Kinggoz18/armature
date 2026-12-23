@@ -88,6 +88,7 @@ export class Heap {
   /** How high the root of what is being put in lies; how tall all of it is, how far it bends (radians in a full wind; below 0 it stands in water), how much it flutters (metres). */ root = 0; sway: V3 = [1, 0, 0]; private S = new Float32Array(Heap.wind === 'none' ? 0 : 4 * 4096); private any = false;
   /** Where flowers are on what is grown, and the way each looks: a bee is set there. */ readonly heads: { at: V3; way: V3 }[] = [];
   private P = new Float32Array(3 * 4096); private N = new Float32Array(3 * 4096); private U = new Float32Array(2 * 4096); private C = new Float32Array(3 * 4096); private I = new Uint32Array(3 * 4096); n = 0; private m = 0;
+  /** What hangs on it and has a skin of its own: fruit among leaves. It goes wherever this goes. */ with: Heap | null = null; beside(): Heap { return (this.with ??= new Heap()); }
   at(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, r: number, g: number, b: number): number {
     const i = this.n; if (3 * i + 3 > this.P.length) { const more = <T extends Float32Array>(a: T): T => { const q = new Float32Array(a.length * 2) as T; q.set(a); return q; }; this.P = more(this.P); this.N = more(this.N); this.U = more(this.U); this.C = more(this.C); if (this.S.length) this.S = more(this.S); }
     const o = 3 * i; this.P[o] = x; this.P[o + 1] = y; this.P[o + 2] = z; this.N[o] = nx; this.N[o + 1] = ny; this.N[o + 2] = nz; this.U[2 * i] = u; this.U[2 * i + 1] = v; this.C[o] = r; this.C[o + 1] = g; this.C[o + 2] = b; if (this.S.length) { const q = 4 * i, w = this.sway; this.S[q] = y - this.root; this.S[q + 1] = w[0]; this.S[q + 2] = w[1]; this.S[q + 3] = w[2]; } this.n = i + 1; return i;
@@ -97,7 +98,7 @@ export class Heap {
   get triangles(): number { return this.m / 3; }
   /** Another heap put in as it stands, moved, turned about the upright and sized, its colours times one; `grain` takes the place of where its points are in a picture. */
   put(h: Heap, x: number, y: number, z: number, turn: number, size: number, tint: RGB = [1, 1, 1], tall = size, lean?: { x: number; z: number }, grain?: number): void {
-    if (h.any) this.any = true;
+    if (h.any) this.any = true; if (h.with) this.beside().put(h.with, x, y, z, turn, size, tint, tall, lean, grain);
     const c = Math.cos(turn), s = Math.sin(turn), o = this.n, lx = lean?.x ?? 0, lz = lean?.z ?? 0;
     for (let i = 0; i < h.n; i++) { const k = 3 * i, px = h.P[k] * size, py = h.P[k + 1] * tall, pz = h.P[k + 2] * size, nx = h.N[k], nz = h.N[k + 2], X = c * px + s * pz + lx * py, Z = -s * px + c * pz + lz * py; this.at(x + X, y + py, z + Z, c * nx + s * nz, h.N[k + 1], -s * nx + c * nz, grain ?? h.U[2 * i], grain ?? h.U[2 * i + 1], h.C[k] * tint[0], h.C[k + 1] * tint[1], h.C[k + 2] * tint[2]); if (this.S.length) { const q = 4 * (this.n - 1), e = 4 * i; if (h.S.length) { this.S[q] = h.S[e] * tall; this.S[q + 1] = h.S[e + 1] * tall; this.S[q + 2] = h.S[e + 2]; this.S[q + 3] = h.S[e + 3]; } else this.S[q] = py; } }
     for (let i = 0; i < h.m; i += 3) this.tri(h.I[i] + o, h.I[i + 1] + o, h.I[i + 2] + o);
@@ -109,4 +110,14 @@ export class Heap {
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(); if (this.S.length && this.any) { const s = this.S.slice(0, 4 * this.n); if (Heap.wind === 'some') g.setAttribute('sway', new THREE.BufferAttribute(s, 4)); else SWAY.set(g, s); } g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, 3 * this.n), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N.slice(0, 3 * this.n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.U.slice(0, 2 * this.n), 2)); g.setAttribute('color', new THREE.BufferAttribute(this.C.slice(0, 3 * this.n), 3)); g.setIndex(new THREE.BufferAttribute(this.I.slice(0, this.m), 1)); return g;
   }
+}
+/** What programs call the members of these descriptions besides their own names: taken for what they mean, where the member itself was not given. */
+const AKA: Record<'land' | 'trees' | 'plants' | 'rocks', string> = {
+  land: 'terrain:relief shape:relief ground:cover surface:cover covers:cover road:path track:path background:far distance:far horizon:far rocks:rock rockColor:rock precipitation:falling weather:falling',
+  trees: 'leafColor:color leavesColor:color foliageColor:color foliage:color leaves:leaf trunkColor:barkColor trunkWidth:trunk trunkThickness:trunk spread:width crownWidth:width spacing:each every:each position:at blossoms:blossom blossomColor:blossom flowerColor:blossom fruits:fruit shape:crown canopy:crown snowy:snow number:count',
+  plants: 'flowerColor:flower petalColor:flower bloom:flower leafColor:color stemColor:color foliage:color kind:form type:form spacing:each every:each position:at fruits:fruit rowSpacing:rows spread:width number:count pot:in',
+  rocks: 'kind:shape type:shape form:shape spacing:each every:each position:at mossy:moss snowy:snow number:count sharpness:sharp',
+};
+export function renamed<T>(what: keyof typeof AKA, given: T): T {
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return given; const o = { ...given } as Record<string, unknown>; for (const pair of AKA[what].split(' ')) { const [from, to] = pair.split(':'); if (o[from] === undefined) continue; if (o[to] === undefined) o[to] = o[from]; delete o[from]; } return o as T;
 }

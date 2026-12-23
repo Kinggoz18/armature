@@ -65,25 +65,42 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Pictures with a ruler | Puts the reference beside the scene with a ruler along the edges, and shows each part large. | It can say where something is wrong, not only that it is. |
 | Works without sight | A text-only model gets the same facts in words, and can describe a scene as data where writing code is too hard. | Models with no vision can still build. |
 
+### It gives the model words for things
+
+| Feature | What it does | Why it helps a smaller model |
+|---|---|---|
+| Describing calls | One call for each kind of thing: `body`, `human`, `bird`, `land`, `trees`, `building`, `room`, `vehicle`, `boat`, `thing` and more. The program says measures, proportions, poses, places and colors, and the kit works out the form, the coat, the folds and the bark. No call returns a finished subject. | It knows how long a heron's legs are. It is bad at placing vertices. |
+| Only the pages it needs | The model picks the reference pages for what is in its scene. | It reads a few thousand words and not everything. |
+| A reference book | Hundreds of lines for things people often ask for, each written in the same calls, run and looked at. A build looks up what is nearest in build to its subject and changes it. | A walrus can start from a seal. |
+| "What must be so" | The program says in short sentences what the picture has to show, such as "cup on table" or "girl holds kite". Each is checked, put right where that is possible, and reported where it isn't. | Things touch, hold and face each other. |
+| Anything by hand | Rounded and cut solids, cloth, limbs, plants and three.js itself are all still there. | For what no call describes. |
+
 ### It gets the first version right
 
 | Feature | What it does | Why it helps a smaller model |
 |---|---|---|
-| A study first | The model lists the parts before it writes code. From a picture, it also marks where each part is and where a body's joints are; Armature draws that on the picture and has it checked. | Fewer forgotten parts, and limbs in the right place. |
-| The camera from the picture | Works out the camera's height, distance and lens from the reference. | A common failure for any model, solved by arithmetic. |
-| Several first versions | Three separate tries, five in a deep build. The best is built on. | The same small model's first try is sometimes good and sometimes poor. |
-| A modelling kit | Rounded and cut solids, smooth bodies, limbs, cloth, hair, plants, brick, planks, skies and lights, all as building blocks. No finished models. | It spends its effort on the shape, not on geometry code. |
-| Worked examples | A person, a jacket, a dog, a lion, a robin, a street, a car, a river bank and more. The model gets only the pages for its subject. | A method to copy, without filling its memory. |
+| A plan first | What the subject is known by, its real measures, what happens, and which line of the reference book it starts from. | Fewer forgotten parts, better proportions. |
+| Slips put right | A name used too early, a missing quote or a call by another name is mended before it costs a turn. | Its commonest failures cost nothing. |
+| Several first versions | A model that can't tell a better picture from a worse one writes more of them, and the one with the least wrong is kept. | Its first try is sometimes good and sometimes poor. |
+| The camera from the picture | With a reference picture, works out the camera's height, distance and lens. | A common failure for any model, solved by arithmetic. |
 
 ### It improves the scene in small steps
 
 | Feature | What it does | Why it helps a smaller model |
 |---|---|---|
-| One part at a time | Finds what is most wrong in the picture and rebuilds only that. | Small models lose track when they rewrite everything. |
-| Two votes, blind | The new picture is put beside the old one, twice, with the order swapped. It stays only if it wins both times. | Keeps most bad changes out. |
-| Short conversations | Each step is a conversation of its own, with only what it needs. | About a fifth of the tokens of one long conversation. |
-| Repairs without the model | Closes small gaps, lifts what has sunk, separates surfaces that flicker, sets brightness and color from the reference. | None of it costs a turn. |
-| Deep build | A switch for more first versions and more than twice the rounds, at about twice the tokens. It shows the cost before it starts. | For when a scene is worth more. |
+| What is where, in words | How large each thing is in the picture, what hides it, what is cut off, which hand is empty. | It can act on a number where its eyes fail. |
+| As many looks as its eyes are worth | A model that sees well looks again, names what is wrong and mends a few lines. A version stays only if it is judged better. | No money is spent on opinions that are guesses. |
+| Repairs without the model | Closes small gaps, lifts what has sunk, separates what stands in each other, sets brightness and color. | None of it costs a turn. |
+| Deep build | A switch for more first versions and more looks. It shows the cost before it starts. | For when a scene is worth more. |
+
+### It moves, and it can be changed
+
+| Feature | What it does |
+|---|---|
+| Movement in a word | Animals walk, trot and gallop, birds fly, people walk, wave and work, cars drive round bends, boats rock, trains run on their line, clocks and mills turn. Whoever sits in something goes along, and so does the camera. |
+| Movement that is checked | Every motion is tried at many moments: nothing jumps or passes through anything, and a loop ends where it began. A model with eyes is shown six moments of it in their order. |
+| Changes in words | "Make it winter", "show it from the side", "add her calf". The model is told what is where in the picture, changes a few lines, and everything else stays as it was. |
+| Every version kept | Go back to any of them and go on from there. |
 
 ### It holds the result to account
 
@@ -93,7 +110,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Claims | What the model says it built ("the lamp turns", "the door opens") is tested on the running scene. |
 | Solvers | Works out positions, camera framing, brightness and free values from what the model says it wants. |
 | Facts first | For real things, asks you the few questions that matter, reads sources, and turns agreed facts into checks. |
-| Repeatable | The same program and seed give the same scene. Every version is kept, and you can go back to any of them. |
+| Repeatable | The same program and seed give the same scene. |
 
 ### It fits how you work
 
@@ -117,6 +134,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Probe a model and write its tier profile | `node bin/armature.ts doctor --model openai:<model>@http://127.0.0.1:11434/v1` |
 | Build one brief with the built-in driver | `node bin/armature.ts run --model <model> --brief "a desk lamp" --export` (`--reference picture.png` to match a picture) |
 | The same as a **deep build** | add `--deep`: five first versions instead of three, each better one kept, and more than twice the rounds, for about 2.1x the tokens and 1.7x the time. Off unless asked for; in the app a switch beside the mode menu, over MCP and HTTP `arm_build` with `deep: true` |
+| Change a scene that stands, in words | `node bin/armature.ts run --model <model> --session <id> --change "make it winter"` |
 | Export a session | `node bin/armature.ts export --session <id>` |
 | Keep or send a whole scene, with its versions, as one Armature file | `node bin/armature.ts export --session <id> --whole <file.armature>`; in the app, Export |
 | Bring in an Armature file, or a scene's folder | `node bin/armature.ts import <file or folder>`; in the app, Import beside the scenes, or drop it on the window |

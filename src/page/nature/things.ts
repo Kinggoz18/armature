@@ -10,7 +10,7 @@ export const solids = (o: THREE.Object3D): THREE.Mesh[] => { const all: THREE.Me
 export const reachOf = (list: THREE.Object3D[]): THREE.Box3 => { const b = new THREE.Box3(); for (const o of list) for (const m of solids(o)) b.expandByObject(m); return b; };
 /** Where one thing stands: what of it is lowest, all round, how high that is, and which thing it belongs to. */
 export interface Foot { of: THREE.Object3D; box: THREE.Box3; tall: number }
-function footOf(o: THREE.Object3D): Foot | null {
+export function footOf(o: THREE.Object3D): Foot | null {
   const l = solids(o), p = new THREE.Vector3(), whole = new THREE.Box3(); for (const m of l) whole.expandByObject(m); if (whole.isEmpty()) return null; const low = whole.min.y, tall = whole.max.y - low, over = low + 0.03 + 0.04 * Math.min(tall, 9), box = new THREE.Box3();
   for (const m of l) { if (new THREE.Box3().setFromObject(m).min.y > over) continue; const P = m.geometry.getAttribute('position'), step = Math.max(1, Math.floor(P.count / 40_000)); for (let i = 0; i < P.count; i += step) { p.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); if (p.y <= over) box.expandByPoint(p); } } if (box.isEmpty()) return null; box.min.y = low; return { of: wholeOf(o) ?? o, box, tall };
 }

@@ -34,4 +34,7 @@ export function lay(renderer: THREE.WebGLRenderer, scene: THREE.Scene): void {
   scene.traverse(o => { const l = (o as THREE.Mesh).material; for (const m of Array.isArray(l) ? l : l ? [l] : []) { if (had.has(m)) continue; had.add(m); const k = m as THREE.MeshStandardMaterial & THREE.MeshLambertMaterial & THREE.MeshPhongMaterial & THREE.MeshToonMaterial; if (!k.isMeshStandardMaterial && !k.isMeshLambertMaterial && !k.isMeshPhongMaterial && !k.isMeshToonMaterial) continue; const u = of.get(m).uniforms; if (u && u.armOpen !== OPEN.map) { u.armOpen = OPEN.map; u.armOpenPx = OPEN.px; } } });
 }
 /** A look from somewhere else in the middle of a look (a mirror, water): the map is of what the camera sees, and does not hold there. */
-export function apart<T>(draw: () => T): T { const was = OPEN.px.value.z; OPEN.px.value.z = 0; try { return draw(); } finally { OPEN.px.value.z = was; } }
+export function apart<T>(draw: () => T): T { const was = OPEN.px.value.z; OPEN.px.value.z = 0; within++; try { return draw(); } finally { within--; OPEN.px.value.z = was; } }
+let within = 0;
+/** Whether such a look is being taken just now. A mirror seen in a mirror shows what it showed last: twelve of them, each drawing the scene with the other eleven in it, drew it more than a hundred times. */
+export const inMirror = (): boolean => within > 0;

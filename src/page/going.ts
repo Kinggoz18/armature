@@ -4,6 +4,7 @@
 // round for ever comes back to where it began: a wheel has made whole turns by then.
 import * as THREE from 'three';
 import { mended } from './mend.ts';
+import { crankAt, type Crank } from './things/moving.ts';
 import { askedWay, kindOf, newAt, TAU, wayOf, wrap, type MoveSpec, type Way } from './wings/going.ts';
 
 const rad = THREE.MathUtils.degToRad, clamp = THREE.MathUtils.clamp, Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3(1, 0, 0);
@@ -28,10 +29,13 @@ export function vehicleGoes(where: string, spec: Spec, c: Craft): Goes {
   // The wheels: how thick each is and where along the thing it stands; those of the first axle steer, unless they run on rails or sit in a fork.
   const wheels = Object.entries(c.moves).filter(([k]) => /^wheel/.test(k)).map(([k, g]) => { const w = g.getWorldPosition(new THREE.Vector3()), p = w.clone().applyMatrix4(inv); return { g, x: Math.abs(p.x), z: p.z, r: Math.max(0.02, w.y - foot), pair: /-(left|right)$/.test(k), rest: g.quaternion.clone() }; }), zs = wheels.map(w => w.z), front = Math.max(...zs), back = Math.min(...zs), base = wheels.length ? front - back : 0, cranks = c.moves.cranks, cranked = cranks?.quaternion.clone(), S = new THREE.Quaternion(), R = new THREE.Quaternion();
   const steers = (w: { z: number; pair: boolean }) => !c.rails && w.pair && base > 0.5 && w.z > front - 0.12 * base, feet: [number, number] = wheels.length > 1 && base > 0.2 ? [front, back] : [0.3 * c.long, -0.3 * c.long];
+  // The rods of an engine go round on the pins of its wheels, and what slides in its cylinders goes to and fro with them.
+  const turned = new THREE.Quaternion().setFromRotationMatrix(c.rest), V = new THREE.Vector3(), rods = Object.values(c.moves).filter(g => g.userData.armatureCrank).map(g => { const k = g.userData.armatureCrank as Crank; return { g, k, r: wheels.reduce((a, w) => (Math.abs(w.r - k.of) < Math.abs(a - k.of) ? w.r : a), Infinity), p: g.position.clone(), q: g.quaternion.clone() }; });
   return { kind: 'drive', seconds, loop: way.closed, way, feet, half: wheels.length ? Math.max(...wheels.map(w => w.x)) : 0, root(t, p, q) { way.at(share(way, t, seconds), here); p.copy(here.p); q.setFromAxisAngle(Y, here.yaw); },
     parts(t) {
       const u = share(way, t, seconds); way.at(u, here); const bend = Math.atan(base * here.turn);
       for (const w of wheels) { w.g.quaternion.copy(w.rest).multiply(R.setFromAxisAngle(X, TAU * turnsIn(way.length / (TAU * w.r), way.closed) * u)); if (steers(w)) w.g.quaternion.premultiply(S.setFromAxisAngle(Y, clamp(bend, -0.62, 0.62))); }
+      for (const d of rods) { const at = crankAt(d.k, TAU * turnsIn(way.length / (TAU * (Number.isFinite(d.r) ? d.r : d.k.of)), way.closed) * u); d.g.position.copy(d.p).add(V.set(0, at.y, at.z).applyQuaternion(turned)); d.g.quaternion.copy(d.q).multiply(R.setFromAxisAngle(X, at.turn)); }
       // Pedals that turn under feet that rest on them would be worse than ones that stand still.
       if (cranks && cranked && !c.ridden?.()) cranks.quaternion.copy(cranked).multiply(R.setFromAxisAngle(X, TAU * turnsIn(way.length / (TAU * (wheels[0]?.r ?? 0.3)) / 2.6, way.closed) * u));
     } };
@@ -74,6 +78,8 @@ function thinnest(g: THREE.Group, rest: THREE.Matrix4): THREE.Vector3 {
 export type Turning = number | { rpm?: number; swing?: number; open?: number; by?: [number, number, number]; every?: number };
 /** Sets going the parts that are named. `axes`: about what each turns, in the thing's own frame; towards the viewer where nobody says. */
 export function partsGo(where: string, asked: Record<string, unknown>, moves: Record<string, THREE.Group>, axes: ReadonlyMap<string, THREE.Vector3> | undefined, rest: THREE.Matrix4): { seconds: number; objects: THREE.Object3D[]; at(t: number): void } | null {
+  // The hands of a clock go together: the long one as it is said, the short one a twelfth of it, the thin one sixty times as fast.
+  { const v = asked.hands ?? asked.hand, long = Object.keys(moves).find(k => /minute/.test(k)); if (typeof v === 'number' && long) { const { hands: _a, hand: _b, ...rest0 } = asked; void _a; void _b; asked = { ...Object.fromEntries(Object.keys(moves).filter(k => /hour|minute|second/.test(k)).map(k => [k, /hour/.test(k) ? v / 12 : /minute/.test(k) ? v : Math.min(60, v * 60)])), ...rest0 }; } }
   const list: { g: THREE.Group; q: THREE.Quaternion; p: THREE.Vector3; axis: THREE.Vector3; o: { rpm?: number; swing?: number; open?: number; by?: THREE.Vector3; every: number } }[] = [], turn = new THREE.Quaternion().setFromRotationMatrix(rest), names = Object.keys(moves);
   for (const [name, a] of Object.entries(asked)) {
     const key = names.find(n => n === name) ?? names.find(n => n.replace(/[-_ ]?\d+$/, '') === name) ?? names.find(n => n.includes(name) || name.includes(n)), g = key ? moves[key] : undefined; if (!g) { mended(`${where} move: no part "${name.slice(0, 30)}" of it turns by itself (${names.length ? `there are ${names.slice(0, 12).join(', ')}` : 'none does'})`); continue; }

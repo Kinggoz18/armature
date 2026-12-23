@@ -1,7 +1,7 @@
 // A looking-glass that shows the room it hangs in: the scene is drawn once more as the camera's twin behind the glass sees it, just before the
 // glass itself is drawn (as water.ts does for a lake). It works the same in every picture and in an exported scene, since all draw through the mesh.
 import * as THREE from 'three';
-import { apart } from '../openness.ts';
+import { apart, inMirror } from '../openness.ts';
 
 /** `at` is a point of the glass, `n` the way it faces. The glass gets a material of its own. */
 export function mirror(mesh: THREE.Mesh, at: THREE.Vector3, n: THREE.Vector3, size = 640): void {
@@ -14,7 +14,7 @@ export function mirror(mesh: THREE.Mesh, at: THREE.Vector3, n: THREE.Vector3, si
   mat.customProgramCacheKey = () => 'armature-glass'; mat.userData = { ...mat.userData, placeMirror: false };
   const over = (v: THREE.Vector3, point: boolean): THREE.Vector3 => v.addScaledVector(n, -2 * (point ? v.clone().sub(at).dot(n) : v.dot(n)));
   mesh.onBeforeRender = (renderer, scene, camera) => {
-    const c = camera as THREE.PerspectiveCamera; if (busy || !c.isPerspectiveCamera || (c.parent as THREE.Object3D | null)?.type === 'CubeCamera' || scene.overrideMaterial || mesh.material !== mat) return; pos.setFromMatrixPosition(c.matrixWorld); if (pos.clone().sub(at).dot(n) <= 0.01) return;
+    const c = camera as THREE.PerspectiveCamera; if (busy || inMirror() || !c.isPerspectiveCamera || (c.parent as THREE.Object3D | null)?.type === 'CubeCamera' || scene.overrideMaterial || mesh.material !== mat) return; pos.setFromMatrixPosition(c.matrixWorld); if (pos.clone().sub(at).dot(n) <= 0.01) return;
     // The twin stands as far behind the glass as the camera before it, and its picture is the camera's seen from behind.
     turn.extractRotation(c.matrixWorld); ahead.set(0, 0, -1).applyMatrix4(turn); up.set(0, 1, 0).applyMatrix4(turn); over(pos, true); over(ahead, false); over(up, false); eye.position.copy(pos); eye.up.copy(up); eye.lookAt(ahead.add(pos)); eye.near = c.near; eye.far = c.far; eye.updateMatrixWorld(true); eye.projectionMatrix.copy(c.projectionMatrix); toPicture.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
     // Nothing behind the glass is seen in it: the near plane is laid along it (Lengyel's oblique clipping).

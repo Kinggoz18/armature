@@ -10,6 +10,12 @@ export function mended(text: string): void {
   const kind = text.replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#').slice(0, 90), n = said.get(kind) ?? 0; said.set(kind, n + 1);
   if (!n && said.size <= MOST) tell?.(text);
 }
+/** Does something a second time: what it puts right has been said. */
+export function quiet<T>(f: () => T): T { const was = tell, had = said; tell = null; said = new Map(); try { return f(); } finally { tell = was; said = had; } }
+/** Does what may go wrong: what it puts right is only told when it has come to an end. */
+export function trying<T>(f: () => T): T {
+  const was = tell, had = new Map(said), notes: string[] = []; tell = t => { notes.push(t); }; try { const x = f(); tell = was; for (const n of notes) was?.(n); return x; } catch (e) { tell = was; said = had; throw e; }
+}
 /** How often each was put right, for those said once that happened more often. */
 export const mendedAgain = (): { kind: string; times: number }[] => [...said].filter(([, n]) => n > 1).map(([kind, times]) => ({ kind, times }));
 
