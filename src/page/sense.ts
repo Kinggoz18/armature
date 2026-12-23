@@ -2,7 +2,7 @@
 // the patched closest-point search; visibility uses the object-ID pass.
 import * as THREE from 'three';
 import { provenance } from './geo/check.ts';
-import { HORIZON, LAID, WATER, SCATTER } from './marks.ts';
+import { HORIZON, LAID, WATER, SCATTER, SOFT, wholeOf } from './marks.ts';
 import { MeshBVH, ExtendedTriangle, StaticGeometryGenerator } from 'three-mesh-bvh';
 import type { Passes } from './passes.ts';
 import type { Arm, OrbitRange } from './arm.ts';
@@ -374,12 +374,14 @@ const stampOf = (b: Body): string => `${b.geometry.uuid}.${(b.geometry.getAttrib
 export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): { contacts: PairFact[]; penetrations: PairFact[] } {
   const sections = arm?.sections ?? [], part = new Map<Body, string>(); if (sections.length) for (const b of all) if (b.instance < 0) { const n = sections.find(s => b.id === s || b.id.startsWith(`${s}-`)); if (n) part.set(b, n); }
   const known = arm ? memory(arm).pairs : null, stamps = new Map<Body, string>(), stamp = (b: Body) => stamps.get(b) ?? stamps.set(b, `${b.id}@${stampOf(b)}`).get(b)!; if (known && known.size > 60_000) known.clear();
-  const contacts: PairFact[] = [], penetrations: PairFact[] = [];
+  const contacts: PairFact[] = [], penetrations: PairFact[] = [], wholes = new Map<Body, THREE.Object3D | null>(), whole = (b: Body) => { let w = wholes.get(b); if (w === undefined) wholes.set(b, w = wholeOf(b.mesh)); return w; };
   const live = all.filter(b => b.finite), members = new Map<string, number>(); for (const b of live) members.set(b.assembly, (members.get(b.assembly) ?? 0) + 1);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
     if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue;
+    // Hair gives way to what it touches, and every hair of one coat was tried against every hair of another for a minute and more: the skin under it is measured.
+    if (SOFT.has(a.mesh) || SOFT.has(b.mesh)) continue; const w0 = whole(a); if (w0 && w0 === whole(b)) continue;
     // Copies in a crowd (grass, leaves, gravel as one InstancedMesh) are not judged against each other.
     if (a.mesh === b.mesh && a.instance >= 0 && (a.mesh as THREE.InstancedMesh).count > CROWD) continue;
     const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`, one = a.assembly === b.assembly || (part.has(a) && part.get(a) === part.get(b)), key = known ? `${stamp(a)}|${stamp(b)}|${one ? (a.assembly !== b.assembly || members.get(a.assembly)! > MANY ? 2 : 1) : 0}` : '';

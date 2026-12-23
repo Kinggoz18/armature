@@ -28,7 +28,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { HORIZON, WATER, SCATTER, SOFT } from './marks.ts';
+import { HORIZON, WATER, SCATTER, LIVES, SOFT, WHOLE } from './marks.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
@@ -505,7 +505,7 @@ export class Kit {
         const u = move.closed ? (((t / move.seconds) % 1) + 1) % 1 : Math.max(0, Math.min(1, t / move.seconds)); move.path.getPointAt(u, P); move.path.getTangentAt(u, W); const h = height ? height(P.x, P.z) : at[1]; group.position.set(P.x, Number.isFinite(h) ? h : at[1], P.z); group.rotation.set(0, Math.atan2(W.x, W.z), 0);
       }, { duration: move.seconds, loop: move.closed ? 'repeat' : 'once', objects: [group] });
     }
-    Object.assign(group.userData, { armatureDescribed: 'subject', armatureFacing: made.facing }); return Object.assign(group, { places });
+    WHOLE.add(group); if (!bare) LIVES.add(group); Object.assign(group.userData, { armatureDescribed: 'subject', armatureFacing: made.facing }); return Object.assign(group, { places });
   };
   /** What is under a place, for whatever is put down to stand: the top of the thing named, or of anything that is there within a man's reach of the height it was given. */
   private underneath(on: unknown, y: number, tall: number): (x: number, z: number) => number | null {

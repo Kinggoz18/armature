@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { batchStatic, unbatch } from './batch.ts';
 import { MeshBVH } from 'three-mesh-bvh';
-import { SOFT } from './marks.ts';
+import { SOFT, wholeOf } from './marks.ts';
 import type { Arm, OrbitRange } from './arm.ts';
 import { PROFILES } from './arm.ts';
 import type { Passes } from './passes.ts';
@@ -177,7 +177,8 @@ export function sampleCameras(camera: THREE.Camera, orbit?: OrbitRange): THREE.C
 export interface Conflict { a: string; b: string; area: number; gap: number; step: number; normal: THREE.Vector3 }
 /** Faces that lie in one plane, or so near it that a camera cannot tell which is in front: which two, how near, and which way they face. */
 export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: THREE.Camera[]; candidates: number; covered: number } {
-  const live = bodies.filter(b => b.finite && !b.backdrop);
+  // A hair has no face to share with anything, and a coat has a hundred thousand of them; what the kit made as one thing is not tried against itself.
+  const live = bodies.filter(b => b.finite && !b.backdrop && !SOFT.has(b.mesh)), wholes = new Map(live.map(b => [b, wholeOf(b.mesh)]));
   const cams = [...arm.cameras.values()].flatMap(e => sampleCameras(e.camera, e.orbit));
   // Widest gap any sampled camera could fail to resolve inside a box: 3 depth steps at its farthest point. Taken over the
   // whole scene first, then over the region two objects share: one distant hill used to make every pair of parts on a
@@ -190,7 +191,7 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
   const decalOk = (a: Body, b: Body) => [a, b].some(x => arm.decals.has(x.mesh) && (Array.isArray(x.mesh.material) ? x.mesh.material[0] : x.mesh.material).polygonOffset);
   const candidates: Candidate[] = [];
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
-    const a = live[i], b = live[j];
+    const a = live[i], b = live[j]; if (wholes.get(a) && wholes.get(a) === wholes.get(b)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
     const maxGap = Math.min(sceneGap, gapIn(region.intersect(b.box.clone().expandByScalar(sceneGap)))); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
     const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];

@@ -90,7 +90,9 @@ function hooves(b: Bones, t: number, cloven: boolean): Mass[] {
 /** Each foot on what is under it, the trunk tilted with the slope. A foot over an edge stays level with the others. */
 function footingOf(under: Under, b: Bones, pose: Pose, at: V3, facing: number, H: number): { base: number; posture: Posture } | null {
   const q = THREE.MathUtils.degToRad(facing), world = (x: number, z: number): [number, number] => [at[0] + x * Math.cos(q) + z * Math.sin(q), at[2] - x * Math.sin(q) + z * Math.cos(q)], mid = under(...world(0, 0)), P = POSTURES[pose];
-  const hs = b.legs.map(l => (l.free ? null : under(...world(l.foot.x, l.foot.z)))), known = hs.filter((h): h is number => h !== null); if (!known.length) return mid === null ? null : { base: mid, posture: P };
+  // A sole rests on the highest thing under it: its middle, its sides and its toes are felt for.
+  const w2 = (b.build.legs.thick * H) / 2, sole = (x: number, z: number): number | null => { const f = [[0, 0.5], [-1.1, 0.4], [1.1, 0.4], [0, 1.9], [0, -0.6]].map(([dx, dz]) => under(...world(x + dx * w2, z + dz * w2))).filter((h): h is number => h !== null); return f.length ? Math.max(...f) : null; };
+  const hs = b.legs.map(l => (l.free ? null : sole(l.foot.x, l.foot.z))), known = hs.filter((h): h is number => h !== null); if (!known.length) return mid === null ? null : { base: mid, posture: P };
   const base = known.reduce((s, h) => s + h, 0) / known.length, off = (i: number) => { const h = hs[i]; return h === null || h === undefined ? 0 : Math.max(-0.16 * H, Math.min(0.16 * H, h - base)) / H; }; if (pose === 'lie' || pose === 'sit' || b.legs.length !== 4) return { base: pose === 'lie' || pose === 'sit' ? Math.max(...known) : base, posture: P };
   const front = (off(0) + off(1)) / 2, back = (off(2) + off(3)) / 2, slope = THREE.MathUtils.radToDeg(Math.atan2(front - back, 0.7 * b.build.trunk.length)), lift = (s: Posture['fore'][0], i: number) => ({ ...s, y: (s.y ?? 0) + off(i) }); return { base, posture: { ...P, pitch: (P.pitch ?? 0) + slope, hip: (P.hip ?? 1) + back * 0.9, fore: [lift(P.fore[0], 0), lift(P.fore[1], 1)], hind: [lift(P.hind[0], 2), lift(P.hind[1], 3)] } };
 }
