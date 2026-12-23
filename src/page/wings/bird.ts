@@ -3,7 +3,7 @@
 // kit knows how a wing folds, which way feathers run and how a foot closes on a branch. It knows no kind of bird.
 import * as THREE from 'three';
 import { asPoint } from '../mend.ts';
-import { clamp, deg, lerp, light, none, reader, smooth, v3, type RGB, type V3 } from './words.ts';
+import { clamp, deg, inShares, lerp, light, none, reader, smooth, v3, type RGB, type V3 } from './words.ts';
 import { stanceOf, postureOf, POSES, POSE_LIKE, HOLDS, ALOFT, type Hold, type Pose, type Shape, type Stance, type Stand } from './stance.ts';
 import { billOf, join, BILLS, BILL_LIKE, type Bill } from './bill.ts';
 import { eyesOf, skullOf, skullFlesh } from './face.ts';
@@ -35,7 +35,8 @@ export interface Ground { stand: Stand; under: Under; along: THREE.Vector3 | nul
 
 interface Read { look: unknown; length: number | null; height: number | null; pose: Pose; shape: Shape; bank: number; beat: number; bill: Bill; eyes: { size: number; side: number; color: string; ring?: string }; skull: { brow: number; crown: number }; tail: Tail; wing: Wing; feet: { kind: FeetKind; toes: number; color: string; claw: string; clothed: number }; plan: Plan; gloss: { on: Place[] | 'all'; shift: string | null; amount: number } | null; fluff: number; hackles: number; bare: Place[]; crest: Crest | null; comb: { height: number; points: number; color: string } | null; wattle: { length: number; color: string } | null }
 export function readBird(name: string, g: BirdSpec): Read {
-  const what = `bird "${name}"`, r = reader(what), S = (k: string, known: string[], alone?: Record<string, string>): Record<string, unknown> => r.part<Record<string, unknown>>(k, (g as Record<string, unknown>)[k], known, alone as never);
+  const what = `bird "${name}"`; g = inShares(what, g, g.head && typeof g.head === 'object' ? g.head.size : g.head, 0.1, g.length, l => l * 0.42, ['deep', 'wide', 'length', 'size', 'thick', 'breadth', 'toes']);
+  const r = reader(what), S = (k: string, known: string[], alone?: Record<string, string>): Record<string, unknown> => r.part<Record<string, unknown>>(k, (g as Record<string, unknown>)[k], known, alone as never);
   const pose = r.word('pose', g.pose && typeof g.pose === 'object' ? (g.pose as { name?: string }).name : g.pose, POSES, g.on ? 'perched' : 'standing', POSE_LIKE), P = postureOf(pose), aloft = ALOFT.includes(pose), calm = pose === 'gliding';
   const bd = S('body', ['deep', 'wide', 'full', 'plump', 'upright']), nk = S('neck', ['length', 'thick', 'hold', 'hackles'], { number: 'length', string: 'hold' }), hd = S('head', ['size', 'wide', 'deep', 'flat', 'brow', 'crown', 'turn', 'nod', 'tilt', 'look'], { number: 'size', string: 'look' }), bl = S('bill', ['length', 'deep', 'wide', 'shape', 'color', 'tip', 'lower', 'cere', 'open'], { string: 'shape', number: 'length' }), ey = S('eyes', ['size', 'color', 'side', 'ring'], { string: 'color', number: 'size' }), lg = S('legs', ['length', 'thick', 'feet', 'toes', 'color', 'claws', 'feathered'], { number: 'length', string: 'color' }), tl = S('tail', ['length', 'shape', 'spread', 'hold', 'feathers'], { number: 'length', string: 'shape' }), wg = S('wings', ['hold', 'length', 'breadth', 'tip', 'beat'], { string: 'hold', number: 'length' });
   const plump = r.num('body.plump', bd.plump, 0.5, 1.8, 1), deep = r.num('body.deep', bd.deep, 0.2, 1.1, 0.56 * plump), wide = r.num('body.wide', bd.wide, 0.15, 1.1, 0.52 * plump), nl = r.num('neck.length', nk.length, 0, 4, 0.12), size = r.num('head.size', hd.size, 0.06, 1, 0.4), hw = r.num('head.wide', hd.wide, 0.35, 1.5, 0.86), hdp = r.num('head.deep', hd.deep, 0.35, 1.5, 0.86), flat = r.num('head.flat', hd.flat, 0, 1, 0);
