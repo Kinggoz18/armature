@@ -17,7 +17,7 @@ let n = 0;
 async function inPage(body: string, seed = 1): Promise<{ out: Out; error?: string; said: string[] }> {
   const url = `/programs/things-${++n}.js`; h.server.put(url, `import * as THREE from 'three';
 export default async function (arm) {
-  const { thing, vehicle, boat, body, look } = arm.sdk, out = {}, box = o => { o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o, true); return { min: b.min.toArray(), max: b.max.toArray(), size: b.getSize(new THREE.Vector3()).toArray() }; };
+  const { thing, vehicle, boat, aircraft, body, look } = arm.sdk, out = {}, box = o => { o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o, true); return { min: b.min.toArray(), max: b.max.toArray(), size: b.getSize(new THREE.Vector3()).toArray() }; };
   const count = o => { let k = 0; o.traverse(m => { if (m.isMesh) k += m.geometry.index ? m.geometry.index.count / 3 : m.geometry.attributes.position.count / 3; }); return k; };
   const sum = o => { let s = 0; o.traverse(m => { if (m.isMesh) for (const x of m.geometry.attributes.position.array) s = (s * 31 + Math.round(x * 1e5)) % 1e9; }); return s; };
   const sound = o => { let bad = 0; o.traverse(m => { if (m.isMesh) for (const k of ['position', 'normal', 'skin']) for (const x of m.geometry.attributes[k]?.array ?? []) if (!Number.isFinite(x)) bad++; }); return bad; };
@@ -29,9 +29,9 @@ export default async function (arm) {
 }
 const near = (a: number, b: number, tol: number, what: string) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not within ${tol} of ${b}`);
 
-test('with a name and nothing else, a thing, a vehicle and a boat are each built whole and stand on the ground', async () => {
-  const { out, error } = await inPage(`for (const [k, f] of Object.entries({ thing, vehicle, boat })) { const o = f(k); out[k] = { ...box(o), tris: count(o), bad: sound(o) }; }`);
-  assert.equal(error, undefined); for (const k of ['thing', 'vehicle', 'boat']) { near(out[k].min[1], 0, 0.004, `${k} stands on the ground`); assert.equal(out[k].bad, 0, `${k} has a number that is none`); assert.ok(out[k].tris > 500 && out[k].tris < 260000, `${k}: ${out[k].tris} triangles`); }
+test('with a name and nothing else, a thing, a vehicle, a boat and an aircraft are each built whole and stand on the ground', async () => {
+  const { out, error } = await inPage(`for (const [k, f] of Object.entries({ thing, vehicle, boat, aircraft })) { const o = f(k); out[k] = { ...box(o), tris: count(o), bad: sound(o) }; }`);
+  assert.equal(error, undefined); for (const k of ['thing', 'vehicle', 'boat', 'aircraft']) { near(out[k].min[1], 0, 0.004, `${k} stands on the ground`); assert.equal(out[k].bad, 0, `${k} has a number that is none`); assert.ok(out[k].tris > 500 && out[k].tris < 260000, `${k}: ${out[k].tris} triangles`); }
   near(out.vehicle.size[2], 4.2, 0.35, 'the length of a vehicle that was given none');
 });
 
@@ -45,6 +45,14 @@ const w = vehicle('side', { length: 5, width: 1.9, height: 2.2, facing: 90, at: 
 test('a part is set where it is said to be: on the face, at its shares, turned to the surface, as many times as asked', async () => {
   const { out, error } = await inPage(`const t = thing('set', { parts: [{ part: 'case', id: 'box', size: [0.4, 0.3, 0.2] }, { part: 'knob', id: 'a', on: 'box front', at: [0.5, -0.5], size: 0.03 }, { part: 'knob', id: 'b', on: 'box right', at: [0, 0], size: 0.03 }, { part: 'vessel', id: 'jar', at: [1, 0, 0], width: 0.2, height: 0.3, profile: [[1, 0], [1, 1]] }, { part: 'handle', id: 'ear', on: 'jar right', size: 0.12, style: 'ear' }, { part: 'leg', id: 'leg', on: 'jar bottom', at: 'corners' }] }); out.p = t.places;`);
   assert.equal(error, undefined); const p = out.p; const y0 = p.box[1] - 0.15; near(p.a[0], 0.1, 0.004, 'a quarter of the width to the right'); near(p.a[1] - y0, 0.075, 0.004, 'a quarter of the height up'); near(p.a[2], 0.1, 0.004, 'on the front'); near(p.b[0], 0.2, 0.004, 'on the right side'); near(p.ear[0], 1.1, 0.012, 'on the jar, not beside it'); assert.ok(['leg', 'leg-2', 'leg-3', 'leg-4'].every(k => p[k]), 'four legs at the corners');
+});
+
+test('a teapot written in metres is a teapot: its outline is read as shares, spout, handle and lid are fitted to it, on opposite sides, and it is seen from the side', async () => {
+  const { out, error } = await inPage(`const t = thing('pot', { facing: 0, material: 'blue enamel', parts: [{ part: 'vessel', id: 'body', width: 0.35, height: 0.18, profile: [[0.14, 0], [0.17, 0.08], [0.175, 0.12], [0.14, 0.15], [0.13, 0.18]] }, { part: 'spout', on: 'body front', size: 0.028, path: [[0, 0, 0], [0.1, 0.01, 0]] }, { part: 'handle', on: 'body front', size: 0.028 }, { part: 'lid', on: 'body top', size: 0.05 }] }); out.box = box(t); out.p = t.places; out.said = arm.notes.filter(n => /put right/.test(n)).join(' | ');
+const u = thing('cup', { parts: [{ part: 'vessel', id: 'cup', width: 90, height: 100 }, { part: 'handle', on: 'cup', size: 0.004 }] }); out.cup = box(u);`);
+  assert.equal(error, undefined); const { spout, handle, body, lid } = out.p, [w, high, deep] = out.box.size; assert.ok(high > 0.2 && high < 0.36, `it is as high as it was said to be, and its lid: ${high}`); assert.ok(w > 0.35 * 1.25 && w < 0.35 * 2.2 && w > deep * 1.2, `spout and handle stand out on either side of it, across the view: ${w} by ${deep}`);
+  assert.ok((spout[0] - body[0]) * (handle[0] - body[0]) + (spout[2] - body[2]) * (handle[2] - body[2]) < -0.01, 'they are on opposite sides'); assert.ok(Math.abs(spout[0] - body[0]) > 2 * Math.abs(spout[2] - body[2]), 'the spout does not point at the viewer'); assert.ok(Math.abs(lid[1] - 0.18) < 0.02, 'the lid lies on the mouth'); for (const w0 of ['in shares', 'fitted to body', 'from the side']) assert.ok(out.said.includes(w0), `${w0} is said: ${out.said}`);
+  near(out.cup.size[1], 0.1, 0.01, 'a cup of 100 is one of 100 millimetres'); assert.ok(out.cup.size[0] > 0.09 * 1.2, 'and its handle can be held');
 });
 
 test('odd arguments are put right and said, and nothing throws where the meaning is plain', async () => {

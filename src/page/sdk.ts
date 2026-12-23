@@ -25,9 +25,9 @@ import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown } from './nature/index.ts';
 import { makePlaces, type Places } from './places/index.ts';
-import { boat, thing, vehicle, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
 import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, type BirdSpec } from './wings/index.ts';
 import { human, type HumanSpec } from './people/index.ts';
+import { aircraft, boat, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -494,7 +494,7 @@ export class Kit {
    * assembly, with the places on it that other things can be put. */
   body = (id: string, spec: BeastSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
     // What has wheels or a hull is no animal, whatever the call was: a small model that read of a vehicle's body made a milk float with fur.
-    const has = (...k: string[]) => spec && typeof spec === 'object' && k.some(x => x in spec); if (has('wheels', 'axles', 'bumper', 'grille', 'boiler', 'chassis')) { mended(`body() makes animals; "${id}" has wheels, so vehicle() makes it`); return this.vehicle(id, spec as VehicleSpec); } if (has('beam', 'hull', 'sheer')) { mended(`body() makes animals; "${id}" has a hull, so boat() makes it`); return this.boat(id, spec as BoatSpec); }
+    const has = (...k: string[]) => spec && typeof spec === 'object' && k.some(x => x in spec); if (has('wheels', 'axles', 'bumper', 'grille', 'boiler', 'chassis')) { mended(`body() makes animals; "${id}" has wheels, so vehicle() makes it`); return this.vehicle(id, spec as VehicleSpec); } if (has('beam', 'hull', 'sheer')) { mended(`body() makes animals; "${id}" has a hull, so boat() makes it`); return this.boat(id, spec as BoatSpec); } if (has('parts')) { mended(`body() makes animals; "${id}" is put together from parts, so thing() makes it`); return this.thing(id, spec as ThingSpec); }
     const made = beast(String(id), spec && typeof spec === 'object' ? spec : {}, { form: (m, o) => this.geo.form(m, o), strands: (l, o) => this.geo.strands(l, o), seed: this.arm.seed }, this.underneath(spec?.on, (asPoint(spec?.at) ?? [0, 0, 0])[1], typeof spec?.height === 'number' ? spec.height : 1)), at: [number, number, number] = [made.at[0], made.base, made.at[2]], turn = new THREE.Matrix4().makeRotationY(deg(made.facing)).setPosition(at[0], at[1], at[2] ?? 0), bare = spec?.material instanceof THREE.Material ? spec.material : null;
     // A short coat has no hairs to see, only the sheen they give a skin.
     const sleek = (): THREE.Material => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.7, sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0) }); return m; };
@@ -573,6 +573,8 @@ export class Kit {
   vehicle = (id: string, spec: VehicleSpec = {}) => this.standing(id, vehicle(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }));
   /** Whatever floats, from its hull, its houses and its rig (things/boat.ts): afloat where there is water, on chocks where there is none. */
   boat = (id: string, spec: BoatSpec = {}) => { let water = spec?.afloat === true; this.arm.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && m.userData?.armatureSurface?.kind === 'water') water = true; }); return this.standing(id, boat(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }, water), water); };
+  /** Whatever flies on wings (things/aircraft.ts): on its wheels or floats, or with `flying`, so many metres up. */
+  aircraft = (id: string, spec: AircraftSpec = {}) => { const made = this.standing(id, aircraft(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), !!spec?.flying); if (spec?.flying) this.arm.allow.floating(made, 'it flies'); return made; };
   /** What a maker hands over, as ordinary parts of one assembly; what turns by itself is a group about its own pivot, in `moves`. */
   private standing(id: string, b: Built, afloat = false): THREE.Group & { places: Record<string, [number, number, number]>; moves: Record<string, THREE.Group> } {
     // Its height given as where its middle is, as part() has it, left everything hanging in the air: it stands, unless something is there to hold it up.
