@@ -511,6 +511,12 @@ export class Kit {
       mended(`${what.name}: "${m.said.slice(0, 70)}": it is on the ${part} of ${who.name} now${human && limb ? `, who holds ${part.startsWith('finger') ? 'a finger' : 'the hand'} out for it` : ''}${near}`);
     }
   }
+  /** Who is said to rise, leap, soar or fly, and was put at a height, is in the air and stays there: "a phoenix rising from glowing ashes" was set down in them. */
+  private airborne(): void {
+    const UP = /\b(?:ris(?:e|es|ing)|soar\w*|tak(?:es|ing) (?:off|flight|wing)|leap\w*|jump\w*|spring(?:s|ing)|pounc\w*|lift(?:s|ing)? off|float\w*|hover\w*|levitat\w*|ascend\w*|swoop\w*|div(?:es|ing)|fl(?:y|ies|ying)|flutter\w*|mid-?air|airborne|in the air|somersault\w*|bounc\w*)\b/i, done = new Set<THREE.Object3D>();
+    for (const said of this.said) for (const q of saidOf(said, w => this.alive(w))) { const o = q.who, had = o && this.askedAs.get(o); if (!o || !had || done.has(o) || !UP.test(q.rest) || o.userData.armatureWay || o.userData.armatureHeldBy || o.userData.armatureOn || /\b(?:from|out of) (?:an? |the |his |her |their )?(?:chair|seat|bed|table|sofa|bench|desk|sleep)\b/i.test(q.rest)) continue; done.add(o); const y = asPoint(had.spec.at)?.[1] ?? 0; if (!(y > 0.02)) continue;
+      for (const x of this.along(o)) { x.userData.armatureStays = true; this.arm.allow.floating(x, 'it is in the air'); } delete o.userData.armatureSetDown; }
+  }
   /** Steam that is said to come out of a kettle, smoke from a chimney, flames from a dragon's mouth begin where that is open, whatever point was given for them: a pot that was made smaller has its spout elsewhere. */
   private airFrom(): void {
     if (!this.said.length) return; const airs = this.arm.scene.children.filter(o => o.userData.armatureAir && Array.isArray(o.userData.armatureAt) && !o.userData.armatureFromSaid && (o as THREE.Mesh).isMesh); if (!airs.length) return;
@@ -544,7 +550,7 @@ export class Kit {
   private readonly burning = new Set<THREE.Object3D>();
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
-    if (this.said.length) { this.asTold(); this.facesSeen(); } this.byLine(); this.onSomebody();
+    if (this.said.length) { this.asTold(); this.facesSeen(); } this.byLine(); this.onSomebody(); this.airborne();
     this.takeOff(); this.lieDown(); this.outOf();
     for (const m of this.toBeSo) if (!['holds', 'at', 'faces'].includes(m.how)) m.a = this.meantBy(m.a, m.b);
     // An animal that was to hold something, said in the picture's sentences only: it is given it, if it is small enough to be held.
