@@ -23,13 +23,19 @@ export const FRAMINGS: Record<Framing, { pref: { az: Span; el: Span }; hard: { a
   // Seen from above, the subject's front faces the bottom of the frame unless something is in the way.
   top: { pref: { az: [0, 0], el: [80, 88] }, hard: { az: [-180, 180], el: [65, 89] }, mirror: false },
 };
+/** The angles from which somebody standing before it sees a thing that is larger than they are: from the height of their eyes, or from a little higher before something wide, so that the ground it stands on is seen too. What stands on a rise says how far below its foot the land is. */
+function standing(base: (typeof FRAMINGS)[Framing], spec: ShotSpec, objs: THREE.Object3D[], land: boolean): (typeof FRAMINGS)[Framing] {
+  const box = new THREE.Box3(); for (const m of meshesUnder(objs)) box.expandByObject(m); if (box.isEmpty()) return base;
+  const s = box.getSize(new THREE.Vector3()), d = Math.max(s.y / 2, Math.hypot(s.x, s.z) * 0.42) / (Math.tan(deg(fovFor(spec.lens) / 2)) * spec.fill) + Math.min(s.x, s.z) / 2, eye = 1.75 + 0.11 * Math.max(0, Math.max(s.x, s.y, s.z) - 7) - 0.8 * Math.max(...objs.map(o => o.userData.armatureSeen as number)), el = THREE.MathUtils.radToDeg(Math.asin(Math.max(-0.4, Math.min(0.4, (eye - s.y / 2) / d))));
+  return { ...base, pref: { az: base.pref.az, el: [el - 0.3, el + 0.8] }, hard: { az: base.hard.az, el: [el - 0.8, el + (land ? 20 : 5)] } };
+}
 /** In a described land the eye is at about the height of what it looks at: from above there is no sky, no wood and no distance in the picture. */
 const LEVEL: Partial<Record<Framing, { pref: Span; hard: Span }>> = { front: { pref: [2, 7], hard: [-2, 24] }, 'three-quarter': { pref: [3, 9], hard: [0, 28] }, side: { pref: [2, 7], hard: [-2, 24] }, back: { pref: [3, 9], hard: [-2, 26] } };
 /** The framing's angles, or the ones the program asked for in their place. */
 function framingOf(spec: ShotSpec, land = false, objs: THREE.Object3D[] = []): (typeof FRAMINGS)[Framing] {
-  // A building is looked at from where people stand, not from above it as a cup is: what is made says so itself (degrees above its middle).
-  const seen = objs.length && objs.every(o => Array.isArray(o.userData.armatureSeen)) ? objs[0].userData.armatureSeen as Span : null, g = FRAMINGS[spec.framing], l = land ? LEVEL[spec.framing] : undefined;
-  const f = l ? { ...g, pref: { ...g.pref, el: l.pref }, hard: { ...g.hard, el: l.hard } } : seen && spec.framing !== 'high' && spec.framing !== 'low' && spec.framing !== 'top' ? { ...g, pref: { az: g.pref.az, el: seen }, hard: { az: g.hard.az, el: [Math.min(g.hard.el[0], seen[0] - 6), Math.max(20, seen[1] + 10)] as Span } } : g, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
+  // A building is looked at from where people stand, not from above it as a cup is.
+  const g = FRAMINGS[spec.framing], l = land ? LEVEL[spec.framing] : undefined, stood = objs.length > 0 && objs.every(o => typeof o.userData.armatureSeen === 'number') && !['high', 'low', 'top'].includes(spec.framing);
+  const f = stood ? standing(g, spec, objs, land) : l ? { ...g, pref: { ...g.pref, el: l.pref }, hard: { ...g.hard, el: l.hard } } : g, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
   const near = (v: number | undefined, d: number, was: Span): Span => (v === undefined ? was : [v - d, v + d]);
   return { pref: { az: near(a.side, 1, f.pref.az), el: near(a.height, 1, f.pref.el) }, hard: { az: near(a.side, 6, f.hard.az), el: near(a.height, 4, f.hard.el) }, mirror: a.side === undefined && f.mirror };
 }

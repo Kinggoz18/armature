@@ -265,7 +265,7 @@ export class Kit {
   /** The geometry vocabulary: bevelled primitives, booleans, rounding, SDF blends, deformers, finishing. */
   get geo(): Geo { return (this.geoInstance ??= makeGeo(this.arm.seed, t => { if (this.arm.notes.filter(n => n.startsWith('geo.form:')).length < 4) this.arm.notes.push(t); })); }
   /** Whether the program reached for geo or sdf (read when the scene is frozen for export). */
-  get geoUsed(): boolean { return !!this.geoInstance; }
+  get geoUsed(): boolean { return !!this.geoInstance || !!this.placed; }
   /** Shapes for geo.sdf: sdf.sphere, sdf.union and the rest. */
   get sdf(): Geo['sdf'] { return this.geo.sdf; }
 
@@ -561,6 +561,8 @@ export class Kit {
   street: Places['street'] = (id, spec) => this.bringing('street', () => this.together('subject', () => this.places.street(id, spec)));
   fence: Places['fence'] = (id, spec) => this.together('setting', () => this.places.fence(id, spec));
   way: Places['way'] = (id, spec) => this.together('setting', () => this.places.way(id, spec));
+  stairs: Places['stairs'] = (id, spec) => this.together('setting', () => this.places.stairs(id, spec));
+  basin: Places['basin'] = (id, spec) => this.together('setting', () => this.places.basin(id, spec));
   room: Places['room'] = (id, spec) => this.bringing('room', () => this.together('setting', () => this.places.room(id, spec)));
   seat: Places['seat'] = (id, spec) => this.together('setting', () => this.places.seat(id, spec));
   table: Places['table'] = (id, spec) => this.together('setting', () => this.places.table(id, spec));

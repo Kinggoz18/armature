@@ -87,7 +87,8 @@ export class Meter {
 /** Every shown mesh under the given objects (each object itself included). */
 export function meshesUnder(objs: THREE.Object3D[]): Set<THREE.Object3D> {
   const out = new Set<THREE.Object3D>();
-  for (const o of objs) o.traverse(c => { if ((c as THREE.Mesh).isMesh && shown(c)) out.add(c); });
+  // A backdrop is not what a shot is of, even where it belongs to the group that is: worn ground round a house does not make the house smaller.
+  for (const o of objs) o.traverse(c => { if ((c as THREE.Mesh).isMesh && shown(c) && (c === o || c.userData.armatureBackdrop !== true)) out.add(c); });
   return out;
 }
 
