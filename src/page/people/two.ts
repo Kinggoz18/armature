@@ -34,11 +34,13 @@ function bendTo(H: number, before: number, high: number): number { const arm = 0
 const deepOf = (b: Body): number => { const c = b.places?.chest, k = b.places?.back; return c && k ? clamp(len3(sub3(c, k)) / 2, 0.05 * b.H, 0.13 * b.H) : 0.08 * b.H; };
 const eyes = (b: Body, at: V3 = b.at): V3 => (b.places?.eyes && at === b.at ? b.places.eyes : [at[0], at[1] + 0.935 * b.H, at[2]]);
 
+/** Two who are close, breast to breast or hand in hand, are seen from beside and not one behind the other: the line between them runs across the picture. */
+const across = (kind: string, far: number, still: boolean, d: V3): V3 => { if (still || far > 1.5 || !/^(dance|hug|shake|hands)$/.test(kind) || Math.abs(d[0]) > 0.86) return d; const s = d[0] < 0 ? -1 : 1; return [s * 0.927, 0, d[2] < 0 ? -0.375 : 0.375]; };
 /** Where somebody is put who does this with another, and what the arms of both do. Null when it cannot be worked out. */
 export function together(kind: string, text: string, me: Body, other: Body): Together | null {
   const t = text.toLowerCase(), H = me.H, h = other.H, both = (H + h) / 2, hand = (e: 1 | -1, at: V3, fingers: V3, palm: V3, shape = 'relaxed', elbow?: V3): [string, Change] => [e > 0 ? 'left' : 'right', { lies: { at, fingers, palm, ...(elbow ? { elbow } : {}) } satisfies Laid, hand: shape }], arms = (...l: [string, Change][]): Change => Object.fromEntries(l);
   // From the other one to this one: from the side where they were put, else from the front.
-  const dx = me.at[0] - other.at[0], dz = me.at[2] - other.at[2], far = Math.hypot(dx, dz), front = ahead(other.facing), apart: V3 = far > 0.12 && far < 6 ? [dx / far, 0, dz / far] : front, to = wrap(Math.atan2(-apart[0], -apart[2]) / R), back = wrap(to + 180), L = leftOf(to), low = other.at[1], stand = (d: number, aside = 0): V3 => { const p = sum([other.at, 1], [apart, d], [L, aside]); return [p[0], low, p[2]]; };
+  const dx = me.at[0] - other.at[0], dz = me.at[2] - other.at[2], far = Math.hypot(dx, dz), front = ahead(other.facing), apart: V3 = across(kind, far, me.rests || other.rests, far > 0.12 && far < 6 ? [dx / far, 0, dz / far] : front), to = wrap(Math.atan2(-apart[0], -apart[2]) / R), back = wrap(to + 180), L = leftOf(to), low = other.at[1], stand = (d: number, aside = 0): V3 => { const p = sum([other.at, 1], [apart, d], [L, aside]); return [p[0], low, p[2]]; };
   const face = { pose: undefined, spine: undefined, head: undefined, legs: undefined } satisfies Change, still = me.rests || other.rests, up = (p: V3, y: number): V3 => [p[0], low + y, p[2]];
   if (kind === 'talk') { if (still) return { mine: { look: eyes(other) }, theirs: null }; const at = far > 0.5 && far < 1.6 ? me.at : stand(0.56 * both); return { mine: { at, facing: far > 0.5 && far < 1.6 ? me.facing : wrap(to + 12), look: eyes(other), arms: { right: { reach: 'forward', bend: 98, palm: 'up', hand: 'open' } } }, theirs: { look: eyes(me, at) } }; }
   if (kind === 'teach') {

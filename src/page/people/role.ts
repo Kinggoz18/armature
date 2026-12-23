@@ -43,6 +43,8 @@ const ROLES: [RegExp, Role][] = [
   [/\bbox(er|ers|ing)\b|\bspar(s|ring)\b/, { doing: 'boxing', expression: 'stern', wear: () => [w('vest', '#e8e6df'), w('shorts', '#b3262b', { material: 'silk' }), w('boxing-gloves', '#b3262b'), w('boots', '#e8e6df', { height: 0.2 })] }],
   [/\bweight.?lift|\bbar.?bell|\bpower.?lift/, { pose: 'lifts a barbell', both: n(/bar.?bell|weights?/, 'barbell'), expression: 'effort', wear: () => [w('vest', '#b3262b', { fit: 'tight' }), w('shorts', '#1f2126'), w('boots', '#1f2126', { height: 0.12 }), w('belt', '#6b4426', { width: 0.09 })] }],
   [/\bdumb.?bells?\b/, { right: n(/dumb.?bell|weight/, 'dumbbell'), left: n(/dumb.?bell|weight/, 'dumbbell'), wear: () => [w('vest', '#4f8f97'), w('shorts', '#1f2126'), w('trainers', '#e9e7e0')] }],
+  [/\b(fl(y|ies|ying)|rid(e|es|ing)|soar\w*|astride)\b.*\bbroom|\bbroom(stick)?\b.*\b(fl(y|ies|ying)|rid(e|es|ing)|soar|astride)/, { pose: 'flies on a broom', both: n(/broom|besom/, 'broom') }],
+  [/\bhos(e|es|ing)\b|\bnozzle\b/, { pose: 'aims the hose', both: n(/hose|nozzle/, 'hose') }],
   // ----- with nothing but the body
   [/\bswim(s|mer|mers|ming)?\b|\bfront crawl|\bbreast.?stroke|\bback.?stroke/, { pose: 'swimming', strict: true, wear: woman => [woman ? w('swimsuit', '#24498a') : w('shorts', '#24498a', { length: 'thigh', fit: 'close', material: 'nylon' }), ...(woman ? [] : [w('vest', '#24498a', { fit: 'tight', material: 'nylon' })]), 'barefoot'] }],
   [/\bballerina|\bballet/, { pose: 'arabesque', strict: true, wear: woman => (woman ? [w('leotard', '#f1d9d6', { sleeves: 'none' }), w('tutu', '#f6e8e6'), 'tights', 'ballet'] : [w('leotard', '#3a4a6a', { sleeves: 'long' }), w('tights', '#d9d6cf'), 'ballet']) }],
@@ -87,6 +89,26 @@ const ROLES: [RegExp, Role][] = [
   [/\bninja\b/, { strict: true, wear: () => [w('tunic', '#1b1d22'), w('trousers', '#1b1d22'), w('belt', '#1b1d22'), w('hood', '#1b1d22'), w('boots', '#1b1d22', { laces: false })] }],
   [/\bsuper.?(hero|man|woman|girl|boy)/, { strict: true, wear: () => [w('leotard', '#2b56a0', { sleeves: 'long' }), w('leggings', '#2b56a0'), w('cloak', '#b3262b'), w('boots', '#b3262b', { height: 0.3, laces: false }), w('belt', '#e0a82e')] }],
 ];
+
+/** Beings of tales, by what they are called: what they have that people have not, and what they wear. Only for who is called so: whoever talks with a witch is none. */
+export interface Being { has: (woman: boolean, age: number) => Spec; wear?: (woman: boolean, child: boolean) => (string | Spec)[] }
+const BEINGS: [RegExp, Being][] = [
+  [/\b(fairy|fairies|faerie|pixie|sprite|tinker ?bell|sylph)\b/, { has: () => ({ wings: 'butterfly', ears: 'pointed' }), wear: woman => (woman ? [w('dress', '#8fbf7a', { length: 'thigh', sleeves: 'none', material: 'silk', flare: 0.08 }), 'ballet'] : [w('tunic', '#6f9f5a', { sleeves: 'short' }), w('leggings', '#5a4a36'), 'ballet']) }],
+  [/\b(angel|cherub|seraph|cupid|archangel)\b/, { has: () => ({ wings: 'feathers' }), wear: () => [w('robe', '#f3f1ea', { material: 'linen', sleeves: 'wide', length: 'ankle' }), 'barefoot'] }],
+  [/\b(mermaid|merman|mermen|siren|merfolk|triton|merboy|mergirl)\b/, { has: woman => ({ tail: 'fish', ...(woman ? { hair: { length: 'long', wave: 0.6, color: 'auburn' } } : {}) }) }],
+  [/\b(devil|demon|satan|imp|lucifer|mephisto\w*)\b/, { has: () => ({ horns: 'small', tail: 'devil', ears: 'pointed', skin: '#b8433a' }), wear: () => [w('suit', '#23191c'), w('shirt', '#7c1f1c'), 'shoes'] }],
+  [/\b(elf|elves|elven|leprechaun)\b/, { has: () => ({ ears: 'pointed' }), wear: () => [w('tunic', '#4d7a45', { sleeves: 'long' }), w('leggings', '#6b5236'), w('boots', '#6b4a2f', { height: 0.2, laces: false }), 'belt'] }],
+  [/\b(goblin|orc|troll|ogre|hobgoblin|gremlin)\b/, { has: () => ({ ears: 'long', skin: '#7f9a56', fangs: true, build: { muscle: 0.8, shoulders: 1.12, fat: 0.4, neck: 1.2 }, face: { nose: { size: 1.4, width: 1.5, bump: 0.6 }, jaw: 1.3, chin: 1.3, brow: 1.7 }, hair: 'bald' }), wear: () => [w('tunic', '#6b5236', { sleeves: 'none', material: 'canvas' }), w('trousers', '#4a4034', { length: 'knee' }), 'belt', 'barefoot'] }],
+  [/\b(vampire|dracula|nosferatu)\b/, { has: () => ({ fangs: true, skin: '#e2d8d2', hair: { length: 'short', color: 'black', sweep: 'back' } }), wear: woman => [...(woman ? [w('gown', '#5a1420', { sleeves: 'long' })] : [w('suit', '#17181d'), w('waistcoat', '#6d1622'), w('shirt', '#f1efe9')]), w('cloak', '#17171b', { lining: '#8a1a26', collar: 'stand' }), 'shoes'] }],
+  [/\b(witch|witches|enchantress|sorceress|hag)\b/, { has: (_w, age) => (age > 55 ? { face: { nose: { length: 1.35, bump: 0.8 }, chin: 1.35 }, hair: { length: 'long', color: 'grey', messy: 0.6 } } : {}), wear: () => [w('gown', '#22202a', { sleeves: 'long', length: 'ankle' }), w('pointed-hat', '#22202a'), w('boots', '#1f1c1e', { height: 0.14 }), 'belt'] }],
+  [/\b(wizard|sorcerer|warlock|merlin|mage|druid)\b/, { has: (woman, age) => (!woman && age > 45 ? { beard: { length: 'long', color: 'white' }, hair: { length: 'long', color: 'white' } } : {}), wear: () => [w('robe', '#33447a', { sleeves: 'wide', length: 'ankle' }), w('pointed-hat', '#33447a'), w('belt', '#8a6a35'), 'boots'] }],
+  [/\b(alien|martian|extra ?terrestrial|space ?creature)\b/, { has: () => ({ skin: '#86b56f', horns: 'feelers', hair: 'bald', heads: 5.4, build: 'slim', ears: 'small', eyes: { color: '#17141c', size: 1.3 }, face: { nose: { size: 0.7, length: 0.75 }, brows: { full: 0 } } }), wear: () => [w('jumpsuit', '#b9bfc8', { material: 'nylon', fit: 'close' }), w('boots', '#5a626e', { laces: false }), w('belt', '#5a626e')] }],
+  [/\bcyclop(s|es)\b/, { has: () => ({ eyes: { count: 1, size: 1.3 }, build: { muscle: 1, shoulders: 1.2, fat: 0.35 }, heads: 6.6 }), wear: () => [w('tunic', '#8a7350', { sleeves: 'none' }), 'belt', 'sandals'] }],
+  [/\b(faun|satyr|pan the)\b/, { has: () => ({ horns: 'goat', ears: 'pointed', tail: 'goat' }), wear: () => [w('tunic', '#7a6a48', { sleeves: 'none' }), w('trousers', '#5a4632', { material: 'fleece', fit: 'loose' }), 'barefoot'] }],
+  [/\b(zombie|undead|ghoul)\b/, { has: () => ({ skin: '#93a184', expression: 'tired', arms: { both: { reach: 'forward', bend: 14, hand: 'relaxed' } } }), wear: () => [w('shirt', '#8a8a7a'), w('trousers', '#4a4a44'), 'shoes'] }],
+];
+/** The being of a tale that somebody is called, or none. */
+export function beingOf(name: string): Being | null { const t = name.toLowerCase().replace(/[_-]+/g, ' '); return BEINGS.find(([re]) => re.test(t))?.[1] ?? null; }
 
 /** What goes with a few words, the name of somebody or what they are said to do; null for words that ask for nothing. */
 export function roleOf(words: string): Role | null { const t = words.toLowerCase().replace(/[_]+/g, ' ').trim(); return t ? ROLES.find(([re]) => re.test(t))?.[1] ?? null : null; }

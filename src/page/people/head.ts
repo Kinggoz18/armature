@@ -9,7 +9,7 @@ export interface Face {
   nose: { length: number; width: number; bridge: number; tip: number; bump: number; size: number };
   lips: number; mouth: number; brow: number;
   eyes: { size: number; color: string; tilt: number; open: number; fold: number; apart: number; deep: number };
-  ears: number; earsOut: number; age: number; woman: number; child: number; fat: number;
+  ears: number; earsOut: number; /** How far the ears run out into a point: 0 round, 1 an elf's. */ earTip?: number; /** One eye in the middle, two, or a third above them. */ count?: 1 | 2 | 3; /** Eye teeth that are long and sharp. */ fangs?: boolean; age: number; woman: number; child: number; fat: number;
   /** What the face is doing, each 0 to 1. */
   smile: number; gape: number; teeth: number; frown: number; press: number; squint: number; lift: number; sad: number; asym: number;
 }
@@ -39,7 +39,7 @@ export function starry(marks: V3[], c: V3, k: number): Solid {
 /** One eye: where it is, how big, and the curves its lids make when it is open. */
 export interface Eye { side: 1 | -1; at: V3; r: number; /** Height of the upper and lower lid's edge at a place across, measured in the eye's own tilted frame. */ upper(x: number): number; lower(x: number): number; half: number; tilt: number; mid: number; gaze: V3 }
 /** Everything measured on a face that hair, teeth, lashes and hats have to know. */
-export interface Features { solids: Solid[]; eyes: [Eye, Eye]; face: Face; X: Float64Array; mouth: { half: number; y: number; z: number; open: number; line(x: number): V3; low(x: number): number; /** Where the red of the lower lip ends. */ end(x: number): number }; lips: { upper: Solid; lower: Solid }; jaw(p: V3): V3; warp(p: V3): V3; tip: V3; earAt: V3; browLine(t: number, side: number): V3; paintAt: { [k: string]: V3 } }
+export interface Features { solids: Solid[]; /** Right and left, and a third in the brow; of one who has a single eye it is both. */ eyes: [Eye, Eye, ...Eye[]]; face: Face; X: Float64Array; mouth: { half: number; y: number; z: number; open: number; line(x: number): V3; low(x: number): number; /** Where the red of the lower lip ends. */ end(x: number): number }; lips: { upper: Solid; lower: Solid }; jaw(p: V3): V3; warp(p: V3): V3; tip: V3; earAt: V3; browLine(t: number, side: number): V3; paintAt: { [k: string]: V3 } }
 
 /** Landmarks of a grown man's head with nothing on it yet: rows from the crown to under the chin, each from the middle of the front to the middle of the back. */
 const ROWS: V3[][] = [
@@ -142,11 +142,16 @@ export function faceOf(f: Face): Features {
   });
 
   // Eyes: the ball under its lids, the lids cut open in an almond, and the fold of the brow lying over the upper one.
-  const open = clamp(E.open * (1 - 0.36 * f.squint - 0.1 * sm + 0.24 * f.lift) * mix(1, 0.88, old), 0, 1.6), eh = 16 * big * wide ** 0.5, eyes = ([-1, 1] as const).map((q): Eye => {
+  const open = clamp(E.open * (1 - 0.36 * f.squint - 0.1 * sm + 0.24 * f.lift) * mix(1, 0.88, old), 0, 1.6), eh = 16 * big * wide ** 0.5, eyes = ([-1, 1, ...(f.count === 3 ? [1] : [])] as (1 | -1)[]).map((q, nth): Eye => {
     const tilt2 = (E.tilt + mix(3.2, 5, w) - 4 * old - 3 * f.sad) * q, hu = 5.6 * open * big * mix(1, 1.07, w) * mix(1, 1.06, c), hl = (5.4 * (1 - 0.34 * sm - 0.24 * f.squint) - 0.4 + 0.6 * old) * Math.min(1, open * 1.6) * big, bend = (t: number, p: number, r: number) => Math.max(0, Math.sin(Math.PI * clamp(t, 0, 1) ** p)) ** r, u = (x: number) => (x * q + eh) / (2 * eh);
+    // The third sits in the brow, its corners alike; a single one between where two would be, and larger.
+    if (nth === 2 || f.count === 1) { const even = (x: number) => Math.max(0, Math.sin(Math.PI * clamp((x + eh) / (2 * eh), 0, 1))) ** 0.68, y0 = f.count === 1 ? 5 : 45; return { side: q, at: [0, y0, front(0, y0, 0)[2] - er + (f.count === 1 ? 1.5 : 2.4)], r: er, half: eh, tilt: 0, mid: y0 - 0.9, upper: x => hu * even(x) - 0.2, lower: x => -hl * even(x) - 0.2, gaze: [0, 0, 1] }; }
     return { side: q, at: [q * eyeX, 0, eyeZ], r: er, half: eh, tilt: tilt2, mid: -0.9, upper: x => hu * bend(u(x), 0.84, 0.64) - 0.2, lower: x => -hl * bend(u(x), 1.2, 0.72) - 0.2, gaze: [0, 0, 1] };
-  }) as [Eye, Eye];
-  two(q => {
+  }) as [Eye, Eye, ...Eye[]]; if (f.count === 1) eyes[0] = eyes[1];
+  // An eye where no socket is: the ball under two lids that swell from the brow about it, cut open between them.
+  if (f.count === 3 || f.count === 1) { const e = eyes[f.count === 3 ? 2 : 1], Y0 = e.at[1], z0 = e.at[2]; s.push(soft([0, Y0, z0 - 1], [er + 4.6, er + 2.4, er + 2.4], 7)); s.push(swell([[-eh, Y0 + 5.5], [0, Y0 + e.upper(0) + 6.5], [eh, Y0 + 5.5]], [3, 4.6, 3], 1.5, 5), swell([[-eh + 2, Y0 - 5], [0, Y0 + e.lower(0) - 5.5], [eh - 2, Y0 - 5]], [3, 4, 3], 1, 5));
+    const xs = Array.from({ length: 15 }, (_, i) => -eh + (2 * eh * i) / 14), rim = outline([...xs.map(x => [x, e.upper(x)] as [number, number]), ...xs.slice(1, -1).reverse().map(x => [x, e.lower(x)] as [number, number])]); s.push({ k: 0.5, cut: true, box: [-eh - 1, Y0 - er - 2, z0 - 5, eh + 1, Y0 + er + 2, z0 + er + 12], d: (x, y, z) => Math.max(rim(x, y - e.mid), z0 - 3 - z) }); }
+  if (f.count !== 1) two(q => {
     const e = eyes[q > 0 ? 1 : 0], th = 2, hood = clamp(E.fold, 0, 1.2), X0 = q * eyeX, inX = X0 - q * eh, outX = X0 + q * eh, slant = Math.tan((e.tilt * Math.PI) / 180), ty = (x: number) => slant * (x - X0) + e.mid;
     // The hollow at the root of the nose, then the lids: a cap over the ball a little flattened, so that they run out to the corners.
     s.push(soft([X0 - q * 15.5, 6, eyeZ + 17.5 + 1.6 * w + 2.4 * c], [4.5, 6.5, 8], 9, undefined, true), soft([X0 - q * 0.4, 0.2, eyeZ - 0.4], [er + th + 2.2, er + th - 0.2, er + th], 6));
@@ -163,7 +168,8 @@ export function faceOf(f: Face): Features {
   // Ears, each a rim that rolls over, the ridge inside it, the hollow by the hole and the two little flaps, the lobe.
   const earAt: V3 = [71 * mix(1, wide, 0.9), -9, 1], es = f.ears * mix(1, 0.92, w) * mix(1, 0.98, c) * mix(1, 1.1, old); two(q => {
     const T = turned(-12, q * -(27 + 16 * f.earsOut), q * -4), P = (fw: number, u: number, o2: number): V3 => add3([q * earAt[0], earAt[1], earAt[2]], by(T, [q * o2 * es, u * es, fw * es])), B = (fw: number, u: number, o2: number, sz: V3, k: number, cut?: boolean) => soft(P(fw, u, o2), [sz[0] * es, sz[1] * es, sz[2] * es], k, T, cut), lobe = 1 + 0.35 * old;
-    return [B(-11, 3, 0, [2, 28.5, 15.5], 5), B(-6, -26 * lobe ** 0.4, 0.4, [3, 8.4 * lobe, 7], 5),
+    const pt = f.earTip ?? 0, tipAt = (k: number, w2: number): V3 => P(-15 - (15 + 9 * k) * k * pt, 28 + (20 + 11 * k) * k * pt + w2, 3 + 5 * k * pt);
+    return [...(pt > 0 ? [limb([P(-10, 18, 1.6), tipAt(0.35, -1), tipAt(0.72, 0), tipAt(1, 0)], [[2.6, 13], [2.4, 9.6], [2, 5.4], [1.1, 1.3]].map(([p, q2]) => [p * es, q2 * es] as [number, number]), { k: 4, up: by(T, [0, 0.4, 1]) }), limb([P(4.8, 21, 2), tipAt(0.4, 5), tipAt(1, 1)], [2.6 * es, 2.2 * es, 1.1 * es], { k: 2 })] : []), B(-11, 3, 0, [2, 28.5, 15.5], 5), B(-6, -26 * lobe ** 0.4, 0.4, [3, 8.4 * lobe, 7], 5),
       limb([P(-1, 0, 1.4), P(4.5, 10, 1.4), P(4.8, 21, 2), P(-2, 31, 3), P(-14, 32, 3.6), P(-24.5, 23, 3.8), P(-28, 7, 3.6), P(-24.5, -10, 2.8), P(-15.5, -22, 1.8), P(-8, -29, 1.4)], [1.6, 2.2, 2.6, 2.9, 3, 3, 2.8, 2.5, 2.3, 2.4].map(v => v * es), { k: 1.6 }),
       limb([P(-9.5, -16.5, 2.2), P(-17, -8.5, 3.6), P(-18.5, 5, 4), P(-13, 16, 3.6), P(-5, 22, 2.4)], [2.2, 2.5, 2.6, 2.4, 1.6].map(v => v * es), { k: 2.6 }), limb([P(-14, 13, 3.4), P(-12.5, 24, 2.8)], [2 * es, 1.4 * es], { k: 2.4 }),
       B(-7, -4, 5, [6.6, 11, 7.6], 2, true), B(-9.5, 7.5, 5.6, [4.6, 4.6, 5.6], 2, true), B(3.6, -6.5, 2.2, [2.8, 5.2, 3.4], 2.2), B(-6.6, -18.2, 2.4, [2.4, 2.8, 3.8], 2), B(-2.6, -8, 0, [3.4, 2.9, 2.8], 1.2, true)];
@@ -181,7 +187,7 @@ export function faceOf(f: Face): Features {
 export const COLLAR = -178;
 /** The skin of a head in three finenesses: the face, the ears, and the rest, which hair or a hat mostly covers. */
 export function headSkin(all: readonly Solid[], F: Features, bald: boolean, coarse = 1): Skin {
-  const volume = new Volume(all, [-108, COLLAR - 10, -120, 108, 130, 134], 5.4, 14.5), my = F.mouth.y, tip = F.tip[1], shade = [2.5, 6, 14], far = (bald ? 3 : 4.4) * coarse ** 0.5, chin = F.jaw([0, my - 56, 60])[1], x1 = 78, y0 = Math.min(chin, my - 54), y1 = 74, z0 = 17, e = F.earAt, box = [-x1, y0, z0, x1, y1, 140], ear = (q: number) => [Math.min(q * 63, q * 100), e[1] - 46, -44, Math.max(q * 63, q * 100), e[1] + 46, 17];
+  const volume = new Volume(all, [-108, COLLAR - 10, -120, 108, 130, 134], 5.4, 14.5), my = F.mouth.y, tip = F.tip[1], shade = [2.5, 6, 14], far = (bald ? 3 : 4.4) * coarse ** 0.5, chin = F.jaw([0, my - 56, 60])[1], x1 = 78, y0 = Math.min(chin, my - 54), y1 = 74, z0 = 17, e = F.earAt, box = [-x1, y0, z0, x1, y1, 140], ear = (q: number) => [Math.min(q * 63, q * (100 + 14 * (F.face.earTip ?? 0))), e[1] - 46, -44 - back3, Math.max(q * 63, q * (100 + 14 * (F.face.earTip ?? 0))), e[1] + 46 + 34 * (F.face.earTip ?? 0) * F.face.ears, 17], back3 = 26 * (F.face.earTip ?? 0) * F.face.ears;
   const face = skin(all, rule([-x1, -50, 2.7 * coarse], [-50, -14, 1.4 * coarse], [-14, 14, 1.2 * coarse], [14, 50, 1.4 * coarse], [50, x1, 2.7 * coarse]), rule([y0, my - 24, 2.4 * coarse], [my - 24, my - 11, 1.7 * coarse], [my - 11, my + 11, 1.15 * coarse], [my + 11, tip - 12, 1.5 * coarse], [tip - 12, tip + 8, 1.2 * coarse], [tip + 8, -17, 2 * coarse], [-17, 13, 1 * coarse], [13, 32, 2 * coarse], [32, y1, 3.6 * coarse]), rule([z0, 58, 2.8 * coarse], [58, 128, 1.45 * coarse]), { shade, volume });
   const ears = [-1, 1].map(q => { const b = ear(q); return skin(all, rule([b[0], b[3], 1.8 * coarse]), rule([b[1], b[4], 2 * coarse]), rule([b[2], b[5], 2 * coarse]), { shade: [2.5, 6], volume }); });
   const inside = (b: number[], m: number) => (x: number, y: number, z: number) => x > b[0] + m && y > b[1] + m && z > b[2] + m && x < b[3] - m && y < b[4] - m && z < b[5] - m, inFace = inside(box, far * 1.3), inEar = [-1, 1].map(q => inside(ear(q), far * 1.3)), face2 = inside(box, 2.2), rest = skin(all, rule([-102, 102, far]), rule([COLLAR - 6, 127, far]), rule([-112, 126, far]), { shade, volume, skip: (x, y, z, r) => inside(box, r + far * 2.4)(x, y, z) });
