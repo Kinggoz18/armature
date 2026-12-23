@@ -1,18 +1,30 @@
 // What the program itself put in the place: how low it hangs over every spot of the ground, so that grass comes up to an animal's feet and
 // stops short of its belly, and the ground under it lies in its shade.
 import * as THREE from 'three';
+import { GROWN, LAID, SOFT, wholeOf } from '../marks.ts';
 import { clamp, smooth } from './tools.ts';
+
+/** What of a thing is of it and solid: not its hair or leaves, nor the path that was laid to its door. */
+export const solids = (o: THREE.Object3D): THREE.Mesh[] => { const all: THREE.Mesh[] = [], l: THREE.Mesh[] = []; o.traverse(q => { const m = q as THREE.Mesh; if (!m.isMesh || !m.visible || !m.geometry?.getAttribute('position')) return; all.push(m); if (!SOFT.has(m) && !LAID.has(m) && !GROWN.has(m)) l.push(m); }); return l.length ? l : all; };
+/** How far it reaches. */
+export const reachOf = (list: THREE.Object3D[]): THREE.Box3 => { const b = new THREE.Box3(); for (const o of list) for (const m of solids(o)) b.expandByObject(m); return b; };
+/** Where one thing stands: what of it is lowest, all round, how high that is, and which thing it belongs to. */
+export interface Foot { of: THREE.Object3D; box: THREE.Box3; tall: number }
+function footOf(o: THREE.Object3D): Foot | null {
+  const l = solids(o), p = new THREE.Vector3(), whole = new THREE.Box3(); for (const m of l) whole.expandByObject(m); if (whole.isEmpty()) return null; const low = whole.min.y, tall = whole.max.y - low, over = low + 0.03 + 0.04 * Math.min(tall, 9), box = new THREE.Box3();
+  for (const m of l) { if (new THREE.Box3().setFromObject(m).min.y > over) continue; const P = m.geometry.getAttribute('position'), step = Math.max(1, Math.floor(P.count / 40_000)); for (let i = 0; i < P.count; i += step) { p.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); if (p.y <= over) box.expandByPoint(p); } } if (box.isEmpty()) return null; box.min.y = low; return { of: wholeOf(o) ?? o, box, tall };
+}
 
 interface Over { x0: number; z0: number; cell: number; nx: number; nz: number; low: Float32Array; box: THREE.Box3 }
 export class Things {
-  readonly all: Over[] = []; readonly boxes: THREE.Box3[] = [];
+  readonly all: Over[] = []; readonly boxes: THREE.Box3[] = []; readonly feet: Foot[] = [];
   add(o: THREE.Object3D): void {
     const box = new THREE.Box3().setFromObject(o); if (box.isEmpty() || !Number.isFinite(box.min.x + box.max.x + box.min.z + box.max.z)) return; const s = box.getSize(new THREE.Vector3()), wide = Math.max(s.x, s.z, 1e-3), cell = clamp(wide / 72, 0.002, 0.4), nx = Math.min(400, Math.ceil(s.x / cell) + 2), nz = Math.min(400, Math.ceil(s.z / cell) + 2), g: Over = { x0: box.min.x - cell, z0: box.min.z - cell, cell, nx, nz, low: new Float32Array(nx * nz).fill(Infinity), box }, a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
     o.updateMatrixWorld(true); o.traverse(q => {
       const m = q as THREE.Mesh, P = m.geometry?.getAttribute('position'); if (!m.isMesh || !m.visible || !P) return; const I = m.geometry.index, n = (I ? I.count : P.count) / 3, step = Math.max(1, Math.floor(n / 60_000));
       for (let t = 0; t < n; t += step) { const at = (k: number) => (I ? I.getX(3 * t + k) : 3 * t + k); a.fromBufferAttribute(P, at(0)).applyMatrix4(m.matrixWorld); b.fromBufferAttribute(P, at(1)).applyMatrix4(m.matrixWorld); c.fromBufferAttribute(P, at(2)).applyMatrix4(m.matrixWorld); const e = Math.max(Math.hypot(b.x - a.x, b.z - a.z), Math.hypot(c.x - a.x, c.z - a.z), Math.hypot(c.x - b.x, c.z - b.z)), k = clamp(Math.ceil(e / cell), 1, 80);
         for (let i = 0; i <= k; i++) for (let j = 0; j <= k - i; j++) { const u = i / k, v = j / k, w = 1 - u - v, x = a.x * u + b.x * v + c.x * w, z = a.z * u + b.z * v + c.z * w, y = a.y * u + b.y * v + c.y * w, o2 = Math.floor((z - g.z0) / cell) * nx + Math.floor((x - g.x0) / cell); if (y < g.low[o2]) g.low[o2] = y; } }
-    }); this.all.push(g); this.boxes.push(box);
+    }); this.all.push(g); this.boxes.push(box); const f = footOf(o); if (f) this.feet.push(f);
   }
   /** The lowest thing over a place, within `about` metres of it. */
   over(x: number, z: number, about = 0): number {

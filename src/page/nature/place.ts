@@ -37,7 +37,7 @@ export function stand(s: Stage, p: Placing, o: { salt: number; most: number; siz
   if (p.spots.length) { for (const [x, z] of p.spots) add(x, z, o.size(own1).r, own1()); return out; }
   const own: { x: number; z: number; r: number }[] = [], squares = new Map<number, number[]>(), cell = Math.max(p.each, 0.05), near = (x: number, z: number, r: number): boolean => { const n = Math.min(8, Math.max(2, Math.ceil((2 * r) / cell))), i = Math.floor(x / cell), j = Math.floor(z / cell); for (let a = i - n; a <= i + n; a++) for (let b = j - n; b <= j + n; b++) for (const k of squares.get((a + 5e5) * 1e6 + b + 5e5) ?? []) { const q = own[k]; if (Math.hypot(q.x - x, q.z - z) < (q.r + r) * (1 - o.close)) return true; } return false; };
   /** What may stand with its foot in the water stands on its shore when that is asked for, in it when that is, and anywhere on land besides. */
-  const onEdge = (w: number): boolean => (p.where === 'water' ? w < 0.2 && w > -12 : p.where === 'shore' ? w > -0.9 && w < 2.6 : w > -0.9);
+  const onEdge = (w: number): boolean => (p.where === 'water' ? w < 0.2 && w > -12 : p.where === 'shore' ? w > (g.kind === 'headland' ? -5 : -0.9) && w < 2.6 : w > -0.9);
   const fits = (x: number, z: number, q: { r: number; low: number; tall: number }): boolean => {
     const y = g.height(x, z), far = g.out(x, z), d = Math.hypot(x - e.at[0], z - e.at[2]), ground = Math.min(q.r, 0.3); if (!o.free && far < s.clear + q.r * (q.low > s.tall ? 0.25 : 0.8)) return false; if (g.slope(x, z, Math.max(0.3, q.r * 0.3)).up > o.steep) return false;
     // Its whole foot has ground under it: a ledge narrower than a rock holds none.

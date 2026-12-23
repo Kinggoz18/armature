@@ -1041,7 +1041,7 @@ export class Kit {
     }
     // What looks to one side has more room on that side; a thing on the ground stands a little below the middle.
     const at = Array.isArray(o.at) && o.at.length === 2 && o.at.every(n => typeof n === 'number' && Number.isFinite(n)) ? [2 * Math.max(0.1, Math.min(0.9, o.at[0])) - 1, 1 - 2 * Math.max(0.1, Math.min(0.9, o.at[1]))] as [number, number] : [face === undefined ? 0 : -0.1 * Math.sin(deg(face - side)), -0.05] as [number, number];
-    spec.photo = { view: height, shape, lead: at, ...(subject.length && subject.every(x => LIVES.has(x)) ? { alive: true } : {}) };
+    spec.photo = { view: height, shape, lead: at, ...(o.fill === undefined && o.at === undefined ? { open: true } : {}), ...(subject.length && subject.every(x => LIVES.has(x)) ? { alive: true } : {}) };
     // The photograph is the picture that was asked for: a camera a program set up before it, by hand, comes after it.
     const rest = [...this.arm.cameras].filter(([k]) => k !== name), own = this.arm.cameras.get(name)!; this.arm.cameras.clear(); this.arm.cameras.set(name, own); for (const [k, v] of rest) this.arm.cameras.set(k, v); return camera;
   };
