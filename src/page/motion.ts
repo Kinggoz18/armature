@@ -66,6 +66,12 @@ export class MotionSystem {
   cameras: () => THREE.Camera[] = () => [];
   private camBase = new Map<THREE.Camera, { p: THREE.Vector3; q: THREE.Quaternion; fov?: number; zoom?: number }>();
 
+  /** Cameras that go along with something that travels: the view stays as it was composed and the ground goes by. */
+  private along = new Map<THREE.Camera, { of: THREE.Object3D; from: THREE.Vector3 | null; by: THREE.Vector3 }>();
+  follow(camera: THREE.Camera, of: THREE.Object3D): void { this.along.set(camera, { of, from: null, by: new THREE.Vector3() }); }
+  /** How far what a camera goes along with is, at the time last shown, from where it was at the start; null for a camera that stays. */
+  gone(camera: THREE.Camera): THREE.Vector3 | null { return this.along.get(camera)?.by ?? null; }
+
   constructor(scene: THREE.Scene) { this.scene = scene; }
 
   /** Record every object's transform as the starting state (after the program has run). */
@@ -80,11 +86,16 @@ export class MotionSystem {
   /** The scene at time t, whatever was sampled before. */
   renderAt(t: number): void {
     if (!Number.isFinite(t)) fail(`renderAt: t must be a finite number of seconds, got ${t}`);
+    if (t !== 0 && [...this.along.values()].some(f => !f.from)) this.renderAt(0);
     for (const [o, b] of this.base) { o.position.copy(b.p); o.quaternion.copy(b.q); o.scale.copy(b.s); o.visible = b.visible; }
     for (const [c, b] of this.camBase) { const pc = c as THREE.PerspectiveCamera; c.position.copy(b.p); c.quaternion.copy(b.q); if (b.fov !== undefined) pc.fov = b.fov; if (b.zoom !== undefined) pc.zoom = b.zoom; pc.updateProjectionMatrix?.(); c.updateMatrixWorld(true); }
     (window as unknown as { __armatureSetClock?: (ms: number) => void }).__armatureSetClock?.(t * 1000);
     for (const m of this.motions) m.apply(t);
     this.scene.updateMatrixWorld(true);
+    for (const [c, f] of this.along) {
+      const at = f.of.getWorldPosition(new THREE.Vector3()); if (!f.from) { f.from = at.clone(); }
+      f.by.copy(at).sub(f.from); if (this.camBase.has(c)) { c.position.add(f.by); c.updateMatrixWorld(true); }
+    }
   }
 
   /** Names of objects (and their parts) that baked physics moves. */
@@ -254,7 +265,8 @@ function hashNumbers(values: number[]): string {
 function materialNumbers(m: THREE.Material, out: number[]): void {
   for (const [k, v] of Object.entries(m)) {
     if (k === 'id' || k === 'version' || k.startsWith('_')) continue;
-    if (typeof v === 'number') out.push(v); else if (typeof v === 'boolean') out.push(v ? 1 : 0);
+    // three.js's own default for how far light goes into a clear material is without end: that is no fault of the motion.
+    if (typeof v === 'number') out.push(v === Infinity ? Number.MAX_SAFE_INTEGER : v); else if (typeof v === 'boolean') out.push(v ? 1 : 0);
     else if (v instanceof THREE.Color) out.push(v.r, v.g, v.b);
     else if (v instanceof THREE.Texture) out.push(v.offset.x, v.offset.y, v.repeat.x, v.repeat.y, v.rotation, v.center.x, v.center.y);
   }

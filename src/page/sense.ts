@@ -2,7 +2,7 @@
 // the patched closest-point search; visibility uses the object-ID pass.
 import * as THREE from 'three';
 import { provenance } from './geo/check.ts';
-import { HORIZON, LAID, WATER, SCATTER } from './marks.ts';
+import { HORIZON, LAID, LIVES, STREWN, WATER, SCATTER, SOFT, wholeOf } from './marks.ts';
 import { MeshBVH, ExtendedTriangle, StaticGeometryGenerator } from 'three-mesh-bvh';
 import type { Passes } from './passes.ts';
 import type { Arm, OrbitRange } from './arm.ts';
@@ -318,7 +318,7 @@ function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching
     else if (ground.has(a) || laid(a)) { gap = 0; support = 'ground'; }
     else if (a.finite) {
       // Objects resting on it (a mug on a table) are neither its support nor something it leans on.
-      for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
+      for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a) || bears(p, a, all)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
       // Gap: the nearest surface among objects below it (including the stage ground at y = 0).
       const cands = all.filter(b => b !== a && b.finite && !b.backdrop && b.box.min.y <= a.box.min.y + CONTACT &&
         b.box.min.x <= a.box.max.x + 0.01 && b.box.max.x >= a.box.min.x - 0.01 && b.box.min.z <= a.box.max.z + 0.01 && b.box.max.z >= a.box.min.z - 0.01);
@@ -347,6 +347,14 @@ const rooted = (a: Body, b: Body) => laid(a) || laid(b) || isWater(a.mesh) || is
 const opOf = (b: Body) => provenance(b.mesh.geometry)?.op;
 /** Land holds up what is rooted in it, however steep; a wall holds the frames and panes set in its openings, and carries the roof laid on it. */
 const holds = (p: Body, a: Body): boolean => (isLand(p.mesh) && !isLand(a.mesh)) || (isWater(p.mesh) && !isLand(a.mesh) && !isWater(a.mesh)) || (opOf(p) === 'wall' && ['frames', 'panes', 'roof'].includes(opOf(a) ?? '')) || (opOf(p) === 'frames' && opOf(a) === 'panes');
+/** What an animal's feet are on, though they stand at different heights: a rock with its hind feet lower than its top. */
+const bears = (p: Body, a: Body, all: Body[]): boolean => {
+  const w = wholeOf(a.mesh); if (!w || !LIVES.has(w) || wholeOf(p.mesh) === w) return false; const box = new THREE.Box3(); for (const b of all) if (wholeOf(b.mesh) === w && !SOFT.has(b.mesh)) box.union(b.box);
+  // Its feet, and what it sits on, with a surface of the other just under one of them: a floor and the walls round it are one part, whose box says nothing.
+  const rests = w.userData.armatureRests as [number, number, number][] | undefined, near = 0.02 + 0.03 * (box.max.y - box.min.y);
+  if (rests?.length) { const inv = new THREE.Matrix4().copy(p.matrix).invert(), at = new THREE.Vector3(), q = new THREE.Vector3(), hit = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 }; for (const r of rests) { at.set(...r); if (p.box.distanceToPoint(at) > near) continue; const h = p.bvh.closestPointToPoint(q.copy(at).applyMatrix4(inv), hit); if (h) { q.copy(h.point).applyMatrix4(p.matrix); if (q.distanceTo(at) < near && q.y < at.y + 0.5 * near) return true; } } }
+  return p.box.max.y < box.min.y + 0.45 * (box.max.y - box.min.y);
+};
 /** Above this many triangles between them, two parts of one object are only asked whether they meet, not how deeply. */
 const DEEP_MAX = 3000, CROWD = 60, MANY = 24;
 /** One of many: placed by scatter, or a copy in a large InstancedMesh. Two trees of a wood may touch; nobody asks how deeply. */
@@ -375,12 +383,14 @@ const stampOf = (b: Body): string => `${b.geometry.uuid}.${(b.geometry.getAttrib
 export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): { contacts: PairFact[]; penetrations: PairFact[] } {
   const sections = arm?.sections ?? [], part = new Map<Body, string>(); if (sections.length) for (const b of all) if (b.instance < 0) { const n = sections.find(s => b.id === s || b.id.startsWith(`${s}-`)); if (n) part.set(b, n); }
   const known = arm ? memory(arm).pairs : null, stamps = new Map<Body, string>(), stamp = (b: Body) => stamps.get(b) ?? stamps.set(b, `${b.id}@${stampOf(b)}`).get(b)!; if (known && known.size > 60_000) known.clear();
-  const contacts: PairFact[] = [], penetrations: PairFact[] = [];
+  const contacts: PairFact[] = [], penetrations: PairFact[] = [], wholes = new Map<Body, THREE.Object3D | null>(), whole = (b: Body) => { let w = wholes.get(b); if (w === undefined) wholes.set(b, w = wholeOf(b.mesh)); return w; };
   const live = all.filter(b => b.finite), members = new Map<string, number>(); for (const b of live) members.set(b.assembly, (members.get(b.assembly) ?? 0) + 1);
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
-    if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue;
+    if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue; if ((STREWN.has(a.mesh) && !isLand(b.mesh)) || (STREWN.has(b.mesh) && !isLand(a.mesh))) continue;
+    // Hair gives way to what it touches, and every hair of one coat was tried against every hair of another for a minute and more: the skin under it is measured.
+    if (SOFT.has(a.mesh) || SOFT.has(b.mesh)) continue; const w0 = whole(a); if (w0 && w0 === whole(b)) continue;
     // Copies in a crowd (grass, leaves, gravel as one InstancedMesh) are not judged against each other.
     if (a.mesh === b.mesh && a.instance >= 0 && (a.mesh as THREE.InstancedMesh).count > CROWD) continue;
     const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`, one = a.assembly === b.assembly || (part.has(a) && part.get(a) === part.get(b)), key = known ? `${stamp(a)}|${stamp(b)}|${one ? (a.assembly !== b.assembly || members.get(a.assembly)! > MANY ? 2 : 1) : 0}` : '';
@@ -449,15 +459,15 @@ function viewFacts(name: string, camera: THREE.Camera, arm: Arm, passes: Passes,
 /** Exposure on the pixels objects cover (the empty background is excluded): mean luminance of the
  * sRGB-encoded image with Rec. 709 weights, and the shares at or above 0.98 and at or below 0.02.
  * The digest and the exposure solver both use this. */
-export function exposureStats(rgba: Uint8Array, ids: Uint32Array): { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number } {
-  let lum = 0, hi = 0, lo = 0, px = 0;
+export function exposureStats(rgba: Uint8Array, ids: Uint32Array): { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number; /** What nine in ten of the pixels are darker than. */ bright: number } {
+  let lum = 0, hi = 0, lo = 0, px = 0; const count = new Uint32Array(256);
   for (let i = 0; i < ids.length; i++) {
     if (!ids[i]) continue;
     const y = (0.2126 * rgba[4 * i] + 0.7152 * rgba[4 * i + 1] + 0.0722 * rgba[4 * i + 2]) / 255;
-    px++; lum += y; if (y >= 0.98) hi++; if (y <= 0.02) lo++;
+    px++; lum += y; count[Math.min(255, Math.round(y * 255))]++; if (y >= 0.98) hi++; if (y <= 0.02) lo++;
   }
-  const e = Math.max(1, px);
-  return { meanLuminance: r4(lum / e), clippedHigh: r4(hi / e), clippedLow: r4(lo / e), pixels: px };
+  const e = Math.max(1, px); let k = 255, over = 0; while (k > 0 && (over += count[k]) < 0.1 * px) k--;
+  return { meanLuminance: r4(lum / e), clippedHigh: r4(hi / e), clippedLow: r4(lo / e), pixels: px, bright: r4(k / 255) };
 }
 
 /** Share of the body's projected bounding-box rectangle that lies inside the frame (approximate). */

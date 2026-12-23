@@ -88,7 +88,11 @@ const STEP = `You build three.js scenes with Armature, a harness that runs your 
 /** Lines of the guide to programs that a guided build has no use for. */
 const NOT_HERE = /arm_brief|arm_judge|arm_state|arm_research|arm_solve|Free parameters|Every arm_run returns|To change a program/;
 /** Asked to move, not only drawn in a movement or made to be opened: "an animal", "an open car", "turned to the left" do not count. */
-export const MOVING = /\b(animat\w*|animation|moves?|moving|spins?|spinning|rotates?|rotating|walks|walking (cycle|loop)|flies|swings|swinging|clicks?|clicked|hover(s|ed|ing)?|opens|opening and closing|closes|drives (off|away|along|around|past)|loops?|over \d+ seconds|turns (on|round|around|slowly))\b/i;
+export const MOVING = /\b(animat\w*|animation|moves?|moving|spins?|spinning|rotates?|rotating|walks|walking (cycle|loop)|flies|swings|swinging|clicks?|clicked|hover(s|ed|ing)?|opens|opening and closing|closes|drives (off|away|along|around|past)|loops?|over \d+ seconds|turns (on|round|around|slowly)|turning (round|around|slowly)|swims|swimming (about|around|past|along|in circles)|waves (its|his|her|their|a) \w+|waving (its|his|her|their|a) \w+|wagging|flapping (its|his|her|their|slowly)|bounc(es|ing)|sway(s|ing)|blinking|drift(s|ing) (past|by|across|down)|rolling (along|past|down))\b/i;
+
+const KIND: Record<string, string> = { anatomy: 'human', posed: 'human', traced: 'animal', dog: 'animal', bird: 'animal', animal: 'animal', vehicle: 'vehicle', building: 'building', product: 'product', nature: 'scene' };
+/** The kinds of subject the topics of a brief stand for, as a production brief names them. */
+export const kindsAbout = (topics: string[]): string[] => [...new Set(topics.map(t => KIND[t]).filter(Boolean))];
 
 export interface GuidedContext {
   client: ModelClient; session: Session; brief: string; deep: boolean; budget: Budget;
@@ -237,7 +241,7 @@ export async function guided(c: GuidedContext): Promise<{ stop: Stop; usage: Usa
   if (!c.standing) {
     const system = `${FIRST}\n\n${guide}\n\nThe SDK reference: use only what it lists, called exactly as shown.${more}\n\n${pages([...base, ...c.about])}`;
     const examples = c.about.filter(t => t !== 'picture'), traced = refs;
-    const KIND: Record<string, string> = { anatomy: 'human', posed: 'human', traced: 'animal', dog: 'animal', bird: 'animal', animal: 'animal', vehicle: 'vehicle', building: 'building', product: 'product', nature: 'scene' }, told = c.askUser ? await c.askUser([...new Set(examples.map(t => KIND[t]).filter(Boolean))]).catch(() => '') : '';
+    const told = c.askUser ? await c.askUser(kindsAbout(examples)).catch(() => '') : '';
     const plainly = ruled?.plain ? `\n\nThe picture's background is one plain colour, ${ruled.plain}. The harness sets it: build no wall, sheet or floor for it.` : '', size = s.referenceSize(), given = measuredSetup(limbs, view, size ? size.width / size.height : 1), joints = given.length ? `\n\nThe setup above was read off the picture and ${measuredJoints ? 'measured on it' : 'checked'}: with it the body falls on the picture by itself. Take the rest of the worked example, its head, hands or feet and what is sewn on, over as code and hang it on these points; do not write a simpler one.` : '';
     const user = `The request: ${c.brief}${told ? `\n\n${told}` : ''}\n\n${plan.parts.length ? `These are its parts, as somebody who studied ${refs ? 'the picture' : 'it'} listed them; each header line says ${refs ? 'where the part is in the picture (left top right bottom), ' : ''}what it is and what can be seen on it. Correct what is not true. The program:\n\n${outlineOf(plan, traced, given)}` : `Give each part a section of its own under a line // == name ==${refs ? ' left top right bottom : what it is' : ''}, with // == setup == first and // == finish == last.`}${joints}${plainly}${examples.length ? `\n\nWorked examples to start from are in your instructions (${examples.join(', ')}).` : ''}`;
     opening = { system, user };

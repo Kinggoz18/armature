@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { lensAt } from './picture.ts';
 import './tone.ts';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Output } from './output.ts';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Arm } from './arm.ts';
 import { poseCamera, type Frozen } from './sdk.ts';
@@ -71,18 +71,20 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   if (frozen.grade) { const gain = frozen.grade.gain; let balance = '';
     if (gain) { const id = `armature-balance-${Math.round(gain[0] * 1000)}-${Math.round(gain[2] * 1000)}`; if (!document.getElementById(id)) { const NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), f = document.createElementNS(NS, 'filter'), m = document.createElementNS(NS, 'feColorMatrix'); svg.setAttribute('width', '0'); svg.setAttribute('height', '0'); svg.setAttribute('aria-hidden', 'true'); svg.style.position = 'absolute'; f.id = id; f.setAttribute('color-interpolation-filters', 'sRGB'); m.setAttribute('type', 'matrix'); m.setAttribute('values', `${gain[0]} 0 0 0 0 0 ${gain[1]} 0 0 0 0 0 ${gain[2]} 0 0 0 0 0 1 0`); f.append(m); svg.append(f); document.body.append(svg); } balance = `url(#${id}) `; }
     canvas.style.filter = `${balance}saturate(${frozen.grade.saturation}) contrast(${frozen.grade.contrast})`; const bg = arm.scene.background as THREE.Color | null; if (bg?.isColor) arm.scene.background = new THREE.Color().setHex(ungrade(bg.getHex(THREE.SRGBColorSpace), frozen.grade), THREE.SRGBColorSpace); }
-  const creases = frozen.creases ? new Creases(renderer) : null, light = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new OutputPass() : null; let frameOf: THREE.WebGLRenderTarget | null = null; if (light) light.renderToScreen = true;
+  const creases = frozen.creases ? new Creases(renderer) : null, light = renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float') ? new Output() : null; let frameOf: THREE.WebGLRenderTarget | null = null; if (light) light.renderToScreen = true;
   arm.scene.updateMatrixWorld(true);
   if (frozen.batch) batchStatic(arm);
 
   const names = [...arm.cameras.keys()];
   let active = opts.camera && arm.cameras.has(opts.camera) ? opts.camera : names[0];
-  let controls: OrbitControls | null = null;
+  let controls: OrbitControls | null = null, gone: THREE.Vector3 | null = null, begunOnce = false;
   const fovOf = new Map<THREE.Camera, number>();
   for (const e of arm.cameras.values()) if ((e.camera as THREE.PerspectiveCamera).isPerspectiveCamera) fovOf.set(e.camera, (e.camera as THREE.PerspectiveCamera).fov);
   const deg = THREE.MathUtils.degToRad;
   const useCamera = (name: string) => {
     const e = arm.cameras.get(name); if (!e) throw new Error(`no camera named ${name}; cameras: ${names.join(', ')}`);
+    // Back to the start before anything is taken as the start: a camera changed in the middle of a movement took where things were just then for where they begin.
+    if (controls && gone) { arm.cameras.get(active)!.camera.position.sub(gone); } gone = null; if (begunOnce) kit.motion.renderAt(0); begunOnce = true;
     active = name; controls?.dispose(); controls = null;
     // A camera with a declared orbit range can be turned within it; others stay where they were solved,
     // unless the viewer is exploring, when any camera turns about the middle of what the scene holds.
@@ -123,11 +125,18 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   const resize = () => { renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight), false); fit(); };
 
   const duration = kit.motion.duration(), hasMotion = kit.motion.motions.length > 0;
+  // What loops goes on for ever, each motion in its own time: starting the clock again at a fixed second broke a walk in the middle of a
+  // step. Only a scene with something that ends (a timeline played once, baked physics) starts again, a second after the end, behind a
+  // short dip to nothing, since its last moment and its first are not the same.
+  const ends = opts.loop !== false && hasMotion && Number.isFinite(duration) && kit.motion.motions.some(m => m.loop === 'once' && (Number.isFinite(m.duration) || kit.motion.declared)) ? duration + 1 : Infinity, DIP = 0.28;
   let playing = opts.autoplay !== false, started = performance.now(), at = 0, raf = 0, disposed = false;
+  const begun = started;
   const draw = (t: number) => {
     const c = arm.cameras.get(active)!.camera as THREE.PerspectiveCamera;
     // Motion sets every animated value from t, the lens included; the window's shape is applied after.
     if (hasMotion) { kit.motion.renderAt(t); if (c.isPerspectiveCamera && !controls) fovOf.set(c, c.fov); fit(); }
+    // A camera the viewer turns goes along with what travels too: it and the point it turns about are moved by as much.
+    if (controls) { const d = kit.motion.gone(c); if (d) { const by = d.clone().sub(gone ?? new THREE.Vector3()); c.position.add(by); controls.target.add(by); gone = d.clone(); } }
     controls?.update();
     const seen = arm.cameras.get(active)!.camera, size = renderer.getDrawingBufferSize(new THREE.Vector2());
     // Drawn as the harness draws (passes.ts): the whole frame as light, then the exposure and the film curve once over all of it. Straight to the screen, three.js
@@ -139,13 +148,13 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
       if (plain) { arm.scene.background = null; arm.scene.userData.armaturePlain = plain; }
       renderer.setClearColor(0x000000, plain ? 0 : 1);   // no background at all is black, as the harness has it, and not the page behind the canvas
       try { renderer.setRenderTarget(frameOf); renderer.render(arm.scene, seen); } finally { renderer.setRenderTarget(null); if (plain) { arm.scene.background = plain; delete arm.scene.userData.armaturePlain; } }
-      light.render(renderer, frameOf, frameOf, 0, false);
+      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer); light.render(renderer, frameOf, frameOf, 0, false);
     } else { renderer.setClearColor(0x000000, 1); renderer.render(arm.scene, seen); }
     if (creases) { creases.draw(arm.scene, seen as THREE.PerspectiveCamera, null, size.x, size.y, frozen.creases!); }
   };
   const frame = () => {
     if (disposed) return;
-    if (playing) { at = (performance.now() - started) / 1000; if (opts.loop !== false && duration > 0 && Number.isFinite(duration) && at > duration + 1) { started = performance.now(); at = 0; } }
+    if (playing) { at = (performance.now() - started) / 1000; if (at > ends) { started = performance.now(); at = 0; } if (ends < Infinity) { const o = at > ends - DIP ? (ends - at) / DIP : started > begun && at < DIP ? at / DIP : 1; if (canvas.style.opacity !== String(o)) canvas.style.opacity = String(o); } }
     draw(at);
     raf = requestAnimationFrame(frame);
   };

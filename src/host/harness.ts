@@ -1,11 +1,13 @@
 // The host: one browser and one local server, any number of sessions. A session holds
 // revisions on disk; each run is a new revision loaded into a fresh browser context,
 // which stays open for queries until the next run.
+import { pagesOf } from '../shared/describe.ts';
 import { mkdirSync, readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 /** A claim's outcome, as the page reports it (src/page/claims.ts). */
 type ClaimLine = { text: string; ok: boolean; detail: string; pending?: boolean };
 import { randomBytes } from 'node:crypto';
 import path from 'node:path';
+import { putRight } from './names.ts';
 import { launchBrowser, isSoftwareRenderer, type Launched } from './browser.ts';
 import { startServer, ROOT, type Server } from './server.ts';
 import { GRAPHICS_LOST, openRunPage, type RunPage } from './page.ts';
@@ -127,6 +129,8 @@ export class Session {
    * it, and its later rounds on a scene that stood already ('keep') take nothing new from the reference. Off for everything else:
    * a scene is then measured exactly as it was written, unless it was made from one that was put right (runNow). */
   assist: boolean | 'keep' = false;
+  /** Width over height of the picture that will be shown, when somebody asked for one of a certain shape. */
+  shape: number | null = null;
   /** The sections that are the thing asked for, as the study of a guided build names them. */
   subject: string[] = [];
   private tones = new Map<string, { tone: Tone | null; plain: string | null }>();
@@ -250,9 +254,12 @@ export class Session {
   run(code: string, { seed = 1, hands = this.hands, after }: { seed?: number; hands?: boolean; after?: string } = {}): Promise<RunResult> { return this.serial(() => this.runNow(code, seed, { ...(hands === false ? { hands } : {}), ...(after ? { after } : {}) })); }
 
   private async runNow(code: string, seed: number, opts: LoadOptions = {}): Promise<RunResult> {
+    // What stops a program before anything is built, and can be read off its text alone, is put right and said; the evaluation runs what was sent.
+    const put = opts.hands === false ? { code, said: [] as string[] } : await putRight(code); code = put.code;
     // A change to a scene that was put right stays put right, and keeps its camera, background and light: else a chair moved by hand would bring back every gap and lose the picture's colours.
     const from = this.standing(), before = from && this.assist !== true && existsSync(path.join(this.revisionDir(from), 'run.json')) ? this.record(from) as unknown as { taken?: Taken; options?: LoadOptions } : null;
     if (opts.assist === undefined && (this.assist || before?.options?.assist)) opts = { ...opts, assist: await this.assistFor(code, this.assist === true ? undefined : before?.taken ?? before?.options?.assist?.keep ?? {}) };
+    if (opts.shape === undefined && (this.shape || before?.options?.shape)) opts = { ...opts, shape: this.shape ?? before?.options?.shape };
     if (opts.reference === undefined) opts = { ...opts, reference: this.referenceSize() ?? null };   // kept with the revision, also when there was none
     // The revision this one was made from: the one the session stood at (an earlier one, after going back), else the newest.
     const parent = this.standing() ?? null;
@@ -272,7 +279,7 @@ export class Session {
           // The result must have the expected shape: a program cannot opt out of measurement.
           const names = new Set(res?.gates?.map(g => g.gate));
           if (!res || !res.facts || !Array.isArray(res.facts.objects) || !GATES.every(g => g === 'runs' || g === 'hygiene' || g === 'facts' || names.has(g))) problem = 'the measurement returned an incomplete result; the program may have changed the harness interface';
-          else { ({ facts, gates: pageGates, notes } = res); declared = Array.isArray(res.declared) ? res.declared.map(String) : []; solve = Array.isArray(res.solve) ? res.solve.map(String) : []; claims = Array.isArray(res.claims) ? res.claims : []; responds = Number(res.responds) || 0; measures = cleanMeasures(res.measures, THRESHOLDS); }
+          else { ({ facts, gates: pageGates, notes } = res); notes = [...put.said.map(n => `put right: ${n}`), ...notes]; declared = Array.isArray(res.declared) ? res.declared.map(String) : []; solve = Array.isArray(res.solve) ? res.solve.map(String) : []; claims = Array.isArray(res.claims) ? res.claims : []; responds = Number(res.responds) || 0; measures = cleanMeasures(res.measures, THRESHOLDS); }
         } catch (e) {
           problem = isTimeout(e) ? `measuring the scene timed out after ${CHECK_MS / 1000} s` : `measuring the scene failed: ${String((e as Error).message ?? e).split('\n')[0].slice(0, 300)}`;
         }
@@ -371,7 +378,8 @@ export class Session {
   }
   private async openOnce(code: string, seed: number, opts: LoadOptions, ranBefore: boolean): Promise<Opened> {
     // A program that has run once is known to end. Opened again on a busier machine it may need longer than it did, and was then said not to load.
-    const limit = this.harness.loadMs * (ranBefore ? 3 : 1);
+    // What a program describes and the kit makes (a person dressed, a wood) takes the kit longer than parts a program places, and no line of the program can be made quicker.
+    const limit = this.harness.loadMs * (ranBefore || pagesOf(code).length ? 3 : 1);
     await this.harness.makeRoom(this); const page = await this.harness.newPage({ seed });
     // A revision opened again is given the picture's shape it was built with, not that of a reference attached since.
     const shape = opts.reference !== undefined ? opts.reference : this.referenceSize();

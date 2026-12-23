@@ -41,6 +41,9 @@ export const USAGE: Record<string, string> = {
   person: "await person(id, { base: 'male', height, pose, hair: { style: 'buzzed' }, top: { kind: 'jacket' } }): a person from a modelled human body; its .joints place what they hold",
   figure: "figure(id, { height, build, pose, top: { kind: 'jacket' }, bottom: { kind: 'trousers' } }): a person, posed and dressed; its .joints place what it holds",
   scatter: "scatter(id, [{ shape, material, lift }], { count, within: [xMin, zMin, xMax, zMax] }): copies standing clear of the other parts, one mesh per layer",
+  thing: "thing('kettle', { parts: [{ part: 'vessel', id: 'pot', width: 0.2, height: 0.14 }, { part: 'lid', on: 'pot top' }] }): any made object, from its parts",
+  vehicle: "vehicle('van', { length: 4.7, width: 1.85, height: 2.1, body: { screen: [0.02, 0.12] } }): whatever goes on wheels", boat: "boat('dinghy', { length: 4, beam: 1.5, open: true, oars: true }): whatever floats", aircraft: "aircraft('trainer', { length: 7, span: 9, wings: { count: 2 } }): whatever flies on wings",
+  'look.studio': "look.studio({ background: '#d8d7d3', light: 'soft' }): the light and ground for one thing by itself",
   'look.preset': "look.preset('studio-soft')",
   'look.outdoor': "look.outdoor({ time: 'day', sun: { azimuth: -40, elevation: 48 }, clouds: 0.4, haze: 0.3, ground: 'grass' }): sky, a sun with shadows, haze",
   'mat.surface': "mat.surface(kind, { color, scale, relief }), e.g. mat.surface('roof-tiles', { color: 0xb5583a }); kinds: mat.surfaces()",
@@ -63,9 +66,11 @@ const isSpace = (v: unknown, name?: string): v is Record<string, unknown> => !!v
 const clean = (s: string) => s.replace(/[^\x20-\x7e]/g, '?').slice(0, 40);
 const close = (a: string, b: string) => { a = a.toLowerCase(); b = b.toLowerCase(); return a.includes(b) || b.includes(a) || (a.length > 3 && b.startsWith(a.slice(0, 4))); };
 
+/** The kit's calls in the order they matter to somebody who has just named one that is not there: what describes a thing, what makes a part, what shows it. */
+const FIRST = ['body', 'human', 'bird', 'fish', 'insect', 'land', 'water', 'tree', 'trees', 'plant', 'rock', 'building', 'street', 'room', 'furniture', 'vehicle', 'boat', 'object', 'part', 'assembly', 'attach', 'geo', 'mat', 'shapes', 'scatter', 'rel', 'look', 'photo', 'shot', 'picture', 'light', 'solve', 'animate', 'timeline'], LAST = ['param', 'objective', 'figurePoses'];
 /** What an object offers, as text: each member, with how it is called where that is recorded. */
 function offers(owner: string, target: object): string {
-  const names = Object.keys(target).filter(k => !k.startsWith('_'));
+  const all = Object.keys(target).filter(k => !k.startsWith('_') && k !== 'settleDown'), names = owner ? all : [...FIRST.filter(k => all.includes(k)), ...all.filter(k => !FIRST.includes(k) && !LAST.includes(k)), ...LAST.filter(k => all.includes(k))];
   const lines = names.filter(n => typeof (target as Record<string, unknown>)[n] === 'function' || isSpace((target as Record<string, unknown>)[n])).slice(0, 40);
   // The kit itself is listed by name; a namespace is listed with how each member is called.
   if (!owner) return lines.join(', ');
@@ -109,13 +114,15 @@ function guardSpace(owner: string, space: Record<string, unknown>): unknown {
   });
   made.set(space, p); return p;
 }
+/** A name the kit does not have, taken out of it in a program's first line with the others and perhaps never used: the answer comes when it is. */
+const absent = (e: Error): unknown => { const say = (): never => { throw e; }; return new Proxy(function () { /* nothing */ }, { get: (t, p, r) => (typeof p !== 'string' || PASS.has(p) ? Reflect.get(t, p, r) : say()), set: say, apply: say, construct: say, has: () => false }); };
 /** The kit as a program sees it. */
 export function guardKit<T extends object>(kit: T): T {
   return new Proxy(kit, {
     get(t, prop) {
       // The kit's own methods are bound to it, so the kit itself is always the receiver.
       if (typeof prop !== 'string' || PASS.has(prop)) return Reflect.get(t, prop, t);
-      if (!(prop in t)) throw unknown('', prop, t);
+      if (!(prop in t)) return absent(unknown('', prop, t));
       const v = Reflect.get(t, prop, t);
       if (typeof v === 'function') return guardFunction(prop, v as (...a: unknown[]) => unknown);
       return isSpace(v, prop) ? guardSpace(prop, v) : v;

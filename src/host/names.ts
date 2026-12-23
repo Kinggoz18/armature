@@ -65,7 +65,7 @@ function statementAt(code: string, place: number): number {
   return start;
 }
 /** What the kit has (arm.sdk), so that a program that forgot to take one of them out of it still means it. */
-const KIT = new Set('part shapes geo sdf mat assembly attach socket rel solve shot light look scatter picture param objective pose timeline animate clip bake mover plan blockout state onClick claim feature duration body building street fence way stairs basin room seat table shelf bed lamp rug hanging potted'.split(' '));
+const KIT = new Set('body human bird fish insect land trees plants rocks building street fence way stairs basin room seat table shelf bed lamp rug hanging potted vehicle boat aircraft thing photo part shapes geo sdf mat assembly attach socket rel solve shot light look scatter picture param objective pose timeline animate clip bake mover plan blockout state onClick claim feature duration'.split(' '));
 /** What three.js keeps beside its core, by the file it is in. */
 const ADDONS: Record<string, string> = { mergeGeometries: 'utils/BufferGeometryUtils.js', mergeVertices: 'utils/BufferGeometryUtils.js', toCreasedNormals: 'utils/BufferGeometryUtils.js', BufferGeometryUtils: 'utils/BufferGeometryUtils.js', RoundedBoxGeometry: 'geometries/RoundedBoxGeometry.js', ParametricGeometry: 'geometries/ParametricGeometry.js', ConvexGeometry: 'geometries/ConvexGeometry.js', DecalGeometry: 'geometries/DecalGeometry.js', ImprovedNoise: 'math/ImprovedNoise.js', SimplexNoise: 'math/SimplexNoise.js', MeshSurfaceSampler: 'math/MeshSurfaceSampler.js' };
 /** The names a program uses and never makes: taken from the kit or from three.js where they are its, or else fetched from the
@@ -97,4 +97,25 @@ export function apart(code: string): { code: string; renamed: string[] } {
     code = out + code.slice(last); renamed.push(`${twice.name} -> ${to}`);
   }
   return { code, renamed };
+}
+
+/** Signs a typesetter would use and a program cannot: a long minus, curly quotes, a space that does not break. Outside strings and comments
+ * they stop a program at its first line; inside them they are left as they are. */
+export function tidy(code: string): { code: string; signs: number } {
+  let signs = 0; const say = (s: string) => { signs++; return s; };
+  // Curly quotes used as quotes: a pair of them round something short, where no straight quote stands.
+  let out = code.replace(/[\u200b\u200c\u200d\ufeff]/g, () => say('')).replace(/[\u201c\u201d]([^\u201c\u201d"\n]{0,80})[\u201c\u201d]/g, (m, s: string, at: number) => (/[=(,:[{+?]\s*$/.test(code.slice(Math.max(0, at - 12), at)) ? say(`"${s}"`) : m)).replace(/[\u2018\u2019]([^\u2018\u2019'\n]{0,80})[\u2018\u2019]/g, (m, s: string, at: number, all: string) => (/[=(,:[{+?]\s*$/.test(all.slice(Math.max(0, at - 12), at)) ? say(`'${s}'`) : m));
+  if (!/[\u2212\u2013\u2014\u00d7\u00a0\u2009\u202f\u2026]/.test(out)) return { code: out, signs };
+  const plain: Record<string, string> = { '\u2212': '-', '\u2013': '-', '\u2014': '-', '\u00d7': '*', '\u00a0': ' ', '\u2009': ' ', '\u202f': ' ', '\u2026': '...' };
+  // The reader of words passes over strings and comments: what it calls a sign, and is none a program knows, is changed.
+  for (const k of tokens(out).filter(k => k.t === 'op' && plain[k.s] !== undefined).reverse()) { out = out.slice(0, k.at) + plain[k.s] + out.slice(k.end); signs++; }
+  return { code: out, signs };
+}
+/** A program as it was meant, as far as its text alone can tell, and what was changed in it, in words. */
+export async function putRight(code: string): Promise<{ code: string; said: string[] }> {
+  const said: string[] = [], a = tidy(code), b = apart(a.code), c = await fetchMissing(b.code).catch(() => ({ code: b.code, fetched: [] as string[], missing: [] as string[] }));
+  if (a.signs) said.push(`${a.signs} typographic sign${a.signs > 1 ? 's' : ''} (a long minus, curly quotes) in the program ${a.signs > 1 ? 'are' : 'is'} written plainly`);
+  if (b.renamed.length) said.push(`${b.renamed.slice(0, 5).join(', ')}: declared twice; the later one has a name of its own`);
+  if (c.fetched.length) said.push(`${[...new Set(c.fetched)].slice(0, 8).join(', ')}: used but not taken from arm.sdk or imported; now ${c.fetched.length > 1 ? 'they are' : 'it is'}`);
+  return { code: c.code, said };
 }

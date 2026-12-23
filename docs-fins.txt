@@ -1,0 +1,24 @@
+FISH, and all that swims: fish(id, spec), not body(). It knows no species: your numbers and colours make it one; sharks, eels, rays, whales and seahorses too. Only length is in metres: every other measure is a share of its BODY (nose to root of the tail fin; 0.3 is three tenths of it, however small the fish), and so are places along it: 0 the nose, 1 the root of the tail. Leave out what does not matter.
+  const f = fish('fish', {
+    length: 0.3,                      // nose to end of the tail, metres
+    at: [0, 1, 0], facing: 70,        // at: its middle; 90 a plain side view, nose to the right, -90 to the left, 0 at the viewer; 55 to 80 is best; pitch: degrees nose up; roll
+    pose: 'swimming',                 // swimming turning still leaping upright (a seahorse) lying (on its side on what is under it, on: a part)
+    bend: 0.3,                        // how strongly the body bends as it swims, -1 to 1
+    body: { deep: 0.3, wide: 0.16, full: 0.36, root: 0.1 },   // depth and width where it is fullest; full: where that is; root: depth where the tail fin begins; belly: 1 a paunch; hump: 1 a high back; spikes: 0.06; rings: 34 bony rings; taper: 1 a thin hind part
+    head: { length: 0.25, snout: 0.4 },              // snout: 0 pointed, 1 blunt; beak: 0.1 drawn out in front of it (a dolphin 0.06, a swordfish 0.35), beakDeep
+    mouth: { at: 'front', size: 0.3, open: 0 },      // front up under (a shark, a ray); size: against the head; open: 0 to 1; teeth: 0 to 1; barbels: 4 whiskers, barbelLength
+    eyes: { size: 1, color: '#c8a850' },             // high: 0 at the middle of the side, 1 on top
+    gills: 'cover',                                  // cover slits (sharks) none (whales)
+    scales: { size: 0.03, shine: 0.55 },             // of one scale; or scales: 'none' for smooth skin
+    fins: {                                          // at: where its root begins; length: of the root; height: how far it stands out; any of them 'none'
+      dorsal: { at: 0.34, length: 0.34, height: 0.12, shape: 'rounded' },   // rounded pointed spiny sail ribbon (low and long, an eel's) veil (flowing) blade (thick, a shark's or a dolphin's)
+      anal: { at: 0.66, length: 0.17, height: 0.1 }, pectoral: { height: 0.17 }, pelvic: { height: 0.12 },   // pectoral with shape 'wing', length 0.8, height 0.8 is a ray's wing; dorsal2: a second one behind
+    },
+    tail: { shape: 'forked', length: 0.22, height: 0.34 },   // forked crescent rounded square pointed veil fluke (level, a whale's) whip none; upper: 1.3 a longer upper half
+    color: '#8c9aa0',                 // all over, and then by place, one running into the next:
+    paint: { back: '#4a5a66', belly: '#eceae2' },    // back sides belly head face forehead snout cheek gill-cover throat chin lips eye-band back-line side-line belly-line tail-root front-half hind-half fins fin-tips dorsal anal pectoral pelvic tail tail-tips
+    pattern: { kind: 'spots', color: '#2a2018', size: 0.05, amount: 0.4, on: ['back', 'sides'] },   // bars (across) stripes (along) spots patches net maze speckles eyespot; or a list; at: [0.27, 0.56, 0.9] puts bars just there, edge: a colour round them; on: 'fins' too
+  });
+f is one assembly; f.places.head, .nose, .mouth, .back, .belly, ['tail-tip'] ... are [x, y, z]. A school: school: { count: 40, spread: 1.5 } in the spec makes many small ones round at.
+Under water use, in place of look.outdoor: look.underwater({ color: '#1b6d8c', clear: 14, light: 0.7, floor: { kind: 'sand', color: 0xb9ad88 }, surface: 6 }): the water's colour; how many metres one sees; the sea bed at y = 0 (floor: 'none' for open water); surface: its height, when the picture looks up.
+Real ones, to start from: carp or koi length 0.6, deep 0.27, wide 0.2, head 0.23, scales 0.04, dorsal at 0.36 length 0.38 height 0.1, barbels 4; koi are white with patches size 0.22. Clownfish 0.1, deep 0.44, wide 0.22, head 0.3 snout 0.75, dorsal spiny at 0.27 length 0.56, tail rounded, white bars edged black. Trout 0.4, deep 0.22, wide 0.12, scales 0.014. Shark 3, deep 0.22, wide 0.21, root 0.05, snout 0.12, mouth under, scales none, dorsal blade at 0.38 length 0.14 height 0.14, pectoral height 0.26, tail crescent height 0.36 upper 1.3. Dolphin 2.4, deep 0.25, wide 0.22, root 0.055, beak 0.06, scales none, dorsal blade, tail fluke, no pelvic or anal. Whale 13, deep 0.24, mouth size 0.75, eyes 0.25, fluke. Moray 1, deep 0.085, wide 0.06, scales none, ribbon fins, tail pointed. Ray 2, deep 0.14, wide 0.42, wing, tail whip.
