@@ -13,8 +13,6 @@ export interface DescribedContext {
   client: ModelClient; session: Session; brief: string; budget: Budget;
   /** First versions made, and looks at the best of them. */
   drafts: number; looks: number;
-  /** The first program is held against its own plan before it is built, in words alone. */
-  recheck?: boolean;
   /** It is to move (the words of the brief say so). */
   moving: boolean;
   /** A change the user asked for, to the scene that stands. */
@@ -25,12 +23,15 @@ export interface DescribedContext {
   pictures?: string[];
   /** The model sees pictures; one that does not mends what the checks say and no more. */
   sees: boolean;
+  /** It can tell which of two versions of one picture is the better (keenEyes in models.ts); without, what is mended after the first versions is what was measured, and what was measured says whether it is better. */
+  keen?: boolean;
   log(event: Record<string, unknown>): void; shouldStop(): boolean; retryWaits?: number[]; maxOutput?: number; seed?: number;
   /** Wraps every run (the app reads the session between them, never during one), and is told when one has ended. */
   around?: <T>(work: () => Promise<T>) => Promise<T>; passed?(): void;
 }
-/** First versions made and looks at the best of them, in an ordinary and in a deep build. */
-export const ORDINARY = { drafts: 1, looks: 2 }, DEEP = { drafts: 3, looks: 4 };
+/** First versions made and looks at the best of them. A model that sees what is better in its own picture makes one version and looks at it: two looks took Sonnet 4.6 from 3.9 to 4.7 of 10. One
+ * that does not gains nothing by looking (Haiku 4.5: 3.5 before, 3.6 after) and more by choosing: it makes three versions, keeps the best, and mends what was measured in it. One that sees nothing makes one, and mends what was measured. */
+export const effort = (deep: boolean, keen: boolean, sees = true): { drafts: number; looks: number } => (!sees ? { drafts: 1, looks: deep ? 4 : 2 } : keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 2 } : { drafts: 3, looks: 1 });
 const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: string): Part => ({ type: 'image', png });
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
 
@@ -56,8 +57,6 @@ const PART: Record<string, string> = { things: 'MADE THINGS', animals: 'ANIMALS'
 const SHELF = FAMILIES.map(f => `${PART[f] ?? f.toUpperCase()}\n${[...new Set(COOKBOOK.filter(c => c.family === f).map(c => c.group))].map(g => `${g}: ${COOKBOOK.filter(c => c.family === f && c.group === g).map(c => c.name).join(', ')}`).join('\n')}`).join('\n'), NEAREST = 6;
 const EDITS = `Reply with nothing but edits, one \`\`\`edit block for each place: the line that changes as it stands in the program, copied exactly, then a line =====, then what takes its place. One or two lines a block, in which something changes: never copy lines that stay as they are, and never the program. A new call goes in behind a line that is repeated. Two lines that read the same are told apart by the line before them.`;
 
-const RECHECK = `Before it is built, hold the program against your plan, point by point. KNOWN BY and CLOSE UP: which of these has no call and no member that makes it? MEASURES: which number does not agree with them, or cannot be right beside the others? HAPPENING and THINGS: what is missing, stands where it cannot be seen, floats, or touches nothing that holds it? Say in a few words each what is wrong, then put it right. ${EDITS}`;
-
 /** The program in a reply: its longest fenced block, or the reply itself when it is nothing but a program. */
 export function programIn(reply: string): string | null {
   const blocks = [...reply.matchAll(/```(?:js|javascript|ts|typescript|mjs)?[ \t]*\r?\n([\s\S]*?)(?:\r?\n```|$)/g)].map(m => m[1]).filter(b => /export\s+default/.test(b)).sort((a, b) => b.length - a.length);
@@ -81,6 +80,8 @@ export function applyEdits(program: string, reply: string): { code: string; done
 interface Standing { code: string; rev: number; png: string | null; /** The same, smaller: enough to tell which of two is better. */ small?: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
 /** What a check says, for a program that describes: it is offered no exception to write, only what would put it right. */
 export const plainly = (message: string): string => message.replace(/,? or (if (?:it is|they are) mounted, )?declare arm\.allow\.(\w+)\([^)]*\)/g, (_, hung: string | undefined, kind: string) => (hung ? ', or put its back against a wall' : kind === 'floating' ? ', or give it air: true if it is really meant to be in the air' : ''));
+/** What was measured wrong in a version, as one number: what fails, what was to be so and is not, what the picture is of being small, hidden or turned away, things that are not in it, bareness, bad light. */
+export const trouble = (x: { failing: string[]; seen: string[] }): number => 3 * Math.min(4, x.failing.length) + x.seen.reduce((n, l) => { const main = /what photo\(\) is of/.test(l), hid = Number(/(\d+)% of it hidden/.exec(l)?.[1] ?? 0); return n + (/^NOT SO/.test(l) ? 2 : /NOT IN THE PICTURE|NOT TO BE SEEN/.test(l) ? (main ? 4 : 1) : /^BARE/.test(l) ? 1 : /hand is empty/.test(l) ? 1 : /^light:/.test(l) ? 1.5 : main ? (hid > 35 ? 3 : 0) + (/SMALL/.test(l) ? 2 : 0) + (/seen from behind/.test(l) ? 1 : 0) + (/cut off/.test(l) ? 0.5 : 0) : hid > 70 ? 0.5 : 0); }, 0);
 /** Of what was measured in a picture, what somebody would object to. */
 const amiss = (seen: string[]): string[] => seen.filter(l => /NOT SO|NOT IN THE PICTURE|NOT TO BE SEEN|SMALL|BARE|cut off|hidden|hand is empty|seen from behind|^light:/.test(l));
 
@@ -117,8 +118,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
       if (page) { talk.push({ role: 'user', parts: [text(`${newly()}Now answer with the whole program in one \`\`\`js block.`)] }); continue; }
       if (!code) { talk.push({ role: 'user', parts: [text('There is no program in that. Answer with the whole program in one ```js block.')] }); continue; }
-      let whole = code; if (!k && c.recheck && !over()) { c.log({ event: 'before', code }); talk.push({ role: 'user', parts: [text(RECHECK)] }); const more = await reply('recheck', system, talk); if (more === null) return null; talk.push({ role: 'assistant', text: more, calls: [] }); whole = programIn(more) ?? applyEdits(code, more).code; }
-      const r = await run(whole); if (r.ran) return { st: r.st, talk };
+      const r = await run(code); if (r.ran) return { st: r.st, talk };
       talk.push({ role: 'user', parts: [text(`${newly()}It does not run.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
     return null;
@@ -134,6 +134,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   /** Whether one version is better than another: by what they are given, and by what was measured in them. An answer to faults that were named has the benefit of the doubt. */
   const better = async (now: Standing, next: Standing, answers = false): Promise<boolean> => {
     if (!now.png || !next.png) return next.failing.length <= now.failing.length; if (now.png === next.png) return next.failing.length < now.failing.length;
+    if (answers && !c.keen && !c.change) return trouble(next) < trouble(now);
     if (!c.change) {
       const a = (await heard(now)).marks, b = (await heard(next)).marks, off = (x: Standing) => 2.5 * Math.min(3, x.failing.length) + 1.5 * Math.min(3, x.seen.filter(l => /^NOT SO|NOT IN THE PICTURE/.test(l)).length); if (a === null || b === null) return next.failing.length <= now.failing.length;
       return b - off(next) > a - off(now) - (answers ? 2 : 0);
@@ -201,21 +202,22 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   const wrong = () => (now.failing.length ? `\n\nThe harness measured this:\n${now.failing.slice(0, 5).map(f => `FAIL ${f}`).join('\n')}` : '');
   for (let k = 1; k <= c.looks + 1 && !over(); k++) {
     // Beyond the looks that were asked for only what the checks say is mended: a build does not end on a scene that fails them.
-    const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if (!c.sees && !now.failing.length && !amiss(now.seen).length) break;
+    const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if ((!c.sees || (!c.keen && !c.change)) && !trouble(now)) break;
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks });
-    const word = only || !c.sees || !now.png || c.change ? null : await heard(now); if (over()) break; const faults = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null; if (word && !faults && !now.failing.length && !amiss(now.seen).length) break;
+    const blind = !c.keen && !c.change, word = only || blind || !c.sees || !now.png || c.change ? null : await heard(now); if (over()) break; const faults = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null; if (word && !faults && !now.failing.length && !amiss(now.seen).length) break;
     const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\nThe program as it stands:\n\`\`\`js\n${now.code}\n\`\`\`\n\nReply with nothing but edits, one \`\`\`edit block each: the lines as they stand in it, copied exactly, then a line =====, then what takes their place. Do not write the program out again.`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${EDITS}`
       : faults ? `They asked for: ${c.brief}\n\nWhoever asked has looked at the picture, without knowing how it is made, and says:\n${faults}${where()}${other()}${wrong()}\n\nPut these right, the first ones first, in the words of the pages: change proportions, markings, parts, poses, places, light; make what is missing; let what is to happen be seen to happen. A fault that is none, or that no word of the pages can mend, is left. Everything else stays exactly as it is. ${EDITS}`
+      : blind ? `They asked for: ${c.brief}\n\nThis was measured in the picture your program makes:\n${[...now.failing.slice(0, 5).map(f => `FAIL ${f}`), ...amiss(now.seen)].map(l => `- ${l}`).join('\n')}${other()}\n\nPut that right, the first ones first, and leave everything else exactly as it is. ${EDITS}`
       : `They asked for: ${c.brief}\n\nLook at the picture as they will. What looks wrong in shape, size or colour? What is missing, bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${other()}${wrong()}\n\n${EDITS}`;
-    const message: Message = { role: 'user', parts: [...(now.png && !only ? [text('This is the picture it makes:'), picture(now.png)] : []), text(newly() + ask)] }, said = await reply(only ? 'mend' : 'look', system, only ? [message] : [...talk, message]); if (said === null) break;
+    const message: Message = { role: 'user', parts: [...(now.png && !only && !blind ? [text('This is the picture it makes:'), picture(now.png)] : []), text(newly() + ask)] }, said = await reply(only ? 'mend' : 'look', system, only ? [message] : [...talk, message]); if (said === null) break;
     if (/^\W*DONE\W*$/i.test(said.trim())) { if (!now.failing.length) break; continue; }
     const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(newly())] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];
     if (!code || squeeze(code) === squeeze(now.code)) { lost++; talk.push({ role: 'user', parts: [text('Nothing in the program was changed by that: the lines to be replaced have to be copied exactly. The program stands as it was.')] }, { role: 'assistant', text: 'Understood.', calls: [] }); continue; }
     const r = await run(code), keep = r.ran && (only ? r.st.failing.length < now.failing.length : r.st.failing.length < now.failing.length && !r.st.failing.length && c.change ? !(await better(r.st, now)) : await better(now, r.st, true));
     c.log({ event: 'review', revision: now.rev, against: r.st.rev, kept: keep ? r.st.rev : now.rev, wrong: [] });
     if (keep) { now = r.st; lost = 0; talk.push({ role: 'user', parts: [text('That was kept.')] }, { role: 'assistant', text: 'Good.', calls: [] }); }
-    else { lost++; talk.push({ role: 'user', parts: [text(`That was not kept: ${r.ran ? 'beside the earlier picture it was judged no better' : `it does not run (${r.said.slice(0, 300)})`}. The program is again as it was before it. Something else is needed.`)] }, { role: 'assistant', text: 'Understood.', calls: [] }); if (s.standing() !== now.rev) await s.revert(now.rev); }
+    else { lost++; talk.push({ role: 'user', parts: [text(`That was not kept: ${r.ran ? blind ? 'as much was wrong in its picture as before' : 'beside the earlier picture it was judged no better' : `it does not run (${r.said.slice(0, 300)})`}. The program is again as it was before it. Something else is needed.`)] }, { role: 'assistant', text: 'Understood.', calls: [] }); if (s.standing() !== now.rev) await s.revert(now.rev); }
   }
   if (s.standing() !== now.rev) await s.revert(now.rev);
   c.log({ event: 'kept', revision: now.rev, tokens: total.input + total.output }); return ended('complete');

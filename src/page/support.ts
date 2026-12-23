@@ -233,7 +233,7 @@ export function staticWorld(R: Rapier, arm: Arm, statics: Body[], opts: { slidin
   // (round bodies drifted on flat floors, and a dense mesh crashed the solver).
   // Thin boxes (a rug, a mat: 2 cm or less) are exact cuboids instead: a table on a 1 cm rug mesh sank
   // 5.2 mm, on a cuboid 0.2 mm. Thicker ones stay meshes: a kettle slid 27 mm on a cuboid counter.
-  const ground = arm.stageOptions.ground !== false;
+  const ground = arm.onStage;
   for (const b of statics) {
     if (opts.sliding && ground && b.box.max.y <= 1e-3) continue;
     const thin = thinBox(R, b, opts.solidBoxes);

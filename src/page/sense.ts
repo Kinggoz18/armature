@@ -301,7 +301,7 @@ const supportsFromBelow = (p: Body, a: Body) => !a.box.clone().expandByScalar(CO
   (p.box.max.y <= a.box.min.y + 0.01 || (p.box.max.y < (a.box.min.y + a.box.max.y) / 2 && p.box.min.y < a.box.min.y - CONTACT));
 
 function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching: Map<string, Set<string>>, ground: Set<Body>): ObjectFact[] {
-  const stageGround = arm.stageOptions.ground !== false, mem = memory(arm), stamp = new Map(all.map(b => [b, `${b.id}@${stampOf(b)}`])), wholes = new Map(all.map(b => [b, wholeOf(b.mesh)])); if (mem.gaps.size > 6000) mem.gaps.clear();
+  const stageGround = arm.onStage, mem = memory(arm), stamp = new Map(all.map(b => [b, `${b.id}@${stampOf(b)}`])), wholes = new Map(all.map(b => [b, wholeOf(b.mesh)])); if (mem.gaps.size > 6000) mem.gaps.clear();
   const key = (a: Body, b: Body) => (a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`);
   const byId = new Map(all.map(b => [b.id, b]));
   return all.map(a => {
@@ -498,6 +498,9 @@ export function measure(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numb
   const all = bodies([...idOf.keys()] as THREE.Mesh[]);
   markBackdrops(all, arm, resolveNamed(arm, arm.backdrops));
   const solid = all.filter(b => !b.backdrop);
+  // A deck chair on a beach that falls away to the sea stood at height 0, a forearm over the sand, and was said to stand on the ground. Where land lies under everything, it is what bears.
+  const lands = solid.filter(b => b.finite && provenance((b.mesh as THREE.Mesh).geometry)?.op === 'terrain'), over = (b: Body): boolean => { const c = b.box.getCenter(new THREE.Vector3()); return lands.some(l => c.x > l.box.min.x && c.x < l.box.max.x && c.z > l.box.min.z && c.z < l.box.max.z); }, rest = solid.filter(b => b.finite && !lands.includes(b) && !SCATTER.has(b.mesh) && !GROWN.has(b.mesh) && !HORIZON.has(b.mesh));
+  arm.landed = lands.length > 0 && rest.length > 0 && rest.every(over);
   const ground = groundBodies(solid, arm);
   const groundMeshes = new Set<THREE.Object3D>([...ground].map(b => b.mesh));
   const marked = resolveNamed(arm, arm.assemblies.keys());
@@ -508,7 +511,7 @@ export function measure(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numb
   for (const p of [...contacts, ...penetrations]) { if (!touching.has(p.a)) touching.set(p.a, new Set()); if (!touching.has(p.b)) touching.set(p.b, new Set()); touching.get(p.a)!.add(p.b); touching.get(p.b)!.add(p.a); }
   const objects = objectFacts(all, arm, pairs, touching, ground);
   const views = cameras.map(n => viewFacts(n, arm.cameras.get(n)!.camera, arm, passes, idOf, byId, all));
-  return { facts: { objects, contacts, penetrations, views, stage: { ground: arm.stageOptions.ground !== false, bounds: arm.stageOptions.bounds }, spans: planSpans(solid) }, bodies: all };
+  return { facts: { objects, contacts, penetrations, views, stage: { ground: arm.onStage, bounds: arm.stageOptions.bounds }, spans: planSpans(solid) }, bodies: all };
 }
 
 /** The smallest rectangle in plan around each object and each assembly, from the corners of its

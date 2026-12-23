@@ -72,9 +72,19 @@ export class Nature implements Stage {
   float(f: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }): void {
     this.floats.push(f); const g = this.ground as Ground | undefined; if (!g || !this.mesh || this.grown) return; this.told2(); g.face(g.turned, g.mid); const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), { at: [f.hulk.x, 3, f.hulk.z + Math.max(12, f.hulk.long)], way: [0, -1], up: -0.1, tan: 0.4, wide: 2 }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, this.seed); old.dispose();
   }
+  /** A bridge goes over what flows: the water comes to where it was put, and where there is none a stream does. Its ends lie on the banks. */
+  private readonly bridges: { of: THREE.Object3D; x: number; z: number; way: number; long: number }[] = [];
+  cross(b: { of: THREE.Object3D; x: number; z: number; way: number; long: number; /** How wide the water may be. */ room: number }): void {
+    const g0 = this.ground as Ground | undefined; if (!g0 || !this.mesh || this.grown) return; if (!g0.water) { this.land({ water: { kind: 'stream', wide: clamp(b.room, 1.2, 8) } }); mended(`${b.of.name}: a bridge goes over something; a stream runs under it (land({ water: { kind: 'stream' } }) says which)`); } const { room: _r, ...q } = b; void _r; this.bridges.push(q); for (const e of [-1, 1]) this.hills.push({ x: b.x + e * Math.sin(b.way) * (b.long / 2 + 0.2), z: b.z + e * Math.cos(b.way) * (b.long / 2 + 0.2), rx: 0.7, rz: 0.7, y: 0.02, soft: 1.2, round: true });
+    const g = this.ground; this.told2(); g.face(g.turned, g.mid);
+  }
+  /** How wide what flows is, and what it is; null where nothing does. */
+  flow(): { kind: string; wide: number } | null { const w = (this.ground as Ground | undefined)?.water; return w && (w.kind === 'stream' || w.kind === 'river') ? { kind: w.kind, wide: 2 * w.half } : null; }
+  /** Where a boat brought the water its own way, the bridge turns across it. */
+  private span(): void { const L = this.ground?.water?.line; if (L && this.floats.length) for (const b of this.bridges) { if (!b.of.parent) continue; const q = L.near(b.x, b.z); if (!q) continue; const p = L.at(q.t), want = Math.atan2(p.wz, -p.wx), turn = ((want - b.way + 3.5 * Math.PI) % Math.PI) - Math.PI / 2, up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3(b.x, 0, b.z); if (Math.abs(turn) < 0.03) continue; b.of.position.sub(c).applyAxisAngle(up, turn).add(c); b.of.rotateOnWorldAxis(up, turn); b.of.updateMatrixWorld(true); b.way += turn; } }
   /** What floats, and what stands on dry land beside it. */
   private told2(): void {
-    const g = this.ground, afloat = this.floats.filter(f => f.of.parent), hulls = new Set(afloat.map(f => f.of)); g.afloat = afloat.map(f => ({ ...f.hulk })); g.ashore = afloat.length ? this.others().filter(o => !hulls.has(o) && !this.hung.has(o)).flatMap(o => { const b = new THREE.Box3(), q = new THREE.Box3(); o.traverse(m => { if (!(m as THREE.Mesh).isMesh) return; q.setFromObject(m, false); if (q.max.y - q.min.y > 0.3) b.union(q); }); const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return b.isEmpty() || Math.max(s.x, s.z) > 80 || b.min.y > 2 || this.within(c) ? [] : [{ x: c.x, z: c.z, rx: s.x / 2, rz: s.z / 2 }]; }) : [];
+    const g = this.ground; g.over = this.bridges.filter(b => b.of.parent).map(b => ({ x: b.x, z: b.z, way: b.way })); const afloat = this.floats.filter(f => f.of.parent), hulls = new Set(afloat.map(f => f.of)); g.afloat = afloat.map(f => ({ ...f.hulk })); g.ashore = afloat.length ? this.others().filter(o => !hulls.has(o) && !this.hung.has(o)).flatMap(o => { const b = new THREE.Box3(), q = new THREE.Box3(); o.traverse(m => { if (!(m as THREE.Mesh).isMesh) return; q.setFromObject(m, false); if (q.max.y - q.min.y > 0.3) b.union(q); }); const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return b.isEmpty() || Math.max(s.x, s.z) > 80 || b.min.y > 2 || this.within(c) ? [] : [{ x: c.x, z: c.z, rx: s.x / 2, rz: s.z / 2 }]; }) : [];
   }
   /** Whether a place is inside one of the hulls: who stands there is aboard. */
   private within(c: THREE.Vector3, f0?: Hulk): boolean { return (f0 ? [f0] : this.floats.map(f => f.hulk)).some(h => { const a = THREE.MathUtils.degToRad(h.facing), x = c.x - h.x, z = c.z - h.z; return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < h.long * 0.5 && Math.abs(x * Math.cos(a) - z * Math.sin(a)) < h.beam * 0.5; }); }
@@ -309,7 +319,7 @@ export class Nature implements Stage {
   private facing(eye: Eye, subject: THREE.Box3): void {
     const g = this.ground, mid = g.mid = this.middle(eye, subject); g.bare = subject.isEmpty(); if (this.spec.clear === undefined) g.clear = this.room4(mid);
     this.told2();
-    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = []; if (this.moor(eye)) this.told2();
+    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = []; if (this.moor(eye)) this.told2(); this.span();
   }
   /** How much level ground what stands in the middle needs; on a headland no more than it covers, so that it stands near the brink. */
   private room4(mid: V2): number { const b = new THREE.Box3(); for (const o of this.about()) b.expandByObject(o); if (b.isEmpty()) return 2.5; const x = Math.max(b.max.x - mid[0], mid[0] - b.min.x), z = Math.max(b.max.z - mid[1], mid[1] - b.min.z); return this.ground.kind === 'headland' ? 0.4 + Math.max(x, z) : Math.max(2.5, 0.8 + Math.hypot(x, z)); }
@@ -332,7 +342,7 @@ export class Nature implements Stage {
     const up = this.raise(), g = this.ground as Ground | undefined; if (!g || !this.mesh || !this.about().length || !['valley', 'gorge', 'terraces', 'cliff', 'edge', 'headland', 'slope'].includes(g.kind)) return false; const e = this.eyeOf(c), to = Math.atan2(-e.way[0], -e.way[1]), by = Math.abs(((to - g.turned + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); const b = reachOf(this.about()); if (!up && by < 0.12 && !(g.kind === 'headland' && this.spec.clear === undefined && Math.abs(this.room4(this.middle(e, b)) - g.clear) > 0.3)) return false;
     this.facing(e, b); this.things = new Things(); for (const o of this.others()) this.things.add(o); this.meet(); const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), { ...e, at: [0, 3, 0] }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, this.seed); old.dispose(); return true;
   }
-  /** What falls from it, if anything does. */ private sky: Falling | null = null;
+  /** What falls from it, if anything does. */ private sky: Falling | null = null; /** Whether it rains. */ get rains(): boolean { return this.sky?.kind === 'rain'; }
   private going = false; get goes(): boolean { return this.going; }
   /** Whether there is wind or anything else that moves; if so all that grows gives to it, together with what is drawn of it elsewhere. What an insect or a bird
    * sits on holds still for it. Without either nothing of this is there. */
