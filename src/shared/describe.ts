@@ -16,19 +16,19 @@ Colours are what things are by daylight; the hour and the light change them. Say
 
 export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
 export const PAGES: Record<string, Page> = {
-  animals: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature on legs. It knows no species: what you say makes it one. Leave out what is as on most.
+  animals: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature on legs. What you say makes it one. Leave out what is as on most.
   const b = body('beast', {
-    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder (upright: to the top of its head), weight in kg; and what else shows: head neck ear tuft (on its tip) horn (along its curve) hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings). The rest follows. An invented one: what it would measure
-    on: log,   // if not on the ground: a branch(), rock, table made before it; at: [x, y, z]
-    facing: 55,   // 0 faces the viewer, 90 a side view, head to the right, -90 to the left; 40 to 65 shows an animal best
-    pose: 'stand',   // stand walk trot gallop leap sit crouch (stalking) rear (on its hind legs) graze (or drinks) lie kneel (as a camel lies) side (flat, asleep) back sit-up (on its haunches, forepaws free) swim; with these or alone: howl roar yawn call asleep curled ('sit yawn'); or { name: 'stand', raise: 'fore-left', by: 0.2 }
+    real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder (upright: to the top of its head), weight in kg; and what else shows: head neck ear tuft (on its tip) horn (along its curve) hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings). An invented one: what it would measure
+    on: log,   // a branch(), rock, table made before it; at: [x, y, z]
+    facing: 55,   // 0 faces the viewer, 90 a side view, head to the right, -90 to the left; 40 to 65 is best
+    pose: 'stand',   // stand walk trot gallop leap sit crouch (stalking) rear (on its hind legs) graze (drinks) lie kneel side (flat, asleep) back sit-up (on its haunches, forepaws free) swim hang (under on: a branch, belly up; 'hang by its feet') climb (on: a tree, a pole, a wall; 'climb head down'); with these or alone: howl roar yawn call asleep curled ('sit yawn'); or { name: 'stand', raise: 'fore-left', by: 0.2 }
     hold: nut,   // made before it; in the paws of one that sits up or lies, else in its mouth
     torso: { waist: 0.8, hump: 0, belly: 0, pitch: 0 },   // waist 0.6 a greyhound's; hump: 0.4 over the shoulders, { high: 0.7, at: 'middle', count: 2 } a camel's; pitch: 58 for one that stands on two legs
     neck: { rise: 20 },   // degrees above level, if unusual
     head: { muzzle: 0.5, snout: 0.6, stop: 0.4, look: 'viewer' },   // muzzle: its share of the head: 0.28 a cat, 0.42 a lion, 0.5 a dog, 0.6 a cow; snout: how thick its end is: 0.45 pointed, 0.75 blunt, 1.1 broad; stop: the step from forehead to muzzle; jaw, brow: 1.4 heavy; look: 'viewer' 'up' 'down' 'left' or [x, y, z]
     mouth: 'closed',   // open (panting) wide (teeth)
     ears: { shape: 'pointed', out: 20 },   // pointed round leaf (deer, cow) long hanging fan (an elephant's), or 'none'; out: degrees from upright, 85 to the side; wide: metres
-    eyes: { color: '#8a5a1c', pupil: 'round', side: 38 },   // pupil: round slit bar all (all dark); side: 25 ahead like a hunter, 70 sideways like prey; size: 1.4 larger than usual; closed: true
+    eyes: { color: '#8a5a1c', pupil: 'round', side: 38 },   // pupil: round slit bar all (all dark); side: 25 ahead like a hunter, 70 sideways like prey; size: 1.4 larger; closed: true
     legs: { feet: 'paws' },   // paws claws hooves (one toe) cloven (two) pads (an elephant's, a camel's); pairs: 1 to 5; sprawl: 0.7 out sideways, a lizard's; fore: 0.3 small arms, for what goes on two legs with a thick tail
     tail: { shape: 'brush', hold: 'down' },   // thin brush tuft hair stub thick (a lizard's) paddle (a beaver's), or 'none'; hold: down level up curled round (about its feet as it sits)
     coat: 'fur',   // fur hair (short, a cow's, a lion's) wool bare wrinkled (an elephant's) scales
