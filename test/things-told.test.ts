@@ -56,6 +56,9 @@ test('a thing is held against its size in life: off alike it is brought to it, o
   const own = make(); like(make([0.3, 0.5, 0.16]).size, own.size, 'as it was said to be, it is left alone'); assert.deepEqual(make([0.3, 0.5, 0.16]).said, []); assert.deepEqual(make([0.3, 0.16, 0.5]).said, [], 'its depth before its height says the same');
   const small = make([0.15, 0.25, 0.08]); like(small.size, [0.15, 0.25, 0.08], 'written twice too large'); assert.ok(Math.abs(small.low) < 1e-3 && small.said.length === 1, 'and it stands'); const high = make([0.3, 0.2, 0.15]); like(high.size, own.size, 'one part that is too long does not shrink the rest'); assert.match(high.said.join(' '), /0\.2 in life.*"antenna"/);
   for (const odd of ['large', [1, 2], [0, 1, 1], null, {}, [NaN, 1, 1]]) make(odd);
+  // A stool written in some other measure comes to where one can sit on it; a doll's stool stays small, and one for a bar high.
+  const stool = (id: string, k: number): number => { let b!: Built; noted(() => { b = CALLS.thing(id, { parts: [{ part: 'case', id: 'seat', at: [0, 0.42 * k, 0], size: [0.34 * k, 0.03 * k, 0.34 * k] }, { part: 'leg', on: 'seat bottom', at: 'corners', long: 0.42 * k, size: 0.03 * k }] }); }); return extent(b).max.y; };
+  assert.ok(Math.abs(stool('stool', 1) - 0.45) < 0.02 && Math.abs(stool('stool', 3.5) - 0.45) < 0.03 && Math.abs(stool('stool', 0.3) - 0.45) < 0.03); assert.ok(stool('dolls-stool', 0.3) < 0.16); assert.ok(stool('bar-stool', 1.7) > 0.7);
 });
 
 test('a bag is sewn, whatever it was written as; a part in the style of none is none; words that belong to another member are taken there', () => {
