@@ -44,6 +44,7 @@ export const USAGE: Record<string, string> = {
   land: "land({ relief: 'rolling', cover: ['grass', 'stones'], path, water: { kind: 'river', side: 'left' }, far: 'hills' }): the ground out to the horizon; .at(x, z) is its height",
   trees: "trees(id, { leaf: 'broad', crown: 'round', height: [9, 13], where: 'behind', from: 12, to: 90 }), or at: [x, z] for one",
   plants: "plants(id, { form: 'flower', head: 'daisy', height: 0.4, where: 'near' }); form: flower tuft reed fern bush mushroom cactus rosette pads vine",
+  flower: "flower(id, { form: 'rays', height: 0.3, size: 0.06, petals: { count: 21, color: '#f4f2ea' }, disc: { size: 0.3, color: '#e0aa22' } }): one seen from close by; form is rays rings cup star trumpet bell spike umbel or ball; count makes a bed, in: vase a bunch",
   branch: "branch(id, { from: [x, y, z], to: [x, y, z], thick: 0.12, leaf: 'broad', twigs: 0.5, moss: 0.3 }): what stands on it takes on: branch; lying: true is a log, stump: true a stump",
   rocks: "rocks(id, { shape: 'boulder', size: [0.3, 2], where: 'around' }), or at: [x, z] for one",
   thing: "thing('kettle', { parts: [{ part: 'vessel', id: 'pot', width: 0.2, height: 0.14 }, { part: 'lid', on: 'pot top' }] }): any made object, from its parts",
@@ -72,7 +73,7 @@ const clean = (s: string) => s.replace(/[^\x20-\x7e]/g, '?').slice(0, 40);
 const close = (a: string, b: string) => { a = a.toLowerCase(); b = b.toLowerCase(); return a.includes(b) || b.includes(a) || (a.length > 3 && b.startsWith(a.slice(0, 4))); };
 
 /** The kit's calls in the order they matter to somebody who has just named one that is not there: what describes a thing, what makes a part, what shows it. */
-const FIRST = ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'building', 'street', 'room', 'seat', 'table', 'vehicle', 'boat', 'aircraft', 'thing', 'part', 'assembly', 'attach', 'geo', 'mat', 'shapes', 'scatter', 'rel', 'look', 'photo', 'shot', 'picture', 'light', 'solve', 'animate', 'timeline'], LAST = ['param', 'objective', 'figurePoses'];
+const FIRST = ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'flower', 'building', 'street', 'room', 'seat', 'table', 'vehicle', 'boat', 'aircraft', 'thing', 'part', 'assembly', 'attach', 'geo', 'mat', 'shapes', 'scatter', 'rel', 'look', 'photo', 'shot', 'picture', 'light', 'solve', 'animate', 'timeline'], LAST = ['param', 'objective', 'figurePoses'];
 /** What an object offers, as text: each member, with how it is called where that is recorded. */
 function offers(owner: string, target: object): string {
   const all = [...Object.keys(target), ...(owner ? [] : ['geo'].filter(k => k in target))].filter(k => !k.startsWith('_') && k !== 'settleDown'),   // geo is made when it is first reached for, so it is no key of the kit's own
