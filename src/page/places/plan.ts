@@ -40,7 +40,7 @@ export class Plan {
   eye: THREE.PerspectiveCamera | null = null;
 
   /** The thing meant by a name: itself, another word for it, or the nearest there is. */
-  private meant(name: unknown): string | null { const q = String(name && typeof name === 'object' && 'name' in name ? (name as { name: unknown }).name : name).trim(); return this.tops.has(q) ? q : TOPS_LIKE[q] && this.tops.has(TOPS_LIKE[q]) ? TOPS_LIKE[q] : nearest(q, [...this.tops.keys()]); }
+  meant(name: unknown): string | null { const q = String(name && typeof name === 'object' && 'name' in name ? (name as { name: unknown }).name : name).trim(); return this.tops.has(q) ? q : TOPS_LIKE[q] && this.tops.has(TOPS_LIKE[q]) ? TOPS_LIKE[q] : nearest(q, [...this.tops.keys()]); }
   /** What has its top under a place, the one nearest to a height that was given. */
   private under(x: number, z: number, y: number | null, reach = 0.03): string | null {
     let best: string | null = null, least = Infinity; for (const [k, t] of this.tops) { if (t.bed) continue; const p = new THREE.Vector3(x, 0, z).applyMatrix4(t.M.clone().invert()), Y = t.M.elements[13] + t.top.y, dz = p.z - (t.top.z ?? 0), out = Math.max(Math.abs(p.x) - t.top.w / 2, Math.abs(dz) - t.top.d / 2); if (out > (k.startsWith('alcove') && p.z > 0 ? 0.6 : reach)) continue; const d = (y === null ? 3 - Y : Math.abs(Y - y)) + Math.max(0, out); if (y !== null && Math.abs(Y - y) > 0.45) continue; if (d < least) { least = d; best = k; } } return best;
@@ -58,7 +58,7 @@ export class Plan {
   }
   /** A room has no wall on the viewer's side. What is tall and stands there with its back to them, or right before the lens, was meant for the far end by somebody who took +z for farther away. */
   private foremost(p: Piece, at: V3, facing: number, said: boolean): boolean {
-    const R = this.room!, [W, H, D] = p.size, seat = p.kind === 'seat'; if (/^(rug|stairs|human|body|lamp|bed)$/.test(p.kind) || (H < 0.86 && !seat) || at[2] < R.d * 0.08) return false;
+    const R = this.room!, [W, H, D] = p.size, seat = p.kind === 'seat'; if (/^(rug|stairs|human|body|lamp|bed|bank)$/.test(p.kind) || (H < 0.86 && !seat) || at[2] < R.d * 0.08) return false;
     const back = Math.abs(turned(facing - 180)) < 60, side = Math.min(at[0] + R.w / 2, R.w / 2 - at[0]) < Math.max(W, D) / 2 + 0.5, out = Math.abs(turned(facing)) < 50 && at[2] + D / 2 > R.d / 2 - 0.75 && (said || !side), hides = this.hides(this.foot(p, [at[0], 0, at[2]], facing)); return seat ? back && hides > 0.2 : (at[2] > R.d / 6 && (back || out)) || hides > 0.2;
   }
   /** Whether two things stand clear of each other. */
@@ -84,6 +84,8 @@ export class Plan {
    * sideboard, and chairs that were set round a table are that table's: they go where it went. */
   private readonly went: { name: string; kind: string; hw: number; hd: number; from: THREE.Matrix4; to: THREE.Matrix4; turn: number }[] = [];
   moved(p: Piece, was: V3, said: number, at: V3, facing: number): void { if (Math.hypot(at[0] - was[0], at[2] - was[2]) < 0.1 && Math.abs(turned(facing - said)) < 20) return; const M = (q: V3, a: number): THREE.Matrix4 => new THREE.Matrix4().makeRotationY(a * DEG).setPosition(q[0], 0, q[2]); this.went.push({ name: p.name, kind: p.kind, hw: p.size[0] / 2, hd: p.size[2] / 2, from: M(was, said), to: M(at, facing), turn: turned(facing - said) }); }
+  /** Everything goes by so much, but what a wall holds: so does what is known of what was moved before. */
+  goBy(T: THREE.Matrix4, stays: (name: string) => boolean): void { for (const q of this.went) if (!stays(q.name)) { q.from.premultiply(T); q.to.premultiply(T); } }
   follow(name: string, kind: string, at: V3): { at: V3; turn: number; by: string } | null {
     for (let i = this.went.length - 1; i >= 0; i--) { const q = this.went[i], near = kind === 'seat' && q.kind === 'table' ? 0.62 : 0.03; if (q.name === name) continue; const p = new THREE.Vector3(at[0], 0, at[2]).applyMatrix4(q.from.clone().invert()); if (Math.abs(p.x) > q.hw + near || Math.abs(p.z) > q.hd + near) continue; p.applyMatrix4(q.to); return { at: [p.x, at[1], p.z], turn: q.turn, by: q.name }; } return null;
   }
@@ -103,6 +105,8 @@ export class Plan {
     if (p.wall && R && inAlcove?.startsWith('alcove')) { const k = inAlcove, a = R.alcoves[Number(k.slice(6) || 1) - 1] ?? R.alcoves[0], q = new THREE.Vector3(along * Math.max(0, a.w / 2 - W / 2), held(`${w} y`, typeof g.y === 'number' ? g.y - a.M.elements[13] : undefined, H / 2, Math.max(H / 2, a.h - H / 2), Math.max(H / 2 + 0.02, Math.min(a.h - H / 2 - 0.08, a.h * 0.58))), -a.d / 2 + 0.002).applyMatrix4(a.M); stood.at = [q.x, q.y, q.z]; stood.facing = (Math.atan2(a.M.elements[8], a.M.elements[10]) * 180) / Math.PI; stood.wall = 'alcove'; return stood; }
     if (p.put) { stood.facing = facing; return stood; }
     if (p.flat || p.hung) { /* What lies on the floor lies inside the walls. */ if (p.flat && R) { const a = (facing * Math.PI) / 180, c = Math.abs(Math.cos(a)), q = Math.abs(Math.sin(a)), hw = (W * c + p.size[2] * q) / 2, hd = (W * q + p.size[2] * c) / 2; for (const [i, half, own] of [[0, R.w / 2, hw], [2, R.d / 2, hd]] as const) { const lim = Math.max(0, half - own - R.foot); at[i] = Math.max(-lim, Math.min(lim, at[i])); } } if (p.flat) at[1] = 0; else if (!high) at[1] = 0; stood.facing = facing; return stood; }
+    // Whoever is put where the stage is stands on it.
+    const S = this.tops.get('stage'); if (R && S && g.on === undefined && placed && !p.wall && wallAsked === undefined && p.kind !== 'bank' && Math.abs(at[0]) < S.top.w / 2 + 0.6 && at[2] < S.M.elements[14] + S.top.d / 2 + 0.05) { stood.at = [Math.max(-S.top.w / 2 + W / 2, Math.min(S.top.w / 2 - W / 2, at[0])), S.M.elements[13] + (high && at[1] > S.M.elements[13] + 0.02 ? at[1] - S.M.elements[13] : 0), Math.max(S.M.elements[14] - S.top.d / 2 + p.size[2] / 2, at[2])]; stood.on = 'stage'; stood.facing = facing; return stood; }
     // On something: said, or meant by a place that lies over it.
     let on: string | null = null; if (g.on !== undefined && g.on !== null && g.on !== false) { on = this.meant(g.on); if (!on) mended(`${w}: there is no "${String(g.on).slice(0, 30)}" to put it on (${[...this.tops.keys()].join(', ') || 'nothing with a top was made before it'})`); } if (!on && p.small && placed) { on = this.under(at[0], at[2], high ? at[1] : null) ?? (high && at[1] > 0.25 ? this.under(at[0], at[2], at[1], 0.45) : null); if (on && high && Math.abs(this.tops.get(on)!.M.elements[13] + this.tops.get(on)!.top.y - at[1]) > 0.04) mended(`${w} is set down on ${on}, which is under it`); }
     if (on) { const f = this.onTop(p, on, at, placed && Array.isArray(g.at ?? g.position), g.along === undefined ? null : along); stood.on = on; stood.facing = turn === undefined ? f : facing; return stood; }
@@ -129,7 +133,7 @@ export class Plan {
   }
 
   /** How high the ceiling is at a place across the room: under a sloping roof it comes down to both sides. */
-  over(x: number): number { const R = this.room; return R ? R.h - (R.h - R.low) * Math.min(1, Math.abs(x) / (R.w / 2)) : 99; }
+  over(x: number): number { const R = this.room; return R?.curve ? R.curve(x) : R ? R.h - (R.h - R.low) * Math.min(1, Math.abs(x) / (R.w / 2)) : 99; }
   /** How far out from a wall a thing this high keeps for the window or the curtain behind it, or for the roof that comes down there. */
   private before(side: 'back' | 'left' | 'right', a: number, b: number, up: number): number { const R = this.room!, eaves = side !== 'back' && R.low < R.h - 0.05 && up > R.low - 0.04 ? ((up - R.low + 0.08) / (R.h - R.low)) * (R.w / 2) : 0; if (eaves > 0) return Math.min(eaves, R.w * 0.42); const meets = this.room!.taken[side].filter(q => b > q.a + 0.02 && a < q.b - 0.02 && up > q.y0 - 0.4); return meets.some(q => q.what === 'curtain') ? 0.16 : meets.some(q => q.what === 'window') ? 0.05 : 0; }
   /** What a lamp or a pot that was given a height, but nothing under it, is meant to stand on: what its own name names, else the nearest thing with a top. */
