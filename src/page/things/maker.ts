@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mended, nearest, brief } from '../mend.ts';
 import type { Crank } from './moving.ts';
+import { patterned, type How } from './pattern.ts';
 import { colour, glass, glow, stuffs, type Stuff, type StuffSpec } from './stuff.ts';
 import { a3, clamp, facing, grid, moved, v, type Piece, type V2, type V3 } from './mesh.ts';
 
@@ -45,8 +46,9 @@ export class Maker {
   /** What is laid down while this runs is described in a frame of its own: a cab beside the arm of a digger, turned with it. */
   within<T>(frame: THREE.Matrix4, f: () => T): T { const was = this.base; this.base = was ? was.clone().multiply(frame) : frame; try { return f(); } finally { this.base = was; } }
   private base: THREE.Matrix4 | null = null; /** How many points have been laid. */ private points = 0;
+  /** How a pattern lies on what is made now, and how large that is. */ how: How = 'flat'; private print = 0;
   /** What is laid down while this runs can carry other parts, under this name. */
-  carrier(id: string, frame0: THREE.Matrix4, round: boolean, f: () => void): Body { const frame = this.base ? this.base.clone().multiply(frame0) : frame0, b: Body = { id, frame: frame.clone(), box: new THREE.Box3(), P: [], I: [], round }; this.stack.push({ body: b, m: frame }); try { f(); } finally { this.stack.pop(); } if (!b.P.length) { b.box.set(new THREE.Vector3(-0.01, 0, -0.01), new THREE.Vector3(0.01, 0.02, 0.01)); } else { const inv = frame.clone().invert(), p = new THREE.Vector3(); for (let i = 0; i < b.P.length; i += 3) b.box.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2]).applyMatrix4(inv)); } this.bodies.set(id, b); this.last = b; this.main ??= b; return b; }
+  carrier(id: string, frame0: THREE.Matrix4, round: boolean, f: () => void): Body { const frame = this.base ? this.base.clone().multiply(frame0) : frame0, b: Body = { id, frame: frame.clone(), box: new THREE.Box3(), P: [], I: [], round }; this.print = 0; this.stack.push({ body: b, m: frame }); try { f(); } finally { this.stack.pop(); } if (!b.P.length) { b.box.set(new THREE.Vector3(-0.01, 0, -0.01), new THREE.Vector3(0.01, 0.02, 0.01)); } else { const inv = frame.clone().invert(), p = new THREE.Vector3(); for (let i = 0; i < b.P.length; i += 3) b.box.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2]).applyMatrix4(inv)); } this.bodies.set(id, b); this.last = b; this.main ??= b; return b; }
   /** All of it made larger or smaller at once, the grain of its stuffs staying as it is in life. */
   scale(k: number): void {
     for (const t of this.trays.values()) { for (let i = 0; i < t.P.length; i++) t.P[i] *= k; for (let i = 0; i < t.S.length; i++) if (i % 4 < 3) t.S[i] *= k; } for (const p of this.pivots.values()) p.multiplyScalar(k); for (const g of this.glows) { g.at = g.at.map(x => x * k) as V3; g.size *= k; } for (const p of Object.values(this.places)) for (const i of [0, 1, 2]) p[i] *= k;
@@ -62,6 +64,7 @@ export class Maker {
   loose(f: () => void): void { this.stack.push({ body: null, m: new THREE.Matrix4() }); try { f(); } finally { this.stack.pop(); } }
   /** One piece into the tray of its stuff. Wear is worked out here: how sharply the surface bends at each point is where it is rubbed and where dirt stays. */
   lay(p: Piece, s: Stuff, m?: THREE.Matrix4, tint?: THREE.Color, grain?: 'x' | 'y' | 'z'): void {
+    if (s.pattern) { if (!this.print) { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < p.P.length; i++) { const k = i % 3; if (p.P[i] < lo[k]) lo[k] = p.P[i]; if (p.P[i] > hi[k]) hi[k] = p.P[i]; } this.print = Math.max(1e-6, ...[0, 1, 2].map(k => hi[k] - lo[k])); } p = patterned(p, s.pattern, this.how, this.print); }
     const key = `${this.group}|${s.key}`; let t = this.trays.get(key); if (!t) this.trays.set(key, (t = { stuff: s, P: [], N: [], U: [], S: [], C: [], I: [] })); const q = this.base ? moved(p, m ? this.base.clone().multiply(m) : this.base) : m ? moved(p, m) : p, o = t.P.length / 3, n = q.P.length / 3, bend = new Float32Array(n), c = tint ?? s.color, ref = this.size * 0.0065 + 0.0002, sum = new Float32Array(n);
     // A count or a spacing that is nonsense would go on laying until there is no memory left: no thing needs a tenth of this.
     if ((this.points += n) > MOST) throw new Error('it would never come to an end'); for (let i = 0; i < q.P.length; i++) if (q.P[i] - q.P[i] !== 0) throw new Error('a size or a place is no number'); // said, and left out, by whoever asked for it

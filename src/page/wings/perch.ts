@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { surfaceOf } from '../geo/sheet.ts';
 import type { Ground } from './bird.ts';
-import { SOFT } from '../marks.ts';
+import { LAID, SOFT } from '../marks.ts';
 
 export interface Perch { /** Where it is held, in the scene. */ at: THREE.Vector3; /** Which way it runs there, level, or null for what runs no way in particular. */ along: THREE.Vector3 | null; /** It, to somebody who is one long and stands with `toScene`. */ to(toScene: THREE.Matrix4): Ground; mesh: THREE.Object3D }
 const isWater = (o: THREE.Object3D): boolean => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; return !Array.isArray(m) && m?.userData?.armatureSurface?.kind === 'water'; };
@@ -11,7 +11,7 @@ const isWater = (o: THREE.Object3D): boolean => { const m = (o as THREE.Mesh).ma
 export function footing(scene: THREE.Object3D, on: THREE.Object3D | null, at: readonly number[] | null, long: number, skip: (o: THREE.Mesh) => boolean, wet = false): { thing: THREE.Object3D | null; y: number | null; water: number | null } {
   scene.updateMatrixWorld(true); const first = on ? groundUnder(on, at, long)?.at ?? null : null, p = first ?? new THREE.Vector3(at?.[0] ?? 0, at?.[1] ?? 0, at?.[2] ?? 0), up = wet ? Math.max(1.2, long) : first ? 0.4 * long : Math.max(0.15, 0.7 * long), down = Math.max(0.35, 1.5 * long), ray = new THREE.Raycaster(new THREE.Vector3(p.x, p.y + up, p.z), new THREE.Vector3(0, -1, 0), 0, up + down); let water: number | null = null;
   const mine = (o: THREE.Object3D | null): boolean => { for (let q = o; q; q = q.parent) if (q === on) return true; return false; }, dry = on && !isWater(on) ? on : null;
-  for (const h of ray.intersectObjects(scene.children, true)) { const m = h.object as THREE.Mesh; if (!m.isMesh || !m.visible || SOFT.has(m) || (m as unknown as THREE.InstancedMesh).isInstancedMesh) continue; if (isWater(m)) { water ??= h.point.y; continue; } if (dry && h.point.y < p.y + 0.001) break; if (skip(m)) return { thing: null, y: h.point.y, water }; return { thing: mine(m) ? on : m, y: h.point.y, water }; }
+  for (const h of ray.intersectObjects(scene.children, true)) { const m = h.object as THREE.Mesh; if (!m.isMesh || !m.visible || (SOFT.has(m) && !(LAID.has(m) && !/dirt|damp/.test(m.name))) /* the loose stuff of a path is stood on */ || (m as unknown as THREE.InstancedMesh).isInstancedMesh) continue; if (isWater(m)) { water ??= h.point.y; continue; } if (dry && h.point.y < p.y + 0.001) break; if (skip(m)) return { thing: null, y: h.point.y, water }; return { thing: mine(m) ? on : m, y: h.point.y, water }; }
   return { thing: dry, y: dry ? p.y : null, water };
 }
 /** How far up something has to go so that all of it is clear of what is under it: `ground` as it is where the thing stands now. */

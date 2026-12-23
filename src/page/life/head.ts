@@ -13,11 +13,11 @@ export interface Head {
   /** The step from the forehead down to the muzzle, 0 (a straight line) to 1; how strong the jaw and the brow are, 1 as on most. */
   stop: number; jaw: number; brow: number;
   /** Degrees: turned to its left, nose up, leaning over. */
-  turn: number; nod: number; tilt: number;
+  turn: number; nod: number; tilt: number; /** The corners of its mouth, down to up: -1 to 1. */ smile?: number;
 }
 export const EARS = ['pointed', 'round', 'leaf', 'long', 'hanging', 'fan', 'none'] as const;
 export interface Ears { shape: (typeof EARS)[number]; length: number; wide: number; /** Degrees out from upright. */ out: number; /** A pencil of long hairs at the tip, so long in heights: a lynx's, a red squirrel's. */ tuft?: number }
-export interface Eyes { /** Two on nearly everything; one, or a third over the others. */ count?: number; /** Closed, as in sleep. */ closed?: boolean; size: number; color: string; pupil: 'round' | 'slit' | 'bar' | 'all'; /** Where they look, in degrees from straight ahead: 25 for a hunter, 75 for what is hunted. */ side: number }
+export interface Eyes { /** What it feels, in its lids: degrees their outer corners stand higher or lower, and how far they are open above and below. */ mood?: { slant: number; up: number; low: number }; /** Two on nearly everything; one, or a third over the others. */ count?: number; /** Closed, as in sleep. */ closed?: boolean; size: number; color: string; pupil: 'round' | 'slit' | 'bar' | 'all'; /** Where they look, in degrees from straight ahead: 25 for a hunter, 75 for what is hunted. */ side: number }
 export interface Measures { wx: number; hy: number; skull: number; long: number; nose: number; H: number }
 
 export const measuresOf = (h: Head, H: number): Measures => { const long = h.length * H, skull = (1 - h.muzzle) * long; return { wx: (h.wide * H) / 2, hy: (h.deep * H) / 2, skull, long, nose: 0.5 * skull + h.muzzle * long, H }; };
@@ -51,7 +51,7 @@ export function headMasses(h: Head, m: Measures, leather: boolean, open = 0, /**
   if (open > 2) {
     // An open mouth: what lies between the jaws is taken out, dark red. The upper jaw keeps its shape down to the lip; the lower one hangs.
     const c = (k: number) => cavity(h, m, open, k); list.push({ path: [c(0.12).mid, c(0.4).mid, c(0.8).mid, c(1.14).mid], r: [0.12, 0.4, 0.8, 1.14].map(k => [c(k).half, c(k).gap] as [number, number]), cut: true, blend: 0.012 * long, color: 0x5c1f1b });
-  } else list.push({ path: [[0.02 * wx, lip - 0.02 * hy, nose + 0.02 * long], [r2[0] * 0.92, lip - 0.05 * hy, nose - 0.05 * long], [r1[0] * 1.02, -0.36 * hy - 0.1 * h.stop * hy, mid], [0.55 * wx, -0.34 * hy, back]], r: [0.009 * long, 0.01 * long, 0.009 * long, 0.004 * long], cut: true, mirror: true, blend: 0.004 * long, color: 0x120c0a });
+  } else list.push({ path: [[0.02 * wx, lip - 0.02 * hy, nose + 0.02 * long], [r2[0] * 0.92, lip - 0.05 * hy, nose - 0.05 * long], [r1[0] * 1.02, (-0.36 - 0.1 * h.stop + 0.05 * (h.smile ?? 0)) * hy, mid], [(0.55 + 0.06 * Math.abs(h.smile ?? 0)) * wx, (-0.34 + 0.34 * (h.smile ?? 0)) * hy, back]], r: [0.009 * long, 0.01 * long, 0.009 * long, 0.004 * long], cut: true, mirror: true, blend: 0.004 * long, color: 0x120c0a });
   if (!leather && !disc) list.push({ at: [r2[0] * 0.55, tipY + r2[1] * 0.24, nose - r2[1] * 0.05], size: [0.13 * wx * sn + 0.02 * wx, 0.17 * hy * sn, 0.05 * long], turn: [0, 24, 26], cut: true, mirror: true, blend: 0.01 * long, color: 0x0f0a09 });
   return list;
 }
@@ -136,7 +136,7 @@ function irisPicture(e: Eyes): THREE.CanvasTexture {
 }
 /** The opening of an eye, in half widths of the ball: long and pointed on a hunter, rounder on what is hunted, a bead on what is small. Seen from in front, x to the outer corner. */
 interface Slit { wide: number; up: number; low: number; /** How pointed its corners are. */ sharp: number; /** Degrees that the outer corner stands higher. */ slant: number }
-const slitOf = (e: Eyes, share: number): Slit => (share > 0.07 || (e.pupil === 'all' && share > 0.06) ? { wide: 0.95, up: 0.86, low: 0.8, sharp: 0.05, slant: 4 } : e.pupil === 'slit' ? { wide: 0.98, up: 0.76, low: 0.68, sharp: 0.22, slant: 13 } : e.side < 48 ? { wide: 0.99, up: 0.66, low: 0.56, sharp: 0.34, slant: 9 } : { wide: 0.98, up: 0.74, low: 0.64, sharp: 0.18, slant: 3 });
+const slitOf = (e: Eyes, share: number): Slit => { const s = slitFor(e, share), k = e.mood; return k ? { ...s, slant: s.slant + k.slant, up: Math.max(0.1, Math.min(0.97, s.up * k.up)), low: Math.max(0.1, Math.min(0.94, s.low * k.low)) } : s; }, slitFor = (e: Eyes, share: number): Slit => (share > 0.07 || (e.pupil === 'all' && share > 0.06) ? { wide: 0.95, up: 0.86, low: 0.8, sharp: 0.05, slant: 4 } : e.pupil === 'slit' ? { wide: 0.98, up: 0.76, low: 0.68, sharp: 0.22, slant: 13 } : e.side < 48 ? { wide: 0.99, up: 0.66, low: 0.56, sharp: 0.34, slant: 9 } : { wide: 0.98, up: 0.74, low: 0.64, sharp: 0.18, slant: 3 });
 export interface Eyeball { ball: THREE.BufferGeometry; map: THREE.CanvasTexture; rims: THREE.BufferGeometry[]; bare: { at: V3; r: number }[]; at: V3[]; /** Long hairs along the upper lids, as cattle and camels have. */ lashes: { path: V3[]; r: number[]; color: number }[] }
 /** Eyes put where the skin is: half sunk, and round each the lid: a thin dark margin on the ball, a fold of skin over it, and so out on to the face, in one surface and in the
  * colour the face has there. A ring that lay about the ball was a pair of spectacles. */
