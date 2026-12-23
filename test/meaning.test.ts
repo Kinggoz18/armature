@@ -1,6 +1,6 @@
 // What a description means where its words and its numbers say different things: sentences about the picture, names of things that are made later,
 // a scene that says nothing of its light, calls by another name. Each test runs a short program in the page and asserts what is measured there.
-import { test, before, after } from 'node:test';
+import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -8,13 +8,13 @@ import path from 'node:path';
 import { Harness } from '../src/host/harness.ts';
 import { meaning } from '../src/page/meant.ts';
 
-let h: Harness, work: string, n = 0;
-before(async () => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-meaning-')); h = await Harness.start({ workDir: work }); });
-after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true }); });
+let h: Harness, work = '', n = 0;
+const started = async (): Promise<Harness> => { if (!work) { work = mkdtempSync(path.join(os.tmpdir(), 'armature-meaning-')); h = await Harness.start({ workDir: work }); } return h; };
+after(async () => { if (work) { await h.stop(); rmSync(work, { recursive: true, force: true }); } });
 type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 /** Runs a program as a described build does, and hands back what the harness said and what the program left in `out` once it was solved. */
 async function built(body: string, after: string): Promise<{ said: string; out: Out }> {
-  const s = h.session(`meaning-${++n}`); s.assist = true; s.described = true;
+  const s = (await started()).session(`meaning-${++n}`); s.assist = true; s.described = true;
   const r = await s.run(`import * as THREE from 'three';\nexport default async function (arm) {\n  const kit = arm.sdk, { body, human, bird, fish, land, thing, table, room, look, photo, solve } = kit, out = {}, box = id => { arm.scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(arm.scene.getObjectByName(id)); };\n  ${body}\n  await solve();\n  ${after}\n  globalThis.__out = out;\n}`);
   assert.ok(r.facts, r.digest.slice(0, 1200)); const page = await s.ensurePage(); return { said: `${r.digest}\n${(await page.call('pictured', 1.2)).lines.join('\n')}`, out: (await page.page.evaluate(() => (globalThis as unknown as { __out?: Out }).__out)) ?? {} };
 }
@@ -50,7 +50,7 @@ test('a describing call by another name is taken for the one it means; a name th
   const { said, out } = await built(`look.studio(); const { people, animal } = kit; people('chef', { sex: 'male' }); animal('cat', { length: 0.45, height: 0.25, at: [1, 0, 0] }); photo({ of: 'chef' });`, `out.high = box('chef').max.y;`); assert.ok(out.high > 1.5); assert.match(said, /people: the call is human\(\)/); assert.match(said, /animal: the call is body\(\)/);
   // The older call for somebody takes other words: in a described scene it is human() too.
   const p = await built(`look.studio(); const { person } = kit; person('gondolier', { height: 1.8, wear: ['hat'] }); photo({ of: 'gondolier' });`, `out.high = box('gondolier').max.y;`); assert.ok(p.out.high > 1.7); assert.match(p.said, /person\(\): somebody is described by human\(\)/);
-  const s = h.session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
+  const s = (await started()).session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
 });
 
 test('everything is drawn only as fine as the picture shows it', async () => {
@@ -58,7 +58,7 @@ test('everything is drawn only as fine as the picture shows it', async () => {
   const { said, out } = await built(`look.studio(); const spec = { parts: [{ part: 'vessel', width: 0.6, height: 0.9, profile: [[0.7, 0], [1, 0.3], [0.8, 0.7], [0.5, 0.9], [0.6, 1]] }, { part: 'handle', style: 'loop', on: 'vessel right', size: 0.3 }] }; thing('near', { ...spec }); thing('far', { ...spec, at: [3, 0, -40] }); photo({ of: 'near', side: 0 });`,
     `out.count = id => 0; const n = id => { let k = 0; arm.scene.getObjectByName(id).traverse(m => { if (m.isMesh) k += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return k; }; out.near = n('near'); out.far = n('far'); globalThis.__count = n; delete out.count;`);
   assert.equal(out.near, out.far, 'made alike'); void said;
-  const s = h.session(`meaning-${n}`), page = await s.ensurePage(), now = await page.page.evaluate(() => { const c = (globalThis as unknown as { __count(id: string): number }).__count; return { near: c('near'), far: c('far') }; }); assert.ok(now.far < 0.5 * now.near, `far ${now.far}, near ${now.near} of ${out.near}`); assert.ok(now.far > 40, 'and it is still there');
+  const s = (await started()).session(`meaning-${n}`), page = await s.ensurePage(), now = await page.page.evaluate(() => { const c = (globalThis as unknown as { __count(id: string): number }).__count; return { near: c('near'), far: c('far') }; }); assert.ok(now.far < 0.5 * now.near, `far ${now.far}, near ${now.near} of ${out.near}`); assert.ok(now.far > 40, 'and it is still there');
 });
 
 test('ground that is wet, by the street, the day or what the picture is to show, mirrors; dry ground does not', async () => {
@@ -70,7 +70,7 @@ test('ground that is wet, by the street, the day or what the picture is to show,
 
 test('on a land that falls away a thing stands on the land and not on the height it was given', async () => {
   const { out } = await built(`look.outdoor(); land({ relief: 'rolling', cover: 'sand', water: { kind: 'sea', side: 'front', from: 9 } }); thing('crate', { at: [0.5, 1.4, 1], parts: [{ part: 'case', size: [0.6, 0.5, 0.5], material: 'oak' }] }); photo({ of: 'crate' });`, ``); void out;
-  const s = h.session(`meaning-${n}`), rec = s.record(s.revisions().at(-1)!); assert.deepEqual(rec.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const page = await s.ensurePage(), f = await page.call('facts', []), o = f.objects.filter((x: { id: string }) => x.id.startsWith('crate')); assert.ok(o.some((x: { restsOn: string[] }) => x.restsOn.some(q => /land/.test(q))), `it rests on ${o.map((x: { restsOn: string[] }) => x.restsOn.join('+')).join(', ')}`); assert.ok(Math.min(...o.map((x: { min: number[] }) => x.min[1])) < 0.6);
+  const s = (await started()).session(`meaning-${n}`), rec = s.record(s.revisions().at(-1)!); assert.deepEqual(rec.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const page = await s.ensurePage(), f = await page.call('facts', []), o = f.objects.filter((x: { id: string }) => x.id.startsWith('crate')); assert.ok(o.some((x: { restsOn: string[] }) => x.restsOn.some(q => /land/.test(q))), `it rests on ${o.map((x: { restsOn: string[] }) => x.restsOn.join('+')).join(', ')}`); assert.ok(Math.min(...o.map((x: { min: number[] }) => x.min[1])) < 0.6);
 });
 
 test('the side of a thing that is to be seen is said as a word, and goes by the way it faces', async () => {
