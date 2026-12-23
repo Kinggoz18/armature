@@ -1417,7 +1417,7 @@ export class Kit {
   };
   /** Somebody made again under their own name: the names go with the one who had them, and whatever was said of that one is said of the new one. */
   private anew(who: THREE.Object3D, id: string, spec: Record<string, unknown>): THREE.Object3D {
-    const call = this.askedAs.get(who)?.call ?? 'human'; who.traverse(o => { if (o.name) this.ids.delete(o.name); }); who.removeFromParent(); this.askedAs.delete(who); let next: THREE.Object3D = (this as unknown as Record<string, (id: string, spec: unknown) => THREE.Object3D>)[call](id, spec); if (this.waits.some(w => w.shell === next)) { this.wake(true); next = this.standsFor.get(next) ?? next; /* it waited for a thing of that name, and there is none */ } this.standsFor.set(who, next); this.nowMeant(); return next;
+    const call = this.askedAs.get(who)?.call ?? 'human'; who.traverse(o => { if (o.name) this.ids.delete(o.name); }); who.removeFromParent(); this.placed?.leaves(who.name); this.askedAs.delete(who); let next: THREE.Object3D = (this as unknown as Record<string, (id: string, spec: unknown) => THREE.Object3D>)[call](id, spec); if (this.waits.some(w => w.shell === next)) { this.wake(true); next = this.standsFor.get(next) ?? next; /* it waited for a thing of that name, and there is none */ } this.standsFor.set(who, next); this.nowMeant(); return next;
   }
   /** Somebody made again with something changed of what was asked for, to answer what another does with them. */
   private answers(who: THREE.Object3D, change: Record<string, unknown>): THREE.Object3D {
