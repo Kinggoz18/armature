@@ -493,16 +493,20 @@ export class Kit {
   /** A person from a description: build, pose, face, hair and clothes (people/human.ts). One assembly, with the places on it that other
    * things can be put. What is given to hold is moved into the hand, its grip where its own nothing is and its length along its own y. */
   human = (id: string, spec: HumanSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
-    const real = globalThis as { __armatureRealNow?: () => number; __armatureSays?: (text: string) => void }, made = human(String(id), spec && typeof spec === 'object' ? spec : {}, { seed: this.arm.seed, ...(real.__armatureSays ? { clock: real.__armatureRealNow, log: real.__armatureSays } : {}) }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(Number(spec?.facing) || 0)).setPosition(at[0], at[1], at[2] ?? 0), places: Record<string, [number, number, number]> = {};
+    const on = this.seatOf(id, spec), real = globalThis as { __armatureRealNow?: () => number; __armatureSays?: (text: string) => void }, made = human(String(id), on ? { ...spec, seat: on.height } : spec && typeof spec === 'object' ? spec : {}, { seed: this.arm.seed, ...(real.__armatureSays ? { clock: real.__armatureRealNow, log: real.__armatureSays } : {}) }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(Number(spec?.facing) || 0)).setPosition(at[0], at[1], at[2] ?? 0), places: Record<string, [number, number, number]> = {};
     const parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(turn), p.material, { fixed: true, finish: false }));
     for (const p of parts) this.arm.allow.detached(p.name, 'worn on the body');
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
-    for (const q of made.grips) {
+    const held: (THREE.Object3D | string)[] = []; for (const q of made.grips) {
       const it = q.thing as THREE.Object3D & THREE.BufferGeometry, o = it?.isBufferGeometry ? this.part(`${normalId(id)}-held-${q.side}`, it, mat.pbr({ color: 0x8a7a66, roughness: 0.6 })) : it?.isObject3D ? it : null; if (!o) { mended(`human "${id}": hold.${q.side} takes a part, an assembly or a geometry; nothing is held`); continue; }
-      const [x, y, z] = q.turn.map(v => new THREE.Vector3(...v)), m = turn.clone().multiply(new THREE.Matrix4().makeBasis(x, y, z).setPosition(...q.at)); o.updateWorldMatrix(true, false); if (o.parent) m.premultiply(o.parent.matrixWorld.clone().invert()); m.decompose(o.position, o.quaternion, new THREE.Vector3()); o.updateMatrixWorld(true); this.arm.allow.detached(o.name, 'held in the hand');
+      const [x, y, z] = q.turn.map(v => new THREE.Vector3(...v)), m = turn.clone().multiply(new THREE.Matrix4().makeBasis(x, y, z).setPosition(...q.at)); o.updateWorldMatrix(true, false); if (o.parent) m.premultiply(o.parent.matrixWorld.clone().invert()); m.decompose(o.position, o.quaternion, new THREE.Vector3()); o.updateMatrixWorld(true); const it2 = o.name || o; this.arm.allow.detached(it2, 'held in the hand'); this.arm.allow.floating(it2, 'held in the hand'); held.push(it2);
     }
-    return Object.assign(this.assembly(id, parts), { places });
+    const group = this.assembly(id, parts); if (on) this.arm.allow.overlap(on.name, group.name, 'sits on it'); for (const o of held) this.arm.allow.overlap(o, group.name, 'held in the hand'); return Object.assign(group, { places });
   };
+  /** What a person sits on, when it is given itself and not as a height: how high it is under the hips. */
+  private seatOf(id: string, spec: HumanSpec): { height: number; name: THREE.Object3D | string } | null {
+    const o = (spec as { seat?: unknown } | null)?.seat as THREE.Object3D | undefined; if (!o || typeof o !== 'object' || !o.isObject3D) return null; const at = asPoint(spec.at) ?? [0, 0, 0]; o.updateMatrixWorld(true); const hit = new THREE.Raycaster(new THREE.Vector3(at[0], (at[1] || 0) + 1.6, at[2] ?? 0), new THREE.Vector3(0, -1, 0)).intersectObject(o, true)[0], box = new THREE.Box3().setFromObject(o), height = (hit ? hit.point.y : Math.min(box.max.y, 0.46 + (at[1] || 0))) - (at[1] || 0); if (!hit) mended(`human "${id}": what is given as seat is not under [${brief(at[0])}, ${brief(at[2] ?? 0)}], where the person sits; the seat is taken to be ${brief(height)} high`); return { height, name: o.name || o };
+  }
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
