@@ -25,11 +25,11 @@ vec2 wSlope(vec2 p){ float e = 0.15; return vec2(wN(p + vec2(e, 0.0)) - wN(p - v
   vec2 w = wSlope(vWaterAt.xz * 9.0) * exp(-far * 0.12) + wSlope(vWaterAt.xz * 2.1 + 7.0) * exp(-far * 0.02) + wSlope(vWaterAt.xz * vec2(0.25, 0.6) + 3.0) * 0.8;
   vec2 uv = vMirror.xy / vMirror.w + w * mirrorRipple * vec2(0.012, 0.05);
   float F = 0.05 + 0.95 * pow(1.0 - clamp(dot(normalize(vec3(w.x * mirrorRipple * 0.25, 1.0, w.y * mirrorRipple * 0.25)), toEye), 0.0, 1.0), 4.0);
-  outgoingLight = mix(outgoingLight, texture2D(mirrorMap, clamp(uv, 0.002, 0.998)).rgb, F);
+  outgoingLight = mix(outgoingLight, texture2D(mirrorMap, clamp(uv, 0.002, 0.998)).rgb, F);${mat.transparent ? ' diffuseColor.a = mix(diffuseColor.a, 1.0, clamp(F, 0.0, 1.0));   // clear water: what lies under it is seen where it does not mirror' : ''}
 }
 #include <opaque_fragment>`);
   };
-  mat.customProgramCacheKey = () => 'armature-water';
+  mat.customProgramCacheKey = () => (mat.transparent ? 'armature-water-clear' : 'armature-water');
   mesh.onBeforeRender = (renderer, scene, camera) => {
     const c = camera as THREE.PerspectiveCamera; if (busy || inMirror() || !c.isPerspectiveCamera || scene.overrideMaterial || mesh.material !== mat) return;
     at.set(0, mesh.geometry.boundingBox!.max.y, 0).applyMatrix4(mesh.matrixWorld); pos.setFromMatrixPosition(c.matrixWorld); if (pos.y <= at.y) return;
