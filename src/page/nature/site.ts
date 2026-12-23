@@ -532,7 +532,7 @@ export class Nature implements Stage {
     const cave = this.ground.cave; if (cave?.opens.includes('end')) return smooth(cave.deep - 1.5, cave.deep + 2.5, this.ground.seen(x, z)[1] + 1.2 * this.ground.rough.at(x / 1.7, z / 1.7)); const two = this.covers[1]; if (!two) return 0; const n = this.ground.rough, { yard } = this.yard();
     // What people laid has straight edges: a yard round the middle.
     if (yard) { const [a, b] = this.ground.seen(x, z), out = smooth(-0.04, 0.05, Math.max(Math.abs(a) - yard.half[0], Math.abs(b) - yard.half[1])); return yard.second ? 1 - out : out; }
-    const v = n.sum(x / 7.5 + 40, z / 7.5, 3, 0.55) * 0.62 + n.at(x / 1.1, z / 1.1 + 7) * 0.16, line = 0.62 - 1.24 * two.amount; return smooth(line - 0.13, line + 0.13, v); }
+    const v = n.sum(x / 7.5 + 40, z / 7.5, 3, 0.55) * 0.62 + n.at(x / 1.1, z / 1.1 + 7) * 0.16, line = 0.62 - 1.24 * two.amount, off = this.ground.far ? smooth(0.55, 1, Math.hypot(x, z) / this.ground.far.from) : 0; /* A range far off is not patched with it. */ return smooth(line - 0.13, line + 0.13, v) * (1 - 0.7 * off); }
   /** How near the water a place is: 1 in it, 0 where it no longer tells. */
   private wetness(x: number, z: number): number { const g = this.ground, w = g.water!; if (w.kind === 'flood') return smooth(g.floodAt(x, z) + 0.1, g.floodAt(x, z) + 0.02, g.height(x, z)); if (w.made) return 0; const e = w.edge(x, z) - (w.flats ?? 0); const wide = w.kind !== 'sea' ? (g.ends === 'ice' ? 0.7 : 3.2) : w.flats ? 16 : { beach: 16, bank: 3.4, rocks: 7, ice: 0.8 }[g.ends]; return smooth(wide, wide * 0.125, e); }
   /** How much of the sky the ground sees there. */
