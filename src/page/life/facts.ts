@@ -63,6 +63,6 @@ export function measured(where: string, given: unknown, feet: 'paws' | 'hooves' 
     const bone2 = ((kg * 1000) / 0.078) ** (1 / 2.73) / 2 / Math.PI / 1000; return { ...out, height: tall2, ...(tail !== undefined ? { tail: tail / tall2 } : {}), torso: { length: trunk / tall2, deep: Math.min(0.84, deep / tall2), wide: (deep * ratio) / tall2, waist }, head: { length: head / tall2 }, neck: { length: neck / tall2, thick: Math.min(0.84, deep / tall2) * 0.5, rise }, legs: { thick: (bone2 * (hoofed ? 2.42 : 3.4)) / tall2 } }; } }
   out.torso = { length: share(trunk), deep: D, wide: share(deep * ratio * Math.min(1, D / share(deep))), waist }; out.head = { length: share(head) };
   out.neck = { length: share(neck), thick: D * (said.nosed ? 0.62 : heavy ? 0.42 - 0.12 * lean ** 2 + 0.46 * smooth(100, 180, S) : 0.52 + 0.16 * smooth(60, 240, kg) + 0.14 * smooth(90, 170, S)), rise };
-  const bone = ((kg * 1000) / 0.078) ** (1 / 2.73) / 2 / Math.PI / 1000; out.legs = { thick: share(bone * (hoofed ? 2.42 : feet === 'pads' ? lerp(2.3, 3.05, smooth(60, 130, S)) : 3.4)) };
+  const bone = ((kg * 1000) / 0.078) ** (1 / 2.73) / 2 / Math.PI / 1000; /* a heavy one on pads stands on pillars: a foot of an elephant is as far round as half its height, old or young; a camel is slender */ out.legs = { thick: feet === 'pads' ? Math.max(share(bone * 2.3), lerp(0.05, 0.12, smooth(56, 84, S))) : share(bone * (hoofed ? 2.42 : 3.4)) };
   return out;
 }
