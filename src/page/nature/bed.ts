@@ -14,8 +14,9 @@ import { some } from './rock.ts';
 /** The place as those that fill it see it. */
 export interface Site {
   ground: Ground; eye: Eye; seed: number; air: Air; covers: [Cover, Cover | null];
+  /** The colours of its rock. */ stone: [RGB, RGB];
   /** Which of the two covers lies at a place, how much of a path, and how high something may stand there. */
-  second(x: number, z: number): number; onPath(x: number, z: number): number; room(x: number, z: number): number;
+  /** Whether nobody asked for rocks: a few lie about then, as they do. */ plain: boolean; second(x: number, z: number): number; onPath(x: number, z: number): number; room(x: number, z: number): number;
 }
 type Rnd = () => number;
 /** Which way the ground faces. */
@@ -47,7 +48,7 @@ export function bed(s: Site, budget: number): { name: string; geometry: THREE.Bu
     if (!c) return; const [t0, t1] = c.tints, k = c.kind, hue = (x: number, z: number) => hueAt(i, t0, t1, x, z), half = covers[1] ? 0.6 : 1;
     if (k === 'grass' || k === 'meadow' || k === 'lawn' || k === 'heath') grass(c, i, hue, budget * half); if (k === 'leaves') litter(c, i, budget * half * 0.5); if (k === 'needles' || k === 'earth' || k === 'mud' || k === 'moss' || k === 'leaves') twigs(i, budget * 0.07);
     if (k === 'moss') fuzz(i, hue, budget * half * 0.6); if (k === 'needles' || k === 'earth' || k === 'moss') weeds(i, k === 'earth' ? 0.5 : 1.1, budget * 0.08);
-    if (k === 'gravel' || k === 'stones' || k === 'earth' || k === 'sand' || k === 'mud' || k === 'rock' || k === 'needles') pebbles(c, i, budget * half * (k === 'gravel' || k === 'stones' ? 0.8 : 0.2)); if (k === 'snow' || k === 'sand' || k === 'gravel' || k === 'stones' || k === 'rock') straws(i, k === 'snow' ? 0.5 : 0.22, budget * 0.1); if (c.flowers.length) flowers(c, i, budget * half * 0.3);
+    if (k === 'gravel' || k === 'stones' || k === 'earth' || k === 'sand' || k === 'mud' || k === 'rock' || k === 'needles') pebbles(c, i, budget * half * (k === 'gravel' || k === 'stones' ? 0.8 : 0.2)); if (s.plain && (k === 'grass' || k === 'meadow' || k === 'heath' || k === 'moss' || k === 'leaves' || k === 'snow' || k === 'sand')) boulders(i, budget * 0.09); if (k === 'snow' || k === 'sand' || k === 'gravel' || k === 'stones' || k === 'rock') straws(i, k === 'snow' ? 0.5 : 0.22, budget * 0.1); if (c.flowers.length) flowers(c, i, budget * half * 0.3);
   });
   const add = (name: string, h: Heap, m: () => THREE.Material, casts = false) => { if (h.triangles > 0) out.push({ name, geometry: h.geometry(), material: m(), casts }); };
   add('land-blades', blades, () => leafMaterial({ rough: 0.66, through: 0.5, soft: 0.3 }, s.air)); add('land-sprays', cards, () => { const m = leafMaterial({ map: sheetTexture(sheet.sheet), rough: 0.78, through: 0.4, soft: 0.3 }, s.air); m.color.setScalar(BRIGHT); return m; }); add('land-stones', stones, () => rockMaterial({}, s.air, s.seed), true); return out;
@@ -97,6 +98,10 @@ export function bed(s: Site, budget: number): { name: string; geometry: THREE.Bu
   }
   function straws(i: number, each: number, most: number): void {
     strew(s, { each, grain: 0.02, to: 40, most: most / 30, salt: 91 + i, put: (x, z, y, d, big, r) => { if (r() > share(i, x, z, y) || ground.rough.at(x / 3.3 + 3, z / 3.3) < 0.06) return; const T = Math.min(0.16 + 0.2 * r(), s.room(x, z)); if (T < 0.06) return; const up = facing(ground, x, z), c: RGB = [0.43, 0.33, 0.16]; if (d < 9) for (let q = 0; q < 13; q++) { const a = r() * TAU, v = varied(c, 0.7 + 0.6 * r(), 0.14 * (r() - 0.5)), o = 0.03 * r(); blade(blades, x + Math.sin(a) * o, y - 0.01, z + Math.cos(a) * o, a, T * (0.5 + 0.7 * r()), 0.0034 * big, 0.1 + 0.4 * r(), 0.3 + 0.9 * r(), 2, times(v, 0.55), times(v, 1.1), up, 0.45); } else { const a = Math.atan2(eye.at[0] - x, eye.at[2] - z); card(cards, [x, y - 0.02, z], [0, 1, 0], [Math.cos(a), 0, -Math.sin(a)], T * 1.1, T * 1.2, sheet.tufts[r() < 0.5 ? 0 : 1], up, times(c, 0.9), times(c, 1.15)); } } });
+  }
+  /** Here and there one that has always lain there, and what broke off it. */
+  function boulders(i: number, most: number): void {
+    const form = { sharp: 0.4, tall: 0.66, deep: 0.84, beds: 0.4, rough: 1 }, tone = s.stone, near = some(5, s.seed + i + 9, 3, form, tone), far = some(5, s.seed + i + 11, 1, form, tone); strew(s, { each: 0.0045, grain: 0.3, to: 170, from: 5, most: most / 150, salt: 131 + i, put: (x, z, y, d, _big, r) => { if (r() > share(i, x, z, y) || ground.rough.at(x / 21 + 5, z / 21) < 0.05) return; const S = 0.22 + 0.9 * r() ** 2.4; if (s.room(x, z) < S) return; const l = d < 16 ? near : far; stones.put(l[Math.floor(r() * l.length)], x, y + S * 0.12, z, r() * TAU, S, varied([1, 1, 1], 0.8 + 0.4 * r(), 0.1 * (r() - 0.5)), S * (0.8 + 0.4 * r()), { x: 0.2 * (r() - 0.5), z: 0.2 * (r() - 0.5) }, clamp(1.7 / S ** 0.75, 0.6, 5)); } });
   }
   function pebbles(c: Cover, i: number, most: number): void {
     const loose = c.kind === 'gravel' || c.kind === 'stones', tone: [RGB, RGB] = loose || c.kind === 'rock' ? c.tints : [[0.28, 0.26, 0.23], [0.2, 0.17, 0.14]], form = { sharp: c.kind === 'gravel' || c.kind === 'sand' ? 0.15 : 0.5, tall: 0.62, deep: 0.84, beds: 0.3, rough: 1 }, near = some(7, s.seed + i, 1, form, tone), far = some(5, s.seed + i + 3, 0, form, tone);

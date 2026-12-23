@@ -22,9 +22,10 @@ export interface Far { kind: FarKind; tall: number; from: number; side: Side | '
 export interface PathSpec { along?: V2[]; wide?: number; kind?: string; color?: string }
 
 const RELIEF_LIKE: Record<string, ReliefKind> = { flat: 'level', plain: 'level', none: 'level', steppe: 'level', gentle: 'rolling', undulating: 'rolling', hilly: 'hills', mountains: 'hills', mountainous: 'hills', dune: 'dunes', canyon: 'gorge', ravine: 'gorge', 'terraced': 'terraces', steps: 'terraces', 'cliff-edge': 'edge', headland: 'edge', precipice: 'edge', wall: 'cliff', hillside: 'slope', incline: 'slope', beach: 'level', shore: 'level', coast: 'level' };
+const SIDE_LIKE: Record<string, Side> = { ahead: 'behind', back: 'behind', far: 'behind', beyond: 'behind', background: 'behind', north: 'behind', foreground: 'front', near: 'front', viewer: 'front', sides: 'both', around: 'both', all: 'both', across: 'behind', center: 'behind', centre: 'behind', middle: 'behind' };
 const WATER_LIKE: Record<string, WaterKind> = { ocean: 'sea', beach: 'sea', coast: 'sea', shore: 'sea', brook: 'stream', creek: 'stream', waterfall: 'fall', falls: 'fall', cascade: 'fall', pool: 'pond', paddy: 'flood', flooded: 'flood', puddle: 'puddles', lagoon: 'lake', tarn: 'lake' };
 /** What each kind of country is like when only its name is given: metres from low to high, metres from one rise to the next. */
-const USUAL: Record<ReliefKind, [number, number]> = { level: [0.5, 26], rolling: [3.5, 55], hills: [16, 130], dunes: [5, 34], valley: [38, 26], gorge: [34, 15], terraces: [17, 62], cliff: [26, 20], edge: [30, 14], slope: [16, 60] };
+const USUAL: Record<ReliefKind, [number, number]> = { level: [0.5, 26], rolling: [3.5, 55], hills: [16, 130], dunes: [5, 34], valley: [38, 26], gorge: [34, 15], terraces: [17, 5.5], cliff: [26, 20], edge: [30, 14], slope: [16, 60] };
 
 export interface Water {
   kind: WaterKind; /** How high it lies. */ level: number; deep: number; waves: number; clear: number; ice: number; color?: string; /** How far a place is from its edge: below 0 in it. */ edge(x: number, z: number): number; /** The middle line of what flows. */ line: Line | null; half: number; from: number; side: Side; /** Where a fall drops from and to. */ fall?: { x: number; z: number; top: number; bottom: number; wide: number; way: V2 };
@@ -53,6 +54,8 @@ export function rounded(p: V2[], each = 10): V2[] { if (p.length < 3) return p; 
 export class Ground {
   readonly kind: ReliefKind; readonly tall: number; readonly size: number; readonly side: Side; readonly clear: number; readonly from: number;
   readonly noise: Noise; readonly rough: Noise; readonly far: Far | null = null; water: Water | null = null; path: Path | null = null; pads: Pad[] = [];
+  /** Heights that were asked for before it was known from where the land is seen: it keeps to them. */
+  promised: { x: number; z: number; y: number }[] = [];
   /** The eye and what it looks at: between them the land keeps below the line of sight. */
   sight: { eye: V3; to: V3; half: number }[] = [];
   /** Turned so that behind is behind as the viewer sees it: the angle of the viewer about the upright, 0 at +Z. */
@@ -61,7 +64,7 @@ export class Ground {
   lumps: { high: number; wide: number } = { high: 0.05, wide: 1.3 };
   constructor(spec: { relief?: ReliefKind | ReliefSpec; water?: WaterKind | WaterSpec | false; path?: PathSpec | V2[] | false; clear?: number; far?: FarKind | FarSpec | false }, seed: number) {
     const w = 'land relief', r = typeof spec.relief === 'string' ? { kind: spec.relief } : spec.relief ?? {}; known(w, r, ['kind', 'height', 'size', 'side', 'from']); this.spec = spec; this.noise = new Noise(seed); this.rough = new Noise(seed + 71);
-    this.kind = named(`${w}.kind`, r.kind, RELIEFS, 'level', RELIEF_LIKE); this.tall = held(`${w}.height`, r.height, 0, 400, USUAL[this.kind][0]); this.size = held(`${w}.size`, r.size, 1, 800, USUAL[this.kind][1]); this.side = named(`${w}.side`, r.side, SIDES, this.kind === 'valley' || this.kind === 'gorge' ? 'both' : 'behind');
+    this.kind = named(`${w}.kind`, r.kind, RELIEFS, 'level', RELIEF_LIKE); this.tall = held(`${w}.height`, r.height, 0, 400, USUAL[this.kind][0]); this.size = held(`${w}.size`, r.size, 1, 800, USUAL[this.kind][1]); this.side = named(`${w}.side`, r.side, SIDES, this.kind === 'valley' || this.kind === 'gorge' ? 'both' : 'behind', SIDE_LIKE);
     this.clear = held('land clear', spec.clear, 0.2, 60, 2.5); this.from = held(`${w}.from`, r.from, 1, 400, this.kind === 'gorge' ? 7 : this.kind === 'valley' ? 14 : this.kind === 'edge' ? 7 : this.kind === 'cliff' ? 13 : 10); if (spec.far) { const o: FarSpec = typeof spec.far === 'string' ? { kind: spec.far } : spec.far, q = 'land far'; known(q, o, ['kind', 'height', 'from', 'side', 'snow', 'forest', 'color']); const kind = named(`${q}.kind`, o.kind, FARS, 'mountains', FAR_LIKE), u = FAR_USUAL[kind]; if (kind !== 'none') { const tall = held(`${q}.height`, o.height, 1, 4000, u[0]); this.far = { kind, tall, from: held(`${q}.from`, o.from, 40, 4000, u[1]), side: named(`${q}.side`, o.side, [...SIDES, 'around'] as const, 'around'), snow: held(`${q}.snow`, o.snow, 0, 1, 0), forest: held(`${q}.forest`, o.forest, 0, 1, kind === 'islands' ? 0.6 : 0), wide: tall * u[2], ...(typeof o.color === 'string' ? { color: o.color } : {}) }; } }
     this.face(0);
   }
@@ -89,10 +92,10 @@ export class Ground {
     const [a, b] = this.seen(x, z), n = this.noise, H = this.tall, S = this.size, far = Math.hypot(x, z);
     switch (this.kind) {
       case 'level': return H * (0.8 * n.sum(x / S, z / S, 3) + 0.0014 * far * n.at(x / (S * 5) + 7, z / (S * 5)));
-      case 'rolling': return H * (n.sum(x / S + 3, z / S, 3, 0.42) * 0.9 + 0.25 * smooth(20, 220, far) + 0.006 * Math.max(0, b) * (0.5 + n.at(x / (S * 3), z / (S * 3) + 5)));
+      case 'rolling': return H * (n.sum(x / S + 3, z / S, 3, 0.42) * 0.9 + 0.25 * smooth(20, 220, far) + 0.003 * far * (0.5 + n.at(x / (S * 3), z / (S * 3) + 5)));
       case 'hills': { const w = 0.5 * n.at(x / (S * 1.7), z / (S * 1.7)), h = n.sum(x / S + w, z / S - w, 4, 0.45) * 0.5 + 0.5; return H * (1.35 * h ** 1.5 - 0.25 + 0.5 * smooth(40, 400, far)); }
       case 'dunes': {
-        const one = (s0: number, seed: number) => { const q = a * 0.42 + b * 0.91, along = a * 0.91 - b * 0.42, u = (q + s0 * (0.55 * n.at(along / (s0 * 1.5) + seed, q / (s0 * 2.6)) + 0.16 * n.at(along / (s0 * 0.5), q / s0 + seed))) / s0, i = Math.floor(u), f = u - i, tall = 0.42 + 0.58 * smooth(-0.5, 0.6, n.at(i * 0.73 + seed, along / (s0 * 2.1))), k = f < 0.7 ? (f / 0.7) ** 1.55 : 1 - smooth(0, 1, (f - 0.7) / 0.3) ** 0.85; return tall * k; };
+        const one = (s0: number, seed: number) => { const q = x * 0.42 - z * 0.91, along = x * 0.91 + z * 0.42, u = (q + s0 * (0.55 * n.at(along / (s0 * 1.5) + seed, q / (s0 * 2.6)) + 0.16 * n.at(along / (s0 * 0.5), q / s0 + seed))) / s0, i = Math.floor(u), f = u - i, tall = 0.42 + 0.58 * smooth(-0.5, 0.6, n.at(i * 0.73 + seed, along / (s0 * 2.1))), k = f < 0.7 ? (f / 0.7) ** 1.55 : 1 - smooth(0, 1, (f - 0.7) / 0.3) ** 0.85; return tall * k; };
         return H * (one(S, 3) * (1 + far / 260) + 0.16 * one(S * 0.31, 11) - 0.22);
       }
       case 'valley': { const q = this.off(this.side, a - (this.side === 'both' ? 0.6 * S * n.at(b / (S * 3.2), 4) : 0), b), u = Math.max(0, q - this.from) / S, r = n.ridge(x / (S * 1.9), z / (S * 1.9), 4); return H * ((u / (1 + 0.55 * u)) ** 1.45 * (0.55 + 0.75 * r)) + 0.5 * n.sum(x / 20, z / 20, 3); }
@@ -116,16 +119,18 @@ export class Ground {
   /** How far up its step a place is, and which step it is. */
   step(x: number, z: number): { i: number; f: number } { const t = this.terrace(x, z), i = Math.floor(t); return { i, f: t - i }; }
   /** Which step of a terraced valley a place is on: down from where the viewer stands to its floor, and up again beyond. */
-  private terrace(x: number, z: number): number { const [a, b] = this.seen(x, z), D = this.size, q = this.off(this.side, a, b), u = (q - D) / D, H = this.tall / Math.max(0.6, this.tall / 14), v = u < 1.7 ? 0.45 * (u * u - 1) : 0.85 + 0.5 * (u - 1.7) / (1 + 0.5 * (u - 1.7)), n = this.noise; return H * (v + (0.34 * n.at(x / (D * 0.8) + 2, z / (D * 0.8)) + 0.13 * n.at(x / (D * 0.27), z / (D * 0.27) + 7)) * smooth(this.clear, this.clear + 14, Math.hypot(x, z))); }
+  private terrace(x: number, z: number): number { const [a, b] = this.seen(x, z), D = clamp(this.size * 11, 24, 260), q = this.off(this.side === 'both' ? 'behind' : this.side, a, b), u = (q - D) / D, H = this.tall / Math.max(0.6, this.tall / 14), v = u < 1.7 ? 0.45 * (u * u - 1) : 0.85 + 0.5 * (u - 1.7) / (1 + 0.5 * (u - 1.7)), n = this.noise; return H * (v + (0.34 * n.at(x / (D * 0.8) + 2, z / (D * 0.8)) + 0.13 * n.at(x / (D * 0.27), z / (D * 0.27) + 7)) * smooth(this.clear, this.clear + 14, Math.hypot(x, z))); }
   /** How high the land lies. */
   height(x: number, z: number): number {
     const far = Math.hypot(x, z), soft = Math.max(1.5, Math.min(40, this.kind === 'terraces' ? 1.5 : this.kind === 'cliff' || this.kind === 'edge' || this.kind === 'gorge' || this.kind === 'valley' ? Math.max(1, this.from - this.clear) : Math.max(this.size * 0.42, this.tall * 1.5))), m = smooth(this.clear, this.clear + soft, far);
     let y = m > 0 ? this.relief(x, z) * m : 0; if (this.far) y += this.away(x, z); if (this.head) y = Math.max(y, this.wall(x, z, true)); const l = this.lumps, lump = l.high ? l.high * (this.rough.at(x / l.wide, z / l.wide) + 0.42 * this.rough.at(x / (l.wide * 0.31) + 9, z / (l.wide * 0.31))) : 0; y += lump * (0.3 + 0.7 * smooth(this.clear * 0.6, this.clear * 1.6, far));
     const p = this.path; if (p) { const q = p.line.near(x, z), e = q ? q.d / p.half : 9; if (q && e < 2.4) { const even = smooth(2.4, 0.9, e), bed = m > 0 ? this.relief(q.x, q.z) * smooth(this.clear, this.clear + soft, Math.hypot(q.x, q.z)) : 0; y = lerp(y, bed + lump * 0.5, even * 0.85) - 0.07 * Math.min(1, p.half) * smooth(1.25, 0.7, e); } }
     const w = this.water; if (w && w.kind !== 'flood') { const d = w.edge(x, z), bank = w.kind === 'sea' ? 14 : Math.min(4, 0.8 + w.half * 0.14); if (d < bank * 1.6) { const shore = w.level + (w.kind === 'sea' ? 0.055 * Math.max(0, d) : 0.05 * smooth(0, bank, d) * bank * 0.3); const isle = this.far?.kind === 'islands' && far > this.far.from * 0.8 ? this.away(x, z) : 0; y = isle > 1 ? w.level - 1 + isle : d <= 0 ? w.level - Math.min(w.deep, 0.02 - d * (w.kind === 'sea' ? 0.09 : 0.34)) * (0.86 + 0.2 * this.rough.at(x * 0.4, z * 0.4)) + 0.3 * lump : lerp(Math.min(y, shore + 0.02 + 0.4 * lump), y, smooth(0, bank * 1.6, d)); if (d > 0) y = Math.max(y, w.level + 0.012 + 0.02 * Math.min(1, d)); } }
-    for (const q of this.pads) { const e = Math.max(Math.abs(x - q.x) - q.rx, Math.abs(z - q.z) - q.rz, 0), k = smooth(q.soft, 0, e); if (k > 0) y = lerp(y, q.y - 0.004, k); }
     // Bent down under the line of sight, not cut off by it.
-    for (const q of this.sight) { const u = this.under(q, x, z), k = 0.25 + 0.04 * Math.hypot(x - q.eye[0], z - q.eye[2]); if (u < y + k) { const h = clamp(0.5 + (0.5 * (y - u)) / k); y = lerp(y, u, h) - k * h * (1 - h); } }
+    for (const q of this.sight) { const u = this.under(q, x, z), k = 0.05 + 0.05 * Math.hypot(x - q.to[0], z - q.to[2]); if (u < y + k) { const h = clamp(0.5 + (0.5 * (y - u)) / k); y = lerp(y, u, h) - k * h * (1 - h); } }
+    // Then up or down to meet what stands on it.
+    for (const q of this.promised) { const d2 = (x - q.x) ** 2 + (z - q.z) ** 2; if (d2 > 900) continue; const k = smooth(3.5, 0.7, Math.sqrt(d2)); if (k > 0) y = lerp(y, q.y, k); }
+    for (const q of this.pads) { const e = Math.max(Math.abs(x - q.x) - q.rx, Math.abs(z - q.z) - q.rz, 0), k = smooth(q.soft, 0, e); if (k > 0) y = lerp(y, q.y - 0.004, k); }
     return y;
   }
   /** As high as the land may be at a place without coming into the line of sight. */
@@ -137,7 +142,7 @@ export class Ground {
 
   private makeWater(): void {
     const given = this.spec.water; this.water = null; if (!given) return; const o: WaterSpec = typeof given === 'string' ? { kind: given } : given === (true as never) ? {} : given, w = 'land water'; known(w, o, ['kind', 'side', 'from', 'wide', 'long', 'at', 'along', 'level', 'deep', 'color', 'clear', 'waves', 'height', 'ice']);
-    const along = o.along ? spots(`${w}.along`, o.along) : [], kind = named(`${w}.kind`, o.kind, WATERS, along.length > 1 ? 'river' : 'lake', WATER_LIKE), flows = kind === 'river' || kind === 'stream' || kind === 'fall', side = named(`${w}.side`, o.side, SIDES, flows ? 'both' : 'behind'), sea = kind === 'sea';
+    const along = o.along ? spots(`${w}.along`, o.along) : [], kind = named(`${w}.kind`, o.kind, WATERS, along.length > 1 ? 'river' : 'lake', WATER_LIKE), flows = kind === 'river' || kind === 'stream' || kind === 'fall', side = named(`${w}.side`, o.side, SIDES, flows && kind !== 'fall' ? 'both' : 'behind', SIDE_LIKE), sea = kind === 'sea';
     const wide = held(`${w}.wide`, o.wide, 0.2, 2000, { lake: 90, pond: 9, river: 9, stream: 1.6, sea: 2000, fall: 5, flood: 10, puddles: 1.4 }[kind]), from = held(`${w}.from`, o.from, 0, 400, sea ? 11 : kind === 'lake' ? 9 : kind === 'pond' ? 3.5 : kind === 'puddles' ? 1 : 0), long = held(`${w}.long`, o.long, 0.2, 2000, kind === 'pond' ? wide * 0.75 : wide * 0.7);
     const level = held(`${w}.level`, o.level, -200, 100, this.kind === 'edge' && sea ? -this.tall * 0.94 : { lake: -0.4, pond: -0.2, river: -0.55, stream: -0.28, sea: -0.7, fall: -0.4, flood: 0, puddles: -0.035 }[kind]), deep = held(`${w}.deep`, o.deep, 0.02, 100, { lake: 3, pond: 0.8, river: 1.1, stream: 0.3, sea: 6, fall: 1.2, flood: 0.1, puddles: 0.07 }[kind]);
     const n = this.noise, half = wide / 2, at = o.at ? spots(`${w}.at`, o.at)[0] : undefined; this.head = null; let line: V2[] = along.length > 1 ? rounded(along) : [], edge: Water['edge'];
