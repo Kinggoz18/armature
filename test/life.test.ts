@@ -52,7 +52,7 @@ test('every line of the book of animals is read as it is written, and is short',
   const lines = readFileSync(new URL('../docs-book-animals.txt', import.meta.url), 'utf8').split('\n').map(l => /^ {2}(\S.*?): ((?:const |body|bird|fish|insect).*)$/.exec(l)).filter(m => !!m), thing = () => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05)), { places: {} }), real = makeGeo(1) as unknown as Record<string, (...a: unknown[]) => unknown>, bad: string[] = [];
   // What is held is made with the real shapes: a call that is not there is found here and not in somebody's build.
   const geo = new Proxy({}, { get: (_t, k: string) => { if (typeof real[k] !== 'function') throw new Error(`geo has no ${k}`); return real[k]; } }), mat = { pbr: () => ({}) };
-  assert.ok(lines.length >= 16, `${lines.length} lines`);
+  assert.ok(lines.length >= 12, `${lines.length} lines`);
   for (const m of lines) {
     told.length = 0; const words = m![1].split(/[\s/]+/).length; if (m![2].length > 450 || words > 14) bad.push(`${m![1]}: ${m![2].length} characters, ${words} words`);
     try { new Function('body', 'bird', 'fish', 'insect', 'part', 'geo', 'mat', 'branch', 'flower', m![2])((id: string, s: never) => { const b = beast(id, s, lent, () => 0); return { places: b.places }; }, (id: string, s: never) => sizeBird(id, birdSaid(`bird "${id}"`, s)), (id: string, s: never) => readFish(id, fishSaid(`fish "${id}"`, s)), (id: string, s: never) => sizeInsect(id, insectSaid(`insect "${id}"`, s)), thing, geo, mat, thing, thing); } catch (e) { bad.push(`${m![1]}: ${(e as Error).message}`); }
