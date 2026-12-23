@@ -53,7 +53,7 @@ ON TWO WHEELS AND THREE
 
 CARTS AND CARRIAGES
   handcart with pumpkins (two wooden wheels, shafts): vehicle('handcart',{kind:'cart',material:'worn oak',load:'pumpkins'})
-  covered wagon (canvas on hoops, wooden wheels): vehicle('covered-wagon',{kind:'wagon',box:{from:.05,to:.96,style:'canvas',material:'cream canvas',height:2.7},seat:{at:[.06,1.6],style:'planks'}})
+  covered wagon (canvas on hoops, wooden wheels): vehicle('covered-wagon',{kind:'covered wagon'})
   carriage/coach for a wedding (closed, lamps, tall wheels): vehicle('carriage',{kind:'carriage',paint:'black lacquer',trim:'brass'})
 
 BOATS WITH OARS AND SAILS
