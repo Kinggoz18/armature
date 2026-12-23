@@ -47,8 +47,8 @@ export function calls(page: string, family: string): Recipe[] {
   const out: Recipe[] = []; let group = '';
   for (const line of page.split('\n')) {
     if (/^[A-Z][A-Z ,'-]+$/.test(line)) { group = line[0] + line.slice(1).toLowerCase(); continue; } if (!line.startsWith('  ')) continue;
-    const m = /^ {2}([^\n:(]+?) \(([^)]*)\): (.+)$/.exec(line); if (!m || !/^(?:const |let )?[A-Za-z_$][\w$.]*\s*[(=]/.test(m[3]) && !/^[a-z]+\(/.test(m[3])) throw new Error(`${family}: cannot be read: ${line.slice(0, 80)}`); if (!group) throw new Error(`${family}: a line before the first heading`);
-    out.push({ name: m[1].trim(), about: m[2], group, family, code: m[3].trim().replace(/;$/, '') });
+    const m = /^ {2}([^\n:(]+?)(?: \(([^)]*)\))?: (.+)$/.exec(line);   // what it is known by may be left out where the name says it if (!m || !/^(?:const |let )?[A-Za-z_$][\w$.]*\s*[(=]/.test(m[3]) && !/^[a-z]+\(/.test(m[3])) throw new Error(`${family}: cannot be read: ${line.slice(0, 80)}`); if (!group) throw new Error(`${family}: a line before the first heading`);
+    out.push({ name: m[1].trim().replace(/,/g, '') /* the names are listed with commas between them */, about: m[2] ?? '', group, family, code: m[3].trim().replace(/;$/, '') });
   }
   const twice = out.find((r, i) => out.findIndex(q => q.name === r.name) !== i); if (twice) throw new Error(`${family}: ${twice.name} is there twice`); return out;
 }

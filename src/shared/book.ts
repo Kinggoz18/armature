@@ -16,5 +16,5 @@ export function lookUp(asked: string, most: number): Line[] {
   return found.sort((a, b) => a.at - b.at).slice(0, most).map(x => x.q);
 }
 /** How a line is handed over: its name, how it is known, and the call. */
-export const shown = (l: Line): string => `// ${l.name}: ${l.about}\n${l.code}`;
+export const shown = (l: Line): string => `// ${l.name}${l.about ? `: ${l.about}` : ''}\n${l.code}`;
 export const HOW = 'Is yours such a one, take the line whole and change its sizes, parts, materials and colours to what is asked for; is it only like it, take over how it is said. at, on, facing and the names are yours to give.';
