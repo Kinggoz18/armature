@@ -16,14 +16,14 @@ export interface Made { name: string; group: string; geometry: THREE.BufferGeome
 export const FACES = ['front', 'back', 'left', 'right', 'top', 'bottom', 'inside', 'end', 'start'] as const;
 export type Face = (typeof FACES)[number];
 /** What others can be set on: its surface in the thing's own frame, the frame it was made in and its box there. */
-export interface Body { id: string; frame: THREE.Matrix4; box: THREE.Box3; P: number[]; I: number[]; bvh?: MeshBVH; round: boolean; stuff?: Stuff; /** The mouth of a vessel: how wide it is and how high. */ rim?: { r: number; y: number }; /** Where an arm or a pipe begins and ends, looking out of it, and how thick it is there. */ ends?: { start: THREE.Matrix4; end: THREE.Matrix4; r: [number, number] } }
+export interface Body { id: string; frame: THREE.Matrix4; box: THREE.Box3; P: number[]; I: number[]; bvh?: MeshBVH; round: boolean; stuff?: Stuff; /** The mouth of a vessel: how wide it is and how high. */ rim?: { r: number; y: number }; /** What closes it. */ lid?: Body; /** Which way its spout and its handle look, in degrees from the front. */ fitted?: { spout?: number; handle?: number }; /** Where an arm or a pipe begins and ends, looking out of it, and how thick it is there. */ ends?: { start: THREE.Matrix4; end: THREE.Matrix4; r: [number, number] } }
 /** Where a part sits: its own +Z stands out of the face, +Y runs up it. `w` and `h` are what there is of the face, in metres. */
 export interface Seat { m: THREE.Matrix4; w: number; h: number; on: Body | null; face: Face; /** From the front skin to the back one, along the seat. */ deep: number }
 
 export class Maker {
   readonly trays = new Map<string, Tray>(); readonly bodies = new Map<string, Body>(); readonly places: Record<string, V3> = {}; readonly pivots = new Map<string, THREE.Vector3>(); /** How the axle of what turns lies, where it is not square to the thing. */ readonly axles = new Map<string, THREE.Quaternion>();
   where: string; seed: number; /** About how big the whole thing is: what counts as an edge, and how fine a curve is, go by it. */ size: number; dirt?: { amount: number; to: number }; /** How worn everything is, where nothing else is said. */ wear?: number; /** How much of the room's light gets to what is being made: less than 1 inside a body. */ shade = 1;
-  /** The first body made, which is what things are set on when nothing else is said. */ main: Body | null = null;
+  /** The first body made, which is what things are set on when nothing else is said. */ main: Body | null = null; /** Which way it pours, if it has a spout: from the front round towards +X, in radians. */ pours?: number;
   private group = ''; private last: Body | null = null; private n = 0; private stack: { body: Body | null; m: THREE.Matrix4 }[] = [];
   constructor(where: string, seed: number, size: number) { this.where = where; this.seed = seed; this.size = size; }
   rnd(): number { const s = Math.sin((this.n++ + this.seed * 0.37) * 127.1 + 11.7) * 43758.5453; return s - Math.floor(s); }

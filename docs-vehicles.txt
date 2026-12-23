@@ -2,7 +2,7 @@ VEHICLES: vehicle(id, {...}) makes whatever goes on wheels, finished to its lamp
   const { vehicle, look, shot, solve } = arm.sdk;
   const v = vehicle('saloon', {
     length: 4.3, width: 1.7, height: 1.45, clearance: 0.2, facing: 0,    // shoot it from: { side: 40, height: 12 }, fill: 0.9
-    paint: 'cream', second: 'dark green', roof: 'white', trim: 'chrome',  // second: below the waist; words or '#8a1420'
+    paint: 'cream', second: 'dark green', roof: 'white', trim: 'chrome',  // second: below the waist
     wheels: { diameter: 0.62, width: 0.17, rim: 'steel', tyre: 'road' }, // rim steel alloy wire wood solid rail; tyre road lugs smooth whitewall; spokes
     axles: [0.18, 0.78],                                                 // or [{ at: 0.13, diameter: 0.7, width: 0.16, track: 1.2, twin: true }, ...] when they differ
     body: { nose: 0.55, bonnet: 0.66, screen: [0.29, 0.4], roof: 1, rear: [0.7, 0.86], boot: 0.66, waist: 0.65, round: 0.5, soft: 0.5, wings: 0 },
