@@ -50,26 +50,26 @@ ON SOMETHING made before: on: 'bench' (a chair, a step, a low wall, a bed) and t
 TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
   const m = human('waiter', {
-    at: [0, 0, 0], facing: 20,          // 0 looks at the viewer, 90 to the right
+    at: [0, 0, 0], facing: 20,   // 0 looks at the viewer, 90 to the right
     sex: 'female', age: 34, height: 1.68, weight: 61,   // 'girl' or 'boy' with its age is a child; build: 'athletic' (slim stocky frail)
-    skin: 'light',                      // pale fair light medium olive tan brown dark deep, or a colour
+    skin: 'light',   // pale fair light medium olive tan brown dark deep, or a colour
     hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3 },   // bald cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back side; tied: bun ponytail plaits pigtails; fringe: true; grey: 0 to 1
-    beard: 'full',                      // stubble short full long goatee moustache; { length: 'very long', color: 'white' }
+    beard: 'full',   // stubble short full long goatee moustache; { length: 'very long', color: 'white' }
     wear: [
       { kind: 'shirt', color: 'light blue', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
       { kind: 'waistcoat', color: '#2a2c33' }, { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
-    pose: 'stand',                      // stand walk run sit kneel crouch lean; arms and legs only to change it
+    pose: 'stand',   // stand walk run sit kneel crouch lean; arms and legs only to change it
     arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip pocket thigh knee chest belly together pray elbow (arms folded) chin head back, or [x, y, z]; or reach: down forward out up across; hand: relaxed fist flat point
     spine: { bend: 10, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // + is forward, to the person's left, down
     look: 'viewer',
-    hold: { right: 'umbrella' },        // only held; a thing you made, or a word: walking-stick basket bucket briefcase handbag newspaper open-book letters tray microphone bouquet balloons ice-cream (both: for a tray, a book); { part: cup, to: 'mouth' }
-    expression: 'calm',                 // smile grin laughing stern angry sad surprised thoughtful
+    hold: { right: 'umbrella' },   // only held; a thing you made, or a word: walking-stick basket bucket briefcase handbag newspaper open-book letters tray microphone bouquet balloons ice-cream (both: for a tray, a book); { part: cup, to: 'mouth' }
+    expression: 'calm',   // smile grin laughing stern angry sad surprised thoughtful
     face: { jaw: 1, chin: 1, cheekbones: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } },   // 1 is usual
   });
-TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer suit coat cloak lab-coat chef-jacket scrubs uniform dress gown robe leotard tutu overalls spacesuit apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet socks; hat straw-hat cowboy-hat cap flat-cap peaked-cap beanie toque hard-hat helmet crown wizard-hat tricorn headscarf veil; glasses headphones; belt braces tie bow-tie scarf neckerchief shawl gloves badge stethoscope; bag backpack.
+TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer suit coat cloak lab-coat chef-jacket scrubs uniform armour dress gown robe leotard tutu overalls spacesuit apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet socks; hat straw-hat cowboy-hat cap flat-cap peaked-cap beanie toque hard-hat helmet crown wizard-hat tricorn headscarf veil; glasses headphones; belt braces tie bow-tie scarf neckerchief shawl gloves badge stethoscope; bag backpack.
 Any may have color, material (cotton wool tweed denim knit silk leather nylon), pattern (stripes check tartan dots flowers lace), fit (tight loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim, bands (that shine), fur (its edge).
 m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z]. made: 'white marble', stand: 'plinth' is a statue.
-A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders.
+A PORTRAIT: photo({ of: m, crop: 'bust' }) head and shoulders, 'half' to the hips.
 At most three people in a scene.` },
 
   birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours make it one. Leave out what is as on most.

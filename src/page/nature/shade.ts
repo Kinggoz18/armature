@@ -16,7 +16,7 @@ export const newAir = (): Air => ({ thick: { value: new THREE.Vector3(1 / 900, 1
 /** All of it, as what a shader is given. */
 export const inAir = (a: Air): Record<string, THREE.IUniform> => ({ gAir: a.thick, gHigh: a.high, gMist: a.mist, gBankAt: a.banks.at, gBankHow: a.banks.how, gBankTint: a.banks.tint, gBankSun: a.banks.sun, gBankTime: a.time, gBankTurn: TURN, gShade: a.shade });
 const AIR_PARS = `#include <fog_pars_fragment>
-uniform vec3 gAir; uniform vec3 gHigh; uniform vec4 gMist; uniform float gBankTurn;
+uniform vec3 gAir; uniform vec3 gHigh; uniform vec4 gMist; uniform float gBankTurn; /* leaves turn their cut by it, mist or none */
 #ifdef USE_FOG
 uniform vec4 gBankAt[ 3 ], gBankHow[ 3 ], gBankSun, gBankTime; uniform vec3 gBankTint[ 3 ]; uniform vec4 gShade;
 float airH( vec3 p ) { uvec3 q = uvec3( ivec3( p ) ); uint h = q.x * 374761393u + q.y * 668265263u + q.z * 2246822519u; h = ( h ^ ( h >> 13u ) ) * 1274126177u; return float( ( h ^ ( h >> 16u ) ) & 65535u ) / 65535.0; }
