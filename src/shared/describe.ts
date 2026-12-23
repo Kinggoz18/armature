@@ -170,7 +170,7 @@ To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 
 
   nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or alone. All members have defaults. Add look.outdoor (weather: 'storm' rain snow fog; wind: 0.3).
   const ground = land({
-    relief: 'rolling',   // level rolling hills dunes craters; valley gorge cliff terraces slope; headland (it stands ON the rock above sea or valley); edge (looks down from it); island; tunnel, cave: below. ONE great form behind, seen whole: cone (volcano; crater: 0.4) peak mesa dome ridge crater. Or { kind, height, size, side, from }
+    relief: 'rolling',   // level rolling hills dunes craters; valley gorge cliff terraces slope; the subject ON it: hill, headland (rock above sea or valley), edge (looks down); island; tunnel, cave: below. ONE great form behind, seen whole: cone (volcano; crater: 0.4) peak mesa dome ridge crater. Or { kind, height, size, side, from }
     streams: 'lava', snow: 0.3,   // down a great form: lava water snow ice scree; how far it is white
     cover: ['grass', 'stones'],   // one, or two in patches: grass meadow lawn heath moss leaves needles earth mud cracked sand dust salt snow gravel stones rock lava ash wheat barley stubble furrows; paving cobbles tarmac concrete; or { kind: 'meadow', color: ['#667b38'], height: 0.36, flowers: ['#fff', '#f2c832'] }
     rock: '#8b857b', bands: 0.25,   // steep places: a colour, basalt, chalk
@@ -178,12 +178,12 @@ To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 
     tracks: 'wheels',   // behind the subject: wheels feet paws hooves sledge skis
     water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river canal stream sea (tide: 'low') ocean (no land at all) shallows (deep: 0.3) fall (height: 13) flood (on terraces) puddles; waves: 1 a storm, breaking: true one great wave, the middle on its face; ice: true, 0.4 floes; from: metres to its edge; side: 'middle': the subject is in it, 'all': an island
     far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; volcano; or 'none'
-    falling: 'snow',   // rain leaves petals ash; or { kind, amount }
+    falling: 'snow',   // rain hail leaves petals ash; or { kind, amount }
   });
   trees('wood', {   // with at a tree, else a wood
     leaf: 'broad',   // broad needle palm bare
     crown: 'round',   // round oval spreading flat column cone weeping open
-    height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: stem below the branches
+    height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: stem without boughs
     trunk: 0.4, stems: 1, roots: 'stilts', bark: 'furrowed', barkColor: '#7a6754',   // roots: buttress surface aerial; bark: smooth papery plates ringed
     season: 'summer',   // or color: '#5f8430'
     leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', fruit: { color: '#c42a1e', size: 0.08 }, snow: 0, moss: 0,   // oval round long lobed hand heart
@@ -216,8 +216,9 @@ From OUTSIDE: relief: { kind: 'tunnel', wide: 6, height: 6, mouth: 'stone' }: a 
     florets: { count: 60, form: 'lips', size: 0.014, nod: 60, color: '#7a68c0' },   // the small ones of a spike, umbel or ball, enough to cover it: star cup bell lips moth (orchid); size in metres; nod: 120 hang down; side: true all to one side
     stem: { thick: 0.004, bend: 0.25, hairs: true, thorns: true, color: '#5c7a34' },
     leaves: { shape: 'oval', length: 0.08, width: 0.5, count: 6, where: 'along', parts: 1, edge: 'toothed', color: '#4c6e2c' },   // oval long lobed round heart hand strap (blades from the ground); where: along pairs base; parts: leaflets to one leaf; false for none
-    heads: 1, buds: 0,                // more of them on side shoots
-    count: 1, spread: 0.2,            // a bed: so many within so many metres
+    heads: 1, buds: 0,   // more of them on side shoots
+    count: 1, spread: 0.2,   // a bed: so many within so many metres
+    bunch: 'twine',   // cut, tied: ribbon paper; lies at [x, z], held up at [x, y, z]
   });
 In a vase, jar or pot: make that first, then flower('roses', { in: 'vase', count: 5, height: 0.3, ... }), height above its rim; more kinds with the same in join them.
 insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf (head-2 ...) are [x, y, z].

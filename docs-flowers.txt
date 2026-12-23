@@ -11,8 +11,9 @@ FLOWERS seen from close by: flower(id, spec) makes one, a bunch in a vase or a b
     florets: { count: 60, form: 'lips', size: 0.014, nod: 60, color: '#7a68c0' },   // the small ones of a spike, umbel or ball, enough to cover it: star cup bell lips moth (orchid); size in metres; nod: 120 hang down; side: true all to one side
     stem: { thick: 0.004, bend: 0.25, hairs: true, thorns: true, color: '#5c7a34' },
     leaves: { shape: 'oval', length: 0.08, width: 0.5, count: 6, where: 'along', parts: 1, edge: 'toothed', color: '#4c6e2c' },   // oval long lobed round heart hand strap (blades from the ground); where: along pairs base; parts: leaflets to one leaf; false for none
-    heads: 1, buds: 0,                // more of them on side shoots
-    count: 1, spread: 0.2,            // a bed: so many within so many metres
+    heads: 1, buds: 0,   // more of them on side shoots
+    count: 1, spread: 0.2,   // a bed: so many within so many metres
+    bunch: 'twine',   // cut, tied: ribbon paper; lies at [x, z], held up at [x, y, z]
   });
 In a vase, jar or pot: make that first, then flower('roses', { in: 'vase', count: 5, height: 0.3, ... }), height above its rim; more kinds with the same in join them.
 insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf (head-2 ...) are [x, y, z].
