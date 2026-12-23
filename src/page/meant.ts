@@ -22,6 +22,16 @@ export function meaning(said: string): Meant | null {
   const s = ` ${said.trim().replace(/[.;!]+$/, '')} `, hits = WAYS.map(([how, r, back]) => ({ how, back, m: r.exec(s) })).filter(h => h.m).sort((x, y) => x.m!.index - y.m!.index || y.m![0].length - x.m![0].length), h = hits[0]; if (!h?.m) return null;
   const clean = (t: string) => t.trim().replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index)), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
 }
+/** What a sentence says of those in it who live, each with the rest of what is said: "father's arms open, waiting to catch her" says of the father "arms open, waiting to catch her". `alive` finds them by one word. */
+export function saidOf(said: string, alive: (word: string) => THREE.Object3D[]): { who: THREE.Object3D; rest: string }[] {
+  const out: { who: THREE.Object3D; rest: string }[] = []; let now: THREE.Object3D[] = [];
+  // Clause by clause: one that begins with somebody is about them, any other goes on about whoever came before.
+  for (const part of said.trim().replace(/[.!;]+$/, '').split(/\s*[,;:]\s+|\s+(?:and|while|as|but|who|which|that)\s+/i)) {
+    const words = part.split(/\s+/); let at = -1; for (let i = 0; i < Math.min(words.length, 5) && at < 0; i++) { if (i && /^(?:of|on|in|at|to|with|for|from|by|onto|into|over|under|beside|behind|towards?|her|his|its)$/i.test(words[i - 1])) break; const who = alive(words[i]); if (who.length) { now = who; at = i; } }
+    const rest = words.slice(at + 1).join(' ').trim(); if (now.length && rest) for (const who of now) out.push({ who, rest });
+  }
+  return out;
+}
 /** Of what a sentence says that it is in the air, and whether nothing else can be meant: a balloon that rises is off the ground, a tower that does is not. */
 export function aloft(said: string): { of: string; sure: boolean } | null {
   const m = /^\s*(.+?)\s+(?:(?:is|are)\s+)?(?:(rising|rises?|climbing|climbs?|drifting|drifts?|floating|floats?|lifting off|lifts? off)|(flying|flies|fly|hovering|hovers?|soaring|soars?|airborne|aloft|in flight|in mid-?air|(?:high\s+)?(?:up\s+)?in(?:to)? the (?:air|sky)))(?=\s*[.;!]*\s*$|\s+(?:over|above|across|through|in|into|past|high|low|against|towards?|up)\b)/i.exec(said);

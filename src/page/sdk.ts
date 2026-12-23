@@ -34,6 +34,7 @@ import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type 
 import { coverWord, type CoverKind } from './nature/covers.ts';
 import { byAnother, makePlaces, type Places } from './places/index.ts';
 import { handy, human, implement, ridden, sense, worldOf, type HumanSpec, type Round } from './people/index.ts';
+import * as PeopleDoor from './people/index.ts'; import * as LifeDoor from './life/index.ts';
 import { aircraft, boat, draggedUp, offStand, pullsOf, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
 import { berth, watersOf, type Hulk, type Waters } from './things/afloat.ts';
 import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, padsOf, coralsOf, coralSkin, littleFish, leavesBehind, SEASONS, type Season, type Bed, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from './wings/index.ts';
@@ -42,7 +43,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { aloft, WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, restsOn, tops, type Around, type Meant, type Named } from './meant.ts';
+import { saidOf, aloft, WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, restsOn, tops, type Around, type Meant, type Named } from './meant.ts';
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { soak } from './wet.ts';
@@ -230,6 +231,9 @@ function withVertexColours(m: THREE.Material, painted: boolean, again: (s: { kin
 export interface PhotoOptions { of?: unknown; /** The same, for a program that says it as shot() does. */ subject?: unknown; /** The share of the picture it fills. */ fill?: number; lens?: number; /** Degrees the viewer walks round it, to the right; or the side of it that is to be seen, whichever way it faces: 'front', 'left', 'right', 'side', 'behind'. */ side?: number | string; height?: View; /** Where in the picture its middle is: across and down, 0 to 1. */ at?: [number, number]; /** Go along with what travels (true when it goes far), or stay and see it come and go. */ follow?: boolean; /** A head and shoulders, or a half figure, of somebody: the picture's lower edge cuts them. */ crop?: 'bust' | 'half'; /** What is to be so in it, one short sentence each: "cup on table", "girl holds kite" (meant.ts). */ shows?: unknown }
 /** Ground that is laid and not grown. */
 const PAVED = /^(pav(ing|ement|ed)|side ?walk|cobble(d|s|stones?)?|setts?|flag(stone)?s?|asphalt|tarmac|concrete|bricks?|road|street|plaza)$/i;
+/** What a sentence says of somebody who lives, as changes to what the call that makes them was given: people/sense.ts and life/said.ts know their own words. */
+type AsSaid = (text: string, spec: Record<string, unknown>) => Record<string, unknown> | null;
+const personAsSaid: AsSaid = (text, spec) => (PeopleDoor as { asSaid?: AsSaid }).asSaid?.(text, spec) ?? null, beastAsSaid = (kind: 'body' | 'bird' | 'fish' | 'insect', text: string, spec: Record<string, unknown>): Record<string, unknown> | null => (LifeDoor as { asSaid?: (k: string, ...a: Parameters<AsSaid>) => ReturnType<AsSaid> }).asSaid?.(kind, text, spec) ?? null;
 /** The level most of the feelers met: between two planks the middle one falls through, and at the edge of a pickup's bed one of them meets the roof of its cab. */
 const mostMet = (tops: number[]): number => { const met = (v: number) => tops.filter(q => Math.abs(q - v) < 0.02).length; return [...tops].sort((p, q) => met(q) - met(p) || q - p)[0]; };
 export class Kit {
@@ -286,7 +290,7 @@ export class Kit {
     this.bake = { physics: spec => bakePhysics(arm, motion, spec) };
     this.mover = (object, spec) => bakeMover(arm, motion, object, spec);
     // Whatever lives can also be made: of bronze, of oak, of painted wood (figured.ts).
-    for (const k of ['body', 'bird', 'fish', 'insect', 'human'] as const) { const alive = this[k] as unknown as (id: string, spec: Record<string, unknown>) => THREE.Group; (this as unknown as Record<string, unknown>)[k] = (id: string, spec: Record<string, unknown> = {}) => (spec && typeof spec === 'object' && (isFigure(spec.made) || (typeof spec.material === 'string' && isFigure(spec.material))) ? this.figureOf(k, alive, id, spec) : alive(id, spec)); }
+    for (const k of ['body', 'bird', 'fish', 'insect', 'human'] as const) { const alive = this[k] as unknown as (id: string, spec: Record<string, unknown>) => THREE.Group; (this as unknown as Record<string, unknown>)[k] = (id: string, spec: Record<string, unknown> = {}) => (spec && typeof spec === 'object' && (isFigure(spec.made) || (typeof spec.material === 'string' && isFigure(spec.material))) ? this.figureOf(k, alive, id, spec) : k === 'human' ? alive(id, spec) : (made => { if (made?.isObject3D && spec && typeof spec === 'object') this.askedAs.set(made, { call: k, id: String(id), spec: { ...spec } }); return made; })(alive(id, spec))); }
     this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
     // Whatever describes a thing takes its colours as numbers too.
@@ -379,8 +383,28 @@ export class Kit {
       const by = new THREE.Vector3(0, was ?? Math.max(0.6 * s.y, o.userData.armatureKind === 'aircraft' ? 5 : 0), 0); for (const q of this.along(o)) { this.carryBy(q, by); q.userData.armatureStays = true; this.arm.allow.floating(q, 'it is in the air'); } delete o.userData.armatureSetDown; for (let i = this.arm.notes.length - 1; i >= 0; i--) if (this.arm.notes[i].includes(`${o.name}: at is where its foot stands`)) this.arm.notes.splice(i, 1); mended(`${o.name}: it is to be in the air; it is ${brief(by.y)} m up`);
     }
   }
+  /** Those who live and are meant by one word of a sentence: by their name, or by what they are where that is told apart: "the child", "the woman", "the animal". */
+  private alive(word: string): THREE.Object3D[] {
+    const w = word.toLowerCase().replace(/['\u2019]s?$/, '').replace(/[^a-z-]/g, ''); if (w.length < 2) return []; const all = this.arm.scene.children.filter(o => LIVES.has(o) && WHOLE.has(o) && this.askedAs.has(o)), one = w.replace(/([^s])s$/, '$1'), by = all.filter(o => o.name.split(/[-_ ]/).some(q => q === w || q === one)); if (by.length) return by;
+    const of = (o: THREE.Object3D) => this.askedAs.get(o)!, people = all.filter(o => of(o).call === 'human'), young = (o: THREE.Object3D) => Number(of(o).spec.age ?? 30) < 14 || /^(boy|girl|child|baby)/i.test(String(of(o).spec.sex ?? '')), she = (o: THREE.Object3D) => /^(f|girl|woman|she)/i.test(String(of(o).spec.sex ?? 'female')), beasts = all.filter(o => of(o).call !== 'human');
+    const l = /^(child|kid|toddler|baby|infant|youngster)$/.test(one) ? people.filter(young) : /^(boy|son)$/.test(one) ? people.filter(o => young(o) && !she(o)) : /^(girl|daughter)$/.test(one) ? people.filter(o => she(o) && (young(o) || people.length === 1)) : /^(man|father|dad|grandfather|gentleman|guy|he)$/.test(one) ? people.filter(o => !young(o) && !she(o)) : /^(woman|mother|mum|mom|grandmother|lady|she)$/.test(one) ? people.filter(o => !young(o) && she(o)) : /^(person|figure|somebody|adult|parent)$/.test(one) ? people.filter(o => !young(o)) : /^(animal|creature|beast|it)$/.test(one) ? beasts : one === 'bird' ? beasts.filter(o => of(o).call === 'bird') : one === 'fish' ? beasts.filter(o => of(o).call === 'fish') : [];
+    return l.length === 1 ? l : [];
+  }
+  /** What the picture's sentences say of somebody who lives, how they hold themselves and what they do, is so: where the call that made them says something else, or nothing, they are made again in their place. A small model has it right in its plan and in its sentences, and loses it between them and the numbers. */
+  private asTold(): void {
+    const change = new Map<THREE.Object3D, { is: Record<string, unknown>; said: string[] }>(), deeds: { who: THREE.Object3D; doing: unknown; said: string }[] = [];
+    for (const said of this.said) for (const { who, rest } of saidOf(said, w => this.alive(w))) {
+      const had = this.askedAs.get(who); if (!had || !who.parent || (had.spec.move !== undefined && had.spec.move !== false)) continue; const c = change.get(who) ?? { is: {}, said: [] }, spec = { ...had.spec, ...c.is };
+      let is: Record<string, unknown> | null = null; try { is = had.call === 'human' ? personAsSaid(rest, spec) : beastAsSaid(had.call as 'body', rest, spec); } catch { continue; } if (!is || !Object.keys(is).length) continue;
+      const { doing, ...state } = is; if (doing !== undefined && had.spec.doing === undefined) deeds.push({ who, doing, said: rest }); if (Object.keys(state).length) { Object.assign(c.is, state); c.said.push(rest); change.set(who, c); }
+    }
+    const busy = (o: THREE.Object3D): boolean => this.arm.scene.children.some(q => q !== o && (q.userData.armatureHeldBy === o || ((q.userData.armatureOn as THREE.Object3D[] | undefined) ?? []).includes(o))), short = (v: unknown): string => JSON.stringify(v, (_k, x: unknown) => ((x as THREE.Object3D | null)?.isObject3D ? (x as THREE.Object3D).name : typeof x === 'number' ? +x.toFixed(2) : x))?.replace(/"(\w+)":/g, '$1: ').replace(/"/g, "'").slice(0, 110) ?? '';
+    for (const [who, c] of change) { const had = this.askedAs.get(who); if (!had || !who.parent || (had.call !== 'human' && busy(who))) continue; this.anew(who, had.id, { ...had.spec, ...c.is }); mended(`${had.call} "${had.id}": the picture is to show it so: "${c.said.join('; ').slice(0, 90)}"; it is made so (${short(c.is)})`); }
+    for (const d of deeds.slice(0, 4)) { const who = this.standsFor.get(d.who) ?? d.who, had = this.askedAs.get(who); if (!had || !who.parent || had.spec.doing !== undefined) continue; const { arms: _arms, spine: _spine, look: _look, ...rest } = had.spec; void _arms; void _spine; void _look; this.anew(who, had.id, { ...rest, doing: d.doing }); mended(`${had.call} "${had.id}": the picture is to show "${d.said.slice(0, 80)}", and the call that makes ${had.call === 'human' ? 'them' : 'it'} says nothing of it; it is done now (doing: ${short(d.doing)})`); }
+  }
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
+    if (this.said.length) this.asTold();
     this.takeOff();
     for (const m of this.toBeSo) if (!['holds', 'at', 'faces'].includes(m.how)) m.a = this.meantBy(m.a, m.b);
     // An animal that was to hold something, said in the picture's sentences only: it is given it, if it is small enough to be held.
@@ -1297,11 +1321,11 @@ export class Kit {
     if (works && /\b(dig|hoe|rak|till|shovel|plough|plow|weed|plant)/i.test(String((spec.doing as { what?: unknown } | undefined)?.what ?? spec.doing ?? ''))) for (const o of held) this.arm.allow.outside(o, 'it goes into the ground');
     // What the work is done on: the tool is in it and the hands lie on it.
     if (world && made.stand) for (const o of new Set([...made.touched, ...held.flatMap(h => (typeof h === 'string' ? this.arm.scene.getObjectByName(h) ?? [] : h)).flatMap(h => { const b = new THREE.Box3().setFromObject(h); return world.near(b.getCenter(new THREE.Vector3()).toArray() as [number, number, number], Math.max(...b.getSize(new THREE.Vector3()).toArray()) / 2).filter(x => new THREE.Box3().setFromObject(x).intersectsBox(b)); })])) { if (held.includes(o.name) || held.includes(o)) continue; this.arm.allow.overlap(o.name || o, group.name, 'the work is done there'); for (const h of held) this.arm.allow.overlap(h, o.name || o, 'the work is done there'); }
-    group.userData.armatureHands = { free: (['right', 'left'] as const).filter((s, i) => !made.busy[i] && !made.grips.some(q => q.side === s || q.both)), at: [at[0], at[1] || 0, at[2] ?? 0] }; this.askedAs.set(group, { id: String(id), spec: asked }); Object.assign(group.userData, { armatureTall: made.bones.size.height * made.scale, armatureStance: made.bones.stance }); Object.assign(group, { places }); if (meant.with) this.withOne(group, meant.with, !!meant.held); return group as THREE.Group & { places: typeof places };
+    group.userData.armatureHands = { free: (['right', 'left'] as const).filter((s, i) => !made.busy[i] && !made.grips.some(q => q.side === s || q.both)), at: [at[0], at[1] || 0, at[2] ?? 0] }; this.askedAs.set(group, { call: 'human', id: String(id), spec: asked }); Object.assign(group.userData, { armatureTall: made.bones.size.height * made.scale, armatureStance: made.bones.stance }); Object.assign(group, { places }); if (meant.with) this.withOne(group, meant.with, !!meant.held); return group as THREE.Group & { places: typeof places };
   };
   /** Somebody made again under their own name: the names go with the one who had them, and whatever was said of that one is said of the new one. */
   private anew(who: THREE.Object3D, id: string, spec: Record<string, unknown>): THREE.Object3D {
-    who.traverse(o => { if (o.name) this.ids.delete(o.name); }); who.removeFromParent(); this.askedAs.delete(who); let next: THREE.Object3D = this.human(id, spec as HumanSpec); if (this.waits.some(w => w.shell === next)) { this.wake(true); next = this.standsFor.get(next) ?? next; /* it waited for a thing of that name, and there is none */ } this.standsFor.set(who, next); this.nowMeant(); return next;
+    const call = this.askedAs.get(who)?.call ?? 'human'; who.traverse(o => { if (o.name) this.ids.delete(o.name); }); who.removeFromParent(); this.askedAs.delete(who); let next: THREE.Object3D = (this as unknown as Record<string, (id: string, spec: unknown) => THREE.Object3D>)[call](id, spec); if (this.waits.some(w => w.shell === next)) { this.wake(true); next = this.standsFor.get(next) ?? next; /* it waited for a thing of that name, and there is none */ } this.standsFor.set(who, next); this.nowMeant(); return next;
   }
   /** Who does something with somebody else: that one is made again to answer it, and the two may touch. */
   private withOne(me: THREE.Object3D, w: { who: THREE.Object3D; change: Record<string, unknown> | null }, held: boolean): void {
@@ -1314,7 +1338,7 @@ export class Kit {
     this.arm.allow.overlap(other.name || other, me.name, 'they are with one another'); const up = held ? me : w.change?.held ? other : null, by = up === me ? other : me; if (up) { this.arm.allow.floating(up.name || up, 'somebody carries them'); up.userData.armatureOn = [by]; up.userData.armatureHeldBy = by; }
   }
   /** What everybody was asked for with, for when more is heard of them afterwards. */
-  private readonly askedAs = new Map<THREE.Object3D, { id: string; spec: Record<string, unknown> }>();
+  private readonly askedAs = new Map<THREE.Object3D, { call: string; id: string; spec: Record<string, unknown> }>();
   /** Somebody of whom only a sentence tells that they work: the same person made again in their place, with that to do: { what: 'shape', with: clay, at: wheel }. Whoever has something to do or to hold, or goes somewhere, is left as they are: null. */
   atWork = (who: THREE.Object3D, doing: { what: string; with?: unknown; at?: unknown }): THREE.Object3D | null => {
     const had = this.askedAs.get(who); if (!had || !who.parent || had.spec.doing !== undefined || had.spec.reach !== undefined || had.spec.hold !== undefined || (had.spec.move !== undefined && had.spec.move !== false)) return null;
