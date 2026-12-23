@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import * as THREE from 'three';
-import { onMend } from '../src/page/mend.ts';
+import { hued, onMend } from '../src/page/mend.ts';
 import { measured } from '../src/page/life/facts.ts';
 import { heard, inHeights, natural } from '../src/page/life/said.ts';
 import { beast, type Lent } from '../src/page/life/beast.ts';
@@ -128,4 +128,9 @@ test('what is told of a part is read there: near names, colours, and a word for 
   assert.equal(body({ coat: { kind: 'fur', color: '#8a5a3c', length: 0.04 } }).color as unknown, '#8a5a3c'); assert.equal(body({ coat: { color: '#111111' }, color: '#8a5a3c' }).color as unknown, '#8a5a3c'); assert.deepEqual(body({ ears: { size: 0.1, color: '#222222' } }), { ears: { length: 0.1 }, paint: { ears: '#222222' } }); assert.deepEqual(body({ tail: { thickness: 0.05, tip: '#ffffff' } }), { tail: { thick: 0.05 }, paint: { 'tail-tip': '#ffffff' } }); assert.deepEqual(body({ mane: { colour: '#3a2a1a' } }).mane, { color: '#3a2a1a' });
   assert.deepEqual(body({ ruff: '#5b3820' }).mane, { kind: 'ruff', color: '#5b3820' }); assert.deepEqual(body({ branched: true }).horns, { curve: 'branched' }); assert.equal(body({ nose: { color: '#d8a0a0' } }).nose, undefined); assert.equal(body({ nose: { color: '#d8a0a0' } }).paint.nose, '#d8a0a0'); assert.deepEqual(body({ nose: { length: 0.6 } }).nose, { length: 0.6 });
   body({ eyes: { color: '#111111', glow: true } }); assert.match(told.join(' | '), /eyes has no glow, left out/);
+});
+test('a weight is a weight and no colour, however heavy, and the heavy stand on legs that bear them', () => {
+  const g = hued({ real: { body: 5.2, height: 3.1, weight: 5200, trunk: 2 }, weight: 30000, color: 0x847c74, paint: { belly: 0x9a9088 }, nose: { thick: 0.4 }, legs: { feet: 'pads' } }) as { real: { weight: number }; weight: unknown; color: unknown; paint: { belly: unknown } };
+  assert.equal(g.real.weight, 5200); assert.equal(g.weight, 30000); assert.equal(g.color, '#847c74'); assert.equal(g.paint.belly, '#9a9088');
+  const heavy = measured('it', g.real, 'pads', { nosed: true })!, camel = measured('it', { body: 3, height: 1.9, weight: 500 }, 'pads', {})!; assert.ok(heavy.legs!.thick > 0.1, `an elephant's legs are ${heavy.legs!.thick} of its height`); assert.ok(camel.legs!.thick < 0.07, `a camel's ${camel.legs!.thick}`);
 });
