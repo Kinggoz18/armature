@@ -8,6 +8,7 @@ import { mended, nearest } from './mend.ts';
 import { num, options } from './geo/check.ts';
 import type { Arm } from './arm.ts';
 import { isBackdropMesh } from './sense.ts';
+import { drawSky } from './sky.ts';
 
 interface Time { zenith: string; horizon: string; ground: string; sun: number; sunPower: number; sky: number; elevation: number; haze: number; glow: string;
   /** The colour the sky lights with near the horizon, where it is not the colour that is seen: a low sun reddens the edge of the sky, and what it leaves in shadow is still lit by the blue above. */ fill?: string }
@@ -16,21 +17,21 @@ const TIMES: Record<string, Time> = {
   morning: { zenith: '#4b8fd0', horizon: '#f3dcc0', ground: '#75725f', sun: 0xffe2bd, sunPower: 2.8, sky: 0.8, elevation: 24, haze: 0xeadfce, glow: 'rgba(255,236,200,' },
   golden: { zenith: '#5a82bd', horizon: '#f3c08c', ground: '#6d6154', sun: 0xffc48a, sunPower: 3.4, sky: 0.85, elevation: 14, haze: 0xeec9a4, glow: 'rgba(255,214,150,', fill: '#c9c6cf' },
   overcast: { zenith: '#aeb6bd', horizon: '#d7dbde', ground: '#77796f', sun: 0xffffff, sunPower: 0.7, sky: 1.6, elevation: 60, haze: 0xd4d8db, glow: 'rgba(255,255,255,' },
-  dusk: { zenith: '#34437a', horizon: '#dd9a80', ground: '#4a4652', sun: 0xffb48c, sunPower: 1.9, sky: 1.25, elevation: 7, haze: 0xa88f9c, glow: 'rgba(255,190,140,', fill: '#8f9abf' },
-  night: { zenith: '#0a1122', horizon: '#2a3a58', ground: '#181d28', sun: 0xc2d2ff, sunPower: 2.3, sky: 1.5, elevation: 40, haze: 0x1e2a40, glow: 'rgba(200,215,255,', fill: '#5a6f9c' },
+  dusk: { zenith: '#2f4478', horizon: '#e3a383', ground: '#4a4652', sun: 0xffb48c, sunPower: 1.9, sky: 1.25, elevation: 7, haze: 0xa88f9c, glow: 'rgba(255,190,140,', fill: '#8f9abf' },
+  night: { zenith: '#0a1122', horizon: '#2a3a58', ground: '#181d28', sun: 0xc2d2ff, sunPower: 3.4, sky: 2.1, elevation: 40, haze: 0x1e2a40, glow: 'rgba(200,215,255,', fill: '#5a6f9c' },
 };
 /** The sky that is seen, as against the one that lights: the film curve takes a third of a colour's strength away, and a clear day came out grey. */
 const vivid = (hex: string): string => { const h = { h: 0, s: 0, l: 0 }, c = new THREE.Color(hex); c.getHSL(h, THREE.SRGBColorSpace); return `#${c.setHSL(h.h, Math.min(1, h.s * 1.45), h.l * 0.97, THREE.SRGBColorSpace).getHexString()}`; };
-const seen = (t: Time): Time => ({ ...t, ...(t === TIMES.night ? {} : { zenith: vivid(t.zenith), horizon: vivid(t.horizon) }) });
+const seen = (t: Time): Time => ({ ...t, ...(t === TIMES.night || t === TIMES.dusk ? {} : { zenith: vivid(t.zenith), horizon: vivid(t.horizon) }) });
 export const TIMES_OF_DAY = Object.keys(TIMES);
 export interface OutdoorOptions { time?: string; sun?: { azimuth?: number; elevation?: number }; clouds?: number; haze?: number; shadows?: boolean;
   /** Ground out to the horizon: a surface kind, or { kind, color, y }. Laid by the kit. */
   ground?: string | { kind: string; color?: THREE.ColorRepresentation; y?: number } }
 export interface Outdoor { time: string; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[] }
 
-/** The sky as an equirectangular picture: zenith to horizon above, ground colour below, a glow where the sun is, clouds. */
-function paintSky(t: Time, time: string, azimuth: number, elevation: number, clouds: number, seed: number, heaps = false): THREE.CanvasTexture {
-  const W = heaps ? 2048 : 1024, H = W / 2, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
+/** The sky that lights, as an equirectangular picture (the one that is seen is drawn in sky.ts): zenith to horizon above, ground colour below, a glow where the sun is, clouds. */
+function paintSky(t: Time, time: string, azimuth: number, elevation: number, clouds: number, seed: number): THREE.CanvasTexture {
+  const W = 1024, H = W / 2, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d')!;
   const up = g.createLinearGradient(0, 0, 0, H / 2); up.addColorStop(0, t.zenith); up.addColorStop(0.62, mixHex(t.zenith, t.horizon, 0.35)); up.addColorStop(0.84, mixHex(t.zenith, t.horizon, 0.62)); up.addColorStop(0.985, t.horizon); up.addColorStop(1, t.horizon); g.fillStyle = up; g.fillRect(0, 0, W, H / 2);
   const down = g.createLinearGradient(0, H / 2, 0, H); down.addColorStop(0, t.horizon); down.addColorStop(0.45, t.horizon); down.addColorStop(1, t.ground); g.fillStyle = down; g.fillRect(0, H / 2, W, H / 2);
   // three reads an equirectangular picture with u = 0.5 at -Z... the sun's place is found the same way the renderer looks it up.
@@ -39,26 +40,12 @@ function paintSky(t: Time, time: string, azimuth: number, elevation: number, clo
   for (const dx of [-W, 0, W]) { const glow = g.createRadialGradient(sx + dx, sy, 0, sx + dx, sy, 150); glow.addColorStop(0, t.glow + '0.95)'); glow.addColorStop(0.07, t.glow + '0.6)'); glow.addColorStop(1, t.glow + '0)'); g.fillStyle = glow; g.fillRect(0, 0, W, H / 2 + 20); }
   let x = (seed * 2654435761) >>> 0 || 1; const rnd = () => (x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 4294967296;
   const lit = time === 'night' ? '70,80,105' : time === 'dusk' || time === 'golden' ? '255,214,190' : '255,255,255';
-  if (heaps && clouds > 0 && time !== 'overcast') paintHeaps(g, W, H, t, lit, dir, clouds, rnd);
-  else for (let i = 0; i < Math.round(clouds * 46); i++) {
+  for (let i = 0; i < Math.round(clouds * 46); i++) {
     const cx = rnd() * W, cy = H * (0.2 + rnd() * 0.27), size = 0.5 + rnd();
     for (let j = 0; j < 18; j++) { const px = cx + (rnd() - 0.5) * 150 * size, py = cy + (rnd() - 0.5) * 22 * size, rx = (20 + rnd() * 46) * size, ry = (7 + rnd() * 12) * size; g.fillStyle = `rgba(${lit},${0.05 + rnd() * 0.1})`;
       for (const dx of [-W, 0, W]) { g.beginPath(); g.ellipse(px + dx, py, rx, ry, 0, 0, Math.PI * 2); g.fill(); } }
   }
   const tex = new THREE.CanvasTexture(c); tex.mapping = THREE.EquirectangularReflectionMapping; tex.colorSpace = THREE.SRGBColorSpace; return tex;
-}
-/** Fair-weather clouds: heaps with a flat, shaded foot and bright tops on the sun's side, larger overhead and smaller towards the
- * horizon, where most pictures look. */
-function paintHeaps(g: CanvasRenderingContext2D, W: number, H: number, t: Time, lit: string, sun: THREE.Vector3, clouds: number, rnd: () => number): void {
-  const shade = new THREE.Color(t.zenith).lerp(new THREE.Color(t.horizon), 0.62).lerp(new THREE.Color('#8f9aa8'), 0.42), s = shade.getHex(THREE.SRGBColorSpace), dark = `${(s >> 16) & 255},${(s >> 8) & 255},${s & 255}`, su = Math.atan2(sun.z, sun.x) / (2 * Math.PI) + 0.5;
-  const puff = (x: number, y: number, r: number, rgb: string, a: number) => { for (const dx of [-W, 0, W]) { if (x + dx < -r || x + dx > W + r) continue; const q = g.createRadialGradient(x + dx, y, r * 0.12, x + dx, y, r); q.addColorStop(0, `rgba(${rgb},${a})`); q.addColorStop(0.62, `rgba(${rgb},${a * 0.85})`); q.addColorStop(1, `rgba(${rgb},0)`); g.fillStyle = q; g.fillRect(x + dx - r, y - r, 2 * r, 2 * r); } };
-  const list = Array.from({ length: Math.round(6 + clouds * 34) }, () => ({ e: 3 + 34 * rnd() ** 1.5, u: rnd(), k: 0.6 + 0.9 * rnd() })).sort((a, b) => a.e - b.e);
-  for (const { e, u, k } of list) {
-    const size = (W / 2048) * k * (26 + e * 4.4), x0 = u * W, foot = H * (0.5 - e / 180), long = size * (1.7 + 1.5 * rnd()), tall = size * (0.5 + 0.55 * rnd()), left = ((su - u + 1.5) % 1) - 0.5 > 0 ? 1 : -1, faint = Math.min(1, 0.4 + e / 16), heads = Array.from({ length: 2 + Math.floor(rnd() * 3) }, () => ({ at: (rnd() - 0.5) * 1.3, h: 0.55 + 0.45 * rnd() }));
-    const n = 46, spots = Array.from({ length: n }, () => { const a = (rnd() * 2 - 1), top = Math.max(0.12, ...heads.map(p => p.h * Math.exp(-(((a - p.at) / 0.36) ** 2)))) * (1 - Math.abs(a) ** 3), b = rnd() ** 0.8 * top; return { x: x0 + a * long, y: foot - b * tall, r: size * (0.2 + 0.26 * rnd()) * (1 - 0.35 * Math.abs(a)), b: b / Math.max(0.2, top) }; }).sort((p, q) => p.b - q.b);
-    for (const p of spots) puff(p.x, p.y + size * 0.05, p.r * 1.12, dark, 0.34 * faint);
-    for (const p of spots) puff(p.x + left * p.r * 0.22, p.y - p.r * 0.24, p.r * 0.92, lit, (0.16 + 0.62 * p.b) * faint);
-  }
 }
 const mixHex = (a: string, b: string, t: number) => `#${new THREE.Color(a).lerp(new THREE.Color(b), t).getHexString()}`;
 /** Azimuth is measured from +Z (towards a camera that looks along -Z) round towards +X; elevation up from the horizon. */
@@ -79,7 +66,7 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
   const clouds = within('clouds', opts.clouds, 0, 1, time === 'overcast' ? 1 : 0.4), haze = within('haze', opts.haze, 0, 1, 0.3), shadows = opts.shadows !== false;
   // The outdoor light has a mark of its own: a light.rig declared beside it replaces a preset's lights, not the sun.
   for (const o of [...arm.scene.children]) if (o.userData.armatureLook || o.userData.armatureOutdoor) arm.scene.remove(o);
-  const sky = paintSky(seen(t), time, azimuth, elevation, clouds, arm.seed, true), lit = paintSky(t.fill ? { ...t, horizon: t.fill } : t, time, azimuth, elevation, clouds, arm.seed);
+  const look = seen(t), sky = drawSky(arm.renderer, { zenith: look.zenith, horizon: look.horizon, ground: look.ground, sun: t.sun, to: sunDirection(azimuth, elevation), clouds, kind: time === 'night' ? 'night' : time === 'overcast' ? 'overcast' : time === 'day' ? 'day' : 'low', seed: arm.seed }), lit = paintSky(t.fill ? { ...t, horizon: t.fill } : t, time, azimuth, elevation, clouds, arm.seed);
   arm.scene.background = sky; arm.scene.environment = lit; arm.scene.environmentIntensity = t.sky * 0.55;
   arm.renderer.toneMapping = THREE.AgXToneMapping;
   const mark = <T extends THREE.Object3D>(o: T, name: string): T => { o.userData.armatureOutdoor = true; o.name = name; arm.scene.add(o); return o; };
