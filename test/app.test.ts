@@ -190,7 +190,7 @@ test('a scene is built by a model: its questions come to the user, a failing rev
   assert.deepEqual(kinds.filter((k: string) => k !== 'model' && k !== 'tool' && k !== 'note'), ['user', 'question', 'run', 'run', 'end']);
   assert.deepEqual(s.items.find((i: { kind: string }) => i.kind === 'question').answers, { style: 'Low-poly' });
   // What was studied and judged is told in the window's own words.
-  assert.deepEqual(s.items.filter((i: { kind: string }) => i.kind === 'note').map((i: { text: string }) => i.text), ['The plan: cube, floor (2 details).', ...[2, 3].map(n => `First version ${n}, by itself; the better one is kept`)]); assert.ok(!s.items.some((i: { text?: string }) => /WRONG:|sharp edges/.test(i.text ?? '')));
+  assert.deepEqual(s.items.filter((i: { kind: string }) => i.kind === 'note').map((i: { text: string }) => i.text), ['Reading how to describe made objects: tools, machines, instruments, lamps, pots, toys.', 'Looking at the picture (1 of 2) and bettering what matters most.', 'Side by side, the new picture was judged the better. It stays.', 'Looking at the picture (2 of 2) and bettering what matters most.']); assert.ok(!s.items.some((i: { text?: string }) => /WRONG:|sharp edges/.test(i.text ?? '')));
   assert.ok(runs[0].fail >= 1 && runs[0].failing.some((f: { gate: string; message: string }) => f.gate === 'supported' && /cube/.test(f.message))); assert.equal(runs[1].fail, 0); assert.equal(runs[1].pass, GATES.length);
   assert.deepEqual([end.stop, end.passes, end.error, end.dollars], ['complete', true, null, null]); assert.ok(end.turns >= 4 && end.tokens === end.turns * 1200);
   assert.deepEqual([s.title, s.state, s.current, s.failing], ['Red cube resting on a floor', 'passing', 2, 0]); assert.deepEqual(s.revisionList.map((r: { n: number; failing: number }) => [r.n, r.failing > 0]), [[1, true], [2, false]]);
@@ -291,7 +291,7 @@ test('reference pictures go with a message to a model that can see; scenes can b
   await call('POST', `/api/scenes/${id}/message`, { text: 'Make it steel.', model: SPEC, tier: 'T2' });
   s = await until(id, x => !x.running, 'the second change to end');
   const later = asked(/NOW THEY ASK: Make it steel\./) as { type: string; text?: string }[];
-  assert.equal(later.filter(p => p.type === 'image_url').length, 4); assert.match(later.map(p => p.text ?? '').join('\n'), /Its picture:\nSent with the request:/);
+  assert.equal(later.filter(p => p.type === 'image_url').length, 4); assert.match(later.map(p => p.text ?? '').join('\n'), /Its picture:\s+Sent with the request:/);
   // A cut-off PNG, or one with an absurd size, is refused: it would break every later run on the scene.
   const cut = Buffer.from(PNG1, 'base64').subarray(0, 60), huge = Buffer.from(PNG1, 'base64'); huge.writeUInt32BE(100000, 16);
   const tryPic = async (b: Buffer) => (await call('POST', `/api/scenes/${id}/message`, { text: 'x', model: SPEC, tier: 'T2', images: ['data:image/png;base64,' + Buffer.concat([b, Buffer.alloc(Math.max(0, 67 - b.length))]).toString('base64')] })).body!.error as string;
