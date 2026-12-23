@@ -4,11 +4,11 @@
 import * as THREE from 'three';
 import { batchStatic, unbatch } from './batch.ts';
 import { MeshBVH } from 'three-mesh-bvh';
-import { SOFT, wholeOf } from './marks.ts';
+import { COUNTRY, GROWN, SOFT, wholeOf } from './marks.ts';
 import type { Arm, OrbitRange } from './arm.ts';
 import { PROFILES } from './arm.ts';
 import type { Passes } from './passes.ts';
-import { type Body, type Facts, type Unwrapped, CONTACT, normaliseId, measure, offLevel } from './sense.ts';
+import { type Body, type Facts, type Unwrapped, CONTACT, normaliseId, measure, offLevel, isLand } from './sense.ts';
 import type { MotionSystem } from './motion.ts';
 import { supportedGate, connectedGate } from './support.ts';
 import { liveRelations } from './solve.ts';
@@ -56,7 +56,8 @@ function frameGate({ facts, arm }: Ctx): GateResult {
   // Declared shots and exposure must hold as the scene stands.
   const kit = arm.usedKit(); if (kit) items.push(...kit.levelThreeProblems());
   // The ground does not count as the subject: a floor can fill the frame with nothing on it in view.
-  const ground = new Set(facts.objects.filter(o => o.support === 'ground' || o.support === 'backdrop').map(o => o.id));
+  const ground = new Set(facts.objects.filter(o => o.support === 'ground' || o.support === 'backdrop').map(o => o.id)); let country = false; arm.scene.traverse(o => { if (COUNTRY.has(o)) country = true; });
+  if (country && facts.objects.every(o => ground.has(o.id))) ground.clear();   // a picture of a described land, with nothing put on it
   for (const v of facts.views) {
     const share = v.objects.filter(o => !ground.has(o.id)).reduce((s, o) => s + o.frameShare, 0);
     const missing = v.objects.filter(o => !ground.has(o.id) && o.inFrame < 0.5).map(o => o.id);
@@ -192,8 +193,10 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
   const candidates: Candidate[] = [];
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j]; if (wholes.get(a) && wholes.get(a) === wholes.get(b)) continue;
+    const grown = (x: Body, y: Body) => GROWN.has(x.mesh) && (GROWN.has(y.mesh) || isLand(y.mesh)); if (grown(a, b) || grown(b, a)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
-    const maxGap = Math.min(sceneGap, gapIn(region.intersect(b.box.clone().expandByScalar(sceneGap)))); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
+    // Narrowed until it settles: over a land kilometres wide the first answer is metres, and every face of what stands on it was held against all the ground about it.
+    let maxGap = sceneGap; for (let q = 0; q < 6; q++) { const g = Math.min(maxGap, gapIn(region.copy(a.box).expandByScalar(maxGap).intersect(b.box.clone().expandByScalar(maxGap)))), done = g > maxGap * 0.8; maxGap = g; if (done) break; } if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
     const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];
     const toT = new THREE.Matrix4().copy(t.matrix).invert();
     const bvh: MeshBVH = t.bvh, tMirrored = t.matrix.determinant() < 0;
@@ -236,6 +239,8 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
 }
 function depthConflictGate({ arm, passes, idOf, bodies }: Ctx): GateResult {
   const { hits, cams, candidates, covered } = conflicts(arm, bodies);
+  // What writes no depth (mist, a pane, clear water) has none to share: it is left out while the order is turned round.
+  const clear = [...idOf.keys()].filter(o => { const m = (o as THREE.Mesh).material, q = Array.isArray(m) ? m[0] : m; return o.visible && q?.transparent && !q.depthWrite; }); clear.forEach(o => { o.visible = false; });
   // Pixel backup: winners that change when the draw order is reversed, at each sampled camera.
   const nameOf = new Map<number, string>(); for (const [m, base] of idOf) { const n = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1; for (let i = 0; i < n; i++) nameOf.set(base + i, n > 1 ? `${m.name}#${i}` : m.name); }
   let worstShare = 0, worstCam = -1, worstPair = '';
@@ -250,7 +255,7 @@ function depthConflictGate({ arm, passes, idOf, bodies }: Ctx): GateResult {
       const pairs = new Map<string, number>(); for (let k = 0; k < f.length; k++) if (f[k] !== r[k]) { const key = [nameOf.get(f[k]) ?? 'background', nameOf.get(r[k]) ?? 'background'].sort().join(' and '); pairs.set(key, (pairs.get(key) ?? 0) + 1); }
       worstPair = [...pairs.entries()].sort((x, y) => y[1] - x[1])[0]?.[0] ?? '';
     }
-  });
+  }); clear.forEach(o => { o.visible = true; });
   const items = hits.map(h => ({ msg: `${h.a} and ${h.b}: ` + (h.gap < 5e-5 ? `coplanar faces over ${h.area.toFixed(4)} m2 share depth from every camera. ` : `parallel faces ${fine(h.gap)} apart over ${h.area.toFixed(4)} m2, closer than 3 depth steps (${fine(3 * h.step)}) from a camera in the allowed range. `) +
     (3 * h.step > 0.01 ? `The depth buffer is too coarse there: raise the camera near plane, lower its far plane or reduce the maximum zoom distance; or declare a decal with arm.decal(mesh, on).` : `Offset one along its normal by at least ${mm(Math.max(3 * h.step, 0.001))}, merge them, or declare a decal with arm.decal(mesh, on).`), ids: [h.a, h.b] }));
   if (worstShare > 0.0005) { const p = cams[worstCam].position; items.push({ msg: `${worstPair}: ${(worstShare * 100).toFixed(2)}% of pixels change object when the draw order is reversed, seen from (${p.x.toFixed(2)}, ${p.y.toFixed(2)}, ${p.z.toFixed(2)}) within the allowed camera range. They share depth there.`, ids: worstPair.split(' and ').filter(x => x !== 'background') }); }

@@ -11,3 +11,10 @@ export const WHOLE = new WeakSet<THREE.Object3D>();
 export const wholeOf = (o: THREE.Object3D): THREE.Object3D | null => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (WHOLE.has(p)) return p; return null; };
 /** What lives and stands by its own strength: it has to touch what bears it, but it is not dropped as a stiff block to see whether it falls over. A statue is no such thing. */
 export const LIVES = new WeakSet<THREE.Object3D>();
+/** What the kit grew on its own land by the thousand (blades, fallen leaves, pebbles, far trees): whether one of them lies in one plane with the land or with
+ * another is not asked face by face; flicker still shows in the pictures drawn for it. */
+export const GROWN = new WeakSet<THREE.Object3D>();
+/** Of those, what was set out over the whole land in one mesh (a wood, a field of rocks): kept clear of everything else as it was set out, and not measured against it. */
+export const STREWN = new WeakSet<THREE.Object3D>();
+/** Land described to the kit (nature/site.ts), and how high it lies at a place: a picture may be of it alone. */
+export const COUNTRY = new WeakMap<THREE.Object3D, (x: number, z: number) => number>();

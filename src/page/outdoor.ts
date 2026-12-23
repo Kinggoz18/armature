@@ -27,7 +27,8 @@ export const TIMES_OF_DAY = Object.keys(TIMES);
 export interface OutdoorOptions { time?: string; sun?: { azimuth?: number; elevation?: number }; clouds?: number; haze?: number; shadows?: boolean;
   /** Ground out to the horizon: a surface kind, or { kind, color, y }. Laid by the kit. */
   ground?: string | { kind: string; color?: THREE.ColorRepresentation; y?: number } }
-export interface Outdoor { time: string; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[] }
+export interface Outdoor { time: string; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[];
+  /** A wide land fits the sun's shadow and the haze itself (nature/site.ts): called in place of the fit to a box. */ wide?: () => void }
 
 /** The sky that lights, as an equirectangular picture (the one that is seen is drawn in sky.ts): zenith to horizon above, ground colour below, a glow where the sun is, clouds. */
 function paintSky(t: Time, time: string, azimuth: number, elevation: number, clouds: number, seed: number): THREE.CanvasTexture {
@@ -54,6 +55,8 @@ function sunDirection(azimuth: number, elevation: number): THREE.Vector3 {
   return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
 }
 
+/** The colours of the sky that is seen, for who paints it anew (nature/sky.ts). */
+export const skyColours = (o: Outdoor): { zenith: THREE.Color; horizon: THREE.Color; light: THREE.Color; dir: THREE.Vector3 } => { const t = seen(TIMES[o.time]); return { zenith: new THREE.Color(t.zenith), horizon: new THREE.Color(t.horizon), light: new THREE.Color(t.sun), dir: sunDirection(o.azimuth, o.elevation) }; };
 /** The haze ends in the colour the sky has at the horizon as it is shown, so ground that fades away leaves no line. */
 export function hazeToSky(o: Outdoor, level: number): void { o.fog?.color.set(seen(TIMES[o.time]).horizon).multiplyScalar(level); }
 const SAID_OF_TIME: Record<string, string> = { noon: 'day', midday: 'day', daytime: 'day', afternoon: 'day', sunny: 'day', clear: 'day', dawn: 'morning', sunrise: 'morning', sunset: 'golden', evening: 'golden', 'late afternoon': 'golden', 'golden hour': 'golden', 'golden-hour': 'golden', twilight: 'dusk', 'blue hour': 'dusk', midnight: 'night', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', foggy: 'overcast', rain: 'overcast', rainy: 'overcast', storm: 'overcast', stormy: 'overcast', winter: 'overcast' };
@@ -121,6 +124,7 @@ export function castShadows(arm: Arm, light: THREE.DirectionalLight, box: THREE.
 function fit(arm: Arm, o: Outdoor, t: Time, box: THREE.Box3): void {
   const centre = box.getCenter(new THREE.Vector3()), r = Math.max(0.5, box.getSize(new THREE.Vector3()).length() / 2), dir = sunDirection(o.azimuth, o.elevation);
   o.sun.target.position.copy(centre); o.sun.position.copy(centre).addScaledVector(dir, r * 2.5); o.sun.target.updateMatrixWorld(); o.sun.updateMatrixWorld();
+  if (o.wide) { o.wide(); return; }
   if (o.shadows) castShadows(arm, o.sun, box);
   // Haze: nothing within the scene's own width is touched; a far backdrop fades towards the sky's horizon colour.
   // The fog object was made with the sky and is only resized here: a measuring pass sets scene.fog aside while it

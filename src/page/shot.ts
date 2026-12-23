@@ -5,6 +5,7 @@ import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, defaultSubject } from './meter.ts';
 import { minimizeBox, bisect, rng } from '../shared/optim.ts';
 import { bodies, inside, isBackdropMesh, normaliseId, type Body } from './sense.ts';
+import { COUNTRY } from './marks.ts';
 
 export type Framing = 'front' | 'three-quarter' | 'side' | 'back' | 'high' | 'low' | 'top';
 type Span = [number, number];
@@ -21,9 +22,11 @@ export const FRAMINGS: Record<Framing, { pref: { az: Span; el: Span }; hard: { a
   // Seen from above, the subject's front faces the bottom of the frame unless something is in the way.
   top: { pref: { az: [0, 0], el: [80, 88] }, hard: { az: [-180, 180], el: [65, 89] }, mirror: false },
 };
+/** In a described land the eye is at about the height of what it looks at: from above there is no sky, no wood and no distance in the picture. */
+const LEVEL: Partial<Record<Framing, { pref: Span; hard: Span }>> = { front: { pref: [2, 7], hard: [-2, 24] }, 'three-quarter': { pref: [3, 9], hard: [0, 28] }, side: { pref: [2, 7], hard: [-2, 24] }, back: { pref: [3, 9], hard: [-2, 26] } };
 /** The framing's angles, or the ones the program asked for in their place. */
-function framingOf(spec: ShotSpec): (typeof FRAMINGS)[Framing] {
-  const f = FRAMINGS[spec.framing], a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
+function framingOf(spec: ShotSpec, land = false): (typeof FRAMINGS)[Framing] {
+  const g = FRAMINGS[spec.framing], l = land ? LEVEL[spec.framing] : undefined, f = l ? { ...g, pref: { ...g.pref, el: l.pref }, hard: { ...g.hard, el: l.hard } } : g, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
   const near = (v: number | undefined, d: number, was: Span): Span => (v === undefined ? was : [v - d, v + d]);
   return { pref: { az: near(a.side, 1, f.pref.az), el: near(a.height, 1, f.pref.el) }, hard: { az: near(a.side, 6, f.hard.az), el: near(a.height, 4, f.hard.el) }, mirror: a.side === undefined && f.mirror };
 }
@@ -168,8 +171,15 @@ export function aimedAtFill(camera: THREE.PerspectiveCamera, subject: THREE.Obje
   camera.up.set(0, 1, 0); camera.lookAt(f.aim); camera.updateMatrixWorld(true); camera.updateProjectionMatrix();
 }
 
+/** A view over a described land: from where somebody stands in it, a little way back from its middle, to the horizon. `side` turns the eye round the middle, `height` lifts it. */
+export function overlook(cam: THREE.PerspectiveCamera, height: (x: number, z: number) => number, lens: number, side = 0, up = 0): { position: THREE.Vector3; aim: THREE.Vector3 } {
+  const d = 13, x = Math.sin(deg(side)) * d, z = Math.cos(deg(side)) * d, y = Math.max(height(x, z), height(x * 0.7, z * 0.7) - 0.4) + 1.65 + d * Math.tan(deg(Math.max(0, Math.min(60, up)))), aim = new THREE.Vector3(-x * 0.6, Math.max(y - 1.65 + 1.9 - up * 0.12, height(0, 0) + 0.2), -z * 0.6);
+  cam.fov = fovFor(lens); cam.near = 0.05; cam.far = 6000; cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(aim); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); return { position: cam.position.clone(), aim };
+}
 export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTerms, budget: number, search: 'cmaes' | 'random' = 'cmaes'): ShotResult {
-  const cam = spec.camera, objs = subjectOf(arm, spec), subject = meshesUnder(objs);
+  const cam = spec.camera, objs = subjectOf(arm, spec), subject = meshesUnder(objs), country = objs.length ? COUNTRY.get(objs[0]) : undefined;
+  if (country && objs.length === 1) { cam.aspect = 1; const v = overlook(cam, country, spec.lens, spec.from?.side ?? 0, spec.from?.height ?? 0); return { az: spec.from?.side ?? 0, el: 0, distance: 13, fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 1.6, evaluations: 0, problems: [], lines: [`shot "${spec.name}": a view over the land from (${v3(v.position)})`], cost: 0, ...v }; }
+  let land = false; arm.scene.traverse(o => { if (COUNTRY.has(o)) land = true; });
   if (!subject.size) throw new Error(`shot "${spec.name}": the subject has no visible mesh`);
   arm.scene.updateMatrixWorld(true);
   meter.refresh();
@@ -177,7 +187,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
   const t = Math.tan(deg(fovFor(spec.lens) / 2)), ph = spec.photo; if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y))))) };
-  const front = ph ? new THREE.Vector3(0, 0, 1) : frontOf(objs, spec.front), F = framingOf(spec);
+  const front = ph ? new THREE.Vector3(0, 0, 1) : frontOf(objs, spec.front), F = framingOf(spec, land);
   // A camera keeps 5 cm from every surface, or the subject's radius if that is smaller (a ring).
   const room = Math.min(CLEARANCE, radius);
   const all: THREE.Mesh[] = []; arm.scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !isBackdropMesh(o)) all.push(o as THREE.Mesh); });
@@ -258,7 +268,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
 /** Coverage and occlusion of a shot's subject from its camera now (for the frame gate and the
  * acceptance comparison), plus how much of the subject is past the frame edge. */
 export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THREE.Camera = spec.camera, px = REPORT_PX) {
-  const objs = subjectOf(arm, spec), subject = meshesUnder(objs);
+  const objs = subjectOf(arm, spec), subject = meshesUnder(objs); if (objs.length === 1 && COUNTRY.has(objs[0])) return { coverage: 1, occlusion: 0, fill: spec.fill, edge: 0.9, subject: subjectLabel(objs) };   // a land is looked over, not framed
   arm.scene.updateMatrixWorld(true); meter.refresh();
   const v = meter.view(camera, subject, px);
   const P = new Projector(silhouettePoints(subject)), eye = camera.getWorldPosition(new THREE.Vector3());

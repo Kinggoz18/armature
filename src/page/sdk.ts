@@ -23,12 +23,13 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
+import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown } from './nature/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { HORIZON, WATER, SCATTER, LIVES, SOFT, WHOLE } from './marks.ts';
+import { HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE } from './marks.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
@@ -517,7 +518,7 @@ export class Kit {
    * to stand in. A model says a goat is on a boulder and not how high the boulder is, and when it does say it is wrong as often as not. */
   private underneath(on: unknown, y: number, tall: number, self?: THREE.Object3D): (x: number, z: number, near?: number) => number | null {
     const named = on instanceof THREE.Object3D ? on : typeof on === 'string' ? this.arm.scene.getObjectByName(normalId(on)) ?? null : null, ray = new THREE.Raycaster(), list: THREE.Object3D[] = [], room = 0.55 * tall, far = named ? 1e3 : 1.6 * tall + 1; this.arm.scene.updateMatrixWorld(true);
-    const look = (o: THREE.Object3D): void => { if (o === self || !o.visible) return; const m = o as THREE.Mesh; if (m.isMesh && !isBackdropMesh(m) && !SCATTER.has(m) && !SOFT.has(m) && !(m as THREE.InstancedMesh).isInstancedMesh && (m.material as THREE.Material)?.userData?.armatureSurface?.kind !== 'water') list.push(m); for (const c of o.children) look(c); }; look(named ?? this.arm.scene);
+    const look = (o: THREE.Object3D): void => { if (o === self || !o.visible) return; const m = o as THREE.Mesh; if (m.isMesh && !isBackdropMesh(m) && !SCATTER.has(m) && !SOFT.has(m) && !GROWN.has(m) && !(m as THREE.InstancedMesh).isInstancedMesh && (m.material as THREE.Material)?.userData?.armatureSurface?.kind !== 'water') list.push(m); for (const c of o.children) look(c); }; look(named ?? this.arm.scene);
     return (x, z, near = y) => {
       if (!list.length) return null; const faces = (from: number, way: number) => { ray.set(new THREE.Vector3(x, from, z), new THREE.Vector3(0, way, 0)); ray.near = 0; ray.far = 2 * (far + 3 * tall); return ray.intersectObjects(list, false).map(h => ({ y: h.point.y, up: h.face?.normal.clone().transformDirection(h.object.matrixWorld).y ?? 1 })); };
       const all = [...faces(near + far + 3 * tall, -1).filter(f => f.up > 0), ...faces(near - far - 3 * tall, 1).filter(f => f.up < 0)].sort((a, b) => a.y - b.y); let best: number | null = null;
@@ -529,6 +530,17 @@ export class Kit {
   /** What was put down before the thing it stands on was made: tried again when everything is there. */
   private readonly putDown: { group: THREE.Object3D; again(): void }[] = [];
   settleDown(): void { for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); }
+  /** A place in nature (nature/site.ts): the ground out to the horizon, and what grows, lies and flows there. What is said is kept, and made when the camera is known. */
+  private natureInstance: Nature | null = null;
+  private get nature(): Nature {
+    void this.geo;   // an export must carry the geometry helpers too
+    return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
+      subject: () => { const s = this.shots.find(q => q.subject); return s ? subjectOf(this.arm, s) : []; }, outdoor: () => { if (!this.outdoor) { mended('land: no light was asked for; look.outdoor() is used'); this.look.outdoor(); } return this.outdoor!; }, note: t => { this.arm.notes.push(t); } }));
+  }
+  land = (spec: LandSpec = {}): Land => this.nature.land(spec);
+  trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
+  rocks = (id: string, spec: RocksSpec = {}): Grown => this.nature.rocks(id, spec);
+  plants = (id: string, spec: PlantsSpec = {}): Grown => this.nature.plants(id, spec);
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
@@ -926,6 +938,7 @@ export class Kit {
     for (const b of this.arm.backdrops) if (typeof b === 'string') { const o = this.arm.scene.getObjectByName(normalId(b)); if (o) o.userData.armatureBackdrop = true; }
     // Colours a kit geometry carries show whoever made the mesh: a crowd of painted trees put in a plain InstancedMesh came out white.
     this.arm.scene.traverse(o => { const m = o as THREE.Mesh, g = m.geometry; if (m.isMesh && g?.userData?.painted && g.getAttribute('color') && !Array.isArray(m.material) && m.material && !m.material.vertexColors) m.material = withVertexColours(m.material, true, c => this.mat.surface(c.kind, c.opts)); });
+    this.natureInstance?.settle();
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
     for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
     if (this.frozen) return this.applyFrozen(this.frozen);
@@ -947,6 +960,7 @@ export class Kit {
       placeRig(rig, at.camera, subject); this.rigShadows(rig);
       balanceRig(this.arm, this.meter, rig, at.camera, subject, at.name, replaced); done.push('light rig');
     }
+    this.natureInstance?.grow();
     if (this.outdoor && this.shots.length) fitOutdoor(this.arm, this.outdoor);   // the haze starts behind the subject as the solved cameras see it
     // Exposure is one setting for the scene: solved once, for every shot.
     // The default exposure follows what the program did after solve() (a lamp added, a wall moved), unless the program set its own.
@@ -998,6 +1012,7 @@ export class Kit {
       const position = spec.camera.position.clone(), aim = c.aim ? new THREE.Vector3(...c.aim) : position.clone().add(spec.camera.getWorldDirection(new THREE.Vector3()));
       spec.solved = { az: 0, el: 0, distance: position.distanceTo(aim), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 0, evaluations: 0, problems: [], lines: [], cost: 0, position, aim };
     }
+    this.natureInstance?.grow();
     for (const rig of this.rigs) {
       const at = this.cameraFor(rig.shot, 'light.rig');
       for (const o of [...this.arm.scene.children]) if (o.userData.armatureLook && (o as THREE.Light).isLight) this.arm.scene.remove(o);
@@ -1016,7 +1031,8 @@ export class Kit {
     const own = this.exposures.filter(e => !e.card), given = own.length ? own : this.exposures;
     const band: [number, number] = [Math.max(...given.map(e => e.band[0])), Math.min(...given.map(e => e.band[1]))];
     if (band[0] >= band[1] - 0.04) fail(`look.exposure: the declared bands do not overlap by 0.04 (${given.map(e => `${e.band[0]} to ${e.band[1]}`).join(', ')}); exposure is one setting for the scene`);
-    return { shot: this.exposures[0].shot, band, ...(this.exposures.every(e => e.card) ? { card: true } : {}) };
+    const card = this.exposures.every(e => e.card); if (card && this.natureInstance?.landed) { band[0] += 0.05; band[1] += 0.05; }   // grass, earth and leaves are darker than the card
+    return { shot: this.exposures[0].shot, band, ...(card ? { card: true } : {}) };
   }
   /** Each shot's subject; without shots, every object pixel of the named or first camera. */
   private exposureViews(): ExposureView[] {

@@ -1,0 +1,31 @@
+NATURE: land, trees, plants and rocks make a place out to the horizon, by itself or round a subject. Take them from arm.sdk like the rest. They stand on the land, keep clear of the subject and of the view to it, and are fine near the eye and light far off. No name of a species is known: your numbers and colours make it. Leave out what does not matter; a few lines make a whole place. They need look.outdoor.
+  const ground = land({
+    relief: 'rolling',               // level rolling hills dunes valley gorge terraces cliff edge (you stand at the brink) slope; or { kind, height, size, side, from }: metres high, metres from rise to rise, on which side (behind left right both), how far off it begins
+    cover: ['grass', 'stones'],      // one, or two in patches: grass meadow (with flowers) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock; or { kind: 'meadow', color: ['#667b38', '#8f944c'], height: 0.36, amount: 0.5, flowers: ['#fff', '#f2c832'], dry: 0 }   (amount: how much of the second one)
+    rock: '#8b857b', bands: 0.25,    // steep places: colour or two, how strongly it lies in bands
+    path: { wide: 1.5, kind: 'earth' },   // true, or along: [[x, z], ...]
+    water: { kind: 'lake', side: 'behind', from: 9, wide: 90, waves: 0.1, clear: 0.5, color: '#1d4147' },   // lake pond river stream sea fall (a waterfall with its cliff, height: 13) flood (terraces under water) puddles; ice: true; from: metres from the middle to its edge
+    far: { kind: 'mountains', height: 620, from: 1300, snow: 0.4, forest: 0.3 },   // mountains hills mesas cliffs islands; snow and forest: shares of the height
+  });
+  trees('wood', {                    // a tree if at is given, else a wood
+    leaf: 'broad',                   // broad needle palm bare
+    crown: 'round',                  // round oval spreading flat (umbrella) column cone weeping open
+    height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: share of the height without branches
+    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // metres thick; furrowed smooth papery (white, peeling) plates ringed
+    season: 'summer',                // spring summer autumn winter; or color: '#5f8430' or a list
+    leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', snow: 0, moss: 0,   // oval round long lobed hand heart
+    where: 'behind', from: 12, to: 90, amount: 0.6,
+  });
+  plants('reeds', {
+    form: 'reed',                    // flower tuft (grass, corn, rice) reed (stalks with leaves) fern bush mushroom cactus rosette (agave) pads (on water) vine (on: part, climbs it)
+    height: [1.5, 2.3], width: 0.7, stems: 13, density: 0.6, droop: 0.2, color: ['#76863f', '#98914f'],
+    head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14,   // daisy cup bell spike (lavender) ball umbel plume ear (wheat) club none; flower is its colour; cactus: arms: 2, ribs: 13
+    rows: 1.6,                       // metres between rows, for a field
+    where: 'shore', to: 30, each: 0.5,
+  });
+  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.4, tall: 0.7, layers: 0.3, color: '#8b857b', moss: 0.3, snow: 0, stack: 1, where: 'around', from: 3, to: 60 });   // boulder slab spire columns; sharp: 0 worn round, 1 broken; stack: 5 piles them up
+WHERE, for the three: at: [x, z] (or a list) sets single ones, built finely; else where: around behind left right sides front near (at its feet) shore water path, as the viewer sees it, from and to metres from the middle, count, or amount 0 to 1 of the space, each: metres apart; along: [[x, z], ...] in a line.
+ground.at(x, z) is the height of the land there. trees(...).perches and rocks(...).perches are [{ at: [x, y, z] }], places on boughs or on top. The subject stands at the middle, where it is level.
+A picture of the land itself: shot('hero', { subject: 'land', lens: 30 }) looks over it from eye height.
+What makes a place: a cover with a second one in patches, something near (plants, stones), something in the middle distance (trees, rocks), something far, and light from the side (sun azimuth -60 or 60, elevation 20 to 40). Two or three calls of trees and plants, not one.
+Real sizes: broad trees 8 to 20 high, birch-like oval 15 with bare 0.35 trunk 0.22, needle trees 12 to 30, palms 6 to 14, bushes 1 to 2.5, reeds 2, ferns 0.6, meadow grass 0.4, wheat 0.9 with each 0.2.

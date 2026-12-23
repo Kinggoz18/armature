@@ -2,6 +2,7 @@
 // camera and subject; its fill is set from a measured key-to-fill ratio; exposure is then solved on
 // the rendered pixels so the subject lands in a luminance band.
 import * as THREE from 'three';
+import { COUNTRY } from './marks.ts';
 import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, CARD } from './meter.ts';
 import { exposureStats } from './sense.ts';
@@ -185,7 +186,7 @@ export function solveExposure(arm: Arm, meter: Meter, spec: ExposureSpec, views:
     const ids = meter.ids(v.camera, px);
     if (!v.subject) return ids;
     const out = new Uint32Array(ids.length); let n = 0;
-    for (let i = 0; i < ids.length; i++) { const m = ids[i] ? meter.mesh(ids[i]) : undefined; if (m && v.subject.has(m)) { out[i] = ids[i]; n++; } }
+    for (let i = 0; i < ids.length; i++) { const m = ids[i] ? meter.mesh(ids[i]) : undefined; if (m && v.subject.has(m) && !(COUNTRY.has(m) && i < 0.62 * ids.length)) { out[i] = ids[i]; n++; } }   // of a land, what is near: its distance is haze, as bright as the sky is shown
     return n ? out : ids;
   });
   const small = masks(PX);
