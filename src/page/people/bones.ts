@@ -93,8 +93,7 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     const carry = (i: number, bend: number) => { const h = hipJoint(raised[i].side, hipsAt), a = stance[i].at, d = reach(thigh, shin, bend), flat = Math.hypot(h[0] - a[0], h[2] - a[2]); return a[1] + Math.sqrt(Math.max(0.01, d * d - flat * flat)) - h[1]; };
     const first = raised[0].lift && !raised[1].lift ? 1 : 0, bend = p.legs[raised[first].side > 0 ? 1 : 0].bend ?? P.knee; up = carry(first, bend); const other = 1 - first; if (!raised[other].lift && P.steps[other].y === undefined) up = Math.min(up, carry(other, 1.5));
   }
-  const pelvisAt: V3 = [hipsAt[0], up, hipsAt[2]];
-  raised.forEach(({ side, l, step }, i) => {
+  let pelvisAt: V3 = [hipsAt[0], up, hipsAt[2]]; const place2 = (said: boolean) => raised.forEach(({ side, l, step }, i) => {
     const h = hipJoint(side, pelvisAt), out = side * (l.turn ?? step.out ?? 8), ahead = by(turned(0, out), Z); let ankle = stance[i].at, foot = stance[i].foot, toes = stance[i].toes, pole = add3(ahead, by(pelvisTurn, Z), 0.6), flat = !toes && !(step.pitch ?? 0);
     if (Array.isArray(l.to)) { ankle = l.to as V3; flat = ankle[1] <= s.ankle * 1.3; foot = turned(flat ? 0 : 20, out); toes = 0; }
     else if (l.raise !== undefined) {
@@ -104,10 +103,12 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
       const back2 = add3([d[0] * Math.cos((bend * Math.PI) / 180), d[1] * Math.cos((bend * Math.PI) / 180), d[2] * Math.cos((bend * Math.PI) / 180)], front, -Math.sin((bend * Math.PI) / 180)); ankle = add3(kneeAt, back2, shin); pole = front; const pointed = l.bend === undefined || l.bend < 40 ? 58 : 30; foot = both(frame([-back2[0], -back2[1], -back2[2]], front), turned(pointed, 0)); toes = -12; flat = false;
     } else if (step.y !== undefined) { const kneeAt = add3(h, by(turned(-66, side * 4), [0, -thigh, 0])); ankle = add3(kneeAt, by(turned(46, 0), [0, -shin, 0])); foot = turned(step.pitch! + 22, 0); pole = [0, 0.4, 1]; toes = -6; flat = false; }
     else if (p.name === 'kneel') { const kneeAt: V3 = [h[0] + side * 0.012 * H, s.rKnee * 0.92, h[2] + thigh * 0.16]; ankle = [kneeAt[0] - side * 0.006 * H, s.rAnkle * 1.35, kneeAt[2] - shin * 0.995]; foot = both(turned(0, side * -6), turned(78, 0)); toes = 0; pole = Z; flat = false; }
-    const J = joint(h, ankle, thigh, shin, pole); if (len3(sub3(J.end, ankle)) > 0.004 * H) { if (l.to) say(`the ${side > 0 ? 'left' : 'right'} foot cannot reach [${(l.to as V3).map(v => +v.toFixed(2)).join(', ')}]; it goes as far as the leg does`); else if (!flat || p.name === 'sit') { /* it hangs where the leg lets it */ } ankle = J.end; }
+    const J = joint(h, ankle, thigh, shin, pole); if (len3(sub3(J.end, ankle)) > 0.004 * H) { if (l.to && said) say(`the ${side > 0 ? 'left' : 'right'} foot cannot reach [${(l.to as V3).map(v => +v.toFixed(2)).join(', ')}]; it goes as far as the leg does`); ankle = J.end; }
     const u1 = unit3(sub3(h, J.mid)), u2 = unit3(sub3(J.mid, ankle)), bend = angle(u1, u2); let f1 = add3([-u2[0], -u2[1], -u2[2]], u1, dot3(u2, u1)); f1 = len3(f1) > 0.05 ? [-f1[0], -f1[1], -f1[2]] : pole; const T1 = frame(u1, f1), T2: Turn = [T1[0], u2, cross3(T1[0], u2)];
     legs[side > 0 ? 1 : 0] = { side, hip: h, knee: J.mid, ankle, thigh: T1, shin: T2, foot, toes, bend, flat };
-  });
+  }); place2(true);
+  // Who has both legs in the air stands on the lower of the two all the same.
+  if (seat === null && p.name !== 'kneel' && raised.every(r => r.l.raise !== undefined)) { const sole = Math.min(...legs.flatMap(l => [-0.2, 0.3, 0.74].map(z => add3(l.ankle, by(l.foot, [0, -s.ankle, z * s.foot]))[1]))); pelvisAt = [pelvisAt[0], pelvisAt[1] - sole, pelvisAt[2]]; place2(false); }
   // The back: three bends one above the other, against the tilt of the hips so that the head stays over the feet.
   const chestTurnWish = { x: own, z: roll * 1.75 - spine.side, y: spine.twist + twist * 0.9 }, waistTurn = both(pelvisTurn, turned(own * 0.45 - 2, chestTurnWish.y * 0.4, chestTurnWish.z * 0.5)), chestTurn = both(pelvisTurn, turned(own - 3 + stoop * 0.55, chestTurnWish.y, chestTurnWish.z));
   const t = s.shoulderUp / (0.283 * H), waistAt = add3(pelvisAt, by(pelvisTurn, [0, 0.085 * H * t, -0.004 * H])), chestAt = add3(waistAt, by(waistTurn, [0, 0.085 * H * t, -0.002 * H])), neckAt = add3(chestAt, by(chestTurn, [0, s.neckUp - 0.17 * H * t, -0.022 * H - 0.0003 * stoop * H]));
