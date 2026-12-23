@@ -16,9 +16,9 @@ export const newAir = (): Air => ({ thick: { value: new THREE.Vector3(1 / 900, 1
 /** All of it, as what a shader is given. */
 export const inAir = (a: Air): Record<string, THREE.IUniform> => ({ gAir: a.thick, gHigh: a.high, gMist: a.mist, gBankAt: a.banks.at, gBankHow: a.banks.how, gBankTint: a.banks.tint, gBankSun: a.banks.sun, gBankTime: a.time, gBankTurn: TURN, gShade: a.shade });
 const AIR_PARS = `#include <fog_pars_fragment>
-uniform vec3 gAir; uniform vec3 gHigh; uniform vec4 gMist;
+uniform vec3 gAir; uniform vec3 gHigh; uniform vec4 gMist; uniform float gBankTurn;
 #ifdef USE_FOG
-uniform vec4 gBankAt[ 3 ], gBankHow[ 3 ], gBankSun, gBankTime; uniform vec3 gBankTint[ 3 ]; uniform float gBankTurn; uniform vec4 gShade;
+uniform vec4 gBankAt[ 3 ], gBankHow[ 3 ], gBankSun, gBankTime; uniform vec3 gBankTint[ 3 ]; uniform vec4 gShade;
 float airH( vec3 p ) { uvec3 q = uvec3( ivec3( p ) ); uint h = q.x * 374761393u + q.y * 668265263u + q.z * 2246822519u; h = ( h ^ ( h >> 13u ) ) * 1274126177u; return float( ( h ^ ( h >> 16u ) ) & 65535u ) / 65535.0; }
 float airN( vec3 x ) { vec3 i = floor( x ), f = x - i; f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( mix( airH( i ), airH( i + vec3( 1.0, 0.0, 0.0 ) ), f.x ), mix( airH( i + vec3( 0.0, 1.0, 0.0 ) ), airH( i + vec3( 1.0, 1.0, 0.0 ) ), f.x ), f.y ), mix( mix( airH( i + vec3( 0.0, 0.0, 1.0 ) ), airH( i + vec3( 1.0, 0.0, 1.0 ) ), f.x ), mix( airH( i + vec3( 0.0, 1.0, 1.0 ) ), airH( i + vec3( 1.0, 1.0, 1.0 ) ), f.x ), f.y ), f.z ); }
 /** Mist that lies in a layer: what of it is on the way from the eye to here, felt for at a few places of that way, more of them near; in wisps that are longer than they are high. */

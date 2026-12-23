@@ -1,0 +1,28 @@
+// A roof of cloth over a boat: canvas on hoops from rail to rail, as over a river boat, or a flat one on posts with a scalloped edge that hangs down.
+import * as THREE from 'three';
+import { Said, type Spec } from './job.ts';
+import type { Maker } from './maker.ts';
+import { clamp, grid, mix, rod, tube, way, type V3 } from './mesh.ts';
+
+const { sin, cos, PI, abs, round } = Math;
+export function canopyOver(m: Maker, given: unknown, o: { long: number; /** Where along it a share of its length is. */ z: (u: number) => number; /** Its rail there: how far out and how high. */ rail: (z: number) => { x: number; y: number } }): void {
+  const g = (given && typeof given === 'object' && !Array.isArray(given) ? given : typeof given === 'string' ? { material: given } : {}) as Spec, q = new Said(`${m.where} canopy`, g), metres = (v: number): number => (v > 1.05 ? v / o.long : v);
+  const from = metres(q.num('from', 0, 60, 0.3)), to = Math.max(from + 0.08, metres(q.num('to', 0, 60, 0.72))), a = o.z(from), b = o.z(to), mid = o.rail((a + b) / 2), flat = q.word('shape', ['arch', 'flat'], 'arch') === 'flat', high = q.num('height', 0.3, 8, clamp(mid.x * (flat ? 1.7 : 1.25), 0.75, 2.3)), open = q.yes('open', flat);
+  const cloth = m.stuff(q.o.color !== undefined && q.o.material === undefined ? { material: 'canvas', color: q.o.color as string } : q.o.color !== undefined ? { material: String(q.raw('material')), color: q.o.color as string } : q.stuff('material'), 'cream canvas'), second = q.has('second') ? m.stuff(q.stuff('second'), 'canvas') : null, posts = m.stuff(q.stuff('posts'), flat ? 'varnished teak' : 'galvanised zinc'), rope = m.stuff('rope', 'rope'), len = abs(a - b), k = clamp(mid.x / 1.1, 0.5, 2.6); q.has('color'); q.has('material');
+  m.carrier('canopy', new THREE.Matrix4().setPosition(0, mid.y, (a + b) / 2), false, () => {
+    if (!flat) {
+      const bays = clamp(round(len / (0.85 * k)), 2, 14), low = open ? 0.62 : 0.05, at = (z: number, t: number, off: number): THREE.Vector3 => { const r = o.rail(z), w = r.x - 0.02 * k, x = cos(t), y = sin(t); return new THREE.Vector3((w + off) * Math.sign(x) * abs(x) ** 0.72, r.y + (high + off) * y ** 0.86, z); };
+      for (let i = 0; i <= bays; i++) { const z = mix(a, b, i / bays); m.lay(tube(Array.from({ length: 29 }, (_, j) => at(z, (PI * j) / 28, 0)), 0.013 * k, { sides: 8 }), posts); }
+      // The cloth is drawn over the hoops and falls in a little between them; its lower edge is roped.
+      const rows = bays * 5, cols = 30, skin = (i: number, j: number): V3 => { const f = (i / 5) % 1, p = at(mix(a, b, i / rows), mix(low, PI - low, j / cols), 0.016 * k - 0.035 * k * sin(PI * f) * (1 - 0.5 * abs(j / cols - 0.5) * 2)); return [p.x, p.y, p.z + (i === 0 ? 0.03 * k : i === rows ? -0.03 * k : 0) * Math.sign(a - b)]; };
+      const strip = (j0: number, j1: number, s: typeof cloth): void => m.lay(grid(Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: j1 - j0 + 1 }, (_, j) => skin(i, j0 + j))), { thick: 0.004 * k }), s); if (second) for (let j = 0; j < cols; j += 3) strip(j, Math.min(cols, j + 3), (j / 3) % 2 ? second : cloth); else strip(0, cols, cloth);
+      for (const j of [0, cols]) m.lay(tube(Array.from({ length: rows + 1 }, (_, i) => new THREE.Vector3(...skin(i, j))), 0.011 * k, { sides: 7 }), rope); return;
+    }
+    // Posts from the rail, a frame on them, and the roof a little higher along its middle.
+    const n = clamp(round(len / (1.9 * k)), 1, 8), y = Math.max(...Array.from({ length: n + 1 }, (_, i) => o.rail(mix(a, b, i / n)).y)) + high, wide = (z: number): number => Math.min(o.rail(z).x, mid.x) + 0.05 * k, camber = 0.09 * k, over = 0.12 * k * Math.sign(a - b), rows = Math.max(8, n * 5), cols = 20, roof = (i: number, j: number): V3 => { const z = mix(a + over, b - over, i / rows), x = (j / cols) * 2 - 1, w = wide(clamp(z, Math.min(a, b), Math.max(a, b))) + 0.06 * k; return [x * w, y + camber * (1 - x * x) - 0.02 * k * sin(PI * ((i / rows) * n % 1)), z]; };
+    for (let i = 0; i <= n; i++) { const z = mix(a, b, i / n), r = o.rail(z), w = wide(z); for (const s of [1, -1]) m.lay(rod([s * (r.x - 0.03 * k), r.y - 0.02, z], [s * w, y - 0.004, z], 0.02 * k, 12), posts); m.lay(tube(way([[-w, y - 0.006, z], [0, y + camber - 0.012, z], [w, y - 0.006, z]], 16), 0.014 * k, { sides: 8 }), posts); } for (const s of [1, -1]) m.lay(tube(Array.from({ length: 17 }, (_, i) => { const z = mix(a, b, i / 16); return new THREE.Vector3(s * wide(z), y - 0.004, z); }), 0.016 * k, { sides: 8 }), posts);
+    const strip = (j0: number, j1: number, s: typeof cloth): void => m.lay(grid(Array.from({ length: rows + 1 }, (_, i) => Array.from({ length: j1 - j0 + 1 }, (_, j) => roof(i, j0 + j))), { thick: 0.005 * k }), s); if (second) for (let j = 0; j < cols; j += 2) strip(j, j + 2, (j / 2) % 2 ? second : cloth); else strip(0, cols, cloth);
+    // The edge that hangs from it all round, in scallops.
+    if (q.yes('valance', true)) { const drop = 0.13 * k, rim: V3[] = [...Array.from({ length: cols + 1 }, (_, j) => roof(0, j)), ...Array.from({ length: rows }, (_, i) => roof(i + 1, cols)), ...Array.from({ length: cols }, (_, j) => roof(rows, cols - 1 - j)), ...Array.from({ length: rows }, (_, i) => roof(rows - 1 - i, 0))], line = way(rim, rim.length * 5), run = [0]; for (let i = 1; i < line.length; i++) run.push(run[i - 1] + line[i].distanceTo(line[i - 1])); const one = run[run.length - 1] / Math.max(6, round(run[run.length - 1] / (0.2 * k))); m.lay(grid([0, 0.5, 1].map(t => line.map((p, i) => [p.x * (1 + 0.012 * t), p.y - t * drop * (0.55 + 0.45 * abs(sin((PI * run[i]) / one))), p.z] as V3)), { thick: 0.003 * k }), second ?? cloth); }
+  }); q.rest(q.known());
+}

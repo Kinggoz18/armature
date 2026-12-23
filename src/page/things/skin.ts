@@ -99,6 +99,28 @@ export function cut(s: Skin, g: (x: number, y: number, z: number, nx: number, ny
 }
 /** Only the points its triangles use. */
 export function pack(s: Skin): Skin { const id = new Map<number, number>(), { P, N, E } = s, o: Skin = { P: [], N: [], E: [], I: [] }; for (const v of s.I) { let k = id.get(v); if (k === undefined) { k = id.size; id.set(v, k); o.P.push(P[3 * v], P[3 * v + 1], P[3 * v + 2]); o.N.push(N[3 * v], N[3 * v + 1], N[3 * v + 2]); o.E.push(E[v]); } o.I.push(k); } return o; }
+/** Fewer triangles where nothing is lost by it: a point on a panel, or along a bend that runs straight, is drawn into its neighbour when no face
+ * there turns and the skin stays where it was to within `off`. What was cut keeps its line, and every point keeps the light it had. */
+export function thinner(s0: Skin, off: number): Skin {
+  const s = pack(s0), { P, N, E, I } = s, n = P.length / 3, of: number[][] = Array.from({ length: n }, () => []), dead = new Uint8Array(I.length / 3), lock = new Uint8Array(n); for (let i = 0; i < I.length; i++) of[I[i]].push((i / 3) | 0);
+  const seen = new Int32Array(n).fill(-1), times = new Uint8Array(n), near = Math.cos(0.05), even = Math.cos(0.045); let stamp = 0;
+  for (let pass = 0; pass < 9; pass++) {
+    const touched = new Uint8Array(n); let went = 0;
+    for (let v = 0; v < n; v++) {
+      if (lock[v] || touched[v]) continue; const ring = of[v].filter(t => !dead[t]); of[v] = ring; if (ring.length < 3) { lock[v] = 1; continue; } stamp++; const l: number[] = []; for (const t of ring) for (let k = 0; k < 3; k++) { const u = I[3 * t + k]; if (u === v) continue; if (seen[u] !== stamp) { seen[u] = stamp; times[u] = 0; l.push(u); } times[u]++; } if (l.some(u => times[u] !== 2)) { lock[v] = 1; continue; }
+      const x = P[3 * v], y = P[3 * v + 1], z = P[3 * v + 2]; let best = -1, most = 0.035;
+      for (const u of l) {
+        if (N[3 * u] * N[3 * v] + N[3 * u + 1] * N[3 * v + 1] + N[3 * u + 2] * N[3 * v + 2] < near || abs(E[u] - E[v]) > 0.1) continue; const ux = P[3 * u], uy = P[3 * u + 1], uz = P[3 * u + 2]; let least = 1;
+        for (const t of ring) { const a0 = I[3 * t], b0 = I[3 * t + 1], c0 = I[3 * t + 2]; if (a0 === u || b0 === u || c0 === u) continue; const [a, b] = a0 === v ? [b0, c0] : b0 === v ? [c0, a0] : [a0, b0], ax = P[3 * a], ay = P[3 * a + 1], az = P[3 * a + 2], bx = P[3 * b], by = P[3 * b + 1], bz = P[3 * b + 2];
+          const e1 = ax - x, e2 = ay - y, e3 = az - z, f1 = bx - x, f2 = by - y, f3 = bz - z, m1 = e2 * f3 - e3 * f2, m2 = e3 * f1 - e1 * f3, m3 = e1 * f2 - e2 * f1, g1 = ax - ux, g2 = ay - uy, g3 = az - uz, h1 = bx - ux, h2 = by - uy, h3 = bz - uz, k1 = g2 * h3 - g3 * h2, k2 = g3 * h1 - g1 * h3, k3 = g1 * h2 - g2 * h1, lm = hypot(m1, m2, m3), lk = hypot(k1, k2, k3); if (lk < 1e-12) { least = -1; break; }
+          if (lm > 1e-12 && (m1 * k1 + m2 * k2 + m3 * k3) / (lm * lk) < even) { least = -1; break; } if (abs((x - ux) * k1 + (y - uy) * k2 + (z - uz) * k3) / lk > off) { least = -1; break; } const w1 = bx - ax, w2 = by - ay, w3 = bz - az, long = max(g1 * g1 + g2 * g2 + g3 * g3, h1 * h1 + h2 * h2 + h3 * h3, w1 * w1 + w2 * w2 + w3 * w3); least = min(least, lk / long); if (least < most) break; }
+        if (least <= most) continue; let both2 = 0; const mark = ++stamp; for (const t of ring) for (let k = 0; k < 3; k++) seen[I[3 * t + k]] = mark; const once = new Set<number>(); for (const t of of[u]) if (!dead[t]) for (let k = 0; k < 3; k++) { const w = I[3 * t + k]; if (w !== u && w !== v && seen[w] === mark && !once.has(w)) { once.add(w); both2++; } } if (both2 !== 2) continue; most = least; best = u;
+      }
+      if (best < 0) continue; for (const t of ring) { if (I[3 * t] === best || I[3 * t + 1] === best || I[3 * t + 2] === best) { dead[t] = 1; continue; } for (let k = 0; k < 3; k++) if (I[3 * t + k] === v) I[3 * t + k] = best; of[best].push(t); } for (const u of l) touched[u] = 1; lock[v] = 1; went++;
+    } if (went < n * 0.004) break;
+  }
+  const J: number[] = []; for (let t = 0; t < dead.length; t++) if (!dead[t]) J.push(I[3 * t], I[3 * t + 1], I[3 * t + 2]); return pack({ P, N, E, I: J });
+}
 /** The same line, evenly stepped and a little smoothed. */
 export function evened(e: Edge, step: number, soft = 2): Edge { const n = e.p.length, L = [0]; for (let i = 1; i < n + (e.closed ? 1 : 0); i++) L.push(L[i - 1] + e.p[i % n].distanceTo(e.p[i - 1])); const all = L[L.length - 1], m = max(e.closed ? 8 : 2, Math.round(all / step)), p: THREE.Vector3[] = [], q: THREE.Vector3[] = []; let k = 0; for (let i = 0; i < m + (e.closed ? 0 : 1); i++) { const t = (all * i) / m; while (k < L.length - 2 && L[k + 1] < t) k++; const f = (t - L[k]) / max(1e-9, L[k + 1] - L[k]); p.push(e.p[k].clone().lerp(e.p[(k + 1) % n], f)); q.push(e.n[k].clone().lerp(e.n[(k + 1) % n], f).normalize()); } const c = p.length; for (let r = 0; r < soft; r++) { const was = p.map(x => x.clone()), wn = q.map(x => x.clone()); for (let i = e.closed ? 0 : 1; i < (e.closed ? c : c - 1); i++) { const a = (i + c - 1) % c, b = (i + 1) % c; p[i].multiplyScalar(0.5).addScaledVector(was[a], 0.25).addScaledVector(was[b], 0.25); q[i].multiplyScalar(0.5).addScaledVector(wn[a], 0.25).addScaledVector(wn[b], 0.25).normalize(); } } return { p, n: q, closed: e.closed }; }
 /** A strip run along an edge: each point of the section is [into the hole, out of the surface]. */

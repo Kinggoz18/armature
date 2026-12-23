@@ -15,7 +15,7 @@ export interface ExportResult { revision: number; dir: string; files: { name: st
 
 /** What src/page/geo/index.ts gives the SDK and the player, for an export whose program never used geo. */
 /** The kit's describing calls by the folder that makes them (src/page). */
-const FAMILIES: Record<string, string[]> = { life: ['body', 'bird', 'fish'], people: ['human'], wings: ['bird', 'fish', 'insect', 'body', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'outdoor', 'underwater'], places: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft', 'body'] };
+const FAMILIES: Record<string, string[]> = { life: ['body', 'bird', 'fish'], people: ['human'], wings: ['bird', 'fish', 'insect', 'body', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'outdoor', 'underwater', /* where nothing is said of the light, these bring the open air */ 'vehicle', 'boat', 'aircraft', 'building', 'street', 'body'], places: [/* who sits where nothing is gets a stool */ 'human', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft', 'body', /* a small one is a box */ 'building', /* what a statue stands on */ 'stand', 'plinth'] };
 const NO_GEO = `export const READY = new Set();
 export function makeGeo() { throw new Error('this export was made without the geometry helpers'); }
 export const provenance = () => undefined, levelsOf = () => [], manifoldUsed = () => false, lighter = () => null;
@@ -104,7 +104,7 @@ export function mount(container, options) { return play(program, frozen, contain
       // What is described rather than modelled (animals, people, places) goes in by families, those the program calls on.
       b.onLoad({ filter: /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/ }, a => {
         const family = path.basename(path.dirname(a.path)); if (frozen.geo && (FAMILIES[family] ?? []).some(n => new RegExp(`\\b${n}\\b`).test(program))) return undefined;
-        const names = [...readFileSync(a.path, 'utf8').matchAll(/^export \{([^}]*)\} from/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type '));
+        const source = readFileSync(a.path, 'utf8'), names = [...new Set([...[...source.matchAll(/^export \{([^}]*)\}/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type ')), ...[...source.matchAll(/^export (?:async )?(?:const|let|function|class) (\w+)/gm)].map(m => m[1])])];
         return { contents: `const no = () => { throw new Error('this export was made without the part of the kit that describes it'); };\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' };
       });
       if (frozen.solids) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]embedded\.ts$/ }, () => ({ contents: `export const MANIFOLD_WASM_BASE64 = ${JSON.stringify(readFileSync(path.join(kernelDir, 'manifold.wasm')).toString('base64'))};`, loader: 'js' }));

@@ -3,7 +3,7 @@
 // The scene is drawn once more from below the surface, as a mirror sees it, just before the water itself is drawn; it
 // works the same in the harness's passes and in an exported scene, since both draw through the mesh.
 import * as THREE from 'three';
-import { apart } from './openness.ts';
+import { apart, inMirror } from './openness.ts';
 
 const SIZE = 768;
 export function mirrorWater(mesh: THREE.Mesh, ripple: number): void {
@@ -31,7 +31,7 @@ vec2 wSlope(vec2 p){ float e = 0.15; return vec2(wN(p + vec2(e, 0.0)) - wN(p - v
   };
   mat.customProgramCacheKey = () => 'armature-water';
   mesh.onBeforeRender = (renderer, scene, camera) => {
-    const c = camera as THREE.PerspectiveCamera; if (busy || !c.isPerspectiveCamera || scene.overrideMaterial || mesh.material !== mat) return;
+    const c = camera as THREE.PerspectiveCamera; if (busy || inMirror() || !c.isPerspectiveCamera || scene.overrideMaterial || mesh.material !== mat) return;
     at.set(0, mesh.geometry.boundingBox!.max.y, 0).applyMatrix4(mesh.matrixWorld); pos.setFromMatrixPosition(c.matrixWorld); if (pos.y <= at.y) return;
     // The camera's twin under the surface, looking up at the same things.
     turn.extractRotation(c.matrixWorld); look.set(0, 0, -1).applyMatrix4(turn); look.y *= -1; pos.y = 2 * at.y - pos.y;
