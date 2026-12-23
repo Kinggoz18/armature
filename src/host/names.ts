@@ -65,7 +65,7 @@ function statementAt(code: string, place: number): number {
   return start;
 }
 /** What the kit has (arm.sdk), so that a program that forgot to take one of them out of it still means it. */
-const KIT = new Set('body human bird fish land trees plants rocks building street fence way room seat table shelf bed lamp rug hanging potted vehicle boat aircraft thing photo part shapes geo sdf mat assembly attach socket rel solve shot light look scatter picture param objective pose timeline animate clip bake mover plan blockout state onClick claim feature duration'.split(' '));
+const KIT = new Set('body human bird fish insect land trees plants rocks building street fence way room seat table shelf bed lamp rug hanging potted vehicle boat aircraft thing photo part shapes geo sdf mat assembly attach socket rel solve shot light look scatter picture param objective pose timeline animate clip bake mover plan blockout state onClick claim feature duration'.split(' '));
 /** What three.js keeps beside its core, by the file it is in. */
 const ADDONS: Record<string, string> = { mergeGeometries: 'utils/BufferGeometryUtils.js', mergeVertices: 'utils/BufferGeometryUtils.js', toCreasedNormals: 'utils/BufferGeometryUtils.js', BufferGeometryUtils: 'utils/BufferGeometryUtils.js', RoundedBoxGeometry: 'geometries/RoundedBoxGeometry.js', ParametricGeometry: 'geometries/ParametricGeometry.js', ConvexGeometry: 'geometries/ConvexGeometry.js', DecalGeometry: 'geometries/DecalGeometry.js', ImprovedNoise: 'math/ImprovedNoise.js', SimplexNoise: 'math/SimplexNoise.js', MeshSurfaceSampler: 'math/MeshSurfaceSampler.js' };
 /** The names a program uses and never makes: taken from the kit or from three.js where they are its, or else fetched from the
