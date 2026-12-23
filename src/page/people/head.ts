@@ -94,7 +94,7 @@ export function faceOf(f: Face): Features {
   const ridge = f.brow * mix(1, 0.2, w) * mix(1, 0.05, c); two(q => {
     const lo = -2.4 * f.frown; return [
       limb([F(q * 4, 17 + lo, 88), F(q * 17, 20.5 + lo * 0.7, 87), F(q * 33, 21.8 + lo * 0.3, 82), F(q * 48, 15, 68)], [4 + 1.3 * ridge, 3.8 + 1.9 * ridge, 3.9 + 1.7 * ridge, 4.6 + 0.6 * ridge], { k: 11 }),
-      limb([F(q * 30, -20, 73), F(q * 46, -15.5, 67), F(q * 58, -11.5, 50), F(q * 65.5, -8.5, 22)], [6.5, 7.6 + 4 * (f.cheekbones - 1), 6 + 4 * (f.cheekbones - 1), 3.6].map(v => v * mix(1, 0.7, c) * mix(1, 0.93, w)), { k: mix(13, 17, c) }),
+      limb([F(q * 30, -20, 73), F(q * 46, -15.5, 67), F(q * mix(56.5, 58, old), -11.5, 50), F(q * mix(63, 65.5, old), -8.5, 22)], [6.5, 7.5 + 4 * (f.cheekbones - 1), mix(4.8, 6, old) + 4 * (f.cheekbones - 1), mix(2.6, 3.6, old)].map(v => v * mix(1, 0.7, c) * mix(1, 0.93, w)), { k: mix(13, 17, c) }),
       soft(J(q * (45.5 - 1.6 * w - 1.5 * c), -60, 14), [7 - 2.4 * w * (1 - c) - 2.4 * c, 19, 15], 13, turned(24)),
       limb([J(q * 43.5, -73, 3), J(q * 39.5, -86, 24), J(q * 29, -98.5, 52), J(q * 13.5, -109, 74)], [3.8 + 1.4 * f.jaw, 4.4 + 1.4 * f.jaw, 5 + f.jaw * 0.8, 6.8].map(v => v * mix(1, 0.74, w * (1 - c)) * mix(1, 0.72, c)), { k: 12 }),
     ];
