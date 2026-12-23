@@ -72,6 +72,7 @@ BOATS WITH ENGINES
   tug (high bow, funnel, tyres along its sides): boat('tug',{kind:'tug',hull:'black paint',stripe:'#c8201f',fenders:'tyres'})
   car ferry (white decks, funnel, rows of windows): boat('ferry',{kind:'ferry',length:34,hull:'#1f3f77',name:'ISLE OF WREN'})
   steamer/ocean liner (black hull, decks, tall funnel): boat('steamer',{kind:'steamer',length:60,funnel:[{at:.42,height:9,band:'red paint'},{at:.6,height:9,band:'red paint'}]})
+  paddle steamer (wheels at its sides under round boxes, tall funnel): boat('paddle-steamer',{kind:'paddle steamer',length:46,stripe:'#c8201f',name:'QUEEN OF THE SOUND'})
   motor launch (varnished wood, small cabin): boat('launch',{kind:'motorboat',hull:'varnished mahogany',rail:'chrome'})
   barge with coal (flat, long hold): boat('barge',{kind:'barge',length:20,hull:'#4a1e18',load:'coal'})
 
