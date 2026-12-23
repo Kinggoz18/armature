@@ -496,23 +496,36 @@ export class Kit {
       if (p.kind === 'close') { own.castShadow = false; own.userData.armatureFlat = true; } if (['coat', 'close', 'own', 'thin'].includes(p.kind)) SOFT.add(own); return own;
     }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
+    const lifted = { by: 0 };
     if (made.rig) {
       const { rig, move } = made.rig, still = turn.clone(), P = new THREE.Vector3(), W = new THREE.Vector3(); for (const b of rig.bones) group.add(b); turn.decompose(group.position, group.quaternion, group.scale); group.updateMatrixWorld(true); for (const o of parts) (o as THREE.SkinnedMesh).bind(rig.skeleton, new THREE.Matrix4());
       if (move.path) { const box = new THREE.Box3(); for (const o of parts) { const g = (o as THREE.Mesh).geometry; if (!g.boundingBox) g.computeBoundingBox(); box.union(g.boundingBox!); } const way: THREE.Vector3[] = []; for (let i = 0; i <= 24; i++) { const p = move.path.getPointAt(i / 24), w = move.path.getTangentAt(i / 24), m = new THREE.Matrix4().makeRotationY(Math.atan2(w.x, w.z)).setPosition(p.x, at[1], p.z); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) way.push(new THREE.Vector3(x, y, z).applyMatrix4(m)); } group.userData.armatureWay = way; }
       const height = typeof (spec as { ground?: unknown }).ground === 'function' ? (spec as unknown as { ground: (x: number, z: number) => number }).ground : null;
       this.motion.animate(`${normalId(id)}-${move.kind}`, t => {
-        made.rig!.at(t); if (!move.path) { still.decompose(group.position, group.quaternion, group.scale); return; }
-        const u = move.closed ? (((t / move.seconds) % 1) + 1) % 1 : Math.max(0, Math.min(1, t / move.seconds)); move.path.getPointAt(u, P); move.path.getTangentAt(u, W); const h = height ? height(P.x, P.z) : at[1]; group.position.set(P.x, Number.isFinite(h) ? h : at[1], P.z); group.rotation.set(0, Math.atan2(W.x, W.z), 0);
+        made.rig!.at(t); if (!move.path) { still.decompose(group.position, group.quaternion, group.scale); group.position.y += lifted.by; return; }
+        const u = move.closed ? (((t / move.seconds) % 1) + 1) % 1 : Math.max(0, Math.min(1, t / move.seconds)); move.path.getPointAt(u, P); move.path.getTangentAt(u, W); const h = height ? height(P.x, P.z) : at[1] + lifted.by; group.position.set(P.x, Number.isFinite(h) ? h : at[1] + lifted.by, P.z); group.rotation.set(0, Math.atan2(W.x, W.z), 0);
       }, { duration: move.seconds, loop: move.closed ? 'repeat' : 'once', objects: [group] });
     }
+    if (!made.stands) this.putDown.push({ group, again: () => {
+      // Nothing was under it when it was made: the lowest of its feet decides now, on what has come since.
+      const under = this.underneath(spec?.on, at[1], made.tall, group), hs = Object.entries(places).filter(([k]) => /-foot-/.test(k)).map(([, p]) => under(p[0], p[2])).filter((h): h is number => h !== null); if (!hs.length) return; const by = Math.max(...hs) - at[1]; if (Math.abs(by) < 1e-4) return;
+      lifted.by = by; group.position.y += by; for (const p of Object.values(places)) p[1] += by; if (group.userData.armatureWay) for (const p of group.userData.armatureWay as THREE.Vector3[]) p.y += by; group.updateMatrixWorld(true);
+    } });
     WHOLE.add(group); if (!bare) LIVES.add(group); Object.assign(group.userData, { armatureDescribed: 'subject', armatureFacing: made.facing }); return Object.assign(group, { places });
   };
-  /** What is under a place, for whatever is put down to stand: the top of the thing named, or of anything that is there within a man's reach of the height it was given. */
-  private underneath(on: unknown, y: number, tall: number): (x: number, z: number) => number | null {
-    const named = on instanceof THREE.Object3D ? on : typeof on === 'string' ? this.arm.scene.getObjectByName(normalId(on)) ?? null : null, up = named ? 1e3 : Math.max(0.6, 0.7 * tall), ray = new THREE.Raycaster(), list: THREE.Object3D[] = []; this.arm.scene.updateMatrixWorld(true);
-    (named ?? this.arm.scene).traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || !m.visible || isBackdropMesh(m) || SCATTER.has(m) || SOFT.has(m) || (m as THREE.InstancedMesh).isInstancedMesh || (m.material as THREE.Material)?.userData?.armatureSurface?.kind === 'water') return; list.push(m); });
-    return (x, z) => { if (!list.length) return null; ray.set(new THREE.Vector3(x, (named ? 0 : y) + up, z), new THREE.Vector3(0, -1, 0)); ray.near = 0; ray.far = 2 * up; const hit = ray.intersectObjects(list, false).find(h => (h.face?.normal.clone().transformDirection(h.object.matrixWorld).y ?? 1) > 0.2); return hit ? hit.point.y : null; };
+  /** What is under a place, for whatever is put down to stand: of all the tops there the one nearest to the height it was given, with room above it
+   * to stand in. A model says a goat is on a boulder and not how high the boulder is, and when it does say it is wrong as often as not. */
+  private underneath(on: unknown, y: number, tall: number, self?: THREE.Object3D): (x: number, z: number, near?: number) => number | null {
+    const named = on instanceof THREE.Object3D ? on : typeof on === 'string' ? this.arm.scene.getObjectByName(normalId(on)) ?? null : null, ray = new THREE.Raycaster(), list: THREE.Object3D[] = [], room = 0.55 * tall, far = named ? 1e3 : 1.6 * tall + 1; this.arm.scene.updateMatrixWorld(true);
+    const look = (o: THREE.Object3D): void => { if (o === self || !o.visible) return; const m = o as THREE.Mesh; if (m.isMesh && !isBackdropMesh(m) && !SCATTER.has(m) && !SOFT.has(m) && !(m as THREE.InstancedMesh).isInstancedMesh && (m.material as THREE.Material)?.userData?.armatureSurface?.kind !== 'water') list.push(m); for (const c of o.children) look(c); }; look(named ?? this.arm.scene);
+    return (x, z, near = y) => {
+      if (!list.length) return null; ray.set(new THREE.Vector3(x, near + far + 3 * tall, z), new THREE.Vector3(0, -1, 0)); ray.near = 0; ray.far = 2 * far + 3 * tall;
+      let above = Infinity, best: number | null = null; for (const h of ray.intersectObjects(list, false)) { const up = (h.face?.normal.clone().transformDirection(h.object.matrixWorld).y ?? 1) > 0.2, at = h.point.y; if (up && above - at >= room && Math.abs(at - near) <= far && (best === null || Math.abs(at - near) < Math.abs(best - near))) best = at; above = at; } return best;
+    };
   }
+  /** What was put down before the thing it stands on was made: tried again when everything is there. */
+  private readonly putDown: { group: THREE.Object3D; again(): void }[] = [];
+  settleDown(): void { for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); }
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
@@ -678,7 +691,7 @@ export class Kit {
     this.needHands('solve()');
     only('solve', opts, ['budget']);
     const budget = opts.budget === undefined ? undefined : Math.round(pos(opts.budget, 'solve budget'));
-    this.applyPlan();
+    this.applyPlan(); this.settleDown();
     // Attached parts are in one rigid unit, so no attachment needs placing again; doing so undid
     // adjustments made after attaching (a mirror raised on its wall).
     // A program with only shots, rigs or parameters keeps its layout as it is.
