@@ -452,15 +452,15 @@ function viewFacts(name: string, camera: THREE.Camera, arm: Arm, passes: Passes,
 /** Exposure on the pixels objects cover (the empty background is excluded): mean luminance of the
  * sRGB-encoded image with Rec. 709 weights, and the shares at or above 0.98 and at or below 0.02.
  * The digest and the exposure solver both use this. */
-export function exposureStats(rgba: Uint8Array, ids: Uint32Array): { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number } {
-  let lum = 0, hi = 0, lo = 0, px = 0;
+export function exposureStats(rgba: Uint8Array, ids: Uint32Array): { meanLuminance: number; clippedHigh: number; clippedLow: number; pixels: number; /** What nine in ten of the pixels are darker than. */ bright: number } {
+  let lum = 0, hi = 0, lo = 0, px = 0; const count = new Uint32Array(256);
   for (let i = 0; i < ids.length; i++) {
     if (!ids[i]) continue;
     const y = (0.2126 * rgba[4 * i] + 0.7152 * rgba[4 * i + 1] + 0.0722 * rgba[4 * i + 2]) / 255;
-    px++; lum += y; if (y >= 0.98) hi++; if (y <= 0.02) lo++;
+    px++; lum += y; count[Math.min(255, Math.round(y * 255))]++; if (y >= 0.98) hi++; if (y <= 0.02) lo++;
   }
-  const e = Math.max(1, px);
-  return { meanLuminance: r4(lum / e), clippedHigh: r4(hi / e), clippedLow: r4(lo / e), pixels: px };
+  const e = Math.max(1, px); let k = 255, over = 0; while (k > 0 && (over += count[k]) < 0.1 * px) k--;
+  return { meanLuminance: r4(lum / e), clippedHigh: r4(hi / e), clippedLow: r4(lo / e), pixels: px, bright: r4(k / 255) };
 }
 
 /** Share of the body's projected bounding-box rectangle that lies inside the frame (approximate). */

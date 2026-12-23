@@ -10,9 +10,12 @@ export const PLACES = ['back', 'sides', 'belly', 'chest', 'throat', 'neck', 'nap
 export type Place = (typeof PLACES)[number];
 export const PATTERNS = ['stripes', 'spots', 'rosettes', 'patches', 'net', 'mottle', 'bands'] as const;
 export interface Pattern { kind: (typeof PATTERNS)[number]; color: string; /** How far one is from the next, as a share of the height. */ scale: number; /** How much of the ground they take, 0 to 1. */ amount: number; /** The places they are on; none for everywhere but the belly. */ on?: Place[] }
-export interface Colours { base: string; paint: Partial<Record<Place, string>>; patterns: Pattern[]; /** How much lighter below and darker above. */ shade: number }
+export interface Colours { /** A coat of hair, not bare skin or scales. */ hairy?: boolean; base: string; paint: Partial<Record<Place, string>>; patterns: Pattern[]; /** How much lighter below and darker above. */ shade: number }
 
 const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a || 1e-9))); return t * t * (3 - 2 * t); };
+/** A colour as a coat wears it. Hairs shade one another, so a coat gives back less light than a board painted its colour; and the browns and reds of hair lean to
+ * orange and never to pink, which is what a red-brown off a colour chart turned into where the sun fell on it. */
+const pelt = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation), h = { h: 0, s: 0, l: 0 }; k.getHSL(h, THREE.SRGBColorSpace); const a = h.h * 360; if (a > 3 && a < 23 && h.s > 0.18) k.setHSL((a + (23 - a) * 0.8) / 360, Math.min(1, h.s * 1.08), h.l, THREE.SRGBColorSpace); const d = 0.8 + 0.2 * Math.max(k.r, k.g, k.b) ** 2; return [k.r * d, k.g * d, k.b * d]; };
 const lin = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation); return [k.r, k.g, k.b]; };
 /** How much a point of the skin belongs to each place, 0 to 1. */
 export type Belongs = (p: THREE.Vector3, n: THREE.Vector3) => Partial<Record<Place, number>> & { /** Along the body, round it and out along a limb, in metres: what a pattern runs by. */ along: number; round: number; under: number };
@@ -55,7 +58,7 @@ export function onHead(m: Measures, tip: number, snout: number, earTop: number):
 
 /** The colour of the skin at every vertex, over the shading the form already has. */
 export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours, H: number, seed: number): void {
-  const P = g.getAttribute('position'), N = g.getAttribute('normal'), K = g.getAttribute('color') as THREE.BufferAttribute, base = lin(c.base), jag = fbm(seed + 31, 3), warp = fbm(seed + 77, 2), tone = fbm(seed + 5, 3), p = new THREE.Vector3(), n = new THREE.Vector3(), order = Object.entries(c.paint).filter(([, v]) => v !== undefined).map(([k, v]) => [k as Place, lin(v!)] as const);
+  const P = g.getAttribute('position'), N = g.getAttribute('normal'), K = g.getAttribute('color') as THREE.BufferAttribute, of = c.hairy ? pelt : lin, base = of(c.base), jag = fbm(seed + 31, 3), warp = fbm(seed + 77, 2), tone = fbm(seed + 5, 3), p = new THREE.Vector3(), n = new THREE.Vector3(), order = Object.entries(c.paint).filter(([, v]) => v !== undefined).map(([k, v]) => [k as Place, of(v!)] as const);
   // Places named first lie under those named later, and broad ones under narrow ones that sit on them.
   const depth = (k: Place) => (['back', 'sides', 'belly', 'legs', 'tail', 'face', 'neck', 'ears'].includes(k) ? 0 : ['socks', 'chest', 'throat', 'muzzle', 'cheeks', 'crown', 'rump', 'shoulders', 'thighs', 'nape'].includes(k) ? 1 : 2); order.sort((a, b) => depth(a[0]) - depth(b[0]));
   const cells = new Map<string, V3>(), rnd = seeded(seed + 900), points: V3[] = Array.from({ length: 512 }, () => [rnd(), rnd(), rnd()]), cell = (x: number, y: number, z: number): V3 => { const k = `${x},${y},${z}`, had = cells.get(k); if (had) return had; const h = (Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791)) >>> 0, q = points[h % 512], v: V3 = [x + q[0], y + q[1], z + q[2]]; cells.set(k, v); return v; };
@@ -72,7 +75,7 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
       else if (s.kind === 'patches') { const v = warp(p.x * k * 0.9 + 3, p.y * k * 0.9, p.z * k * 0.9); t = smooth(-0.03, 0.03, v - (0.5 - s.amount) * 0.9); }
       else if (s.kind === 'net') { const [a, b] = nearest(p.x * k + wv * 0.15, p.y * k, p.z * k); t = 1 - smooth(0.1 + 0.25 * s.amount - 0.05, 0.1 + 0.25 * s.amount + 0.03, b - a); }
       else t = smooth(0.1, 0.5, warp(p.x * k * 2, p.y * k * 2, p.z * k * 2) + s.amount - 0.5) * 0.7;
-      mix(lin(s.color), t * smooth(0.15, 0.6, on));
+      mix(of(s.color), t * smooth(0.15, 0.6, on));
     }
     for (const [k, v] of order) { const t = depth(k) ? w[k] ?? 0 : 0; if (t > 0) mix(v, smooth(0.28, 0.62, t)); }
     const light = 1 + c.shade * (0.3 * w.under - 0.22 * smooth(0.3, 0.95, n.y)) + 0.13 * tone(p.x * 9 / H, p.y * 9 / H, p.z * 9 / H); for (let q = 0; q < 3; q++) K.setComponent(i, q, Math.max(0, (0.013 + 0.987 * out[q]) * light * K.getComponent(i, q)));

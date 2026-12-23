@@ -10,14 +10,14 @@ import type { Arm } from './arm.ts';
 import { isBackdropMesh } from './sense.ts';
 import { drawSky } from './sky.ts';
 
-interface Time { zenith: string; horizon: string; ground: string; sun: number; sunPower: number; sky: number; elevation: number; haze: number; glow: string;
+interface Time { zenith: string; horizon: string; mid?: string; ground: string; sun: number; sunPower: number; sky: number; elevation: number; haze: number; glow: string;
   /** The colour the sky lights with near the horizon, where it is not the colour that is seen: a low sun reddens the edge of the sky, and what it leaves in shadow is still lit by the blue above. */ fill?: string }
 const TIMES: Record<string, Time> = {
   day: { zenith: '#1f66bd', horizon: '#a8cdea', ground: '#6f7a66', sun: 0xfff1dc, sunPower: 3.2, sky: 0.9, elevation: 48, haze: 0xd3e4ee, glow: 'rgba(255,250,235,' },
-  morning: { zenith: '#4b8fd0', horizon: '#f3dcc0', ground: '#75725f', sun: 0xffe2bd, sunPower: 2.8, sky: 0.8, elevation: 24, haze: 0xeadfce, glow: 'rgba(255,236,200,' },
-  golden: { zenith: '#5a82bd', horizon: '#f3c08c', ground: '#6d6154', sun: 0xffc48a, sunPower: 3.4, sky: 0.85, elevation: 14, haze: 0xeec9a4, glow: 'rgba(255,214,150,', fill: '#c9c6cf' },
+  morning: { zenith: '#4089d2', horizon: '#f4e3c8', mid: '#bcd8e8', ground: '#75725f', sun: 0xffebd0, sunPower: 2.8, sky: 0.8, elevation: 24, haze: 0xeadfce, glow: 'rgba(255,236,200,' },
+  golden: { zenith: '#4d86c6', horizon: '#f6cf93', mid: '#c9d8dc', ground: '#6d6154', sun: 0xffd9a8, sunPower: 3.4, sky: 0.85, elevation: 14, haze: 0xeec9a4, glow: 'rgba(255,214,150,', fill: '#c9c6cf' },
   overcast: { zenith: '#aeb6bd', horizon: '#d7dbde', ground: '#77796f', sun: 0xffffff, sunPower: 0.7, sky: 1.6, elevation: 60, haze: 0xd4d8db, glow: 'rgba(255,255,255,' },
-  dusk: { zenith: '#2f4478', horizon: '#e3a383', ground: '#4a4652', sun: 0xffb48c, sunPower: 1.9, sky: 1.25, elevation: 7, haze: 0xa88f9c, glow: 'rgba(255,190,140,', fill: '#8f9abf' },
+  dusk: { zenith: '#2f4a86', horizon: '#eeb088', mid: '#93a3bd', ground: '#4a4652', sun: 0xffb48c, sunPower: 1.9, sky: 1.25, elevation: 7, haze: 0xa88f9c, glow: 'rgba(255,190,140,', fill: '#8f9abf' },
   night: { zenith: '#0a1122', horizon: '#2a3a58', ground: '#181d28', sun: 0xc2d2ff, sunPower: 3.0, sky: 2.4, elevation: 40, haze: 0x1e2a40, glow: 'rgba(200,215,255,', fill: '#5a6f9c' },
 };
 /** The sky that is seen, as against the one that lights: the film curve takes a third of a colour's strength away, and a clear day came out grey. */
@@ -69,7 +69,7 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
   const clouds = within('clouds', opts.clouds, 0, 1, time === 'overcast' ? 1 : 0.4), haze = within('haze', opts.haze, 0, 1, 0.3), shadows = opts.shadows !== false;
   // The outdoor light has a mark of its own: a light.rig declared beside it replaces a preset's lights, not the sun.
   for (const o of [...arm.scene.children]) if (o.userData.armatureLook || o.userData.armatureOutdoor) arm.scene.remove(o);
-  const look = seen(t), sky = drawSky(arm.renderer, { zenith: look.zenith, horizon: look.horizon, ground: look.ground, sun: t.sun, to: sunDirection(azimuth, elevation), clouds, kind: time === 'night' ? 'night' : time === 'overcast' ? 'overcast' : time === 'day' ? 'day' : 'low', seed: arm.seed }), lit = paintSky(t.fill ? { ...t, horizon: t.fill } : t, time, azimuth, elevation, clouds, arm.seed);
+  const look = seen(t), sky = drawSky(arm.renderer, { zenith: look.zenith, horizon: look.horizon, ground: look.ground, ...(look.mid ? { mid: look.mid } : {}), sun: t.sun, to: sunDirection(azimuth, elevation), clouds, kind: time === 'night' ? 'night' : time === 'overcast' ? 'overcast' : time === 'day' ? 'day' : 'low', seed: arm.seed }), lit = paintSky(t.fill ? { ...t, horizon: t.fill } : t, time, azimuth, elevation, clouds, arm.seed);
   arm.scene.background = sky; arm.scene.environment = lit; arm.scene.environmentIntensity = t.sky * 0.55;
   arm.renderer.toneMapping = THREE.AgXToneMapping;
   const mark = <T extends THREE.Object3D>(o: T, name: string): T => { o.userData.armatureOutdoor = true; o.name = name; arm.scene.add(o); return o; };

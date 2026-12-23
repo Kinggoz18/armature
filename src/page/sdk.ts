@@ -826,7 +826,7 @@ export class Kit {
         m.userData.armatureHorizon = true; HORIZON.add(m); m.userData.armatureBackdrop = false; }
       }
       fitOutdoor(this.arm, this.outdoor);
-      if (this.arm.hands && !this.exposures.length) this.exposures.push({ shot: null, band: BY_TIME[this.outdoor.time] ?? [0.44, 0.58], card: true });
+      if (this.arm.hands && !this.exposures.length) this.exposures.push({ shot: null, band: BY_TIME[this.outdoor.time] ?? [0.44, 0.58], card: true, top: FULL_SUN[this.outdoor.time] ?? 0.62 });
       return { time: this.outdoor.time, sun: { azimuth: this.outdoor.azimuth, elevation: this.outdoor.elevation } };
     },
     /** The strength of the finished picture's colours and its contrast (1 and 1 leave it as it is). A guided build sets both by the reference. */
@@ -928,7 +928,7 @@ export class Kit {
 
   /** A photograph of something: the viewer stands at +Z, the way everything in a scene is laid out for, and the camera is held where a
    * photographer would hold it. `of` may be anything a program has in its hands: what a call returned, an id, a place, a list, or nothing. */
-  photo = (name: string | PhotoOptions, given: PhotoOptions = {}): THREE.PerspectiveCamera => {
+  photo = (name: string | PhotoOptions = 'hero', given: PhotoOptions = {}): THREE.PerspectiveCamera => {
     if (typeof name === 'object' && name) { given = name; name = 'hero'; } const w = `photo "${name}"`, o = { ...(given && typeof given === 'object' ? given : {}) } as PhotoOptions & Record<string, unknown>, main = this.arm.scene.children.length ? this.described() : [];
     const near = (p: number[]): THREE.Object3D | null => { let best: THREE.Object3D | null = null, d = Infinity; const at = new THREE.Vector3(p[0], p[1], p[2] ?? 0); for (const m of main.length ? main : [...this.arm.assemblies.keys()].filter((x): x is THREE.Object3D => x instanceof THREE.Object3D)) { const x = new THREE.Box3().setFromObject(m).distanceToPoint(at); if (x < d) { d = x; best = m; } } return best; };
     const asked = o.of ?? o.subject, all = asked === undefined || asked === null ? [] : Array.isArray(asked) && !asked.every(x => typeof x === 'number') ? (asked as unknown[]).flat(2) : [asked], list = all.map(x => (x instanceof THREE.Object3D ? x : typeof x === 'string' ? this.arm.scene.getObjectByName(normalId(x)) ?? null : Array.isArray(x) && x.length > 1 && x.every(q => typeof q === 'number') ? near(x) : null)).filter((x): x is THREE.Object3D => !!x);
@@ -1122,7 +1122,7 @@ export class Kit {
     const band: [number, number] = [Math.max(...given.map(e => e.band[0])), Math.min(...given.map(e => e.band[1]))];
     if (band[0] >= band[1] - 0.04) fail(`look.exposure: the declared bands do not overlap by 0.04 (${given.map(e => `${e.band[0]} to ${e.band[1]}`).join(', ')}); exposure is one setting for the scene`);
     const card = this.exposures.every(e => e.card); if (card && this.natureInstance?.landed) { band[0] += 0.05; band[1] += 0.05; }   // grass, earth and leaves are darker than the card
-    return { shot: this.exposures[0].shot, band, ...(card ? { card: true } : {}) };
+    return { shot: this.exposures[0].shot, band, ...(card ? { card: true, ...(card && this.exposures[0]?.top ? { top: this.exposures[0].top } : {}) } : {}) };
   }
   /** Each shot's subject; without shots, every object pixel of the named or first camera. */
   private exposureViews(): ExposureView[] {
@@ -1266,6 +1266,8 @@ function makeRelations(kit: Kit) {
 }
 
 /** How bright a grey card stands at each time of day: night is dark, and a sunny noon is brighter than a room. */
+/** And how light it may be in the full light of that hour. */
+const FULL_SUN: Record<string, number> = { day: 0.64, morning: 0.62, golden: 0.6, overcast: 0.62, dusk: 0.44, night: 0.36 };
 const BY_TIME: Record<string, [number, number]> = { day: [0.46, 0.6], morning: [0.44, 0.58], golden: [0.4, 0.54], overcast: [0.42, 0.56], dusk: [0.26, 0.38], night: [0.19, 0.29] };
 /** Look presets: renderer tone mapping and exposure, a background, and a named light rig. */
 const LOOKS: Record<string, { tone: THREE.ToneMapping; exposure: number; background: number; hemi: [number, number, number]; key: [number, number, [number, number, number]]; fill?: [number, number, [number, number, number]] }> = {

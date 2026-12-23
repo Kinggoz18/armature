@@ -236,7 +236,9 @@ export function staticWorld(R: Rapier, arm: Arm, statics: Body[], opts: { slidin
   const ground = arm.stageOptions.ground !== false;
   for (const b of statics) {
     if (opts.sliding && ground && b.box.max.y <= 1e-3) continue;
-    world.createCollider((thinBox(R, b, opts.solidBoxes) ?? R.ColliderDesc.trimesh(worldVerts(b), indices(b))).setFriction(0.8), fixed);
+    const thin = thinBox(R, b, opts.solidBoxes);
+    // A mesh the engine will not take (nothing but slivers) bears as the box it fills.
+    try { world.createCollider((thin ?? R.ColliderDesc.trimesh(worldVerts(b), indices(b))).setFriction(0.8), fixed); } catch { const c = b.box.getCenter(new THREE.Vector3()), s = b.box.getSize(new THREE.Vector3()); world.createCollider(R.ColliderDesc.cuboid(Math.max(1e-3, s.x / 2), Math.max(1e-3, s.y / 2), Math.max(1e-3, s.z / 2)).setTranslation(c.x, c.y, c.z).setFriction(0.8), fixed); }
   }
   // The stage ground sits 0.1 mm low: a floor mesh and the ground with exactly coplanar tops
   // made a crate on the floor's diagonal slide 15 cm (either alone holds it still), and 1 mm low
@@ -351,7 +353,7 @@ async function settleTest(arm: Arm, facts: Facts, bodies: Body[], byAsm: Map<str
         let best: { drop: number; tipDeg: number } | null = null;
         for (const pw of worlds) {
           const pushed = pw.createRigidBody(dynamicDesc(R).setCanSleep(false).setCcdEnabled(true));
-          for (const h of hulls) { const d = R.ColliderDesc.convexHull(coarse(h)); if (d) pw.createCollider(d.setFriction(0.8).setRestitution(0), pushed); }
+          for (const h of hulls) { const d = R.ColliderDesc.convexHull(coarse(h)); if (d) try { pw.createCollider(d.setFriction(0.8).setRestitution(0), pushed); } catch { /* no shape, as above */ } }
           const n = { drop: 0, tipDeg: 0 };
           for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             pushed.setTranslation({ x: 0, y: 0, z: 0 }, true); pushed.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);

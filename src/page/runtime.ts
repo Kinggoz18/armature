@@ -147,6 +147,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
     const stack = String(err && err.stack || err), head = String(err?.name && err?.message !== undefined ? `${err.name}: ${err.message}` : stack.split('\n')[0]);
     return { ok: false, error: `${head}${also}\n${stack.split('\n').filter(l => /^\s+at /.test(l) && !/\/runtime\//.test(l)).slice(0, 3).join('\n')}`.slice(0, 4000), ms: realNow() - t0, objects: 0, cameras: [], autoCamera: false };
   }
+  if (!arm.cameras.size) arm.usedKit()?.photoIfNone();
   arm.scene.updateMatrixWorld(true);
   const { idOf, byId, dupes } = register(arm.scene);
   for (const m of mendedAgain().slice(0, 3)) { const i = arm.notes.findIndex(n => n.replace(/^put right: /, '').replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#').startsWith(m.kind)); if (i >= 0) arm.notes[i] += ` (${m.times} times in all)`; }
@@ -155,7 +156,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   if (arm.cameras.size === 0) { arm.camera('auto', autoCamera(arm.scene)); auto = true; }
   // Shots, rigs, exposure and parameters that no solve() covered are solved now, so a
   // camera never stays at its starting guess unnoticed.
-  const level3 = arm.usedKit(); level3?.settleDown(); if (level3 && !arm.cameras.size) level3.photoIfNone();
+  const level3 = arm.usedKit(); level3?.settleDown();
   if (level3) {
     try {
       // Attachments the plan names and nothing has made yet.

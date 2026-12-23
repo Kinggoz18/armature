@@ -7,6 +7,7 @@ import * as THREE from 'three';
 export interface SkyLook {
   /** Colours as they are seen: overhead, at the edge of the sky, the ground under it. */
   zenith: string; horizon: string; ground: string; sun: number;
+  /** Half way up, where a low sun leaves the sky pale and neither blue nor gold: mixed straight from one to the other it came out purple. */ mid?: string;
   /** Towards the sun. */ to: THREE.Vector3;
   /** 0 a clear sky, 1 all covered. */ clouds: number;
   kind: 'day' | 'overcast' | 'low' | 'night'; seed: number;
@@ -21,7 +22,7 @@ function grain(seed: number): THREE.DataTexture {
 }
 
 const fragment = `precision highp float; precision highp sampler2D; varying vec2 vUv;
-uniform sampler2D grain; uniform vec3 zenith, horizon, ground, sunColour, toSun, shift; uniform float cover; uniform int kind;
+uniform sampler2D grain; uniform vec3 zenith, horizon, ground, sunColour, toSun, shift, mid; uniform float hasMid; uniform float cover; uniform int kind;
 const float FOOT = 1.0, TOP = 1.95;
 float solid(vec3 x){ vec3 p = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 * f); vec2 g = textureLod(grain, (p.xy + vec2(37.0, 239.0) * p.z + f.xy + 0.5) / 256.0, 0.0).yx; return mix(g.x, g.y, f.z); }
 const mat3 TURN = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
@@ -33,7 +34,7 @@ float water(vec3 p, int n){
   float limit = mix(0.70, 0.36, cover) - 0.2 * (herd - 0.5) + 0.2 * h * h + 0.05 * h;
   return smoothstep(limit, limit + 0.09, body) * smoothstep(0.0, 0.06, h) * smoothstep(1.0, 0.82, h);
 }
-vec3 air(float up){ float t = 1.0 - clamp(asin(clamp(up, 0.0, 1.0)) / 1.570796, 0.0, 1.0); vec3 a = mix(zenith, horizon, 0.35), b = mix(zenith, horizon, 0.62); return t < 0.62 ? mix(zenith, a, t / 0.62) : t < 0.84 ? mix(a, b, (t - 0.62) / 0.22) : mix(b, horizon, smoothstep(0.84, 0.985, t)); }
+vec3 air(float up){ float t = 1.0 - clamp(asin(clamp(up, 0.0, 1.0)) / 1.570796, 0.0, 1.0); vec3 a = mix(zenith, horizon, 0.35), b = mix(zenith, horizon, 0.62); a = mix(a, mix(zenith, mid, 0.42), hasMid); b = mix(b, mix(mid, horizon, 0.18), hasMid); return t < 0.62 ? mix(zenith, a, t / 0.62) : t < 0.84 ? mix(a, b, (t - 0.62) / 0.22) : mix(b, horizon, smoothstep(0.84, 0.985, t)); }
 float hash(vec3 p){ p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
 void main(){
   float a = (vUv.x - 0.5) * 6.2831853, e = (vUv.y - 0.5) * 3.14159265; vec3 d = vec3(cos(a) * cos(e), sin(e), sin(a) * cos(e));
@@ -70,10 +71,10 @@ void main(){
 const made = new Map<string, THREE.Texture>();
 /** The picture of a sky, `wide` points round. The same sky is not drawn twice in a run. */
 export function drawSky(renderer: THREE.WebGLRenderer, o: SkyLook, wide = 4096): THREE.Texture {
-  const key = JSON.stringify([o.zenith, o.horizon, o.ground, o.sun, o.to.toArray().map(v => +v.toFixed(4)), o.clouds, o.kind, o.seed, wide]), had = made.get(key); if (had) return had;
+  const key = JSON.stringify([o.zenith, o.horizon, o.ground, o.mid ?? '', o.sun, o.to.toArray().map(v => +v.toFixed(4)), o.clouds, o.kind, o.seed, wide]), had = made.get(key); if (had) return had;
   const target = new THREE.WebGLRenderTarget(wide, wide / 2, { depthBuffer: false, stencilBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, colorSpace: THREE.SRGBColorSpace }), noise = grain(o.seed), r = (k: number) => { const s = Math.sin(o.seed * 91.17 + k * 47.3) * 9241.7; return (s - Math.floor(s)) * 60; }, sun = new THREE.Color(o.sun), most = Math.max(sun.r, sun.g, sun.b); sun.multiplyScalar(1 / most);
   const material = new THREE.ShaderMaterial({ vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }', fragmentShader: fragment, depthTest: false, depthWrite: false, toneMapped: false,
-    uniforms: { grain: { value: noise }, zenith: { value: new THREE.Color(o.zenith) }, horizon: { value: new THREE.Color(o.horizon) }, ground: { value: new THREE.Color(o.ground) }, sunColour: { value: sun }, toSun: { value: o.to.clone().normalize() }, shift: { value: new THREE.Vector3(r(1), r(2), r(3)) }, cover: { value: Math.max(0, Math.min(1, o.clouds)) }, kind: { value: { day: 0, overcast: 1, low: 2, night: 3 }[o.kind] } } });
+    uniforms: { grain: { value: noise }, zenith: { value: new THREE.Color(o.zenith) }, horizon: { value: new THREE.Color(o.horizon) }, ground: { value: new THREE.Color(o.ground) }, mid: { value: new THREE.Color(o.mid ?? o.horizon) }, hasMid: { value: o.mid ? 1 : 0 }, sunColour: { value: sun }, toSun: { value: o.to.clone().normalize() }, shift: { value: new THREE.Vector3(r(1), r(2), r(3)) }, cover: { value: Math.max(0, Math.min(1, o.clouds)) }, kind: { value: { day: 0, overcast: 1, low: 2, night: 3 }[o.kind] } } });
   const scene = new THREE.Scene(), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); quad.frustumCulled = false; scene.add(quad);
   // In bands: one long draw of a heavy shader is stopped by some drivers as a hung one.
   const was = renderer.getRenderTarget(), auto = renderer.autoClear, tone = renderer.toneMapping, BANDS = 8; renderer.autoClear = false; renderer.toneMapping = THREE.NoToneMapping; renderer.setRenderTarget(target);
