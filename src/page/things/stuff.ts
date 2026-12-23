@@ -14,7 +14,7 @@ const LOOKS: Record<string, Look> = {
   iron: { kind: 0, color: '#26272a', rough: 0.5, metal: 0.55, freq: 900, relief: 0.00011, under: '#4d3427', underMetal: 0.1, wave: 0.6, wear: 0.2 }, rust: { kind: 0, color: '#7a4427', rough: 0.92, metal: 0.05, freq: 700, relief: 0.0004, under: '#3a2118', wave: 1, wear: 0.8 },
   enamel: { kind: 0, color: '#e9e6dc', rough: 0.13, under: '#2b2320', underMetal: 0.4, wave: 0.8 }, paint: { kind: 0, color: '#3c5a4a', rough: 0.3, coat: 0.6, coatRough: 0.12, under: '#8b8c8c', underMetal: 1, wave: 0.35 }, lacquer: { kind: 0, color: '#0d0d0f', rough: 0.35, coat: 1, coatRough: 0.04, under: '#8a6a3c', underMetal: 0.9, wave: 0.25 },
   matt: { kind: 0, color: '#2a2b2d', rough: 0.72, freq: 2600, relief: 0.00002, under: '#8b8c8c', underMetal: 1, wave: 0.2 }, crinkle: { kind: 0, color: '#1b1c1e', rough: 0.5, freq: 900, relief: 0.00016, under: '#8b8c8c', underMetal: 1, wave: 0.2 }, hammered: { kind: 0, color: '#59666b', rough: 0.3, metal: 0.45, freq: 260, relief: 0.0002, under: '#8b8c8c', underMetal: 1, wave: 0.3 },
-  carpaint: { kind: 0, color: '#8a1420', rough: 0.36, metal: 0.12, coat: 1, coatRough: 0.03, under: '#b9b6b0', wave: 0.12, wear: 0.05 },
+  carpaint: { kind: 0, color: '#8a1420', rough: 0.42, metal: 0.12, coat: 0.6, coatRough: 0.03, under: '#8d6a55', wave: 0.1, wear: 0, spec: 0.08 },
   bakelite: { kind: 0, color: '#1d1310', rough: 0.17, under: '#3a2216', wave: 0.5 }, plastic: { kind: 0, color: '#dcdad4', rough: 0.34, freq: 2400, relief: 0.000012, wave: 0.3, wear: 0.12 }, ivory: { kind: 0, color: '#ebe0c4', rough: 0.28, wave: 0.4 }, rubber: { kind: 0, color: '#161617', rough: 0.78, freq: 1800, relief: 0.00003, under: '#77736b', wave: 0.2, spec: 0.6 },
   porcelain: { kind: 0, color: '#f1eee7', rough: 0.09, wave: 1, wear: 0.1 }, stoneware: { kind: 0, color: '#8f8472', rough: 0.4, freq: 1500, relief: 0.00004, under: '#5b4a38', wave: 1.4 }, terracotta: { kind: 0, color: '#b3633f', rough: 0.86, freq: 1300, relief: 0.00008, wave: 1 }, marble: { kind: 0, color: '#e6e3dc', rough: 0.16, wave: 0.2 }, slate: { kind: 0, color: '#3a3f44', rough: 0.7, freq: 500, relief: 0.0001, wave: 0.8 },
   cork: { kind: 0, color: '#b98a58', rough: 0.9, freq: 520, relief: 0.0004, under: '#5a3a20', wear: 0.6 }, paper: { kind: 0, color: '#ece4d2', rough: 0.9, freq: 1500, relief: 0.00002 }, card: { kind: 0, color: '#c5a77c', rough: 0.9, freq: 900, relief: 0.00003 }, wax: { kind: 0, color: '#efe3c4', rough: 0.42, wave: 1.5 }, felt: { kind: 0, color: '#2f5a43', rough: 1, freq: 2600, relief: 0.0001, sheen: 0.5, spec: 0.2 },
@@ -29,6 +29,9 @@ export const STUFFS = Object.keys(LOOKS);
 const LIKE: Record<string, string> = { metal: 'steel', stainless: 'steel', aluminum: 'aluminium', tin: 'pewter', lead: 'pewter', zink: 'zinc', galvanised: 'zinc', galvanized: 'zinc', 'cast-iron': 'iron', castiron: 'iron', wrought: 'iron', wood: 'oak', timber: 'oak', ash: 'beech', maple: 'beech', birch: 'beech', cherry: 'mahogany', cedar: 'mahogany', plywood: 'pine', bamboo: 'pine', weathered: 'driftwood', ceramic: 'porcelain', china: 'porcelain', glaze: 'porcelain', glazed: 'porcelain', earthenware: 'terracotta', clay: 'terracotta', pottery: 'stoneware', stone: 'slate', granite: 'slate', painted: 'paint', gloss: 'paint', varnish: 'lacquer', japanned: 'lacquer', piano: 'lacquer', vitreous: 'enamel', enameled: 'enamel', enamelled: 'enamel', powder: 'matt', matte: 'matt', wrinkle: 'crinkle', crackle: 'crinkle', hammertone: 'hammered', ebonite: 'bakelite', celluloid: 'ivory', bone: 'ivory', resin: 'plastic', nylon: 'plastic', acrylic: 'plastic', tyre: 'rubber', tire: 'rubber', gutta: 'rubber', hide: 'leather', calf: 'leather', vulcanite: 'leatherette', leathercloth: 'leatherette', skai: 'leatherette', fabric: 'cloth', textile: 'cloth', wool: 'cloth', linen: 'canvas', cotton: 'canvas', silk: 'velvet', cane: 'braid', wicker: 'braid', rattan: 'braid', straw: 'rope', raffia: 'rope', jute: 'rope', twine: 'rope', cardboard: 'card', parchment: 'paper', cord: 'braid', string: 'rope', hemp: 'rope', cotta: 'terracotta', metallic: 'carpaint', 'car-paint': 'carpaint' };
 const SHADES: Record<string, string> = { cream: '#ece0c2', ivory: '#ebe2c8', burgundy: '#5a1420', oxblood: '#4a1214', bordeaux: '#5a1420', racing: '#12382a', petrol: '#1f4a55', mint: '#a9cdb8', sage: '#8a9a7c', mustard: '#c0922e', rust: '#8a4322', sand: '#cdb68c', charcoal: '#2c2d30', tan: '#b07a48', cognac: '#93501f', honey: '#c08a3e', navy: '#1a2744', sky: '#8fb6cf', brick: '#8c3f2b', bottle: '#1d3b2a', red: '#a8201c', green: '#2f5d3a', blue: '#254a7c', yellow: '#dcae2c', orange: '#cc5f1c', white: '#eceae4', black: '#131314', grey: '#7d8083', gray: '#7d8083', brown: '#5a3a24', pink: '#d99a9f', turquoise: '#3f9a9a', teal: '#1f5f63', purple: '#4a2f5c', straw: '#cdb06a', cane: '#c79a5a', wicker: '#b98a50', amber: '#c9781e', gold: '#c99a3f', silver: '#c4c6c8', copper: '#b46a42', coffee: '#4a3022', chocolate: '#3f2618', caramel: '#a8642c', olive: '#5e6338', lime: '#8fae3c', coral: '#d9705c', plum: '#4c2438', lavender: '#a79ac4', peach: '#e3b08c', graphite: '#3b3d40', slate: '#4b545c', stone: '#a8a196' };
 const WEAR: Record<string, number> = { new: 0, pristine: 0, clean: 0.05, polished: 0.1, used: 0.4, worn: 0.6, old: 0.62, aged: 0.6, antique: 0.6, vintage: 0.45, tarnished: 0.75, patinated: 0.7, battered: 0.9, chipped: 0.85, scratched: 0.7, dirty: 0.7, rusty: 0.85, weathered: 0.8 }, FINISH: Record<string, number> = { polished: 0.45, glossy: 0.5, shiny: 0.45, mirror: 0.25, satin: 1.35, brushed: 1.2, matt: 1.9, matte: 1.9, dull: 1.8, rough: 2.2, raw: 1.8, oiled: 1.3 };
+const PLAIN = new Set(['red', 'green', 'blue', 'yellow', 'orange', 'white', 'black', 'grey', 'gray', 'brown', 'pink', 'purple']);
+/** One colour from the words for it: "grey blue" lies between the two, "navy blue" is navy, "pale" and "dark" go to white and to black. */
+function shaded(words: string[], pale: boolean, dark: boolean): THREE.Color | undefined { const own = words.filter(w => !PLAIN.has(w)), l = (own.length ? own.slice(-1) : words.slice(-2)).map(w => new THREE.Color(SHADES[w] ?? w)); if (!l.length) return undefined; const c = l.length > 1 ? l[0].lerp(l[1], 0.5) : l[0]; if (dark) c.multiplyScalar(0.45); if (pale) c.lerp(new THREE.Color('#ffffff'), 0.36); return c; }
 export const GLASS = new Set(['glass', 'crystal', 'lens', 'perspex', 'plexiglass']);
 export type StuffSpec = string | THREE.Material | { material?: string; color?: string | number; colour?: string | number; wear?: number; finish?: string; rough?: number };
 export interface Stuff { key: string; material: THREE.Material; /** The tint its vertices carry when nothing else is said. */ color: THREE.Color; turned: boolean; glass: boolean; name: string }
@@ -38,21 +41,21 @@ export interface Stuff { key: string; material: THREE.Material; /** The tint its
 const asWords = (m: THREE.MeshPhysicalMaterial): StuffSpec => { const r = m.roughness ?? 0.6, clear = (m.transmission ?? 0) > 0.3 || (m.transparent && m.opacity < 0.7); return { material: clear ? (r > 0.3 ? 'frosted glass' : 'glass') : (m.metalness ?? 0) > 0.5 ? 'steel' : (m.sheen ?? 0) > 0 ? 'velvet' : (m.clearcoat ?? 0) > 0.6 ? 'lacquer' : r < 0.3 ? 'enamel' : r < 0.62 ? 'plastic' : 'matt', color: `#${m.color?.getHexString() ?? '888888'}`, rough: clear ? undefined : r }; };
 export function read(where: string, given: StuffSpec | undefined, d: string): { name: string; color?: THREE.Color; wear?: number; gloss: number; frost: number } {
   const own = given as { isMaterial?: boolean; material?: unknown } | undefined; if (own && typeof own === 'object' && own.isMaterial) given = asWords(given as THREE.MeshPhysicalMaterial); else if (own && typeof own === 'object' && (own.material as { isMaterial?: boolean } | undefined)?.isMaterial) given = { ...(asWords(own.material as THREE.MeshPhysicalMaterial) as object), ...Object.fromEntries(Object.entries(own).filter(([k, v]) => k !== 'material' && v !== undefined)) } as StuffSpec;
-  const o = (typeof given === 'object' && given ? given : { material: given as string | undefined }) as { material?: string; color?: string | number; colour?: string | number; wear?: number; finish?: string; rough?: number }, text = String(o.material ?? d).toLowerCase(), words = text.split(/[^a-z0-9#]+/).filter(Boolean); let name = '', shade: string | undefined, wear = o.wear, gloss = 1, frost = 0, dark = 1;
+  const o = (typeof given === 'object' && given ? given : { material: given as string | undefined }) as { material?: string; color?: string | number; colour?: string | number; wear?: number; finish?: string; rough?: number }, text = String(o.material ?? d).toLowerCase(), words = text.split(/[^a-z0-9#]+/).filter(Boolean); let name = '', shade: string | undefined, wear = o.wear, gloss = 1, frost = 0, dark = 1; const shades: string[] = [];
   const unknown: string[] = []; for (const w of [...words, ...(o.finish ? String(o.finish).toLowerCase().split(/[^a-z]+/) : [])]) {
     if (GLASS.has(w)) { name = 'glass'; continue; } if (w === 'frosted' || w === 'milk' || w === 'opal' || w === 'etched') { frost = w === 'frosted' || w === 'etched' ? 0.55 : 0.9; name ||= 'glass'; continue; } if (w === 'clear' || w === 'smoked') { if (w === 'smoked') shade = '#5a5048'; continue; }
     if (w in WEAR) wear ??= WEAR[w]; if (w in FINISH) { gloss *= FINISH[w]; if (w === 'matt' || w === 'matte' || w === 'hammered') { if (!name) name = 'matt'; } continue; } if (w in WEAR) { if (w === 'rusty') name ||= 'iron'; continue; }
-    const kind = w in LOOKS ? w : LIKE[w]; if (kind && !(name && name !== 'matt' && (w === 'rust' || w === 'ivory' || w === 'cherry' || w === 'paint'))) { if (name && name !== 'matt' && name !== kind && w in SHADES) { shade = SHADES[w]; continue; } if (name === 'carpaint' && kind !== 'carpaint') continue; name = kind; continue; }
-    if (w === 'dark' || w === 'deep') { dark = 0.55; continue; } if (w === 'light' || w === 'pale') { dark = 1.5; continue; } if (/^#?[0-9a-f]{6}$/.test(w)) { shade = `#${w.replace('#', '')}`; continue; } if (w in SHADES) { shade = SHADES[w]; continue; } if (w in THREE.Color.NAMES) { shade = w; continue; } unknown.push(w);
+    const kind = w in LOOKS ? w : LIKE[w]; if (kind && !(name && name !== 'matt' && (w === 'rust' || w === 'ivory' || w === 'cherry' || w === 'paint'))) { if (name && name !== 'matt' && name !== kind && w in SHADES) { shades.push(w); continue; } if (name === 'carpaint' && kind !== 'carpaint') continue; name = kind; continue; }
+    if (w === 'dark' || w === 'deep') { dark = 0.55; continue; } if (w === 'light' || w === 'pale') { dark = 1.5; continue; } if (/^#?[0-9a-f]{6}$/.test(w)) { shade = `#${w.replace('#', '')}`; continue; } if (w in SHADES || w in THREE.Color.NAMES) { shades.push(w); continue; } unknown.push(w);
   }
-  if (!name) { const like = unknown.map(w => nearest(w, STUFFS)).find(Boolean); name = like ?? (shade ? 'paint' : ''); if (!name || unknown.length && !like) { name ||= d.split(' ').pop()!; if (!(name in LOOKS) && name !== 'glass') name = LIKE[name] ?? 'paint'; if (unknown.length) mended(`${where}: there is no material "${text.slice(0, 40)}"; ${name} is used (there are ${STUFFS.join(', ')} and glass; a colour, new, worn, polished, brushed, matt go before it)`); } }
-  const said = o.color ?? o.colour, color = said !== undefined ? colour(where, said, '#888888') : shade ? new THREE.Color(shade) : dark !== 1 && name !== 'glass' ? new THREE.Color(LOOKS[name].color) : undefined; if (color && dark !== 1 && said === undefined) color.multiplyScalar(dark);
+  if (!name) { const like = unknown.map(w => nearest(w, STUFFS)).find(Boolean); name = like ?? (shade || shades.length ? 'paint' : ''); if (!name || unknown.length && !like) { name ||= d.split(' ').pop()!; if (!(name in LOOKS) && name !== 'glass') name = LIKE[name] ?? 'paint'; if (unknown.length) mended(`${where}: there is no material "${text.slice(0, 40)}"; ${name} is used (there are ${STUFFS.join(', ')} and glass; a colour, new, worn, polished, brushed, matt go before it)`); } }
+  const said = o.color ?? o.colour, color = said !== undefined ? colour(where, said, '#888888') : shade ? new THREE.Color(shade) : shades.length ? shaded(shades, dark > 1, dark < 1) : dark !== 1 && name !== 'glass' ? new THREE.Color(LOOKS[name].color).multiplyScalar(dark) : undefined;
   return { name, color, wear, gloss: typeof o.rough === 'number' ? o.rough / (LOOKS[name]?.rough ?? 0.05) : gloss, frost };
 }
 /** A colour however it was said; a middle grey, and a word about it, when it is none. */
 export function colour(where: string, c: unknown, d: string): THREE.Color {
   if (c === undefined || c === null) return new THREE.Color(d); if (typeof c === 'number' && Number.isFinite(c)) return new THREE.Color(c); if ((c as THREE.Color)?.isColor) return (c as THREE.Color).clone(); const t = String(c).trim().toLowerCase(); if (t in SHADES) return new THREE.Color(SHADES[t]);
-  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(t) || t.replace(/\s/g, '') in THREE.Color.NAMES || /^(rgb|hsl)\(/.test(t)) return new THREE.Color(t.replace(/\s/g, '')); if (/^[0-9a-f]{6}$/.test(t)) return new THREE.Color(`#${t}`); const words = t.split(/[^a-z]+/), hit = words.map(w => SHADES[w] ?? (w in THREE.Color.NAMES ? w : null)).find(Boolean); if (hit) { const k = new THREE.Color(hit); if (words.includes('dark') || words.includes('deep')) k.multiplyScalar(0.45); if (words.includes('light') || words.includes('pale')) k.lerp(new THREE.Color('#ffffff'), 0.4); return k; }
+  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(t) || t.replace(/\s/g, '') in THREE.Color.NAMES || /^(rgb|hsl)\(/.test(t)) return new THREE.Color(t.replace(/\s/g, '')); if (/^[0-9a-f]{6}$/.test(t)) return new THREE.Color(`#${t}`); const words = t.split(/[^a-z]+/).filter(Boolean), hit = shaded(words.filter(w => w in SHADES || w in THREE.Color.NAMES), words.includes('light') || words.includes('pale'), words.includes('dark') || words.includes('deep')); if (hit) return hit;
   mended(`${where}: "${t.slice(0, 24)}" is no colour (one is '#8a5a3c'); ${d} is used`); return new THREE.Color(d);
 }
 
@@ -67,18 +70,20 @@ float aF(vec3 p) { return .533 * aN(p) + .267 * aN(p * 2.03 + 7.1) + .133 * aN(p
 /** How much of a pattern this fine can still be seen: what is finer than a pixel goes over to its mean, and does not glitter. */
 float aS(float px, float f) { return 1. - smoothstep(.22, .75, px * f); }
 vec2 aW(vec3 p) { vec3 i = floor(p), f = fract(p); float a = 9., b = 9.; for (int x = -1; x < 2; x++) for (int y = -1; y < 2; y++) for (int z = -1; z < 2; z++) { vec3 g = vec3(float(x), float(y), float(z)), o = g + aV3(i + g) * .9 - f; float d = dot(o, o); if (d < a) { b = a; a = d; } else if (d < b) b = d; } return sqrt(vec2(a, b)); }
-float armChip(vec3 p, float e) { return smoothstep(0., .05, max(0., e) * .95 + .62 * aF(p * 70. + 5.) + .3 * aF(p * 330.) + .16 * aN(p * 900.) - (1.62 - .7 * uA.z)) * step(.02, uA.z); }
+/** The same, each step of it only while it can be seen: from ten metres off, ripples of three millimetres are stripes and not a surface. */
+float aFs(vec3 p, float f, float px) { return .533 * aS(px, f) * aN(p * f) + .267 * aS(px, f * 2.03) * aN(p * f * 2.03 + 7.1) + .133 * aS(px, f * 4.1) * aN(p * f * 4.1 + 3.3) + .067 * aS(px, f * 8.2) * aN(p * f * 8.2 + 1.7); }
+float armChip(vec3 p, float e, float px) { return aS(px, 55.) * smoothstep(0., .05, max(0., e) * .95 + .62 * aF(p * 70. + 5.) + .3 * aF(p * 330.) + .16 * aN(p * 900.) - (1.62 - .7 * uA.z)) * step(.02, uA.z); }
 `;
 /** The height of the pattern, and what it does to colour and gloss, for each kind. */
 const KINDS: string[] = [
   /* smooth */ `
-float armH(vec3 p, float e, float px) { float s = aS(px, uA.x), h = uC.x * .000045 * aF(p * 38.) * 2.; if (uA.y > 0.) h += uA.y * s * (.65 * aN(p * uA.x) + .35 * aN(p * uA.x * 2.3 + 4.)); return h - (uC.y > 0. ? armChip(p, e) * .00012 * aS(px, 900.) : 0.); }
+float armH(vec3 p, float e, float px) { float s = aS(px, uA.x), h = uC.x * .00009 * aFs(p, 38., px); if (uA.y > 0.) h += uA.y * s * (.65 * aN(p * uA.x) + .35 * aN(p * uA.x * 2.3 + 4.)); return h - (uC.y > 0. ? armChip(p, e, px) * .00012 * aS(px, 900.) : 0.); }
 void armLook(vec3 p, float e, float px, inout ArmK k) {
   float slow = aF(p * 9. + 2.), w = uA.z; k.col *= .955 + .09 * slow; if (uA.y > .00005) k.col *= 1. - .3 * aS(px, uA.x) * (.5 - aN(p * uA.x)) * min(1., uA.y * 3000.);
   float grime = clamp(-e * .9 + (aF(p * 60. + 11.) - .5) * 1.1, 0., 1.) * min(1., w * 1.4); k.col = mix(k.col, k.col * .35 + vec3(.022, .017, .012), grime * .75); k.rough = mix(k.rough, .8, grime * .55);
   k.rough = clamp(k.rough + (aF(p * 23. + 31.) - .45) * (.05 + .3 * w) * (1. - .5 * k.rough), .03, 1.);
   k.col = mix(k.col, mix(k.col, vec3(dot(k.col, vec3(.33))) * 1.25 + .05, .5), clamp(e, 0., 1.) * w * .35 * (1. - k.metal));
-  if (uC.y > 0.) { float c = armChip(p, e); k.col = mix(k.col, uB * (.7 + .6 * aN(p * 300.)), c); k.metal = mix(k.metal, uC.z, c); k.rough = mix(k.rough, .48, c); k.coat *= 1. - c; }
+  if (uC.y > 0.) { float c = armChip(p, e, px); k.col = mix(k.col, uB * (.7 + .6 * aN(p * 300.)), c); k.metal = mix(k.metal, uC.z, c); k.rough = mix(k.rough, .48, c); k.coat *= 1. - c; }
 }`,
   /* wood */ `
 void armGrain(vec3 p, float px, out float ring, out float fib, out float pore) {
@@ -95,7 +100,7 @@ void armLook(vec3 p, float e, float px, inout ArmK k) {
   k.rough = clamp(k.rough + .12 * (f - .5) + .2 * w * (aF(p * 21.) - .4), .06, 1.); k.coat *= 1. - .85 * rub; k.coat *= 1. - .5 * o;
 }`,
   /* metal */ `
-float armH(vec3 p, float e, float px) { float s = aS(px, 2600.); return .0000035 * uC.x * s * aN(vec3(p.x * 60., p.yz * 2600.)) + .00003 * uC.w * aF(p * 30.); }
+float armH(vec3 p, float e, float px) { float s = aS(px, 2600.); return .0000035 * uC.x * s * aN(vec3(p.x * 60., p.yz * 2600.)) + .00003 * uC.w * aFs(p, 30., px); }
 void armLook(vec3 p, float e, float px, inout ArmK k) {
   float w = uA.z, slow = aF(p * 14. + 3.), fine = aF(p * 90. + 8.);
   // Old in the hollows, bright where hands and cloths go.
@@ -104,7 +109,7 @@ void armLook(vec3 p, float e, float px, inout ArmK k) {
   float streak = mix(.5, .55 * aN(vec3(p.x * 9., p.yz * 420.)) + .45 * aN(vec3(p.x * 30., p.yz * 1500.)), aS(px, 900.) * .7 + .3); k.rough = clamp(k.rough + uC.x * .3 * (streak - .5) + (fine - .45) * (.05 + .22 * w), .035, 1.); k.col *= 1. + uC.x * .14 * (streak - .5);
 }`,
   /* leather */ `
-float armH(vec3 p, float e, float px) { float s = aS(px, uA.x); vec2 c = aW(p * uA.x + .35 * aN(p * uA.x * .4)); return uA.y * (s * smoothstep(0., .42, c.y - c.x) + 1.6 * aF(p * 55.)); }
+float armH(vec3 p, float e, float px) { float s = aS(px, uA.x); vec2 c = aW(p * uA.x + .35 * aN(p * uA.x * .4)); return uA.y * (s * smoothstep(0., .42, c.y - c.x) + 1.6 * aFs(p, 55., px)); }
 void armLook(vec3 p, float e, float px, inout ArmK k) {
   float w = uA.z, s = aS(px, uA.x); vec2 c = aW(p * uA.x + .35 * aN(p * uA.x * .4)); float t = mix(.8, smoothstep(0., .42, c.y - c.x), s); k.col *= .62 + .4 * t; k.col *= .84 + .32 * aF(p * 17. + 4.);
   float rub = clamp(e * 1.1 + (aF(p * 48.) - .5) * .8, 0., 1.) * min(1., w * 1.5); k.col = mix(k.col, mix(uB, k.col * 2.1 + .012, .72), rub * .5); k.col *= 1. - .55 * clamp(-e, 0., 1.); k.rough = clamp(k.rough + .16 * (1. - t) + .25 * w * (aF(p * 26. + 5.) - .45) - .1 * rub, .2, 1.);
@@ -114,13 +119,19 @@ vec3 armWeave(float px) { vec2 q = vMet; if (uC.x > .5) q = vec2(q.x + q.y, q.x 
 float armH(vec3 p, float e, float px) { return uA.y * aS(px, uA.x) * armWeave(px).x; }
 void armLook(vec3 p, float e, float px, inout ArmK k) { vec3 w = armWeave(px); float s = aS(px, uA.x); if (uC.y > 0.) k.col = mix(k.col, uB, step(1. - uC.y, w.z) * (.35 + .65 * s)); k.col *= mix(.78, .5 + .55 * w.x, s) * (.9 + .2 * w.z) * (.84 + .3 * aF(p * 20.)); }`,
 ];
+/** All of them in one shader, picked by a number: the driver takes a quarter of a second over each shader it has not seen, and a vehicle has a dozen kinds of stuff. */
+const ALL = `${KINDS.map((k, i) => k.replace('float armH(', `float armH${i}(`).replace('void armLook(', `void armLook${i}(`)).join('')}
+uniform float uK;
+float armH(vec3 p, float e, float px) { return ${KINDS.map((_, i) => (i < KINDS.length - 1 ? `uK < ${i}.5 ? armH${i}(p, e, px) : ` : `armH${i}(p, e, px)`)).join('')}; }
+void armLook(vec3 p, float e, float px, inout ArmK k) { ${KINDS.map((_, i) => `${i ? 'else ' : ''}${i < KINDS.length - 1 ? `if (uK < ${i}.5) ` : ''}armLook${i}(p, e, px, k);`).join(' ')} }
+`;
 const once = new Map<string, THREE.Material>();
 let count = 0;
 /** The material for a kind of stuff; asked for twice, the same one. */
-export function stuffs(where: string, given: StuffSpec | undefined, d: string, seed: number, dirt?: { amount: number; to: number }, age?: number): Stuff {
+export function stuffs(where: string, given: StuffSpec | undefined, d: string, seed: number, dirt?: { amount: number; to: number }, age?: number, shade = 1): Stuff {
   const q = read(where, given, d); if (q.name === 'glass') { const g = glass(q.color ?? new THREE.Color('#ffffff'), q.frost); return { key: g.name, material: g, color: new THREE.Color(1, 1, 1), turned: false, glass: true, name: 'glass' }; }
-  const L = LOOKS[q.name], wear = clampN(q.wear ?? (age !== undefined ? age * (L.wear !== undefined && L.wear < 0.2 ? 0.6 : 1) : L.wear ?? 0.28), 0, 1), rough = clampN(L.rough * q.gloss, 0.03, 1), color = q.color ?? new THREE.Color(L.color), key = [q.name, rough.toFixed(3), wear.toFixed(2), dirt ? `${dirt.amount.toFixed(2)}-${dirt.to.toFixed(2)}` : ''].join('|'), had = once.get(key); if (had) return { key, material: had, color, turned: L.kind === 2, glass: false, name: q.name };
-  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: rough, metalness: L.metal ?? (L.kind === 2 ? 1 : 0), ...(L.coat ? { clearcoat: clampN(L.coat / Math.max(0.6, q.gloss), 0, 1), clearcoatRoughness: clampN((L.coatRough ?? 0.1) * q.gloss, 0.02, 1) } : {}), ...(L.sheen ? { sheen: L.sheen, sheenRoughness: 0.6, sheenColor: color.clone().lerp(new THREE.Color('#ffffff'), 0.4) } : {}), ...(L.spec !== undefined ? { specularIntensity: L.spec } : {}) });
+  const L = LOOKS[q.name], wear = clampN(q.wear ?? (age !== undefined ? age * (L.wear !== undefined && L.wear < 0.2 ? 0.6 : 1) : L.wear ?? 0.28), 0, 1), rough = clampN(L.rough * q.gloss, 0.03, 1), color = q.color ?? new THREE.Color(L.color), key = [q.name, rough.toFixed(3), wear.toFixed(2), dirt ? `${dirt.amount.toFixed(2)}-${dirt.to.toFixed(2)}` : '', shade < 1 ? shade.toFixed(2) : ''].join('|'), had = once.get(key); if (had) return { key, material: had, color, turned: L.kind === 2, glass: false, name: q.name };
+  const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: rough, metalness: L.metal ?? (L.kind === 2 ? 1 : 0), clearcoat: L.coat ? clampN(L.coat / Math.max(0.6, q.gloss), 0, 1) : 1e-4, clearcoatRoughness: clampN((L.coatRough ?? 0.1) * q.gloss, 0.02, 1), ...(L.sheen ? { sheen: L.sheen, sheenRoughness: 0.6, sheenColor: color.clone().lerp(new THREE.Color('#ffffff'), 0.4) } : {}), ...(L.spec !== undefined ? { specularIntensity: L.spec } : {}), ...(shade < 1 ? { envMapIntensity: shade } : {}) });
   const own = new THREE.Color(L.color), under = new THREE.Color(L.under ?? '#6b6257'), s = (seed % 97) * 0.37 + ++count * 0.013;
   const uA = new THREE.Vector4(L.freq ?? 900, L.relief ?? (L.kind === 1 ? 0.00009 : 0), wear, s), uB = new THREE.Vector3(under.r, under.g, under.b), warm = ['brass', 'copper', 'bronze', 'gold'].includes(q.name) ? 1 : 0.25;
   const uC = L.kind === 0 ? new THREE.Vector4(L.wave ?? 0, L.under ? 1 : 0, L.underMetal ?? 0, 0) : L.kind === 1 ? new THREE.Vector4(s % 3.1, (s * 1.7) % 2.3, (s * 2.3) % 1.9, L.pores ?? 0.5) : L.kind === 2 ? new THREE.Vector4(L.brush ?? 0.05, warm, 0, 0.5) : new THREE.Vector4(L.brush ?? 0, L.under && L.kind === 4 ? 0.16 : 0, 0, 0), uD = L.kind === 1 ? new THREE.Vector4(0, own.r, own.g, own.b) : new THREE.Vector4(dirt?.amount ?? 0, dirt?.to ?? 1, 0, 0), dirty = !!dirt && L.kind !== 1;
@@ -130,25 +141,25 @@ const clampN = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 /** The pattern put into the material's own shader, where three.js has worked out the colour, the gloss and the way the surface looks. */
 function living(m: THREE.MeshPhysicalMaterial, kind: number, u: Record<string, THREE.Vector4 | THREE.Vector3>, dirty: boolean): void {
   m.onBeforeCompile = s => {
-    for (const [k, x] of Object.entries(u)) s.uniforms[k] = { value: x };
+    for (const [k, x] of Object.entries(u)) s.uniforms[k] = { value: x }; s.uniforms.uK = { value: kind };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 skin; varying vec4 vSkin; varying vec2 vMet; varying vec3 vObj;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = skin; vMet = uv; vObj = position;');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}${KINDS[kind]}`)
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${NOISE}${ALL}`)
       .replace('#include <color_fragment>', `#include <color_fragment>
   vec3 armP = vSkin.xyz + uA.w; float armPx = max(length(dFdx(vSkin.xyz)), length(dFdy(vSkin.xyz))), armE = vSkin.w; ArmK armK = ArmK(diffuseColor.rgb, roughness, metalness, 1.); armLook(armP, armE, armPx, armK);
-${dirty ? '  { float up = 1. - smoothstep(0., uD.y, vObj.y), n = aF(vObj * 7.) * .6 + aF(vObj * 41.) * .4, d = clamp(uD.x * (up * 1.5 - .35 + (n - .5) * 1.3) + uD.x * .25 * max(0., -armE), 0., 1.); armK.col = mix(armK.col, vec3(.23, .19, .145) * (.7 + .6 * n), d * .85); armK.rough = mix(armK.rough, .95, d); armK.coat *= 1. - d; armK.metal *= 1. - d; }' : ''}  diffuseColor.rgb = armK.col;`)
+${'  if (uD.x > 0. && (uK < .5 || uK > 1.5)) { float up = 1. - smoothstep(0., uD.y, vObj.y), n = aF(vObj * 7.) * .6 + aF(vObj * 41.) * .4, d = clamp(uD.x * (up * 1.5 - .35 + (n - .5) * 1.3) + uD.x * .25 * max(0., -armE), 0., 1.); armK.col = mix(armK.col, vec3(.23, .19, .145) * (.7 + .6 * n), d * .85); armK.rough = mix(armK.rough, .95, d); armK.coat *= 1. - d; armK.metal *= 1. - d; }'}  diffuseColor.rgb = armK.col;`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = armK.rough;').replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = armK.metal;')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
   { vec3 dx = dFdx(vSkin.xyz), dy = dFdy(vSkin.xyz); float h = armH(armP, armE, armPx), hx = armH(armP + dx, armE, armPx) - h, hy = armH(armP + dy, armE, armPx) - h; vec3 X = dFdx(-vViewPosition), Y = dFdy(-vViewPosition), R1 = cross(Y, normal), R2 = cross(normal, X); float det = dot(X, R1) * faceDirection; if (abs(det) > 1e-20) normal = normalize(abs(det) * normal - sign(det) * (hx * R1 + hy * R2)); }`)
       .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>\n#ifdef USE_CLEARCOAT\n material.clearcoat *= armK.coat;\n#endif');
   };
-  m.customProgramCacheKey = () => `armature-stuff-${kind}${dirty ? 'd' : ''}`;
+  m.customProgramCacheKey = () => 'armature-stuff'; void dirty;
 }
 
 /** Glass as an eye sees it without tracing light: clear where one looks straight through, darker and brighter at the edges, with the room
  * mirrored in it at full strength (three.js fades a clear thing's reflections with it). `solid`: a lump that shows the room bent through it. */
-export function glass(tint: THREE.Color, frost = 0, solid = 0, coat?: THREE.Color): THREE.MeshPhysicalMaterial {
-  const key = `glass|${tint.getHexString()}|${frost.toFixed(2)}|${solid.toFixed(2)}|${coat?.getHexString() ?? ''}`, had = once.get(key) as THREE.MeshPhysicalMaterial | undefined; if (had) return had;
-  const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03 + 0.55 * frost, metalness: 0, transparent: true, opacity: 0.35, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.1, ...(coat ? { specularColor: coat, specularIntensity: 1, ior: 1.72 } : {}) }), uG = new THREE.Vector4(frost, solid, coat ? 1 : 0, 0);
+export function glass(tint: THREE.Color, frost = 0, solid = 0, coat?: THREE.Color, /** The glass of a window: 0 to 1, how much of what is behind it is taken away. */ pane = 0): THREE.MeshPhysicalMaterial {
+  const key = `glass|${tint.getHexString()}|${frost.toFixed(2)}|${solid.toFixed(2)}|${coat?.getHexString() ?? ''}|${pane.toFixed(2)}`, had = once.get(key) as THREE.MeshPhysicalMaterial | undefined; if (had) return had;
+  const m = new THREE.MeshPhysicalMaterial({ color: tint, roughness: 0.03 + 0.55 * frost, metalness: 0, transparent: true, opacity: 0.35, premultipliedAlpha: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: pane ? 0.62 : 1.1, ...(coat ? { specularColor: coat, specularIntensity: 1, ior: 1.72 } : {}) }), uG = new THREE.Vector4(frost, solid, coat ? 1 : 0, pane);
   m.onBeforeCompile = s => {
     s.uniforms.uG = { value: uG }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec4 uG;').replace('#include <opaque_fragment>', `
   float armC = saturate(abs(dot(normalize(geometryNormal), geometryViewDir))), armF = .04 + .96 * pow(1. - armC, 5.); vec3 armT = diffuse; float armDeep = 1. - dot(armT, vec3(.3, .5, .2));
@@ -160,6 +171,7 @@ export function glass(tint: THREE.Color, frost = 0, solid = 0, coat?: THREE.Colo
 #endif
   float armTint = max(uG.y, smoothstep(.02, .3, armDeep) * (1. - uG.z)); vec3 armGlow = armT * (armThrough * (.35 + .65 * uG.y) + totalDiffuse / max(armT, vec3(.02)) * .22 * (1. - uG.y)) * armTint;
   armA = mix(armA, mix(armA, 1., .94), uG.y); vec3 armRgb = armSpec + armGlow * (armA - armF * .5) * mix(1., .92, uG.y);
+  if (uG.w > 0.) { armA = 1. - (1. - armF) * (1. - uG.w); armRgb = armSpec + armT * .012; }
   float armFr = uG.x; armRgb = mix(armRgb, armSpec + totalDiffuse * 1.05 + armGlow * .35, armFr); armA = mix(armA, mix(.72, .97, armFr), armFr);
   gl_FragColor = vec4(armRgb + totalEmissiveRadiance, saturate(armA));`).replace('#include <premultiplied_alpha_fragment>', '');
   };

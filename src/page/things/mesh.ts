@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export type V2 = [number, number];
 export type V3 = [number, number, number];
 /** A piece of surface. S: where a point is in the frame the material's grain runs in (along x), when that is not simply where it is. */
-export interface Piece { P: number[]; N: number[]; U: number[]; I: number[]; S?: number[] }
+export interface Piece { P: number[]; N: number[]; U: number[]; I: number[]; S?: number[]; /** How sharply it bends at each point, where that is known better than from its triangles. */ E?: number[] }
 
 export const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -22,7 +22,7 @@ export function join(...list: Piece[]): Piece { const out = none(); if (list.som
 export function moved(p: Piece, m: THREE.Matrix4): Piece {
   const e = m.elements, s = Math.hypot(e[0], e[1], e[2]) || 1, P = new Array<number>(p.P.length), N = new Array<number>(p.N.length);
   for (let i = 0; i < p.P.length; i += 3) { const x = p.P[i], y = p.P[i + 1], z = p.P[i + 2], a = p.N[i], b = p.N[i + 1], c = p.N[i + 2]; for (let k = 0; k < 3; k++) { P[i + k] = e[k] * x + e[4 + k] * y + e[8 + k] * z + e[12 + k]; N[i + k] = (e[k] * a + e[4 + k] * b + e[8 + k] * c) / s; } }
-  return { P, N, U: p.U, I: m.determinant() < 0 ? p.I.map((_, i) => p.I[i % 3 === 1 ? i + 1 : i % 3 === 2 ? i - 1 : i]) : p.I, S: p.S ?? p.P };
+  return { P, N, U: p.U, I: m.determinant() < 0 ? p.I.map((_, i) => p.I[i % 3 === 1 ? i + 1 : i % 3 === 2 ? i - 1 : i]) : p.I, S: p.S ?? p.P, ...(p.E ? { E: p.E } : {}) };
 }
 export const at = (x: number, y: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y, z);
 /** Turned about x, y and z in degrees, then moved. */

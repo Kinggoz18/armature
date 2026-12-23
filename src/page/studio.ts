@@ -22,7 +22,7 @@ function room(light: Studio['light'], from: number, wall: THREE.Color): THREE.Da
   for (let j = 0; j < H; j++) { const t = ((j + 0.5) / H - 0.5) * 180; for (let i = 0; i < W; i++) {
     const f = 90 - ((i + 0.5) / W - 0.5) * 360;   // from +Z round towards +X, as three.js lays such a picture
     // The wall, darker behind the camera, where a room is; the ground falls off under the thing.
-    const back = ease(135, 62, Math.abs(f - 360 * Math.round(f / 360))) * ease(75, 30, Math.abs(t - 8)), w = (low ? 0.4 : 1) * (1 - 0.82 * back) * (t < 0 ? 1 - 0.5 * ease(-35, -88, t) : 1 - (hard ? 0.72 : 0.62) * ease(8, 58, t)) * (1 - 0.14 * ease(6, 1, Math.abs(t)));
+    const back = ease(135, 62, Math.abs(f - 360 * Math.round(f / 360))) * ease(75, 30, Math.abs(t - 8)), w = (low ? 0.4 : 1) * (1 - 0.82 * back) * (t < 0 ? (1 - 0.5 * ease(-2, -26, t)) * (1 - 0.4 * ease(-35, -88, t)) : 1 - (hard ? 0.72 : 0.62) * ease(8, 58, t)) * (1 - 0.14 * ease(6, 1, Math.abs(t)));
     const flag = Math.max(box(f, t, side * 92, 22, 13, 78, 4), box(f, t, -side * 56, 24, 9, 84, 4), 0.8 * box(f, t, 180, 60, 90, 9, 4)), key = box(f, t, from, 42, hard ? 16 : 36, hard ? 15 : 30, 2.5) * (0.6 + 0.4 * clamp((t - 27) / 30, 0, 1)), strip = box(f, t, -side * 82, 26, 7, 68, 1.6), top = ease(68, 73, t) * (hard ? 0.25 : low ? 0.5 : 1), rims = Math.max(box(f, t, side * 152, 28, 18, 56, 3), box(f, t, -side * 143, 28, 14, 60, 3));
     const l = Math.max(key * K, strip * (hard ? 4 : 8), top * 4, rims * (low ? 7 : 3.6)), k = w * (1 - 0.95 * flag) * (1 - Math.min(1, l / 3)), q = 4 * (j * W + i); data[q] = half(wall.r * k + l * 1.0); data[q + 1] = half(wall.g * k + l * 0.985); data[q + 2] = half(wall.b * k + l * 0.955); data[q + 3] = one;
   } }
@@ -50,6 +50,8 @@ export function fitStudio(arm: Arm, s: Studio): void {
   arm.scene.environmentIntensity = 1; arm.scene.environmentRotation.set(0, head, 0);
   const put = (l: THREE.DirectionalLight, az: number, el: number) => { const a = head + rad(az), e = rad(el); l.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(r * 3 + 0.2).add(c); l.target.position.copy(c); l.updateMatrixWorld(true); l.target.updateMatrixWorld(true); };
   put(s.key, s.from, 44); put(s.rim, s.from < 0 ? 148 : -148, 34); castShadows(arm, s.key, box); s.key.shadow.radius = s.light === 'hard' ? 2 : 6;
+  // A blur six texels wide looks six texels to the side, and draws stripes on whatever slants away unless it is lifted off by as much.
+  s.key.shadow.normalBias = Math.min(0.12, s.key.shadow.normalBias * (1 + 0.6 * s.key.shadow.radius));
   if (s.shadow > 0) ground(arm, s, box, head);
 }
 const SHEAR = { vertex: 'uniform vec2 lean; varying float low; void main(){ vec4 p = vec4(position, 1.0);\n#ifdef USE_INSTANCING\n p = instanceMatrix * p;\n#endif\n p = modelMatrix * p; low = p.y; p.xz -= max(p.y, 0.0) * lean; gl_Position = projectionMatrix * viewMatrix * p; }', fragment: 'uniform float level; varying float low; void main(){ if (low < -0.002) discard; gl_FragColor = vec4(level); }' };
