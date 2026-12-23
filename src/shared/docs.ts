@@ -1,6 +1,6 @@
 // The SDK reference served by arm_docs. Kept short and in one place; each topic stands alone.
 import { DESCRIPTION_GUIDE } from './description.ts';
-import { FRAME, MOVES_TOO, PAGES, SHAPES } from './describe.ts';
+import { FRAME, LIGHT, MOVES_TOO, PAGES } from './describe.ts';
 
 const DESCRIPTION_DOC = `arm_run({ session, description }) takes a scene description instead of code: JSON that the harness compiles to\nan SDK program, so the solver, the sense and every gate apply as for code. For models that do not write code.\n${DESCRIPTION_GUIDE}\n  claim count counts whole objects whose id starts with the prefix; parts inside a group count as the one group.\n  Limits: seven shapes, no custom materials or shaders, one keyed channel per motion, no click handlers.`;
 
@@ -986,7 +986,7 @@ ${jacket}
 ${a.slice(at("  put('man-trousers'"), at('  // 3. ARMS AND HANDS'))}${head}Half a figure: arm.allow.floating(man, 'cut by the picture'); leave the shoes out, give the joints below the edge where they would be. ${a.slice(at('MAKING IT SOMEBODY ELSE'), at('A JACKET over a shirt')).replace(/  Frame the person, not the ground[^\n]*\n/, '')}`;
 })();
 // The describing calls: what they are for and which page is for what, then each page by itself, as the driver's own builds read them.
-DOCS.describe = `${FRAME.replace('CALLS', [...Object.values(PAGES).flatMap(p => p.calls), 'look', 'photo', 'part', 'geo', 'mat', 'solve'].join(', '))}\n\nTHE PAGES, one topic each; read those of what is in your scene:\n${Object.entries(PAGES).map(([n, p]) => `- describe-${n}: ${p.about} (${p.calls.join(', ')})`).join('\n')}\n- describe-moves: how what is described moves\n\n${SHAPES}`;
+DOCS.describe = `${FRAME.replace('CALLS', [...Object.values(PAGES).flatMap(p => p.calls), 'look', 'smoke', 'photo', 'solve'].join(', '))}\n\nTHE PAGES, one topic each; read those of what is in your scene:\n${Object.entries(PAGES).map(([n, p]) => `- describe-${n}: ${p.about} (${p.calls.join(', ')})`).join('\n')}\n- describe-moves: how what is described moves\n\n${LIGHT}`;
 for (const [n, p] of Object.entries(PAGES)) DOCS[`describe-${n}`] = p.text;
 DOCS['describe-moves'] = MOVES_TOO;
 export const DOC_TOPICS = Object.keys(DOCS);

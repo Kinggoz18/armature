@@ -131,6 +131,8 @@ export class Session {
   assist: boolean | 'keep' = false;
   /** Width over height of the picture that will be shown, when somebody asked for one of a certain shape. */
   shape: number | null = null;
+  /** The program describes its scene and is given no exceptions to write (described.ts); kept with each revision, so that a later change and an export run it the same way. */
+  described = false;
   /** The sections that are the thing asked for, as the study of a guided build names them. */
   subject: string[] = [];
   private tones = new Map<string, { tone: Tone | null; plain: string | null }>();
@@ -206,7 +208,7 @@ export class Session {
     const refs = this.references(), read = this.readReference(); if (!read) return null;
     const { file, width: rw, height: rh } = read;
     const w = 192, h = Math.max(96, Math.min(512, Math.round((w * rh) / rw)));
-    const r = await page.call('referenceFrame', file.toString('base64'), w, h, 512);
+    const r = await page.call('referenceFrame', file.toString('base64'), w, h, 512, 16);
     const image = (b: string) => ({ width: w, height: h, channels: 4, data: new Uint8Array(Buffer.from(b, 'base64')) });
     const comparison = compare(image(r.reference), image(r.render));
     // Both pictures at one size (512 wide), so a model compares like with like and the reference costs what the render does.
@@ -260,6 +262,7 @@ export class Session {
     const from = this.standing(), before = from && this.assist !== true && existsSync(path.join(this.revisionDir(from), 'run.json')) ? this.record(from) as unknown as { taken?: Taken; options?: LoadOptions } : null;
     if (opts.assist === undefined && (this.assist || before?.options?.assist)) opts = { ...opts, assist: await this.assistFor(code, this.assist === true ? undefined : before?.taken ?? before?.options?.assist?.keep ?? {}) };
     if (opts.shape === undefined && (this.shape || before?.options?.shape)) opts = { ...opts, shape: this.shape ?? before?.options?.shape };
+    if (opts.described === undefined && (this.described || before?.options?.described)) opts = { ...opts, described: true };
     if (opts.reference === undefined) opts = { ...opts, reference: this.referenceSize() ?? null };   // kept with the revision, also when there was none
     // The revision this one was made from: the one the session stood at (an earlier one, after going back), else the newest.
     const parent = this.standing() ?? null;
