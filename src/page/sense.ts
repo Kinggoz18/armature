@@ -2,7 +2,7 @@
 // the patched closest-point search; visibility uses the object-ID pass.
 import * as THREE from 'three';
 import { provenance } from './geo/check.ts';
-import { HORIZON, LAID, LIVES, STREWN, WATER, SCATTER, SOFT, wholeOf } from './marks.ts';
+import { GROWN, HORIZON, LAID, LIVES, STREWN, WATER, SCATTER, SOFT, wholeOf } from './marks.ts';
 import { MeshBVH, ExtendedTriangle, StaticGeometryGenerator } from 'three-mesh-bvh';
 import type { Passes } from './passes.ts';
 import type { Arm, OrbitRange } from './arm.ts';
@@ -389,7 +389,8 @@ export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): {
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
-    if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue; if ((STREWN.has(a.mesh) && !isWater(a.mesh) && !isLand(b.mesh)) || (STREWN.has(b.mesh) && !isWater(b.mesh) && !isLand(a.mesh))) continue;
+    if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue; if (a.mesh !== b.mesh && GROWN.has(a.mesh) && GROWN.has(b.mesh)) continue;   // two plants side by side reach into each other
+    if ((STREWN.has(a.mesh) && !isWater(a.mesh) && !isLand(b.mesh)) || (STREWN.has(b.mesh) && !isWater(b.mesh) && !isLand(a.mesh))) continue;
     // Hair gives way to what it touches, and every hair of one coat was tried against every hair of another for a minute and more: the skin under it is measured.
     if (SOFT.has(a.mesh) || SOFT.has(b.mesh)) continue; const w0 = whole(a); if (w0 && w0 === whole(b)) continue;
     // Copies in a crowd (grass, leaves, gravel as one InstancedMesh) are not judged against each other.

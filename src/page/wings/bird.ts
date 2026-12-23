@@ -1,9 +1,11 @@
 // Anything with feathers, from a description: how long it is, how body, neck and head are built, what bill, legs, tail and wings it has,
 // what it is doing, and what colour each place of it is. The description is the model's own work, as the proportions of a drawing are; the
 // kit knows how a wing folds, which way feathers run and how a foot closes on a branch. It knows no kind of bird.
+import { BirdRig, birdMover, FLAT, inAir, OF, type BirdMove, type Built } from './flight.ts';
+import type { Mover, MoveSpec } from './going.ts';
 import * as THREE from 'three';
 import { asPoint, mended } from '../mend.ts';
-import { clamp, deg, inShares, lerp, light, none, reader, smooth, v3, type RGB, type V3, mixed } from './words.ts';
+import { clamp, deg, inShares, lerp, light, members, none, reader, smooth, v3, type RGB, type V3, mixed } from './words.ts';
 import { stanceOf, postureOf, POSES, POSE_LIKE, HOLDS, ALOFT, type Hold, type Pose, type Shape, type Stance, type Stand } from './stance.ts';
 import { billOf, join, BILLS, BILL_LIKE, type Bill } from './bill.ts';
 import { eyesOf, skullOf, skullFlesh } from './face.ts';
@@ -19,6 +21,7 @@ import { combOf, CRESTS, CREST_LIKE, layBristles, layCrest, wattleOf, type Crest
 
 type Loose<T> = { [K in keyof T]?: T[K] };
 export interface BirdSpec {
+  /** How it moves: 'fly', or { kind, along: [[x, y, z], ...], speed, circle, seconds }. */ move?: string | MoveSpec;
   /** What a reference book says of it: the length from the tip of the bill to that of the tail, the span of the wings, its weight ... in metres and kilograms. */ real?: Record<string, unknown>;
   length?: number; height?: number; at?: V3; on?: unknown; facing?: number; pose?: Pose | (string & {}); bank?: number; upright?: number;
   body?: Loose<{ deep: number; wide: number; full: number; plump: number }>; neck?: Loose<{ length: number; thick: number; hold: Hold; hackles: number }>;
@@ -29,9 +32,13 @@ export interface BirdSpec {
   wings?: Loose<{ hold: string; length: number; breadth: number; tip: string; beat: number }>;
   color?: string; colour?: string; paint?: Partial<Record<Place, string>>; pattern?: unknown; gloss?: unknown; fluff?: number; bare?: unknown;
 }
+const MEMBERS = ['move', 'real', 'length', 'height', 'at', 'on', 'facing', 'pose', 'bank', 'upright', 'body', 'neck', 'head', 'bill', 'eyes', 'crest', 'comb', 'wattle', 'legs', 'tail', 'wings', 'color', 'colour', 'paint', 'pattern', 'gloss', 'fluff', 'bare'] as const;
+const MEMBER_LIKE: Record<string, string> = { position: 'at', pos: 'at', place: 'at', direction: 'facing', heading: 'facing', size: 'length', posture: 'pose', action: 'pose', motion: 'move', animation: 'move', animate: 'move', colors: 'paint', colours: 'paint', markings: 'pattern', marks: 'pattern', eye: 'eyes', species: '', name: '', type: '', kind: '', beak: 'bill', leg: 'legs', feet: 'legs.feet', foot: 'legs.feet', talons: 'legs.claws', claws: 'legs.claws', wing: 'wings', wingspan: 'real.span', span: 'real.span', weight: 'real.weight', mass: 'real.weight', hackles: 'neck.hackles', brow: 'head.brow', look: 'head.look', turn: 'head.turn', tilt: 'head.tilt', beat: 'wings.beat', feathercolor: 'color', bodycolor: 'color', plumage: 'paint', lean: 'upright', iridescence: 'gloss', sheen: 'gloss' };
+/** The description by the names its members have here. */
+export const birdSaid = (what: string, g: BirdSpec): BirdSpec => members(what, g, MEMBERS, MEMBER_LIKE);
 export type Look = 'feathers' | 'gloss' | 'skin' | 'horn' | 'flesh' | 'eye';
 export interface Piece { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }
-export interface Made { pieces: Piece[]; places: Record<string, V3>; aloft: boolean; swims: boolean }
+export interface Made { /** What moves it, for one that was told to. */ mover: Mover | null; pieces: Piece[]; places: Record<string, V3>; aloft: boolean; swims: boolean }
 /** What the ground, a perch or a rock is to a bird that is one long: made by whoever knows the scene. */
 export interface Ground { stand: Stand; under: Under; along: THREE.Vector3 | null; top(x: number, z: number): number | null }
 
@@ -91,16 +98,18 @@ export function aimHead(z: Sized, facing: number, at: THREE.Vector3): void {
   if (!p) { const a = wrap(-facing); h.turn = clamp(a - Math.sign(a) * Math.min(Math.abs(a), 22) * (1 - h.flat), -130, 130); return; }
   const d = new THREE.Vector3(p[0], p[1], p[2]).sub(at).sub(new THREE.Vector3(0, z.stance(null).middle.y * z.scale, 0)); h.turn = clamp(wrap(THREE.MathUtils.radToDeg(Math.atan2(d.x, d.z)) - facing), -130, 130); if (z.read.pose !== 'pecking') h.nod = clamp(THREE.MathUtils.radToDeg(Math.atan2(d.y, Math.hypot(d.x, d.z))), -80, 60);
 }
-export function buildBird(name: string, z: Sized, held: ((toPlace: THREE.Matrix4) => Ground) | null, seed: number): Made {
+export function buildBird(name: string, z: Sized, held: ((toPlace: THREE.Matrix4) => Ground) | null, seed: number, going: { kind: BirdMove; spec: MoveSpec; at: THREE.Vector3; facing: number } | null = null): Made {
   // Its own measure is the body; it is sized and set over its feet at the end, and what it stands on is brought to it by the same way back.
   const b = z.read, sh = b.shape, plain0 = z.stance(null), over = plain0.legs.length ? plain0.legs.reduce((a, l) => a + l.foot.z, 0) / plain0.legs.length : plain0.trunk(0.5).z, all = new THREE.Matrix4().makeScale(z.scale, z.scale, z.scale).multiply(new THREE.Matrix4().makeRotationZ(deg(-b.bank))).multiply(new THREE.Matrix4().makeTranslation(0, 0, z.on === 'air' ? 0 : -over)), ground = held?.(all) ?? null, s = z.stance(ground), plan = b.plan, S = sh.head.size, D = sh.body.deep, W = sh.body.wide, f = new Flesh(), k = skullOf({ ...sh.head, ...b.skull }, b.bill, b.eyes), nk = s.neck, big = clamp((0.17 / z.scale) ** 0.25, 0.62, 1.12), long = 0.15 * big * (0.62 + 0.38 * smooth(0, 0.3, b.fluff)), coat = 0.012 + 0.016 * b.fluff;
+  // One that is to beat its wings is built with them flat, and its bones raise and fold them.
+  const flies = !!going && inAir(going.kind) && b.wing.tip !== 'flipper';
   // The flesh: trunk, neck, head and thighs, run into one another.
   f.trunk(s.trunk(0), s.A, s.U, 1, s.top, s.bottom, s.half, 0.02); const Q = 14, ids = Array.from({ length: Q + 1 }, (_, i) => Math.round((i / Q) * (nk.length - 1))); f.limb(ids.map(i => nk[i]), ids.map(i => s.thick(i / (nk.length - 1))), lerp(0.36, 0.16, smooth(0.1, 0.6, sh.neck.length)) * Math.min(D, W)); skullFlesh(f, s.head, k, b.bill);
   f.limb([s.trunk(0.12, 0.05 * D), s.tailRoot.clone().addScaledVector(s.tailWay, 0.02), s.tailRoot.clone().addScaledVector(s.tailWay, Math.min(0.2, 0.3 * b.tail.length))], [[0.2 * W, 0.17 * D], [0.13 * W, 0.09 * D], [0.075 * W, 0.022]], 0.08 * D, s.tailUp);
   const clothed = b.feet.clothed, legs = s.legs.map(l => { const e = clothed <= 0.44 ? l.knee.clone().lerp(l.ankle, clamp(clothed / 0.44)) : l.ankle.clone().lerp(l.foot, (clothed - 0.44) / 0.56), r0 = Math.max((b.feet.kind === 'talons' ? 0.2 : 0.14 + 0.06 * smooth(0.3, 0.9, clothed)) * W, 0.07), r1 = Math.max(sh.legs.thick * (clothed > 0.5 ? 1.05 : 0.72), 0.014), path = clothed <= 0.44 ? [l.hip, l.hip.clone().lerp(l.knee, 0.7), l.knee.clone().lerp(e, 0.5), e] : [l.hip, l.knee, l.ankle, e]; return { path, r0, r1, on: l.mode !== 'fist' || b.pose === 'one-leg' }; });
   for (const l of legs) if (l.on) f.limb(l.path, l.path.map((_, i) => lerp(l.r0, l.r1, (i / (l.path.length - 1)) ** 1.15)), 0.13 * D);
   // An open wing grows out of a shoulder: the upper arm is flesh of the body, and its feathers run out onto it.
-  if (b.wing.tip !== 'flipper' && b.wing.hold !== 'folded') { const k0 = strokeOf(b.pose, b.beat, b.wing.hold), e = deg(clamp(k0.arm, -30, 60)), arm = Math.min(0.17 * b.wing.length, 0.42); for (const q of [1, -1]) { const way = s.X.clone().multiplyScalar(q * Math.cos(e)).addScaledVector(s.U, Math.sin(e)).addScaledVector(s.A, 0.02), r0 = s.trunk(0.78, 0.16 * D, q * 0.33 * W); f.limb([s.trunk(0.7, 0.08 * D, q * 0.2 * W), r0, r0.clone().addScaledVector(way, arm * 0.5), r0.clone().addScaledVector(way, arm)], [[0.2 * D, 0.24 * D], [0.17 * D, 0.2 * D], [0.075 * D, 0.13 * D], [0.03 * D, 0.06 * D]], 0.16 * D, s.U); } }
+  if (b.wing.tip !== 'flipper' && b.wing.hold !== 'folded') { const k0 = flies ? FLAT : strokeOf(b.pose, b.beat, b.wing.hold), e = deg(clamp(k0.arm, -30, 60)), arm = Math.min(0.17 * b.wing.length, 0.42); for (const q of [1, -1]) { const way = s.X.clone().multiplyScalar(q * Math.cos(e)).addScaledVector(s.U, Math.sin(e)).addScaledVector(s.A, 0.02), r0 = s.trunk(0.78, 0.16 * D, q * 0.33 * W); f.limb([s.trunk(0.7, 0.08 * D, q * 0.2 * W), r0, r0.clone().addScaledVector(way, arm * 0.5), r0.clone().addScaledVector(way, arm)], [[0.2 * D, 0.24 * D], [0.17 * D, 0.2 * D], [0.075 * D, 0.13 * D], [0.03 * D, 0.06 * D]], 0.16 * D, s.U); } }
   // Sitting, its weight spreads the belly on what is under it.
   if (b.pose === 'sitting' && z.on !== 'air') f.shear(new THREE.Vector3(0, coat * 0.6, 0), new THREE.Vector3(0, -1, 0), 2, 0.07 * D);
   const neckLine = lineOf(nk.slice(), s.U, q => s.thick(q), 40), placed = placesOn(s, k, neckLine, plan.paint.has('collar')), belongs = (p: THREE.Vector3): Weights => { const w = placed(p); for (const l of legs) if (l.on) for (let i = 1; i < l.path.length; i++) { const a = l.path[i - 1], u = E0.copy(l.path[i]).sub(a), h = clamp(E1.copy(p).sub(a).dot(u) / Math.max(1e-9, u.lengthSq())), q = (i - 1 + h) / (l.path.length - 1), far = E1.addScaledVector(u, -h).length() / lerp(l.r0, l.r1, q ** 1.15); if (far < 1.7 && q > 0.12) w.thighs = Math.max(w.thighs ?? 0, smooth(1.7, 1.3, far) * smooth(0.12, 0.4, q)); } return w; }, plain = new Plumage(), shiny = new Plumage(), atlas = new Atlas(), dress = dressOf(atlas, plain, shiny, plan, b.gloss ? b.gloss.on : null, seed);
@@ -110,11 +119,11 @@ export function buildBird(name: string, z: Sized, held: ((toPlace: THREE.Matrix4
 
   const eyes = eyesOf(f, s, k, { color: b.eyes.color, ...(b.eyes.ring ? { ring: b.eyes.ring } : {}), shut: b.pose === 'sleeping' ? 1 : 0, skin: hex(colourAt(plan, belongs(s.middle.clone().add(new THREE.Vector3(k.wx, k.eye.y, k.eye.z).applyQuaternion(s.face)))).c), pupil: 0.5 }, (0.012 + 0.032 * b.fluff) * S), bill = billOf(b.bill, k.root, seed);
   // Wings, then the coat, which leaves out what the wings hide.
-  let covers: ((t: number, a: number) => boolean) | null = null, tips: THREE.Vector3[] = []; const boards: THREE.BufferGeometry[] = [];
-  if (b.wing.tip === 'flipper') { const w = flippers(s, b.wing, dress, coat); tips = w.tips; boards.push(w.board); } else if (b.wing.hold === 'folded') { const w = foldWings(s, b.wing, dress, coat, p => { const at = belongs(p); delete at.collar; delete at.throat; return { base: colourAt(plan, at).c, places: topOf(at) }; }); covers = w.covers; tips = w.tips; boards.push(w.sheet); } else { const w = openWings(s, b.wing, dress, strokeOf(b.pose, b.beat, b.wing.hold), coat); tips = w.tips; boards.push(w.board); }
-  const d = new THREE.Vector3();
+  let covers: ((t: number, a: number) => boolean) | null = null, tips: THREE.Vector3[] = []; const boards: THREE.BufferGeometry[] = [], of = (m: number) => { plain.mark = shiny.mark = m; }; of(OF.wing);
+  if (b.wing.tip === 'flipper') { const w = flippers(s, b.wing, dress, coat); tips = w.tips; boards.push(w.board); } else if (b.wing.hold === 'folded') { const w = foldWings(s, b.wing, dress, coat, p => { const at = belongs(p); delete at.collar; delete at.throat; return { base: colourAt(plan, at).c, places: topOf(at) }; }); covers = w.covers; tips = w.tips; boards.push(w.sheet); } else { const w = openWings(s, b.wing, dress, flies ? FLAT : strokeOf(b.pose, b.beat, b.wing.hold), coat); tips = w.tips; boards.push(w.board); }
+  const d = new THREE.Vector3(); of(OF.coat);
   clothe({ s, f, k, belongs, dress, skin, long, fluff: b.fluff, close: 1.15, neckLine, hackles: b.hackles, eyes: eyes.at.map((at, i) => ({ at, look: eyes.look[i], r: eyes.r * (0.93 - 0.14 * sh.head.flat) })), legs: legs.filter(l => l.on).map(l => ({ path: l.path, r: [l.r0, l.r1] })), skip: (p, w) => { if (b.bare.length && b.bare.some(q => (w[q] ?? 0) > 0.5)) return true; if (!covers) return false; d.copy(p).sub(s.C); const t = d.dot(s.A) + 0.5; if (t < 0 || t > 1) return false; const v = d.dot(s.U) - (s.top(t) - s.bottom(t)) / 2; return covers(t, Math.atan2(p.x, v)); } });
-  const tailEnd = layTail(s, b.tail, dress); if (b.crest) layCrest(s, f, k, b.crest, dress); if (b.bristles > 0.05) layBristles(s, f, k, b.bristles, b.bill.length, dress);
+  of(OF.tail); const tailEnd = layTail(s, b.tail, dress); of(OF.head); if (b.crest) layCrest(s, f, k, b.crest, dress); if (b.bristles > 0.05) layBristles(s, f, k, b.bristles, b.bill.length, dress);
   const foot = layFeet(s.legs, { ...b.feet, thick: sh.legs.thick }, ground?.under ?? null, seed);
 
   // One picture for every feather; what shines has a material of its own.
@@ -125,7 +134,9 @@ export function buildBird(name: string, z: Sized, held: ((toPlace: THREE.Matrix4
   add('bill', join([bill.upper, bill.lower].map(g => g.applyMatrix4(s.head))), horn); add('mouth', bill.dark.applyMatrix4(s.head), soft); add('eyes', eyes.ball, new THREE.MeshPhysicalMaterial({ map: eyes.map, emissiveMap: eyes.glint, emissive: 0xffffff, emissiveIntensity: 0.8, roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.14 })); add('lids', eyes.rims, soft); add('legs', foot.skin, soft); add('claws', foot.claws, horn);
   if (b.comb) add('comb', combOf(s, f, k, b.comb, seed), soft); if (b.wattle) add('wattle', join(wattleOf(s, k, b.wattle, seed)), soft);
   const places: Record<string, THREE.Vector3> = { head: s.middle, crown: s.middle.clone().addScaledVector(above, k.hy + coat), 'bill-tip': bill.tip.applyMatrix4(s.head), mouth: bill.mouth.applyMatrix4(s.head), neck: nk[nk.length >> 1], back: s.trunk(0.6, s.top(0.6) + coat), breast: s.trunk(0.86, -s.bottom(0.86) * 0.7), belly: s.trunk(0.45, -s.bottom(0.45)), rump: s.trunk(0.1, s.top(0.1)), 'tail-tip': tailEnd }; if (tips[0]) places['wing-tip-left'] = tips[0]; if (tips[1]) places['wing-tip-right'] = tips[1]; for (const l of s.legs) places[`foot-${l.side > 0 ? 'left' : 'right'}`] = l.foot;
-  for (const p of pieces) { p.geometry.applyMatrix4(all); p.geometry.computeBoundingBox(); p.geometry.computeBoundingSphere(); } return { pieces, aloft: z.on === 'air', swims: z.on === 'water', places: Object.fromEntries(Object.entries(places).map(([n, p]) => [n, v3(p.clone().applyMatrix4(all))])) };
+  // One that moves is tied to its bones as it was built, before it is brought to its size.
+  let mover: Mover | null = null; if (going) { const built: Built = { s, wing: b.wing, tailSpread: b.tail.spread, tailLength: b.tail.length, weight: b.facts.weight, scale: z.scale, on: all, neckLine: neckLine.map(l => ({ p: l.p, r: l.r })), skull: { size: S, wx: k.wx, hy: k.hy, lz: k.lz }, legs: legs.filter(l => l.on).map(l => ({ path: l.path, r0: l.r0, r1: l.r1 })), reach: Math.max(0.9, 0.46 + 0.46 * sh.neck.length), flat: sh.head.flat, webbed: b.feet.kind === 'webbed', toes: b.feet.toes * (b.feet.kind === 'webbed' ? 0.9 : 1), seed }, rig = new BirdRig(built, flies, going.kind === 'peck'); for (const p of pieces) rig.tie(p.geometry, p.name, p.name === 'feathers' ? plain.marks : p.name === 'sheen' ? shiny.marks : null); mover = birdMover(going.kind, going.spec, built, going.at, going.facing, rig); }
+  for (const p of pieces) { p.geometry.applyMatrix4(all); p.geometry.computeBoundingBox(); p.geometry.computeBoundingSphere(); } return { pieces, mover, aloft: z.on === 'air', swims: z.on === 'water', places: Object.fromEntries(Object.entries(places).map(([n, p]) => [n, v3(p.clone().applyMatrix4(all))])) };
 }
 /** What nobody spoke of is still not all of one tone: a bird is a little paler below, and its long feathers a little darker. */
 function shaded(p: Plan, flat: number): Plan {

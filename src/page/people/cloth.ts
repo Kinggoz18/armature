@@ -61,6 +61,17 @@ function stretches(b: Bones, parts: Parts[]): { j: Joint; s: Solid }[] {
   if (parts.includes('legs')) for (const l of b.legs) out.push({ j: { at: l.hip, turn: l.thigh }, s: bar(lerp3(l.hip, l.knee, 0.14), lerp3(l.hip, l.knee, 0.95), s.rThigh, s.rKnee) }, { j: { at: l.knee, turn: l.shin }, s: bar(lerp3(l.knee, l.ankle, 0.05), lerp3(l.knee, l.ankle, 1.2), s.rCalf, s.rAnkle) });
   return out;
 }
+/** The bones of a moving person, in the order the skeleton has them: those a point of skin or cloth can hang on. */
+export const JOINTS = ['hips', 'waist', 'chest', 'neck', 'head', 'jaw', 'brows', 'lids', 'eye-right', 'eye-left', 'arm-right', 'fore-right', 'hand-right', 'arm-left', 'fore-left', 'hand-left', 'thigh-right', 'shin-right', 'foot-right', 'toes-right', 'thigh-left', 'shin-left', 'foot-left', 'toes-left'] as const;
+const ON: Record<Parts, number[]> = { trunk: [0, 1, 2, 2, 2], neck: [3], arms: [10, 11, 13, 14], legs: [16, 17, 20, 21] };
+/** How much of each bone a point goes with, by the same measure that carries cloth into a pose: four of them at most, in `idx` and `wt` from `o` on. */
+export function weigher(b: Bones, parts: Parts[], soft: number, flesh?: { trunk: Solid[]; arms: Solid[][]; legs: Solid[][] }): (x: number, y: number, z: number, idx: Uint16Array, wt: Float32Array, o: number) => void {
+  const A = stretches(b, parts), on = (['trunk', 'neck', 'arms', 'legs'] as const).filter(p => parts.includes(p)).flatMap(p => ON[p]), n = A.length, D = new Float64Array(n), inv = 1 / soft, legFrom = n - (parts.includes('legs') ? 4 : 0), armFrom = legFrom - (parts.includes('arms') ? 4 : 0), groups = flesh ? [flesh.trunk, ...flesh.arms, ...flesh.legs] : [], G = new Float64Array(groups.length), groupOf = (i: number): number => (i < armFrom ? 0 : i < legFrom ? 1 + ((i - armFrom) >> 1) : 3 + ((i - legFrom) >> 1)), W = new Float64Array(JOINTS.length);
+  return (x, y, z, idx, wt, o) => {
+    for (let i = 0; i < n; i++) D[i] = A[i].s.d(x, y, z); if (flesh) { let g0 = 1e9; for (let k = 0; k < groups.length; k++) { let d = 1e9; for (const q of groups[k]) d = Math.min(d, q.d(x, y, z)); G[k] = d; if (d < g0) g0 = d; } const near = groups.map(() => 1e9); for (let i = 0; i < n; i++) { const k = groupOf(i); if (D[i] < near[k]) near[k] = D[i]; } for (let i = 0; i < n; i++) { const k = groupOf(i); D[i] = (G[k] - g0) * 2 + (D[i] - near[k]) * 0.5; } }
+    let low = 1e9; for (let i = 0; i < n; i++) if (D[i] < low) low = D[i]; W.fill(0); for (let i = 0; i < n; i++) { const u = (D[i] - low) * inv; if (u < 7) W[on[i]] += Math.exp(-u); } if (legFrom < n) W[0] += 2.6 * Math.sqrt(W[16] * W[20]); /* between the legs it is the hips' as much as theirs: neither leg takes it along */ let sum = 0; for (let q = 0; q < 4; q++) { let best = -1, v = 0; for (let k = 0; k < W.length; k++) if (W[k] > v) { v = W[k]; best = k; } idx[o + q] = best < 0 ? 0 : best; wt[o + q] = best < 0 ? 0 : v; sum += best < 0 ? 0 : v; if (best >= 0) W[best] = 0; } for (let q = 0; q < 4; q++) wt[o + q] /= sum || 1;
+  };
+}
 /** Takes a point of the body as it is in one pose to where it is in another, moved by the bones whose flesh it is nearest to. `loose` is how
  * much of the legs' movement what hangs from the hips takes (a skirt); `soft` over how many metres one bone gives way to the next. `flesh`
  * gives the real solids of trunk, arms and legs in the first pose, for a point that lies on the skin itself. */
@@ -118,7 +129,10 @@ export function drape(p: Panel, start: Float32Array, body: Volume, o: Drape): Fl
   if (o.iron) { const V = new Float64Array(m), iron = o.iron; for (let i = 0; i < m; i++) { const a = 3 * e[2 * i], c = 3 * e[2 * i + 1], x = F[a] - F[c], y = F[a + 1] - F[c + 1], z = F[a + 2] - F[c + 2]; V[i] = (y * y / (x * x + y * y + z * z || 1)) ** 3; } for (let r = 0; r < 26; r++) { S.fill(0); C.fill(0); for (let i = 0; i < m; i++) { const a = e[2 * i], c = e[2 * i + 1], v = V[i]; if (v < 0.05) continue; for (let k = 0; k < 3; k++) { S[3 * a + k] += v * X[3 * c + k]; S[3 * c + k] += v * X[3 * a + k]; } C[a] += v; C[c] += v; } for (let i = 0; i < n; i++) if (w[i] && iron[i] && !p.rim[i] && C[i] > 0.3) for (let k = 0; k < 3; k++) X[3 * i + k] = mix(X[3 * i + k], S[3 * i + k] / C[i], 0.55 * iron[i]); if (r % 6 === 5) for (let i = 0; i < n; i++) if (w[i]) out(i); } }
   // An open edge is drawn even along itself: a hem is sewn, not torn.
   const L1 = new Int32Array(n).fill(-1), L2 = new Int32Array(n).fill(-1); for (const [a, c] of openEdges(p.index)) { if (L1[a] < 0) L1[a] = c; else L2[a] = c; if (L1[c] < 0) L1[c] = a; else L2[c] = a; } for (let r = 0; r < 8; r++) { S.set(X); for (let i = 0; i < n; i++) if (L2[i] >= 0) { const k = 0.5 * (hold && hold[i] ? 0.6 : 1); for (let q = 0; q < 3; q++) X[3 * i + q] = S[3 * i + q] * (1 - k) + (S[3 * L1[i] + q] + S[3 * L2[i] + q]) * 0.5 * k; } }
-  for (let i = 0; i < n; i++) { if (w[i]) out(i); if (low && X[3 * i + 1] < floor) X[3 * i + 1] = floor; } return Float32Array.from(X);
+  for (let i = 0; i < n; i++) { if (w[i]) out(i); if (low && X[3 * i + 1] < floor) X[3 * i + 1] = floor; }
+  // The body is known here in cells of a finger's breadth, and cloth that lies on it shows them as dimples: those are smoothed out last, there and back, so that no fold is lost by it.
+  for (let r = 0; r < 8; r++) { const k = r & 1 ? -0.56 : 0.54; S.fill(0); C.fill(0); for (let i = 0; i < m; i++) { const a = e[2 * i], c = e[2 * i + 1]; for (let q = 0; q < 3; q++) { S[3 * a + q] += X[3 * c + q]; S[3 * c + q] += X[3 * a + q]; } C[a]++; C[c]++; } for (let i = 0; i < n; i++) if (w[i] > 0.5 && !p.rim[i] && C[i]) for (let q = 0; q < 3; q++) X[3 * i + q] += k * (S[3 * i + q] / C[i] - X[3 * i + q]); }
+  return Float32Array.from(X);
 }
 /** Two places of a cloth that are not neighbours do not go through each other. */
 function apart(X: Float64Array, w: Float64Array, n: number, p: Panel, r: number): void {
@@ -137,6 +151,18 @@ export class Cover {
   hides(p: ArrayLike<number>, n: ArrayLike<number>, i: number, rim: number, behind = true, turned = false): boolean {
     const x = p[i], y = p[i + 1], z = p[i + 2], s = turned ? -1 : 1, a = s * n[i], b = s * n[i + 1], c = s * n[i + 2]; if (!this.over(x, y, z, a, b, c, behind)) return false; let ux = Math.abs(b) < 0.9 ? -c : 0, uy = Math.abs(b) < 0.9 ? 0 : c, uz = Math.abs(b) < 0.9 ? a : -b; const l = rim / (Math.sqrt(ux * ux + uy * uy + uz * uz) || 1); ux *= l; uy *= l; uz *= l; const vx = b * uz - c * uy, vy = c * ux - a * uz, vz = a * uy - b * ux;
     return this.over(x + ux, y + uy, z + uz, a, b, c, behind) && this.over(x - ux, y - uy, z - uz, a, b, c, behind) && this.over(x + vx, y + vy, z + vz, a, b, c, behind) && this.over(x - vx, y - vy, z - vz, a, b, c, behind);
+  }
+}
+/** What is worn over other clothes lies on them: wherever a point of it has come to be inside what is beneath, or closer than the stuff is thick, it is lifted to where the surface is, as that runs through all the points of it near by. */
+export function lifted(pos: Float32Array, beneath: { pos: Float32Array; nor: Float32Array; thick: number }[], off: number, reach: number): void {
+  // From further off first, for what has sunk in deep; then close by, where the surface is known best.
+  if (reach < 0.03) lifted(pos, beneath, off * 0.6, reach * 2.2);
+  const cell = reach, at = new Map<number, number[]>(), key = (i: number, j: number, k: number) => ((i + 512) * 1024 + (j + 512)) * 1024 + (k + 512), all: { p: Float32Array; n: Float32Array }[] = beneath.map(q => ({ p: q.pos, n: q.nor })); all.forEach((q, l) => { for (let i = 0; i < q.p.length; i += 3) { const k = key(Math.floor(q.p[i] / cell), Math.floor(q.p[i + 1] / cell), Math.floor(q.p[i + 2] / cell)), had = at.get(k); if (had) had.push(l, i); else at.set(k, [l, i]); } });
+  for (let v = 0; v < pos.length; v += 3) for (let round = 0; round < 2; round++) {
+    const x = pos[v], y = pos[v + 1], z = pos[v + 2], a = Math.floor(x / cell), b = Math.floor(y / cell), c = Math.floor(z / cell); let up = 0, gx = 0, gy = 0, gz = 0;
+    // Each layer beneath by itself: the outermost of them is what counts.
+    for (let l = 0; l < all.length; l++) { let w = 0, h = 0, nx = 0, ny = 0, nz = 0; for (let i = a - 1; i <= a + 1; i++) for (let j = b - 1; j <= b + 1; j++) for (let k = c - 1; k <= c + 1; k++) { const list = at.get(key(i, j, k)); if (!list) continue; for (let t = 0; t < list.length; t += 2) { if (list[t] !== l) continue; const q = list[t + 1], P = all[l].p, N = all[l].n, dx = x - P[q], dy = y - P[q + 1], dz = z - P[q + 2], r = Math.sqrt(dx * dx + dy * dy + dz * dz) / reach; if (r >= 1) continue; const m = (1 - r) ** 2; w += m; h += m * (dx * N[q] + dy * N[q + 1] + dz * N[q + 2]); nx += m * N[q]; ny += m * N[q + 1]; nz += m * N[q + 2]; } } if (w < 0.02) continue; const need = off + beneath[l].thick * 0.8 - h / w; if (need > up) { up = need; gx = nx; gy = ny; gz = nz; } }
+    if (up <= 0) break; const l = Math.sqrt(gx * gx + gy * gy + gz * gz) || 1, s = Math.min(up, 0.9 * reach) / l; pos[v] += gx * s; pos[v + 1] += gy * s; pos[v + 2] += gz * s;
   }
 }
 /** The way out of a cloth at each of its points. */

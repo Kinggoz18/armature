@@ -6,7 +6,7 @@ import { fbm, seeded } from '../geo/noise.ts';
 import type { Bones, V3 } from './bones.ts';
 import type { Measures } from './head.ts';
 
-export const PLACES = ['back', 'sides', 'belly', 'chest', 'throat', 'neck', 'nape', 'rump', 'shoulders', 'thighs', 'legs', 'socks', 'feet', 'tail', 'tail-tip', 'tail-under', 'face', 'crown', 'forehead', 'bridge', 'muzzle', 'chin', 'cheeks', 'eyes', 'ears', 'ear-tips', 'ear-insides', 'nose', 'hooves', 'claws'] as const;
+export const PLACES = ['back', 'sides', 'belly', 'chest', 'throat', 'neck', 'nape', 'rump', 'shoulders', 'thighs', 'legs', 'socks', 'feet', 'tail', 'tail-tip', 'tail-under', 'face', 'crown', 'forehead', 'bridge', 'muzzle', 'chin', 'cheeks', 'eyes', 'mask', 'eye-line', 'tears', 'brows', 'blaze', 'ears', 'ear-tips', 'ear-insides', 'nose', 'hooves', 'claws'] as const;
 export type Place = (typeof PLACES)[number];
 export const PATTERNS = ['stripes', 'spots', 'rosettes', 'patches', 'net', 'mottle', 'bands'] as const;
 export interface Pattern { kind: (typeof PATTERNS)[number]; color: string; /** How far one is from the next, as a share of the height. */ scale: number; /** How much of the ground they take, 0 to 1. */ amount: number; /** The places they are on; none for everywhere but the belly. */ on?: Place[] }
@@ -49,9 +49,13 @@ export function onHead(m: Measures, tip: number, snout: number, earTop: number):
   const lip = (t: number) => -0.34 * (1 - t) + (tip - 0.2 * snout) * t;
   return (p, n) => {
     const t = (p.z - 0.32 * m.skull) / Math.max(1e-6, m.nose - 0.32 * m.skull), x = Math.abs(p.x) / m.wx, y = p.y / m.hy, ear = p.z < 0.12 * m.skull ? smooth(0.92, 1.12, y + 0.35 * Math.max(0, x - 0.55)) : 0, face = 1 - ear, ex = Math.hypot((x - 0.62) / 0.42, (y - 0.12) / 0.36, (p.z / m.skull - 0.3) / 0.24);
+    // What a face is known by from afar: a band across both eyes, one along the side of the head through the eye, a line from each eye down to the mouth, a spot over each, a stripe down the middle.
+    const z = p.z / m.skull, flank = smooth(0.12, 0.38, Math.abs(n.x));
     return {
+      mask: face * smooth(0.56, 0.36, Math.abs(y - 0.02 + 0.3 * Math.max(0, x - 0.6))) * smooth(-0.45, -0.12, z) * smooth(0.46, 0.24, t + 0.25 * Math.max(0, 0.5 - x)), tears: face * flank * smooth(0.2, 0.1, Math.abs(y + 0.01 + 0.62 * t)) * smooth(-0.14, 0, t) * smooth(0.74, 0.56, t), 'eye-line': face * flank * smooth(0.36, 0.2, Math.abs(y - 0.1 + 0.42 * Math.max(0, t))) * smooth(1, 0.86, t), brows: face * smooth(1, 0.55, Math.hypot((x - 0.44) / 0.27, (y - 0.56) / 0.26, (z - 0.26) / 0.34)), blaze: face * smooth(0.36, 0.16, x) * smooth(-0.05, 0.35, n.y + 0.5 * Math.max(0, n.z)) * smooth(-0.35, 0, z),
       face, ears: ear, 'ear-tips': ear * smooth(0.55, 0.8, (p.y - m.hy) / Math.max(1e-6, earTop - m.hy)), 'ear-insides': ear * smooth(0.12, 0.5, n.z) * smooth(0.06, 0.16, (p.y - 0.62 * m.hy) / Math.max(1e-6, earTop - 0.6 * m.hy)), crown: face * smooth(0.45, 0.8, n.y) * smooth(0.2, -0.1, p.z / m.skull), forehead: face * smooth(0.25, 0.7, n.y) * smooth(-0.05, 0.2, p.z / m.skull) * smooth(0.12, -0.05, t), bridge: face * smooth(0.35, 0.75, n.y) * smooth(-0.1, 0.1, t),
-      muzzle: face * smooth(0.12, 0.42, t), chin: face * smooth(0.02, -0.12, y - lip(Math.min(1, Math.max(0, t)))) * smooth(0, 0.3, t), cheeks: face * smooth(0.42, 0.72, x) * smooth(0.12, -0.2, y) * smooth(0.5, 0.15, t), eyes: face * smooth(1, 0.55, ex), throat: face * smooth(-0.45, -0.75, y) * smooth(0.1, -0.2, t), along: p.z, round: p.y, under: face * smooth(0.1, 0.7, -n.y),
+      // The top of the nose between the eyes keeps the colour of the face: what is light on a muzzle is its sides and its end.
+      muzzle: face * smooth(0.12, 0.42, t) * (1 - 0.95 * smooth(0.25, 0.6, n.y) * smooth(0.86, 0.6, t)), chin: face * smooth(0.02, -0.12, y - lip(Math.min(1, Math.max(0, t)))) * smooth(0, 0.3, t), cheeks: face * smooth(0.42, 0.72, x) * smooth(0.12, -0.2, y) * smooth(0.5, 0.15, t), eyes: face * smooth(1, 0.55, ex), throat: face * smooth(-0.45, -0.75, y) * smooth(0.1, -0.2, t), along: p.z, round: p.y, under: face * smooth(0.1, 0.7, -n.y),
     };
   };
 }

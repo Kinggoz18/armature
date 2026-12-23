@@ -5,7 +5,7 @@ import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 import { stamp } from '../geo/check.ts';
 import { mended } from '../mend.ts';
-import { COUNTRY, LAID, HORIZON, GROWN, SCATTER, SOFT, STREWN, WATER } from '../marks.ts';
+import { COUNTRY, LAID, LIVES, HORIZON, GROWN, SCATTER, SOFT, STREWN, WATER } from '../marks.ts';
 import { isBackdropMesh } from '../sense.ts';
 import { skyColours, type Outdoor } from '../outdoor.ts';
 import { paintedSky } from './sky.ts';
@@ -22,6 +22,7 @@ import { cragOf, faces, steepAt, type Crag, type Kept, type Rock } from './crag.
 import { kindOf, lone, wood, type Dress, type TreesSpec } from './grove.ts';
 import { growPlant, plantKind, type PlantsSpec } from './plants.ts';
 import { climb, plantSkin, plot } from './plot.ts';
+import { Heap } from './tools.ts';
 import { flowerKind, grow, type FlowerSpec, type Vessel } from './flower.ts';
 import { bough, trunkOf, type Bough, type BranchSpec } from './bough.ts';
 import { veinsOf } from './veins.ts';
@@ -39,12 +40,12 @@ export interface Land { /** The height of the ground. */ at(x: number, z: number
 
 const NEAR = 512, FAR = 256;
 /** Something that stands in one place of its own, asked for by where: its meshes go up or down with the land. */
-interface Stood { group: THREE.Object3D; x: number; z: number; y: number; r: number; trunk: number; low: number }
+interface Stood { /** On water, and level with that. */ floats?: boolean; group: THREE.Object3D; x: number; z: number; y: number; r: number; trunk: number; low: number }
 /** What a call gives back: the thing itself, to be framed or put in an assembly (a wood set out over the land is only an empty name until the camera is known), and */
 export type Grown = THREE.Group & { /** where each stands. */ at: V3[]; /** Places on it for something else: along boughs, or on top of a rock, and which way the bough goes. */ perches: { at: V3; way: V3 }[] };
 /** A branch, a log or a stump: itself, with places on it, and the top of it at any share of its length. */
 /** A flower or a bunch of them: where its heads and petals are, and where each stands. */
-export type Flower = THREE.Object3D & { places: Record<string, V3>; perches: { at: V3 }[]; at: V3[] };
+export type Flower = THREE.Object3D & { places: Record<string, V3>; perches: { at: V3 }[]; feet: V3[] };
 export type Branch = THREE.Group & { places: Record<string, V3>; at(u: number): V3; /** What of it is held up by nothing in the scene. */ hangs: THREE.Object3D[] };
 const took = (l: { geometry: THREE.BufferGeometry }[]): number => l.reduce((n, q) => n + q.geometry.index!.count / 3, 0);
 export class Nature implements Stage {
@@ -52,6 +53,8 @@ export class Nature implements Stage {
   readonly lent: Lent; ground!: Ground; eye!: Eye; readonly seed: number; things = new Things(); taken = new Taken(); private readonly made = new Map<string, THREE.Mesh>(); private mesh: THREE.Mesh | null = null; private spec: LandSpec = {}; covers: [Cover, Cover | null] = [coverOf('land cover', undefined, 'grass'), null]; readonly air: Air = newAir(); private sun: SunLight | null = null; private grown = '';
   constructor(lent: Lent) { this.lent = lent; this.seed = lent.seed; }
   get landed(): boolean { return !!this.mesh; }
+  /** Whether nothing was said of a place: no land, and nothing that needs any; a branch comes from out of the picture. */
+  get placeless(): boolean { return !this.mesh && !this.ground && !this.noted.length && !this.stood.length; }
   /** What floats, told by whoever made it. Where the water lies is only known with the camera: then it comes to them, or they are brought to it. */
   readonly floats: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }[] = [];
   /** The water a boat can lie in: how high it stands, and where, if that was said in the world and not as a side of the picture. */
@@ -169,19 +172,46 @@ export class Nature implements Stage {
   private readonly climbers = new Set<THREE.Object3D>();
   /** What was set out in one call is one thing, by the name it was given. */
   private readonly groups = new Map<string, THREE.Group>();
-  private blooms = 0; private petalled = 0; private readonly vases = new Map<THREE.Object3D, Vessel>();
+  private blooms = 0; private petalled = 0; /** Where flowers were set, each call a circle. */ private readonly beds: { x: number; z: number; r: number }[] = []; private readonly loose: { id: string; group: THREE.Object3D; x: number; y: number; z: number; tall: number; potted: boolean }[] = []; private readonly vases = new Map<THREE.Object3D, Vessel>();
   /** The mouth of what a bunch is put in, by its own points: how wide it is inside at its upper edge, and how far down it goes. Bunches in one vase share it. */
   private vessel(id: string, given: unknown): Vessel | null {
     const o = given instanceof THREE.Object3D ? given : typeof given === 'string' ? this.lent.scene.getObjectByName(given.toLowerCase()) ?? null : null; if (!o) { this.lent.note(`put right: flower "${id}": in is the vase or pot it stands in, a part or the id of one; there is none, and it stands on the ground`); return null; }
     const had = this.vases.get(o); if (had) return had; o.updateWorldMatrix(true, true); const v = new THREE.Vector3(), all: V3[] = []; o.traverse(q => { const m = q as THREE.Mesh, P = m.isMesh ? m.geometry?.getAttribute('position') : null; if (P) for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); all.push([v.x, v.y, v.z]); } }); if (!all.length) return null; const top = all.reduce((a, p) => Math.max(a, p[1]), -Infinity), low = all.reduce((a, p) => Math.min(a, p[1]), Infinity), tall = top - low, rim = all.filter(p => p[1] > top - 0.05 * tall), mid = rim.reduce((a, p) => [a[0] + p[0] / rim.length, a[1] + p[2] / rim.length], [0, 0]), far = rim.reduce((a, p) => Math.max(a, Math.hypot(p[0] - mid[0], p[2] - mid[1])), 0);
-    const out: Vessel = { at: [mid[0], top, mid[1]], r: Math.max(0.004, far * 0.72), deep: 0.86 * tall, had: 0 }; this.vases.set(o, out); return out;
+    // Its opening is as wide as a line across it finds it, a little under the edge; a pot is widest at its edge and not tall, and has earth in it; glass has none.
+    const ray = new THREE.Raycaster(), hits: number[] = []; for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; ray.set(new THREE.Vector3(mid[0], top - 0.06 * tall, mid[1]), new THREE.Vector3(Math.cos(a), 0, Math.sin(a))); const h = ray.intersectObject(o, true)[0]; if (h && h.distance > 0.15 * far) hits.push(h.distance); } hits.sort((a, b) => a - b); const wide = hits.length > 5 ? hits[Math.floor(hits.length / 3)] : 0.76 * far, body = all.reduce((a, p) => Math.max(a, Math.hypot(p[0] - mid[0], p[2] - mid[1])), 0); let glass = false; o.traverse(q => { for (const m of [(q as THREE.Mesh).material].flat()) if (m && ((m as THREE.MeshPhysicalMaterial).transmission > 0.2 || (m.transparent && m.opacity < 0.8))) glass = true; });
+    const out: Vessel = { at: [mid[0], top, mid[1]], r: Math.max(0.004, wide * 0.94), deep: 0.86 * tall, had: 0, soil: !glass && far > 0.055 && far > 0.78 * body && tall < 3 * far ? top - 0.1 * tall : null }; this.vases.set(o, out); return out;
+  }
+  /** What stands where a flower was set and is no larger than a pot: open above, the flower is in it; closed, it grows out of the top of it. */
+  private potAt(x: number, z: number, tall: number, high: number | null): { thing: THREE.Object3D; open: boolean; top: number } | null {
+    const own = new Set<THREE.Object3D>([...this.made.values(), ...this.groups.values(), ...this.stood.map(q => q.group), ...this.climbers, ...this.hung, ...this.loose.map(q => q.group), ...(this.mesh ? [this.mesh] : [])]), ray = new THREE.Raycaster(), box = new THREE.Box3(), s = new THREE.Vector3(); let best: { thing: THREE.Object3D; open: boolean; top: number } | null = null, least = Infinity;
+    const look = (o: THREE.Object3D, deep: number): void => { if (own.has(o) || LIVES.has(o) || HORIZON.has(o) || COUNTRY.has(o) || !o.visible || (o as THREE.Light).isLight || (o as THREE.Camera).isCamera) return; box.setFromObject(o); if (box.isEmpty()) return; box.getSize(s); const wide = Math.max(s.x, s.z); if (deep < 2 && !(o as THREE.Mesh).isMesh && (wide > 1.2 || s.y > 1.2)) { for (const c of o.children) look(c, deep + 1); return; }
+      if (wide > Math.max(0.6, 0.9 * tall) || s.y < 0.3 * wide || s.y > 1.2 || wide > least || Math.abs(x - (box.min.x + box.max.x) / 2) > 0.42 * s.x || Math.abs(z - (box.min.z + box.max.z) / 2) > 0.42 * s.z || (high !== null && (high < box.min.y - 0.01 || high > box.max.y + 0.03))) return; ray.set(new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y + 0.01, (box.min.z + box.max.z) / 2), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObject(o, true)[0]; least = wide; best = { thing: o, open: !h || h.point.y < box.max.y - 0.3 * s.y, top: h ? h.point.y : box.max.y }; };
+    this.lent.scene.updateMatrixWorld(true); for (const o of this.lent.scene.children) look(o, 0); return best;
+  }
+  /** A place beside what is there already, not before it, for a flower of which nobody said where. */
+  private beside(r: number): V2 {
+    const boxes: THREE.Box3[] = []; for (const o of this.lent.scene.children) if (o.visible && !HORIZON.has(o) && !COUNTRY.has(o) && !(o as THREE.Light).isLight && !this.made.has(o.name)) { const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()); if (!b.isEmpty() && Math.max(s.x, s.z) < 2.5) boxes.push(b.expandByScalar(0.6 * r)); }
+    const free = (x: number, z: number): boolean => this.beds.every(b => Math.hypot(b.x - x, b.z - z) > 0.92 * (b.r + r) && !(z > b.z && Math.abs(x - b.x) < 0.8 * (b.r + r) && z - b.z < 12 * (b.r + r))) && (this.beds.length > 0 || boxes.every(b => x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z)); for (let i = 0; i < 400; i++) { const d = 1.1 * r * Math.sqrt(i), a = i * 2.39996 + 0.35, x = Math.cos(a) * d, z = Math.sin(a) * d; if (free(x, z)) return [x, z]; } return [0, 0];
+  }
+  /** The earth in a pot, a little higher in the middle. */
+  private earth(id: string, v: Vessel, seed: number): THREE.Mesh {
+    v.full = true; const h = new Heap(), n = 18, r = v.r * 1.03, y = v.soil!, tone = lin('#3d2f22'), bump = seeded(seed), mid = h.at(v.at[0], y + 0.05 * r, v.at[2], 0, 1, 0, 0, 0, ...tone), rings = [0.4, 0.75, 1].map((q, j) => Array.from({ length: n }, (_, i) => { const a = (i / n) * Math.PI * 2, k2 = 0.7 + 0.6 * bump(); return h.at(v.at[0] + Math.cos(a) * r * q, y + (0.05 - 0.05 * q * q) * r + 0.03 * r * (bump() - 0.5) * (j < 2 ? 1 : 0), v.at[2] + Math.sin(a) * r * q, 0.3 * (bump() - 0.5), 1, 0.3 * (bump() - 0.5), 0, 0, tone[0] * k2, tone[1] * k2, tone[2] * k2); })); for (let i = 0; i < n; i++) { const e = (i + 1) % n; h.tri(mid, rings[0][e], rings[0][i]); for (let j = 0; j < 2; j++) h.quad(rings[j][i], rings[j][e], rings[j + 1][e], rings[j + 1][i]); }
+    const m = this.lent.part(`${id}-soil`, h.geometry(), plainMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }, this.air)); GROWN.add(m); return m;
+  }
+  /** A pot made after the flower that stands in it gets its earth when all is there. */
+  private pots(): void {
+    for (const f of this.loose) { if (f.potted) continue; const pot = this.potAt(f.x, f.z, f.tall, f.y); if (!pot?.open) continue; f.potted = true; const v = this.vessel(f.id, pot.thing); if (!v || v.soil === null || v.full) continue; if (f.y > v.soil - 0.5 * v.deep) v.soil = Math.min(v.at[1] - 0.02 * v.deep, Math.max(f.y + 0.004, v.soil - 0.2 * v.deep)); f.group.add(this.earth(f.id, v, this.seed + 5)); }
   }
   /** A flower to be seen from close by, a bunch in a vase or a bed (flower.ts). It is there at once, for an insect or a bird to come to. */
   flower(id: string, given: FlowerSpec): Flower {
-    const g = this.ground as Ground | undefined, k = flowerKind(id, given, this.lent.seed + 11 + 23 * this.blooms++), vase = given?.in ? this.vessel(id, given.in) : null, b = grow(k, (x, z) => (g ? g.height(x, z) : 0), vase, clamp(150_000 - this.petalled, 24_000, 92_000)), parts: THREE.Mesh[] = [], add = (name: string, h: { triangles: number; geometry(): THREE.BufferGeometry }, m: () => THREE.Material, thin: boolean): void => { if (!h.triangles) return; const mesh = this.lent.part(`${id}-${name}`, h.geometry(), m()); if (thin) GROWN.add(mesh); parts.push(mesh); }; if (vase) vase.had += k.count; this.petalled += b.petals.triangles + b.leaves.triangles + b.stems.triangles + b.heart.triangles;
+    const g = this.ground as Ground | undefined, k = flowerKind(id, given, this.lent.seed + 11 + 23 * this.blooms++), room = k.count > 1 ? 0.5 * (k.spread || Math.max(0.9 * k.look.size * Math.sqrt(k.count), 0.1 * k.tall)) + 0.5 * k.look.size : Math.max(0.6 * k.look.size, 0.13 * k.tall); let vase = given?.in ? this.vessel(id, given.in) : null, held = false;
+    if (!vase) { const pot = this.potAt(k.at[0], k.at[1], k.tall, k.high), name = pot?.thing.name || 'what stands there'; if (pot?.open) { vase = this.vessel(id, pot.thing); if (vase) this.lent.note(`put right: flower "${id}" was set where ${name} stands and is put in it (in: '${name}')`); } else if (pot && k.high === null) { k.high = pot.top; held = true; this.lent.note(`put right: flower "${id}" was set where ${name} stands and grows out of the top of it`); } else if (given?.at === undefined && (this.beds.length || k.count === 1)) { k.at = this.beside(room); if (Math.hypot(k.at[0], k.at[1]) > 1e-6) this.lent.note(`put right: flower "${id}": nothing is said of where it stands, and the middle is taken; it stands beside at: [${k.at.map(v => v.toFixed(2)).join(', ')}]`); } }
+    // In a pot it stands upright in the earth, in a vase it leans out of the neck.
+    const potted = vase?.soil != null ? vase : null; if (potted) { k.at = [potted.at[0], potted.at[2]]; k.high = potted.soil; k.spread = k.count > 1 ? Math.min(k.spread || Infinity, 1.1 * potted.r) : 0; } if (!vase) this.beds.push({ x: k.at[0], z: k.at[1], r: room }); const wet = !vase && k.high === null ? this.waterAt(k.at[0], k.at[1]) : null, floats = !!wet && wet.top - wet.bed > 0.03; held ||= k.high !== null && k.high > (g ? g.height(k.at[0], k.at[1]) : 0) + 0.03; const b = grow(k, (x, z) => (g ? g.height(x, z) : 0), potted ? null : vase, clamp(150_000 - this.petalled, 24_000, 92_000), (x, z) => this.waterAt(x, z)?.top ?? null), parts: THREE.Mesh[] = [], add = (name: string, h: { triangles: number; geometry(): THREE.BufferGeometry }, m: () => THREE.Material, thin: boolean): void => { if (!h.triangles) return; const mesh = this.lent.part(`${id}-${name}`, h.geometry(), m()); if (thin) GROWN.add(mesh); parts.push(mesh); }; if (vase) vase.had += k.count; this.petalled += b.petals.triangles + b.leaves.triangles + b.stems.triangles + b.heart.triangles;
     add('stem', b.stems, () => plainMaterial({ vertexColors: true, roughness: 0.62, side: THREE.DoubleSide }, this.air), true); add('petals', b.petals, () => thinMaterial({ veins: veinsOf('petal', k.seed), through: 0.8, rough: 0.6, relief: 0.004 * b.size, sheen: 0.08 }, this.air), true);
     add('leaves', b.leaves, () => thinMaterial({ veins: veinsOf(b.leafy === 'strap' ? 'strap' : 'leaf', k.seed), through: 0.7, rough: 0.5, relief: 0.01 * k.folk.long }, this.air), true); add('heart', b.heart, () => plainMaterial({ vertexColors: true, roughness: 0.82, side: THREE.DoubleSide }, this.air), true);
-    const group = this.lent.assembly(id, parts); if (!vase && g) this.stood.push({ group, x: k.at[0], z: k.at[1], y: g.height(k.at[0], k.at[1]), r: 0, trunk: Math.max(0.02, k.count > 1 ? 0.2 * (k.spread || k.tall) : 0), low: 0 }); if (!vase) { const low = Math.min(...parts.filter(p => /-(petals|heart)$/.test(p.name)).map(p => { p.geometry.computeBoundingBox(); return p.geometry.boundingBox!.min.y; })); if (Number.isFinite(low)) group.userData.armatureFrameLow = low - 0.85 * b.size; } return Object.assign(group, { places: b.places, perches: Object.entries(b.places).filter(([n]) => n.startsWith('head')).map(([, at]) => ({ at })), at: b.feet });
+    if (potted && !potted.full) parts.push(this.earth(id, potted, k.seed));
+    const group = this.lent.assembly(id, parts); /* The land keeps to what it was here, or the flower would go up or down with it after its picture was set up, and what sits on it would not. */ if (!vase && !held && !floats && g && !this.grown && room < 0.3) this.asked.push({ x: k.at[0], z: k.at[1], y: b.feet.reduce((a, q) => a + q[1] / b.feet.length, 0) }); this.loose.push({ id, group, x: k.at[0], y: b.feet[0][1], z: k.at[1], tall: k.tall, potted: !!vase }); if (vase || held) this.hung.add(group); else if (g) this.stood.push({ group, x: k.at[0], z: k.at[1], y: floats ? wet!.top : g.height(k.at[0], k.at[1]), floats, r: 0, trunk: Math.max(0.02, k.count > 1 ? 0.2 * (k.spread || k.tall) : 0), low: 0 }); if (!vase) { const low = Math.min(...parts.filter(p => /-(petals|heart)$/.test(p.name)).map(p => { p.geometry.computeBoundingBox(); return p.geometry.boundingBox!.min.y; })); if (Number.isFinite(low)) group.userData.armatureFrameLow = low - 0.85 * b.size; } return Object.assign(group, { places: b.places, perches: Object.entries(b.places).filter(([n]) => n.startsWith('head')).map(([, at]) => ({ at })), feet: b.feet });
   }
   private readonly boughs: { id: string; b: Bough }[] = []; private readonly hung = new Set<THREE.Object3D>();
   /** A branch that carries something, a log that lies, a stump (bough.ts). It is there at once, for others to stand on; the trunk it grows from is made when it is known what is seen of it. */
@@ -204,7 +234,8 @@ export class Nature implements Stage {
   private group(id: string, parts: THREE.Mesh[]): void { if (!parts.length) return; const g = this.groups.get(id); if (!g) this.groups.set(id, this.lent.assembly(id, parts)); else for (const p of parts) if (p.parent !== g) g.add(p); }
   /** What the program put here itself: whole assemblies, and parts that stand alone. */
   private others(): THREE.Object3D[] {
-    const mine = new Set<THREE.Object3D>([...this.made.values(), ...this.groups.values(), ...(this.mesh ? [this.mesh] : []), ...this.stood.map(q => q.group), ...this.climbers]), out: THREE.Object3D[] = []; for (const o of this.lent.scene.children) { if (mine.has(o) || (o as THREE.Light).isLight || HORIZON.has(o)) continue; let any = false; o.traverse(x => { if ((x as THREE.Mesh).isMesh && !isBackdropMesh(x) && !mine.has(x)) any = true; }); if (any) out.push(o); } return out;
+    const mine = new Set<THREE.Object3D>([...this.made.values(), ...this.groups.values(), ...(this.mesh ? [this.mesh] : []), ...this.stood.map(q => q.group), ...this.climbers]), out: THREE.Object3D[] = []; for (const o of this.lent.scene.children) { if (mine.has(o) || (o as THREE.Light).isLight || HORIZON.has(o) || o.userData.armatureAloft) continue;   // what hangs in the air or in the water asks nothing of the ground
+      let any = false; o.traverse(x => { if ((x as THREE.Mesh).isMesh && !isBackdropMesh(x) && !mine.has(x)) any = true; }); if (any) out.push(o); } return out;
   }
   /** Before anything is framed: what stands or grows needs land under it, and there is one ground, not two. */
   settle(): void {
@@ -282,7 +313,7 @@ export class Nature implements Stage {
   }
   /** Everything that was said, made: once, when it is known where the camera is; again if that has changed. */
   grow(): void {
-    const cam = this.lent.camera(); if (!cam || (!this.ground && !this.noted.length)) { if (cam && this.boughs.length) this.trunks(cam); return; } const mark = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.fov].map(v => v.toFixed(3)).join(); if (this.grown === mark) return; this.grown = mark; this.raise();
+    this.pots(); const cam = this.lent.camera(); if (!cam || (!this.ground && !this.noted.length)) { if (cam && this.boughs.length) this.trunks(cam); return; } const mark = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.fov].map(v => v.toFixed(3)).join(); if (this.grown === mark) return; this.grown = mark; this.raise();
     // Without land of its own a wood stands on level ground, which the program laid itself.
     if (!this.ground) { this.ground = new Ground({ relief: { kind: 'level', height: 0 } }, this.seed); this.ground.lumps = { high: 0, wide: 1 }; }
     const g = this.ground; let eye = this.eyeOf(cam); const subject = reachOf(this.about()); this.things = new Things(); this.taken = new Taken(); this.canopy = []; for (const o of this.others()) this.things.add(o);
@@ -298,7 +329,7 @@ export class Nature implements Stage {
     if (this.mesh && this.crag) { const all = g.water?.falls ?? (f ? [f] : []), calm = f ? (x: number, z: number, y: number): { k: number; top: number } => { let k = 0, top = Infinity; for (const q of all) { const a = Math.abs((x - q.x) * -q.way[1] + (z - q.z) * q.way[0]), b = (x - q.x) * q.way[0] + (z - q.z) * q.way[1], behind = q === f && all.length > 1 ? Math.hypot(all[0].x - f.x, all[0].z - f.z) - 0.7 : 1.8, m = y > q.top + 0.2 || y < q.bottom - 3 || b < -behind ? 0 : smooth(q.wide * 0.76, q.wide * 0.58, a); if (m > 0) { k = Math.max(k, m); top = Math.min(top, q.top - 0.16); } } return { k, top }; } : undefined; rock = faces(H, eye, this.crag, { reach, most: clamp(this.left() * 0.055, 9000, 44_000), calm }); }
     this.walls = rock?.heap.triangles ? rock.steep : null; this.ledges = rock?.kept ?? [];
     if (this.mesh) { const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh(H, eye, { most: this.fineness(), crag: rock?.heap.triangles ? rock.back : undefined, ...(subject.isEmpty() ? {} : { keen: [(subject.min.x + subject.max.x) / 2, (subject.min.z + subject.max.z) / 2, 0.5 * Math.hypot(subject.max.x - subject.min.x, subject.max.z - subject.min.z)] as V3 }), ...(g.kind === 'terraces' ? { rim: (x: number, z: number, cell: number) => g.rim(x, z, cell) } : g.water ? { rim: (x: number, z: number, cell: number) => g.shore(x, z, cell) } : {}) }), 'terrain', { painted: false }, this.seed); old.dispose(); }
-    for (const q of this.stood) { const y = g.height(q.x, q.z); q.group.position.y += y - q.y; q.y = y; q.group.updateMatrixWorld(true); this.taken.add(q.x, q.z, q.trunk); if (q.r) this.canopy.push({ x: q.x, z: q.z, r: q.r, dark: 0.2 }); }
+    for (const q of this.stood) { const y = q.floats && g.water ? g.water.level : g.height(q.x, q.z); q.group.position.y += y - q.y; q.y = y; q.group.updateMatrixWorld(true); this.taken.add(q.x, q.z, q.trunk); if (q.r) this.canopy.push({ x: q.x, z: q.z, r: q.r, dark: 0.2 }); }
     for (const m of this.made.values()) m.visible = false;
     if (this.mesh && rock?.heap.triangles) this.put('land-rock', rock.heap.geometry(), this.mesh.material as THREE.Material, true, true);
     this.trunks(cam);
