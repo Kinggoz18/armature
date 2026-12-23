@@ -27,6 +27,7 @@ import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type 
 import { makePlaces, type Places } from './places/index.ts';
 import { boat, thing, vehicle, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
 import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, type BirdSpec } from './wings/index.ts';
+import { human, type HumanSpec } from './people/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -575,6 +576,7 @@ export class Kit {
     const y = box.min.y; if (!afloat && y > 0.002 && y < 0.95 * (box.max.y - y)) { let held = false; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (held || !m.isMesh || isBackdropMesh(m)) return; one.setFromObject(m); if (Math.abs(one.max.y - y) < 0.02 + 0.02 * (box.max.y - y) && one.min.x < box.max.x && one.max.x > box.min.x && one.min.z < box.max.z && one.max.z > box.min.z) held = true; }); if (!held) { b.m.premultiply(new THREE.Matrix4().makeTranslation(0, -y, 0)); for (const k of Object.keys(b.places)) b.places[k] = [b.places[k][0], b.places[k][1] - y, b.places[k][2]]; mended(`${id}: at is where its foot stands, and nothing is under it at ${brief(y)} m; it stands on the ground`); } }
     const moves: Record<string, THREE.Group> = {}, turn = new THREE.Quaternion().setFromRotationMatrix(b.m), all = b.made.map(p => { const o = p.group ? b.pivots.get(p.group) : undefined; if (!o) return this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(b.m), p.material, { fixed: true, finish: false }); const mesh = this.part(`${normalId(id)}-${p.name}`, p.geometry, p.material, { fixed: true, finish: false }), g = (moves[p.group] ??= (() => { const g = new THREE.Group(); g.name = this.takeId(`${normalId(id)}-${p.group}`); g.position.copy(o).applyMatrix4(b.m); g.quaternion.copy(turn).multiply(b.axles.get(p.group) ?? new THREE.Quaternion()); this.arm.scene.add(g); return g; })()); g.add(mesh); return g; });
     return Object.assign(this.assembly(id, [...new Set(all)]), { places: b.places, moves });
+  }
   /** Anything with feathers, from its measures, its pose, its wings and the colours of its places (wings/bird.ts). With `on` its toes close
    * round what is there. It comes back as one assembly, with the places on it that other things can be put. */
   bird = (id: string, spec: BirdSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
@@ -594,6 +596,19 @@ export class Kit {
     if (typeof on === 'string') { const o = this.arm.scene.getObjectByName(normalId(on)); if (o) return o; mended(`on: there is no part "${on.slice(0, 40)}" yet; what is under the bird is used`); } if (on === undefined || !at) return null;
     this.arm.scene.updateMatrixWorld(true); const ray = new THREE.Raycaster(new THREE.Vector3(at[0], (at[1] ?? 0) + 0.02, at[2] ?? 0), new THREE.Vector3(0, -1, 0)), near = ray.intersectObjects(this.arm.scene.children, true).find(h => !isBackdropMesh(h.object as THREE.Mesh)); return near && near.distance < 0.3 ? near.object : null;
   }
+  /** A person from a description: build, pose, face, hair and clothes (people/human.ts). One assembly, with the places on it that other
+   * things can be put. What is given to hold is moved into the hand, its grip where its own nothing is and its length along its own y. */
+  human = (id: string, spec: HumanSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    const real = globalThis as { __armatureRealNow?: () => number; __armatureSays?: (text: string) => void }, made = human(String(id), spec && typeof spec === 'object' ? spec : {}, { seed: this.arm.seed, ...(real.__armatureSays ? { clock: real.__armatureRealNow, log: real.__armatureSays } : {}) }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(Number(spec?.facing) || 0)).setPosition(at[0], at[1], at[2] ?? 0), places: Record<string, [number, number, number]> = {};
+    const parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(turn), p.material, { fixed: true, finish: false }));
+    for (const p of parts) this.arm.allow.detached(p.name, 'worn on the body');
+    for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
+    for (const q of made.grips) {
+      const it = q.thing as THREE.Object3D & THREE.BufferGeometry, o = it?.isBufferGeometry ? this.part(`${normalId(id)}-held-${q.side}`, it, mat.pbr({ color: 0x8a7a66, roughness: 0.6 })) : it?.isObject3D ? it : null; if (!o) { mended(`human "${id}": hold.${q.side} takes a part, an assembly or a geometry; nothing is held`); continue; }
+      const [x, y, z] = q.turn.map(v => new THREE.Vector3(...v)), m = turn.clone().multiply(new THREE.Matrix4().makeBasis(x, y, z).setPosition(...q.at)); o.updateWorldMatrix(true, false); if (o.parent) m.premultiply(o.parent.matrixWorld.clone().invert()); m.decompose(o.position, o.quaternion, new THREE.Vector3()); o.updateMatrixWorld(true); this.arm.allow.detached(o.name, 'held in the hand');
+    }
+    return Object.assign(this.assembly(id, parts), { places });
+  };
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
