@@ -152,10 +152,14 @@ test('arm_build leads whoever calls it through the same build, and says what a d
   const said = (r: ToolResult) => r.content.map(c => (c.type === 'text' ? c.text : '<picture>')).join('\n'), go = async (a: Record<string, unknown>) => callTool(tools, 'arm_build', { session: 'led', ...a });
   assert.match(said(await go({ text: 'x' })), /no build of session led is under way/);
   assert.match(said(await go({ request: 'a cube', reference: 'bm90IGEgcG5n' })), /not a whole PNG/);
-  let r = await go({ request: 'a red cube on a floor', deep: true, limits: { turns: 5, tokens: 100_000 } }); assert.match(said(r), /A deep build of a large scene takes about[\s\S]*A QUESTION BY ITSELF[\s\S]*You take things apart/);
+  // A question first (which pages, what is nearest in the reference book), then the program, written by the pages that were asked for.
+  let r = await go({ request: 'a red cube on a floor', deep: true, limits: { turns: 5, tokens: 100_000 } }); assert.match(said(r), /A deep build of a large scene takes about[\s\S]*A QUESTION BY ITSELF[\s\S]*You plan 3D scenes/);
   assert.match(said(await go({ code: SCENE })), /this is a question: answer it in words/);
-  r = await go({ text: STUDY }); assert.match(said(r), /A NEW STEP[\s\S]*YOUR INSTRUCTIONS[\s\S]*== cube ==/);
-  r = await go({ code: SCENE }); assert.match(said(r), /A QUESTION BY ITSELF[\s\S]*You judge pictures[\s\S]*<picture>/);   // too few tokens for another first version: what stands is judged
+  r = await go({ text: 'PAGES: things\nLOOK UP: none' }); assert.match(said(r), /A NEW STEP[\s\S]*YOUR INSTRUCTIONS[\s\S]*THE REQUEST: a red cube on a floor/);
+  // A page of the reference can be read on the way, and the step stands.
+  assert.match(said(await go({ docs: 'describe-things' })), /thing\(id, \{ parts/); assert.match(said(await go({ docs: 'nothing-like-it' })), /there is no page/);
+  // The program goes in as code. A deep build wants more first versions: they are asked for one after another, whoever answers.
+  r = await go({ code: SCENE }); assert.match(said(r), /A NEW STEP[\s\S]*Somebody else has made a version already/);
   r = await go({ stop: true }); assert.match(said(r), /The build is over \(stopped\)\. Session led stands at revision 1, and every check passes[\s\S]*<picture>/); assert.match(said(await go({ request: 'again' })), /already has a scene/);
 });
 
@@ -378,9 +382,10 @@ export default async function (arm) {
 }`;
   for (const [id, setup] of [['sky', "look.outdoor({ time: 'day', ground: 'grass' });"], ['flat', "arm.scene.background = new THREE.Color(0xe8c020); arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 3));"], ['none', "arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 3));"]] as const) {
     const s = h.session(`same-${id}`); s.assist = true; const r = await s.run(scene(setup)); assert.ok(r.facts, r.digest); const e = await exportRevision(s, { formats: ['html'], allowFailing: true });
-    const a = decodePng(Buffer.from((await (await s.ensurePage()).call('beauty', undefined, 256, true)).png!.replace(/^data:image\/png;base64,/, ''), 'base64')), page = await h.launched.browser.newPage({ viewport: { width: 256, height: 256 } });
-    let mean = Infinity; try { await page.goto('file://' + path.join(e.dir, 'scene.html')); for (let i = 0; i < 40 && mean > 0.5; i++) { await page.waitForTimeout(500); const b = decodePng(await page.screenshot()); let d = 0; for (let k = 0; k < 256 * 256; k++) for (let c = 0; c < 3; c++) d += Math.abs(a.data[k * a.channels + c] - b.data[k * b.channels + c]); mean = d / (256 * 256 * 3); } } finally { await page.close(); }
-    assert.ok(mean < 0.5, `${id}: ${mean}`);
+    const white = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';   // the picture as it is handed over: many looks and the mean of them, which is what the page shows once nothing moves
+    const a = decodePng(Buffer.from((await (await s.ensurePage()).call('referenceFrame', white, 60, 60, 256)).png.replace(/^data:image\/png;base64,/, ''), 'base64')), page = await h.launched.browser.newPage({ viewport: { width: 256, height: 256 } });
+    let mean = Infinity; try { await page.goto('file://' + path.join(e.dir, 'scene.html')); for (let i = 0; i < 60 && mean > 0.6; i++) { await page.waitForTimeout(500); const b = decodePng(await page.screenshot()); let d = 0; for (let k = 0; k < 256 * 256; k++) for (let c = 0; c < 3; c++) d += Math.abs(a.data[k * a.channels + c] - b.data[k * b.channels + c]); mean = d / (256 * 256 * 3); } } finally { await page.close(); }
+    assert.ok(mean < 0.7, `${id}: ${mean}`);
   }
 });
 

@@ -123,7 +123,9 @@ export interface LoadOptions { hands?: boolean; after?: string;
 const describing = (arm: Arm): Arm => {
   const none = (kind: string) => (a: unknown) => { const n = String((a as { name?: string } | null)?.name ?? a).slice(0, 40); mended(kind === 'floating' || kind === 'detached' ? `arm.allow.${kind}('${n}'): nothing is held up by saying so, and the line does nothing; what stands is put on what is under it, what hangs has its back against a wall or is hung, and what is really in the air has air: true` : `arm.allow.${kind}('${n}'): two things cannot be in one place, and the line does nothing; they are set apart`); };
   const allow = Object.fromEntries(['overlap', 'floating', 'outside', 'mirror', 'detached'].map(k => [k, none(k)]));
-  return new Proxy(arm, { get: (o, k) => { if (k === 'allow') return allow; const v = Reflect.get(o, k, o) as unknown; return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(o) : v; }, set: (o, k, v) => Reflect.set(o, k, v, o) });
+  // Somebody is described by human() here, whatever the call is written as: the two calls of the older way take other words, and what was said in human()'s was lost in them.
+  let kit: object | null = null; const sdk = (): object => (kit ??= new Proxy(arm.sdk, { get: (o, k) => { const real = Reflect.get(o, k, o) as unknown; if (k !== 'person' && k !== 'figure') return real; const human = Reflect.get(o, 'human', o) as (...a: unknown[]) => unknown; return (...a: unknown[]) => { mended(`${String(k)}(): somebody is described by human(), which is used`); return human(...a); }; } }));
+  return new Proxy(arm, { get: (o, k) => { if (k === 'allow') return allow; if (k === 'sdk') return sdk(); const v = Reflect.get(o, k, o) as unknown; return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(o) : v; }, set: (o, k, v) => Reflect.set(o, k, v, o) });
 };
 const runAfter = async (arm: Arm, code: string) => { await (new Function('arm', `return (async () => { ${code}\n})();`) as (a: Arm) => Promise<void>)(arm); };
 
@@ -287,11 +289,11 @@ const api = {
     const s = need(), f = s.passes.beauty(s.arm.scene, cam(camera), size);
     return { hash: await sha256(f.rgba), png: png ? await pngDataUrl(f.rgba, f.width, f.height) : undefined };
   },
-  /** The first camera's picture at w by h, and a reference picture (PNG, base64) scaled to the same size, both as raw
+  /** The first camera's picture (or that of a camera by its name) at w by h, and a reference picture (PNG, base64) scaled to the same size, both as raw
    * RGBA for the host to compare. The browser reads the PNG, whatever kind it is. A tall frame widens the lens so
    * what a square frame shows across still fits, as an exported scene does in a tall window. */
-  async referenceFrame(reference: string, w: number, h: number, show: number, looks = LOOKS) {
-    const s = need(), entry = s.arm.cameras.values().next().value; if (!entry) throw new Error('no camera is registered');
+  async referenceFrame(reference: string, w: number, h: number, show: number, looks = LOOKS, camera?: string) {
+    const s = need(), entry = (camera ? s.arm.cameras.get(camera) : undefined) ?? s.arm.cameras.values().next().value; if (!entry) throw new Error('no camera is registered');
     const c = entry.camera as THREE.PerspectiveCamera, was = { aspect: c.aspect, fov: c.fov };
     // Twice: small for the score, and `show` pixels wide for a model to look at beside the reference at the same size.
     const sh = Math.round((show * h) / w);

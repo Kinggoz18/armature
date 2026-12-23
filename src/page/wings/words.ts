@@ -25,6 +25,14 @@ export function inShares<T extends object>(what: string, g: T, head: unknown, le
   if (typeof head !== 'number' || typeof length !== 'number' || head >= least || length > 0.8 || head > length) return g; const k = 1 / Math.max(1e-4, long(length)), turn = (o: unknown, depth: number): unknown => (Array.isArray(o) ? o.map(q => turn(q, depth)) : o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype && depth < 4 ? Object.fromEntries(Object.entries(o).map(([n, v]) => [n, typeof v === 'number' && keys.includes(n) ? v * k : turn(v, depth + 1)])) : o);
   mended(`${what}: its measures are in metres; they are taken as shares of the body, which is what they are to be`); const { length: l, ...rest } = turn(g, 0) as Record<string, unknown>; void l; return { ...rest, length } as unknown as T;
 }
+/** Sizes told in metres where shares of the body are meant. Each is held both ways against what is usual there, and the whole description together: who writes one length out of a book in metres
+ * writes them all so. `unit`: how long the body is, in metres; `usual`: what each size is on most, by where it stands in the description. */
+export function inOwn<T extends object>(what: string, g: T, unit: number | undefined, usual: readonly (readonly [RegExp, number])[]): T {
+  if (!unit || !(unit > 0) || unit > 0.8 || !g || typeof g !== 'object') return g; const off = (v: number, u: number) => Math.min(2.2, Math.abs(Math.log(v / u))); let all = 0;
+  const walk = (o: unknown, path: string, f: (v: number, u: number, p: string) => number): unknown => (Array.isArray(o) ? o.map(q => walk(q, path, f)) : o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype ? Object.fromEntries(Object.entries(o).map(([k, v]) => { const p = path ? `${path}.${k}` : k; if (/^(real|at|on|move|hold|school)$/.test(p)) return [k, v]; const u = typeof v === 'number' && v > 0 ? usual.find(([re]) => re.test(p))?.[1] : undefined; return [k, u !== undefined ? f(v as number, u, p) : walk(v, p, f)]; })) : o);
+  walk(g, '', (v, u) => { all += off(v, u) - off(v / unit, u); return v; });
+  const out = walk(g, '', (v, u, p) => { const e = off(v, u) - off(v / unit, u); if (e + 0.5 * Math.tanh(1.2 * (all - e)) <= 0.05) return v; return v / unit; }) as T; void what; return out;
+}
 /** A whole description by the names its members have here. One that is no member is taken as the nearest that was not given; `like` says of some words
  * which that is, 'legs.color' and 'real.span' what of a member it is, '' that it says nothing here. A colour under a name of its own (`breast`, `wingColor`) goes to that
  * place's paint. What is left over is left out, and told: a word nobody reads and nobody speaks of is said again the next time. */

@@ -178,6 +178,20 @@ export function minimizeBox(f: Fn, x0: number[], opts: { maxEvals: number; seed:
 }
 const R0 = (seed: number) => rng(seed * 2654435761 + 1);
 
+/** Where a rising measure reaches what is wanted, for one that is dear to take (each time a picture is drawn): what was taken before is asked first, and the next
+ * place is read off the slope between the two nearest to either side. A handful of pictures in place of twenty. The ends stand for what is out of reach. */
+export function crossing(g: (x: number) => number, want: number, lo: number, hi: number, had: [number, number][] = [], close = 0.002, narrow = 0.008): number {
+  const at = (x: number): number => { const f = had.find(h => Math.abs(h[0] - x) < 1e-9); if (f) return f[1]; const v = g(x); had.push([x, v]); return v; };
+  if (!had.length) at(Math.max(lo, Math.min(hi, 0)));
+  const around = (): { a: [number, number] | null; b: [number, number] | null } => { let a: [number, number] | null = null, b: [number, number] | null = null; for (const h of had) { if (h[0] < lo - 1e-9 || h[0] > hi + 1e-9) continue; if (h[1] < want) { if (!a || h[0] > a[0]) a = h; } else if (!b || h[0] < b[0]) b = h; } return { a, b }; };
+  let step = 2; for (let k = 0; k < 40; k++) {
+    const { a, b } = around(); if (!a) { if (b![0] <= lo + 1e-9) return lo; at(Math.max(lo, b![0] - step)); step *= 1.8; continue; } if (!b) { if (a[0] >= hi - 1e-9) return hi; at(Math.min(hi, a[0] + step)); step *= 1.8; continue; }
+    if (b[1] - want < close) return b[0]; if (want - a[1] < close) return a[0]; if (b[0] - a[0] < narrow) return a[0] + ((b[0] - a[0]) * (want - a[1])) / Math.max(1e-9, b[1] - a[1]);
+    // Read off the slope, but never so near to an end that nothing is learnt.
+    const s = (want - a[1]) / Math.max(1e-9, b[1] - a[1]); at(a[0] + (b[0] - a[0]) * Math.max(0.12, Math.min(0.88, k % 3 === 2 ? 0.5 : s)));
+  }
+  const { a, b } = around(); return a && b ? (a[0] + b[0]) / 2 : a ? hi : lo;
+}
 /** Bisection for a value of a monotonic function: finds x in [lo, hi] with g(x) close to want.
  * `rising` says whether g increases with x. */
 export function bisect(g: (x: number) => number, want: number, lo: number, hi: number, rising: boolean, steps = 30): number {

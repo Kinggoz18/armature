@@ -6,7 +6,7 @@ import { COUNTRY } from './marks.ts';
 import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, CARD } from './meter.ts';
 import { exposureStats } from './sense.ts';
-import { bisect } from '../shared/optim.ts';
+import { bisect, crossing } from '../shared/optim.ts';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 export type Mood = 'warm' | 'neutral' | 'cool';
@@ -194,7 +194,8 @@ export function solveExposure(arm: Arm, meter: Meter, spec: ExposureSpec, views:
   const at = (k: number, ev: number): Stats => { r.toneMappingExposure = 2 ** ev; const was = arm.scene.overrideMaterial; if (spec.card) arm.scene.overrideMaterial = CARD; try { return exposureStats(meter.passes.beauty(arm.scene, views[k].camera, PX).rgba, small[k]); } finally { arm.scene.overrideMaterial = was; } };
   const [lo, hi] = spec.band, mid = (lo + hi) / 2;
   const lum = (k: number) => (ev: number) => at(k, ev).meanLuminance;
-  const range = views.map((_, k) => ({ lo: bisect(lum(k), lo + 0.005, -12, 12, true, 20), mid: bisect(lum(k), mid, -12, 12, true, 20), hi: bisect(lum(k), hi - 0.005, -12, 12, true, 20) }));
+  // Each time a picture is drawn: what one of the three was told serves the others.
+  const range = views.map((_, k) => { const had: [number, number][] = [], to = (want: number) => crossing(lum(k), want, -12, 12, had); return { mid: to(mid), lo: to(lo + 0.005), hi: to(hi - 0.005) }; });
   const L = Math.max(...range.map(x => x.lo)), H = Math.min(...range.map(x => x.hi)), shared = L <= H;
   let ev = range.reduce((a, x) => a + x.mid, 0) / range.length;
   const big = masks(256);

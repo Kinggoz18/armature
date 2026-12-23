@@ -2,7 +2,7 @@
 // Rosenbrock minima within 1e-6, from seeded random starts.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { cmaes, nelderMead, minimizeBox, bisect, rng, sphere, rosenbrock } from '../src/shared/optim.ts';
+import { cmaes, nelderMead, minimizeBox, bisect, crossing, rng, sphere, rosenbrock } from '../src/shared/optim.ts';
 
 const starts = (n: number, seed: number) => { const r = rng(seed); return Array.from({ length: 5 }, () => Array.from({ length: n }, () => 4 * r() - 2)); };
 
@@ -51,4 +51,12 @@ test('the box search stops at its budget and at its target', () => {
 test('bisection finds the value of a monotonic function', () => {
   assert.ok(Math.abs(bisect(x => x * x, 2, 0, 4, true) - Math.SQRT2) < 1e-6);
   assert.ok(Math.abs(bisect(x => 1 / x, 0.25, 0.1, 10, false) - 4) < 1e-6);
+});
+
+test('where a rising measure is dear to take, a few places find what twenty halvings find, and what is out of reach is an end', () => {
+  for (const f of [(x: number) => 1 / (1 + Math.exp(-(x - 3) * 0.9)), (x: number) => 1 / (1 + Math.exp(-(x + 7) * 3))]) {
+    let n = 0; const had: [number, number][] = [], g = (x: number) => { n++; return f(x); }, found = [0.5, 0.25, 0.75].map(w => crossing(g, w, -12, 12, had)), want = [0.5, 0.25, 0.75].map(w => bisect(f, w, -12, 12, true, 20));
+    found.forEach((x, i) => assert.ok(Math.abs(x - want[i]) < 0.02, `${x} for ${want[i]}`)); assert.ok(n <= 20, `${n} places for three`);
+  }
+  assert.equal(crossing(() => 0.2, 0.5, -12, 12), 12); assert.equal(crossing(() => 0.9, 0.5, -12, 12), -12);
 });

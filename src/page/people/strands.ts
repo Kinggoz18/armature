@@ -58,9 +58,11 @@ export class Tresses {
     }
     for (let i = 0; i < n - 1; i++) for (let k = 0; k < K - 1; k++) { const p = first + K * i + k; this.index.push(p, p + 1, p + K, p + 1, p + K + 1, p + K); }
   }
+  /** Where the sheets begin among the points: before it are locks of six points across. */
+  sheetsFrom = Infinity;
   /** Hairs side by side as one sheet that hangs: `lines` go down it, each with as many points. What lies between the locks above it is hair, and not the wall behind. */
   sheet(lines: { path: V3[]; out: V3[] }[], tone: (line: number, t: number) => RGB): void {
-    const n = lines.length, m = lines[0]?.path.length ?? 0, first = this.pos.length / 3; if (n < 2 || m < 2) return; const at = (i: number, j: number): V3 => lines[Math.min(n - 1, Math.max(0, i))].path[Math.min(m - 1, Math.max(0, j))];
+    const n = lines.length, m = lines[0]?.path.length ?? 0, first = this.pos.length / 3; if (n < 2 || m < 2) return; this.sheetsFrom = Math.min(this.sheetsFrom, first); const at = (i: number, j: number): V3 => lines[Math.min(n - 1, Math.max(0, i))].path[Math.min(m - 1, Math.max(0, j))];
     lines.forEach(({ path, out }, i) => { let run = 0; path.forEach((p, j) => { if (j) run += Math.hypot(p[0] - path[j - 1][0], p[1] - path[j - 1][1], p[2] - path[j - 1][2]); const a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), u: V3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], v: V3 = [d[0] - c[0], d[1] - c[1], d[2] - c[2]]; let x = u[1] * v[2] - u[2] * v[1], y = u[2] * v[0] - u[0] * v[2], z = u[0] * v[1] - u[1] * v[0]; const o = out[j], l = Math.hypot(x, y, z) || 1, f = x * o[0] + y * o[1] + z * o[2] < 0 ? -1 / l : 1 / l; x *= f; y *= f; z *= f; const e = Math.hypot(x + 0.5 * o[0], y + 0.5 * o[1], z + 0.5 * o[2]) || 1, q = tone(i, j / (m - 1)); this.pos.push(...p); this.nor.push((x + 0.5 * o[0]) / e, (y + 0.5 * o[1]) / e, (z + 0.5 * o[2]) / e); this.uv.push(i * 0.7, run / 70); this.col.push(...q); }); });
     for (let i = 0; i < n - 1; i++) for (let j = 0; j < m - 1; j++) { const a = at(i, j), b = at(i + 1, j), c = at(i, j + 1), d = at(i + 1, j + 1); if (Math.max(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), Math.hypot(c[0] - d[0], c[1] - d[1], c[2] - d[2])) > 46) continue; const p = first + i * m + j; this.index.push(p, p + m, p + 1, p + m, p + m + 1, p + 1); }
   }

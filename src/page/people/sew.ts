@@ -21,7 +21,7 @@ export class Sewn {
 }
 
 export class Cloth {
-  readonly flat: Float32Array; readonly pos: Float32Array; readonly nor: Float32Array; readonly index: Uint32Array; readonly shape: Shape; readonly thick: number; readonly cell: number; private readonly grid = new Map<number, number[]>(); private readonly loops: number[][];
+  readonly flat: Float32Array; readonly pos: Float32Array; readonly nor: Float32Array; readonly index: Uint32Array; readonly shape: Shape; readonly thick: number; readonly cell: number; private readonly grid = new Map<number, number[]>(); readonly loops: number[][];
   constructor(p: Panel, pos: Float32Array, nor: Float32Array, shape: Shape, thick: number, cell: number) {
     this.flat = p.flat; this.pos = pos; this.nor = nor; this.index = p.index; this.shape = shape; this.thick = thick; this.cell = cell * 2.2; this.loops = rims(p.index); const F = p.flat, q = this.cell; for (let t = 0; t < p.index.length; t += 3) { const a = 3 * p.index[t], b = 3 * p.index[t + 1], c = 3 * p.index[t + 2], k = this.key((F[a] + F[b] + F[c]) / 3 / q, (F[a + 1] + F[b + 1] + F[c + 1]) / 3 / q, (F[a + 2] + F[b + 2] + F[c + 2]) / 3 / q), l = this.grid.get(k); if (l) l.push(t); else this.grid.set(k, [t]); }
   }
