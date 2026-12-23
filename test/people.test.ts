@@ -68,7 +68,7 @@ test('who moves: a foot that is down stays where it is, a round closes without a
 const LINES = everything().filter(r => r.family === 'people');
 for (let k = 0; k < 4; k++) test(`every line of the book of people runs as it is written, with nothing to put right, within the cost of a person (${k + 1} of 4)`, async () => {
   for (const { name, code } of LINES.filter((_, i) => i % 4 === k)) {
-    const ids = [...code.matchAll(/\bhuman\('([^']+)'/g)].map(m => m[1]), o = await inPage(`const { thing, seat, vehicle, body, bird } = arm.sdk; ${code}; out.who = ${JSON.stringify(ids)}.map(id => { const m = arm.scene.getObjectByName(id), b = box(m); return { id, low: b.min.y, high: b.max.y, triangles: triangles(m) }; });`);
+    const ids = [...code.matchAll(/\bhuman\('([^']+)'/g)].map(m => m[1]), o = await inPage(`const { thing, seat, vehicle, body, bird } = arm.sdk; ${code}; arm.sdk.settleDown(); out.who = ${JSON.stringify(ids)}.map(id => { const m = arm.scene.getObjectByName(id), b = box(m); return { id, low: b.min.y, high: b.max.y, triangles: triangles(m) }; });`);
     assert.deepEqual(o.notes.filter((t: string) => /put right/.test(t)), [], `${name} has something to put right`); assert.ok(o.who.length > 0, `${name} has nobody in it`);
     for (const w of o.who) { assert.ok(Number.isFinite(w.low) && w.high - w.low > 0.4, `${name}: ${w.id} is ${w.high - w.low} m high`); assert.ok(w.low > -0.025, `${name}: ${w.id} reaches ${-w.low} m into the ground`); if (!/\bon:/.test(code)) assert.ok(w.low < 0.03, `${name}: ${w.id} is ${w.low} m above the ground`); assert.ok(w.triangles < 150_000, `${name}: ${w.id} has ${w.triangles} triangles`); }
   }

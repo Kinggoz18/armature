@@ -1152,7 +1152,7 @@ export class Kit {
       // Who moves is one skeleton with everything over it.
       const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); return s;
     });
-    for (const p of parts) { this.arm.allow.detached(p.name, 'worn on the body'); if (/-(hair|beard|brows?|lashes|stubble|moustache)/.test(p.name)) p.userData.armatureFlat = true; }
+    for (const p of parts) { this.arm.allow.detached(p.name, 'worn on the body'); p.userData.armatureFine = /-(head|eyes?|cornea|brows|lashes|teeth|hand|nails)\b/.test(p.name) ? 0.1 : 0.25; if (/-(hair|beard|brows?|lashes|stubble|moustache)/.test(p.name)) p.userData.armatureFlat = true; }
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     const held: (THREE.Object3D | string)[] = [], inHand: { o: THREE.Object3D; i: number; rel?: THREE.Matrix4 }[] = []; for (const [i, q] of made.grips.entries()) {
       const it = q.thing as THREE.Object3D & THREE.BufferGeometry, o = it?.isBufferGeometry ? this.part(`${normalId(id)}-held-${q.side}`, it, mat.pbr({ color: 0x8a7a66, roughness: 0.6 })) : it?.isObject3D ? it : null; if (!o) { mended(`human "${id}": hold.${q.side} takes a part, an assembly or a geometry; nothing is held`); continue; }
