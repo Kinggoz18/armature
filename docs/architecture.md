@@ -20,14 +20,44 @@ app        command line        MCP client        HTTP client
 
 1. **The program arrives** through one of the four ways in. All of them use the same tools, so they behave the same.
 2. **The host opens a fresh page.** Its network is blocked except for the runtime itself. Nothing survives from the run before.
-3. **The program builds the scene** with the kit (`arm.sdk`) or with plain three.js. A guard turns a wrong name into a sentence that says the right one.
+3. **The program describes the scene** with the kit (`arm.sdk`), or builds it with plain three.js. A guard turns a wrong name into a sentence that says the right one, and takes a word such as `people()` for the call it means.
 4. **Solvers fill in what the program asked for without numbers:** where things stand, how the camera frames them, how bright the light is.
-5. **The harness puts right what needs no decision,** such as a hairline gap.
-6. **The live scene is measured,** never the source code.
-7. **The checks run.** Each failure names the part, the distance and the way to move it.
-8. **The digest goes back to the model.** It is text, with the failures first. Pictures come as sheets with a ruler.
+5. **What the picture is to show is made so.** `photo()` takes short sentences such as "cup on table" or "girl holds kite". Each is held against where things are, put right where that is possible, and reported where it isn't.
+6. **The harness puts right what needs no decision,** such as a hairline gap.
+7. **The live scene is measured,** never the source code.
+8. **The checks run.** Each failure names the part, the distance and the way to move it.
+9. **The digest goes back to the model.** It is text, with the failures first. Pictures come as sheets with a ruler.
 
 The page stays open for questions until the next run. Every version is kept on disk.
+
+## Describing instead of modelling
+
+Small models are poor at placing vertices and good at knowing things: how long a moose's legs are, which way a heron holds its neck, what stands in a barber's shop. The kit is built on that. A program gives facts, proportions, poses, places and colors, and the kit works out the form.
+
+```js
+const { land, body, look, photo, solve } = arm.sdk;
+look.outdoor({ time: 'morning', haze: 0.5 });
+land({ relief: 'level', cover: 'heather', far: { kind: 'hills' } });
+const cow = body('cow', { real: { body: 2, height: 1.1, hair: 0.18 }, pose: 'stand', color: '#a5562a', horns: { curve: 'out', length: 0.7 } });
+photo({ of: cow, fill: 0.65, height: 'eye', shows: ['cow on land'] });
+await solve();
+```
+
+- **One call for each kind of thing.** `body` for animals and creatures on legs, `human`, `bird`, `fish`, `insect`, `land`, `trees`, `plants`, `flower`, `rocks`, `building`, `street`, `room` and its furniture, `vehicle`, `boat`, `aircraft`, and `thing` for anything made, put together from parts. None of them returns a finished subject: what comes out depends on what the program says of it.
+- **A page for each call.** A build reads the pages for what is in its scene and no others. The pages are in `src/shared/describe.ts`.
+- **A reference book.** Worked lines for things people often ask for, each written in the same calls, run and looked at. A build looks up what is nearest in build to its subject and changes it. The lines are in `src/shared/cookbook.ts`.
+- **Anything can still be modelled by hand** with `part`, `geo` and three.js.
+
+## A build by a model, step by step
+
+1. **It says what the scene needs.** The model picks the pages to read and up to six lines of the reference book to start from.
+2. **It plans, then writes.** The plan says what the subject is known by, its measures, and what it changes in the line it starts from.
+3. **Slips are put right before the run** (`names.ts`): a name used before it is made, a missing quote, a name that was never made.
+4. **It looks at the result.** It gets the picture, what was measured wrong and its own request, names the faults and mends them in a few lines. A later version is kept only if it is judged better.
+5. **How often it looks depends on its eyes.** We measured which models can tell a better picture from a worse one. Those that can look more than once. Those that can't write several first versions instead, and mend only what was measured.
+6. **A change goes the same way,** starting from the scene that stands. Everything the change doesn't name stays as it was.
+
+If a scene is to move, the model also sees six moments of it in their order.
 
 ## The parts
 
@@ -35,13 +65,18 @@ The page stays open for questions until the next run. Every version is kept on d
 |---|---|---|
 | Sessions | `src/host/harness.ts` | One browser, one local server, any number of sessions |
 | Tools | `src/host/tools.ts`, `mcp.ts`, `http.ts` | Eleven tools behind one registry |
-| Driver | `src/host/driver.ts`, `guided.ts` | Runs a build with a model: study, first versions, then short rounds, each judged blind |
+| Driver | `src/host/driver.ts`, `described.ts`, `names.ts` | Runs a build with a model, as described above |
+| Older way of building | `src/host/guided.ts` | Study, first versions, then short rounds judged blind; for a model that models by hand |
 | Models | `src/host/models.ts`, `doctor.ts` | Small clients for hosted and local models, and the test that finds what a model can do |
 | Research | `src/host/research.ts`, `fetch.ts`, `extractor.ts`, `factcheck.ts` | Reads sources with no tools in reach, and turns agreed facts into checks |
 | Critic | `src/host/critic.ts` | Yes-or-no questions about what can't be measured, answered in a fresh conversation |
 | Exports | `src/host/export.ts`, `src/page/player.ts`, `glb.ts` | HTML file, module, GLB |
 | Armature files | `src/app/pack.ts` | A scene with its whole history, out and in |
 | Kit | `src/page/sdk.ts`, `geo/`, `surface.ts`, `outdoor.ts`, `water.ts` | Parts, shapes, materials, relations, skies |
+| Describing calls | `src/page/life/` (animals), `people/`, `wings/` (birds, fish, insects), `nature/`, `places/`, `things/` | Turn facts, proportions and poses into form |
+| Meaning | `src/page/meant.ts`, `apart.ts`, `pictured.ts` | Reads what the picture is to show, puts things where they were said to be, and says what in the picture isn't so |
+| Movement | `src/page/motion.ts`, `going.ts`, `bake.ts` | Everything as a function of time: gaits, wheels, wings, water, baked physics |
+| Thinning | `src/page/thin.ts` | Simplifies what is described to half a pixel of error as seen from the picture's camera |
 | Solvers | `src/page/solve.ts`, `shot.ts`, `light.ts`, `params.ts` | Layout, camera, exposure, free values |
 | Senses | `src/page/sense.ts`, `probes.ts`, `passes.ts` | Distances, contacts, what each camera sees |
 | Checks | `src/page/gates.ts`, `support.ts`, `motiongate.ts`, `claims.ts` | What blocks completion |
@@ -52,6 +87,8 @@ The page stays open for questions until the next run. Every version is kept on d
 `runs`, `finite`, `frame`, `no-overlap`, `depth-conflict`, `supported`, `connected`, `in-bounds`, `relations`, `motion`, `claims`, `facts`, `hygiene` and `budget`. A scene is finished only when all of them pass. A program can declare an exception, with a reason, and the digest shows it.
 
 Quality measures, such as faceting or the share of flat color, are reported beside them. They don't block.
+
+No check judges whether something is a good likeness or whether its movement looks alive. A model with eyes does that, as well as it can see.
 
 ## Repeatable by design
 
