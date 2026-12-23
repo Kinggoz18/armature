@@ -15,6 +15,8 @@ export interface Size extends Build {
 }
 const along = (x: number, pts: [number, number][]): number => { if (x <= pts[0][0]) return pts[0][1]; for (let i = 1; i < pts.length; i++) if (x <= pts[i][0]) return mix(pts[i - 1][1], pts[i][1], (x - pts[i - 1][0]) / (pts[i][0] - pts[i - 1][0])); return pts[pts.length - 1][1]; };
 export const usualHeight = (age: number, woman: number): number => along(age, [[1, 0.76], [2, 0.87], [4, 1.03], [6, 1.16], [8, 1.28], [10, 1.39], [12, 1.5], [15, mix(1.68, 1.61, woman)], [18, mix(1.77, 1.65, woman)], [60, mix(1.76, 1.64, woman)], [85, mix(1.7, 1.57, woman)]]);
+/** How much fat somebody carries, 0 to 1.2, from what they weigh, for how tall, how old and how muscular they are: a weight is known, a share of fat is not. */
+export const fatOf = (kilos: number, height: number, age: number, muscle: number): number => { const usual = along(age, [[1, 17.5], [2, 16.5], [5, 15.4], [8, 16], [11, 17.6], [14, 19.6], [17, 21.2], [20, 22.2]]), index = (kilos / (height * height)) * (22.2 / usual) - (4.5 * (muscle - 0.4)) / 0.6; return along(index, [[14.5, 0], [17, 0.045], [19, 0.13], [22.2, 0.28], [25, 0.42], [28, 0.6], [32, 0.85], [37, 1.08], [42, 1.2]]); };
 /** Measured on people: shares of the height for lengths, and girths that go with a build. */
 export function sizesOf(b: Build): Size {
   const H = b.height, w = b.woman, c = smooth(17, 4, b.age), heads = b.heads ?? (b.age >= 17 ? H / (mix(0.232, 0.219, w) * (H / mix(1.77, 1.65, w)) ** 0.4) : along(b.age, [[1, 4.2], [2, 4.7], [4, 5.2], [6, 5.8], [8, 6.2], [10, 6.5], [12, 6.8], [15, 7.2], [17, 7.5]])), m = (b.muscle - 0.4) / 0.6, f = b.fat - 0.3, fat = Math.max(0, f), thin = Math.min(0, f), k = (man: number, woman: number, child: number) => mix(mix(man, woman, w), child, c) * H, L = b.legs;
@@ -52,7 +54,7 @@ const POSTURES: Record<Stance, Posture> = {
   crouch: { knee: 0, low: 0.2, steps: [{ z: 0.085, x: 0.075, out: 16 }, { z: 0.02, x: 0.075, out: 14, heel: 38 }], tip: 24, bend: 26, nod: -22, arms: [{ to: 'knee' }, { to: 'knee' }] },
   lean: { knee: 8, steps: [{ z: 0.19, x: 0.03, out: 8 }, { z: 0.235, x: 0.035, out: 12 }], tip: -11, bend: 9, roll: 2, arms: [{ reach: 'down', bend: 26 }, { reach: 'down', bend: 34 }] },
 };
-const WAYS: Record<string, V3> = { down: [0.13, -1, 0.05], forward: [0.02, -0.1, 1], front: [0.02, -0.1, 1], side: [1, -0.04, 0.08], out: [1, -0.04, 0.08], up: [0.16, 1, 0.1], back: [0.16, -0.66, -0.75], behind: [0.16, -0.66, -0.75], across: [-0.85, -0.12, 0.62], in: [-0.85, -0.12, 0.62] };
+const WAYS: Record<string, V3> = { down: [0.13, -1, 0.05], forward: [0.02, -0.1, 1], front: [0.02, -0.1, 1], side: [1, -0.04, 0.08], out: [1, -0.04, 0.08], sideway: [1, -0.04, 0.08], wide: [1, -0.04, 0.08], apart: [1, -0.04, 0.08], up: [0.16, 1, 0.1], back: [0.16, -0.66, -0.75], behind: [0.16, -0.66, -0.75], across: [-0.85, -0.12, 0.62], in: [-0.85, -0.12, 0.62] };
 /** A way said in words, one or several joined ('forward-up'), as a direction with x away from the body. */
 export function wayOf(text: string): V3 | null { const bits = text.toLowerCase().split(/[^a-z]+/).filter(Boolean), got = bits.map(b => WAYS[b] ?? WAYS[b.replace(/(wards?|s)$/, '')]).filter(Boolean); if (!got.length) return null; return unit3(got.reduce((a, b) => add3(a, b), [0, 0, 0] as V3)); }
 
@@ -75,7 +77,12 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
   // What the back cannot do the hips do: past forty degrees a person folds at the hip.
   const own = clamp(spine.bend, -26, 42), hinge = spine.bend - own, tip = (P.tip ?? 0) + hinge, roll = even ? 0 : (P.roll ?? 0) * heavy, twist = (P.twist ?? 0) * -heavy;
   const pelvisTurn = turned(tip, -twist * 0.4, -roll), hipsAt: V3 = [even ? 0 : (P.shift ?? 0) * H * heavy, 0, hinge > 0 ? -0.0016 * hinge * H : 0];
-  const thigh = s.hip - s.knee, shin = s.knee - s.ankle, legs: Leg[] = [], raised = order.map((side, i) => { const l = p.legs[side > 0 ? 1 : 0]; return { side, l, step: P.steps[i], lift: l.raise !== undefined || l.to !== undefined }; });
+  const thigh = s.hip - s.knee, shin = s.knee - s.ankle, legs: Leg[] = [], raised = order.map((side, i) => {
+    let l = p.legs[side > 0 ? 1 : 0], step = P.steps[i]; const way = l.raise === undefined || l.to !== undefined ? null : wayOf(String(l.raise));
+    // A leg moved less than a step stands on the ground there: it is put, not raised.
+    if (way && (l.by ?? 60) <= 24 && (l.bend ?? 0) <= 25 && p.name !== 'sit' && p.name !== 'kneel' && p.name !== 'crouch') { const far = Math.sin(((l.by ?? 0) * Math.PI) / 180) * (s.hip - s.ankle) / H, out = way[0] > 0.5 ? far : 0, z = way[2] > 0.5 ? far : way[2] < -0.4 ? -far : 0; step = { ...step, y: undefined, heel: z < -0.05 ? 24 : undefined, pitch: undefined, x: Math.max(step.x ?? 0.05, 0.036) + out, z: out ? 0 : z }; l = { ...l }; delete l.raise; delete l.by; }
+    return { side, l, step, lift: l.raise !== undefined || l.to !== undefined };
+  });
   const sizeFoot = { ball: 0.5 * s.foot, heel: 0.22 * s.foot };
   /** Where the ankle is for a foot that stands on the ground at x, z: on its heel, flat, or on its toes. */
   const ankleOf = (x: number, z: number, out: number, heel: number, pitch: number): { at: V3; foot: Turn; toes: number } => {
@@ -93,8 +100,7 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     const carry = (i: number, bend: number) => { const h = hipJoint(raised[i].side, hipsAt), a = stance[i].at, d = reach(thigh, shin, bend), flat = Math.hypot(h[0] - a[0], h[2] - a[2]); return a[1] + Math.sqrt(Math.max(0.01, d * d - flat * flat)) - h[1]; };
     const first = raised[0].lift && !raised[1].lift ? 1 : 0, bend = p.legs[raised[first].side > 0 ? 1 : 0].bend ?? P.knee; up = carry(first, bend); const other = 1 - first; if (!raised[other].lift && P.steps[other].y === undefined) up = Math.min(up, carry(other, 1.5));
   }
-  const pelvisAt: V3 = [hipsAt[0], up, hipsAt[2]];
-  raised.forEach(({ side, l, step }, i) => {
+  let pelvisAt: V3 = [hipsAt[0], up, hipsAt[2]]; const place2 = (said: boolean) => raised.forEach(({ side, l, step }, i) => {
     const h = hipJoint(side, pelvisAt), out = side * (l.turn ?? step.out ?? 8), ahead = by(turned(0, out), Z); let ankle = stance[i].at, foot = stance[i].foot, toes = stance[i].toes, pole = add3(ahead, by(pelvisTurn, Z), 0.6), flat = !toes && !(step.pitch ?? 0);
     if (Array.isArray(l.to)) { ankle = l.to as V3; flat = ankle[1] <= s.ankle * 1.3; foot = turned(flat ? 0 : 20, out); toes = 0; }
     else if (l.raise !== undefined) {
@@ -104,24 +110,26 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
       const back2 = add3([d[0] * Math.cos((bend * Math.PI) / 180), d[1] * Math.cos((bend * Math.PI) / 180), d[2] * Math.cos((bend * Math.PI) / 180)], front, -Math.sin((bend * Math.PI) / 180)); ankle = add3(kneeAt, back2, shin); pole = front; const pointed = l.bend === undefined || l.bend < 40 ? 58 : 30; foot = both(frame([-back2[0], -back2[1], -back2[2]], front), turned(pointed, 0)); toes = -12; flat = false;
     } else if (step.y !== undefined) { const kneeAt = add3(h, by(turned(-66, side * 4), [0, -thigh, 0])); ankle = add3(kneeAt, by(turned(46, 0), [0, -shin, 0])); foot = turned(step.pitch! + 22, 0); pole = [0, 0.4, 1]; toes = -6; flat = false; }
     else if (p.name === 'kneel') { const kneeAt: V3 = [h[0] + side * 0.012 * H, s.rKnee * 0.92, h[2] + thigh * 0.16]; ankle = [kneeAt[0] - side * 0.006 * H, s.rAnkle * 1.35, kneeAt[2] - shin * 0.995]; foot = both(turned(0, side * -6), turned(78, 0)); toes = 0; pole = Z; flat = false; }
-    const J = joint(h, ankle, thigh, shin, pole); if (len3(sub3(J.end, ankle)) > 0.004 * H) { if (l.to) say(`the ${side > 0 ? 'left' : 'right'} foot cannot reach [${(l.to as V3).map(v => +v.toFixed(2)).join(', ')}]; it goes as far as the leg does`); else if (!flat || p.name === 'sit') { /* it hangs where the leg lets it */ } ankle = J.end; }
+    const J = joint(h, ankle, thigh, shin, pole); if (len3(sub3(J.end, ankle)) > 0.004 * H) { if (l.to && said) say(`the ${side > 0 ? 'left' : 'right'} foot cannot reach [${(l.to as V3).map(v => +v.toFixed(2)).join(', ')}]; it goes as far as the leg does`); ankle = J.end; }
     const u1 = unit3(sub3(h, J.mid)), u2 = unit3(sub3(J.mid, ankle)), bend = angle(u1, u2); let f1 = add3([-u2[0], -u2[1], -u2[2]], u1, dot3(u2, u1)); f1 = len3(f1) > 0.05 ? [-f1[0], -f1[1], -f1[2]] : pole; const T1 = frame(u1, f1), T2: Turn = [T1[0], u2, cross3(T1[0], u2)];
     legs[side > 0 ? 1 : 0] = { side, hip: h, knee: J.mid, ankle, thigh: T1, shin: T2, foot, toes, bend, flat };
-  });
+  }); place2(true);
+  // Who has both legs in the air stands on the lower of the two all the same.
+  if (seat === null && p.name !== 'kneel' && raised.every(r => r.l.raise !== undefined)) { const sole = Math.min(...legs.flatMap(l => [-0.2, 0.3, 0.74].map(z => add3(l.ankle, by(l.foot, [0, -s.ankle, z * s.foot]))[1]))); pelvisAt = [pelvisAt[0], pelvisAt[1] - sole, pelvisAt[2]]; place2(false); }
   // The back: three bends one above the other, against the tilt of the hips so that the head stays over the feet.
   const chestTurnWish = { x: own, z: roll * 1.75 - spine.side, y: spine.twist + twist * 0.9 }, waistTurn = both(pelvisTurn, turned(own * 0.45 - 2, chestTurnWish.y * 0.4, chestTurnWish.z * 0.5)), chestTurn = both(pelvisTurn, turned(own - 3 + stoop * 0.55, chestTurnWish.y, chestTurnWish.z));
   const t = s.shoulderUp / (0.283 * H), waistAt = add3(pelvisAt, by(pelvisTurn, [0, 0.085 * H * t, -0.004 * H])), chestAt = add3(waistAt, by(waistTurn, [0, 0.085 * H * t, -0.002 * H])), neckAt = add3(chestAt, by(chestTurn, [0, s.neckUp - 0.17 * H * t, -0.022 * H - 0.0003 * stoop * H]));
   const level = back(chestTurn, Y), nod0 = -degs(Math.atan2(level[2], level[1])), neckLong = s.atlas - s.neckUp, headTurn = { y: p.head.turn ?? (p.name === 'stand' ? -7 * heavy : 0), x: p.head.nod ?? 0, z: p.head.tilt ?? (p.name === 'stand' ? 2.2 * heavy : 0) };
   // A head looks ahead whatever the back does; the neck shares what is between them.
   const chestYaw = degs(Math.atan2(chestTurn[2][0], chestTurn[2][2])), headWay = turned(-headTurn.x + (P.nod ?? 0) * 0, clamp(headTurn.y + chestYaw * 0.35, -88 + chestYaw, 88 + chestYaw), -headTurn.z), neckTurn = both(chestTurn, turned(-nod0 * 0.55 + 13 + stoop * 0.35 - headTurn.x * 0.3, (headTurn.y - chestYaw * 0.65) * 0.35, -headTurn.z * 0.4)), headAt = add3(neckAt, by(neckTurn, [0, neckLong, 0]));
-  const arms = ([-1, 1] as const).map((side): Arm => {
+  let told = false; const arms = ([-1, 1] as const).map((side): Arm => {
     const a: ArmPose = { ...P.arms[order[0] === side ? 0 : 1], ...p.arms[side > 0 ? 1 : 0] }, given = p.arms[side > 0 ? 1 : 0]; if (given.reach !== undefined && given.to === undefined) delete a.to; if (given.to !== undefined) delete a.reach; if (given.reach !== undefined && given.swing === undefined) delete a.swing; if (given.reach !== undefined && given.bend === undefined) a.bend = /up/.test(given.reach) ? 24 : /down|back/.test(given.reach) ? 16 : 28;
     const local = (v: V3): V3 => add3(add3(chestAt, by(chestTurn, [0, s.shoulderUp - 0.17 * H * t, -0.012 * H])), by(chestTurn, [v[0] * side, v[1], v[2]])), S0 = local([s.sx, 0, 0]), place = a.to === undefined ? null : Array.isArray(a.to) ? { at: a.to as V3, exact: true, word: '' } : { at: S0, exact: false, word: String(a.to) }; let wrist: V3, pole: V3, palmWay: V3 | null = null, elbow = a.elbow, along2: V3 | null = null;
     const chestWay = (v: V3): V3 => by(chestTurn, [v[0] * side, v[1], v[2]]), grip = 0.42 * s.hand; let S = S0;
     if (place && !place.exact) { const got = bodyPlace(place.word, side, s, { pelvisAt, pelvisTurn, chestAt, chestTurn, headAt, headTurn: headWay, legs: legs as [Leg, Leg], waistAt, waistTurn, S0, pad: p.pad ?? { trunk: 0, legs: 0 } }); wrist = got.wrist; palmWay = got.palm; pole = got.pole; along2 = got.fingers ?? null; if (!got.known) say(`there is no place "${place.word.slice(0, 30)}" for a hand to go; it hangs down (there are hip, thigh, knee, chest, belly, chin, cheek, mouth, brow, head, ear, neck, shoulder, elbow, back, pocket, together, pray, or a point [x, y, z])`); }
     else if (place) { const g = place.at, d = unit3(sub3(g, S0)); wrist = add3(g, d, -grip); pole = chestWay(d[1] > 0.55 ? [0.9, 0.05, -0.1] : [0.55, -0.9, -0.35]); }
     else {
-      const words = a.reach ?? 'down', known = wayOf(words); if (!known) say(`an arm does not reach "${words.slice(0, 30)}"; it hangs down (reach is down, forward, side, up, back, across, or two of them: 'forward-up')`); let v = known ?? WAYS.down; if (v[1] < -0.9) v = [Math.max(v[0], (s.hipW + 1.7 * s.rWrist + (p.pad?.trunk ?? 0) + 0.004 * H - s.sx) / (0.93 * (s.upper + s.fore)) + (side * roll > 0 ? 0.035 : -0.01)), v[1], v[2]]; if (a.swing) v = [v[0], v[1] * Math.cos((a.swing * Math.PI) / 180) - 0, Math.sin((a.swing * Math.PI) / 180) + v[2] * 0.2];
+      const asked = a.reach ?? 'down', words = /^(at )?(the |his |her |their |both )?sides?$/i.test(asked.trim()) ? 'down' : asked; if (words !== asked && !told) { told = true; say(`reach: '${asked}' is an arm that hangs at the side; one held out to the side is 'out'`); } const known = wayOf(words); if (!known) say(`an arm does not reach "${words.slice(0, 30)}"; it hangs down (reach is down, forward, side, up, back, across, or two of them: 'forward-up')`); let v = known ?? WAYS.down; if (v[1] < -0.9) v = [Math.max(v[0], (s.hipW + 1.7 * s.rWrist + (p.pad?.trunk ?? 0) + 0.004 * H - s.sx) / (0.93 * (s.upper + s.fore)) + (side * roll > 0 ? 0.035 : -0.01)), v[1], v[2]]; if (a.swing) v = [v[0], v[1] * Math.cos((a.swing * Math.PI) / 180) - 0, Math.sin((a.swing * Math.PI) / 180) + v[2] * 0.2];
       const hangs = v[1] < -0.7, far = reach(s.upper, s.fore, clamp(a.bend ?? 20, 2, 150)), dir = unit3(v); if (hangs && (a.bend ?? 0) > 50 && a.swing) { const el = by(chestTurn, [0.16 * side, -Math.cos((a.swing * Math.PI) / 180), -Math.sin((a.swing * Math.PI) / 180) * -1]), E = add3(S0, unit3([el[0], el[1], el[2]]), s.upper), q = turned(-(a.bend!) - a.swing * -1 * 0, side * -14), fw = by(both(chestTurn, q), [0, -1, 0]); wrist = add3(E, unit3(fw), s.fore); pole = sub3(E, lerp3(S0, wrist, 0.5)); }
       else { wrist = add3(S0, chestWay(dir), far); pole = chestWay(hangs ? [0.42, 0, -1] : dir[1] > 0.5 ? [1, -0.1, 0.12] : dir[0] > 0.7 ? [0.1, -0.8, -0.7] : dir[2] < -0.4 ? [0.3, 0, -1] : [0.62, -0.95, -0.2]); }
     }

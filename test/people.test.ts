@@ -31,8 +31,10 @@ test('with nothing said there is a whole person, dressed, of a usual height, on 
 });
 
 test('nobody is without clothes, whatever is asked, and it is said', async () => {
-  const o = await inPage(`const a = human('a', { wear: 'none' }), b = human('b', { sex: 'girl', age: 7, wear: [{ kind: 'skirt' }], at: [1, 0, 0] }); out.a = names(a); out.b = names(b);`);
-  assert.ok(o.a.includes('a-shirt') && o.a.includes('a-trousers')); assert.ok(o.b.some((k: string) => /^b-(t-shirt|shirt)$/.test(k)), 'a skirt alone gets a top'); assert.match(o.notes.join('\n'), /everybody here is dressed/);
+  const o = await inPage(`const a = human('a', { wear: 'none' }), b = human('b', { sex: 'girl', age: 7, wear: [{ kind: 'skirt' }], at: [1, 0, 0] }); out.a = names(a); out.b = names(b);
+    // Skin that is seen on the front of the trunk, between the hips and the chest.
+    const bare = (m, id) => { let n = 0; const c = m.places.chest, w = m.places.waist; m.traverse(o => { if (o.name !== id + '-skin') return; const p = o.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) - c[0]) < .1 && p.getY(i) > w[1] - .12 && p.getY(i) < c[1] && p.getZ(i) > 0) n++; }); return n; }; out.bare = [bare(a, 'a'), bare(b, 'b')];`);
+  assert.ok(o.a.includes('a-shirt') && o.a.includes('a-trousers')); assert.ok(o.b.some((k: string) => /^b-(t-shirt|shirt)$/.test(k)), 'a skirt alone gets a top'); assert.match(o.notes.join('\n'), /everybody here is dressed/); assert.deepEqual(o.bare, [0, 0], 'no skin of the trunk is to be seen');
 });
 
 test('slips are put right and said: numbers brought into range, words to the nearest there is', async () => {

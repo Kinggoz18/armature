@@ -50,7 +50,7 @@ export function shape(c: Cut, b: Bones): Shape {
       else {
         // The neck: round it, deeper in front, or down to a point.
         const dx = x / nk.width, dz = z - N[2], d = Math.sqrt(dx * dx + (dz / (dz > 0 ? nk.front : nk.back)) ** 2); g = Math.max(g, Math.min((1 - d) * nk.width, y - (sy + mix(0.004, -0.09, smooth(-0.022 * H, 0.004 * H, dz)) * H))); if (nk.vee > 0) g = Math.max(g, Math.min(z - 0.004 * H, veeAt(nk, sy, H, y) - Math.abs(x)));
-        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along - 0.009 * H, side(x, y) - 0.002 * H, y - (sy - 0.03 * H - e * 0.5)));
+        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along - 0.009 * H, Math.max(Math.min(side(x, y) - 0.002 * H, y - (sy - 0.03 * H - e * 0.5)), side(x, y) - 0.009 * H - e * 0.55)));
       }
       if (c.open && z > 0 && y > c.open.to - 0.02) { const t = clamp((sy + 0.02 * H - y) / Math.max(0.03, sy + 0.02 * H - c.open.to), 0, 1.05), w = mix(c.open.top, c.open.end, t ** 0.85) / 2; g = Math.max(g, Math.min(w - Math.abs(x), y - c.open.to)); } if (c.frontOnly !== null) { const [w] = ringAt(y), waist = hip + 0.085 * H, bib = mix(0.098, 0.066, smooth(waist, sy - 0.06 * H, y)) * H; g = Math.max(g, -z - mix(-0.6, 0.6, c.frontOnly) * w * 0.5, y - (sy - 0.052 * H), y > waist - 0.012 * H ? Math.abs(x) - mix(w * 1.2, bib, smooth(waist - 0.012 * H, waist + 0.03 * H, y)) : -1); } return g;
     },
