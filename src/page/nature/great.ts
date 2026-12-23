@@ -10,7 +10,7 @@ const LIKE: Record<string, FormKind> = { volcano: 'cone', 'cinder-cone': 'cone',
 /** Whether a word for a relief means one of these, and which. */
 export function formOf(word: unknown): FormKind | null { const w = String(word ?? '').toLowerCase().trim().replace(/[\s_]+/g, '-'); return (FORMS as readonly string[]).includes(w) ? w as FormKind : LIKE[w] ?? null; }
 /** How high each is (a crater how deep), and half its base in shares of that. */
-const USUAL: Record<FormKind, [number, number, number]> = { cone: [700, 1.75, 1.15], peak: [900, 1.2, 0.75], mesa: [240, 1.5, 0.7], dome: [260, 1.25, 0.8], ridge: [420, 1.3, 0.8], crater: [60, 3.6, 1.4] };
+const USUAL: Record<FormKind, [number, number, number]> = { cone: [700, 1.75, 1.15], peak: [900, 1.2, 0.75], mesa: [240, 1.5, 0.7], dome: [260, 1.25, 0.8], ridge: [420, 1.3, 0.8], crater: [60, 2.7, 1.3] };
 
 export const RUNS = ['lava', 'water', 'snow', 'ice', 'scree'] as const;
 export type RunKind = (typeof RUNS)[number];
