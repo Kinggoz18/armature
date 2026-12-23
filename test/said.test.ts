@@ -1,6 +1,7 @@
 // What a sentence says of one person, taken for what has to change in their description.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { dressFor, roleOf } from '../src/page/people/role.ts';
 import { asSaid } from '../src/page/people/said.ts';
 
 type Spec = Record<string, unknown>;
@@ -47,5 +48,14 @@ test('where they look is where the sentence says, before the viewer', () => {
 });
 
 test('what is no deed, pose or feeling changes nothing', () => {
-  all([['wears a red hat', anybody, null], ['beside the bench', anybody, null], ['has brown hair', anybody, null], ['', anybody, null], ['blue shirt with white buttons', anybody, null], ['the light falls from the left', anybody, null], ['left of the door', anybody, null]]);
+  all([['wears a red hat', anybody, null], ['beside the bench', anybody, null], ['has brown hair', anybody, null], ['', anybody, null], ['blue shirt with white buttons', anybody, null], ['the light falls from the left', anybody, null], ['left of the door', anybody, null], ['drives through the arc', anybody, null], ['drives the tractor', anybody, { doing: { what: 'drives', at: 'tractor' } }]]);
+});
+
+test('a name or a deed brings what goes with it, and what was said comes first', () => {
+  const role = (t: string) => roleOf(t), kinds = (l: unknown[] | null) => (l ?? []).map(x => (typeof x === 'string' ? x : String((x as Spec).kind)));
+  assert.equal(role('skier')?.feet, 'skis'); assert.equal(role('ice skater')?.feet, 'skates'); assert.equal(role('roller skating')?.feet, 'rollers'); assert.equal(role('cyclist')?.under?.vehicle, 'bicycle'); assert.equal(role('rides a bicycle')?.under?.vehicle, 'bicycle'); assert.equal(role('surfer')?.under?.make, 'surfboard');
+  assert.equal(role('violinist')?.left?.make, 'violin'); assert.equal(role('plays tennis')?.right?.make, 'racket'); assert.equal(role('archer')?.left?.make, 'drawn-bow'); assert.equal(role('juggler')?.at?.make, 'juggling-balls'); assert.equal(role('bus conductor'), null); assert.equal(role('old man'), null); assert.equal(role(''), null);
+  // Clothes: all of them when none are said, and only what is missing when some are.
+  const ski = role('skier')!; assert.deepEqual(kinds(dressFor(ski, undefined, false, false)), ['jacket', 'trousers', 'boots', 'gloves', 'helmet', 'goggles']); const some = dressFor(ski, [{ kind: 'jacket', color: '#123456' }, 'jeans'], false, false)!; assert.deepEqual(kinds(some), ['jacket', 'jeans', 'boots', 'gloves', 'helmet', 'goggles']); assert.equal((some[0] as Spec).color, '#123456'); assert.equal((some[0] as Spec).padded, true);
+  assert.ok(!kinds(dressFor(role('swimmer')!, ['shirt', 'trousers', 'shoes'], true, false)).some(k => /shirt|trousers|shoes/.test(k)), 'nobody swims in a shirt and trousers'); assert.equal(dressFor(role('boxer')!, ['vest', 'shorts', 'boxing-gloves', 'boots'], false, false)?.length, 4); assert.equal(dressFor(ski, false, false, false), null);
 });
