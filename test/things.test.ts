@@ -2,11 +2,12 @@
 // asserts facts measured there, never the source.
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Harness } from '../src/host/harness.ts';
 import { openRunPage } from '../src/host/page.ts';
+import { PAGES } from '../src/shared/describe.ts';
 
 let h: Harness, work: string;
 before(async () => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-things-')); h = await Harness.start({ workDir: work }); });
@@ -53,6 +54,42 @@ const u = thing('cup', { parts: [{ part: 'vessel', id: 'cup', width: 90, height:
   assert.equal(error, undefined); const { spout, handle, body, lid } = out.p, [w, high, deep] = out.box.size; assert.ok(high > 0.2 && high < 0.36, `it is as high as it was said to be, and its lid: ${high}`); assert.ok(w > 0.35 * 1.25 && w < 0.35 * 2.2 && w > deep * 1.2, `spout and handle stand out on either side of it, across the view: ${w} by ${deep}`);
   assert.ok((spout[0] - body[0]) * (handle[0] - body[0]) + (spout[2] - body[2]) * (handle[2] - body[2]) < -0.01, 'they are on opposite sides'); assert.ok(Math.abs(spout[0] - body[0]) > 2 * Math.abs(spout[2] - body[2]), 'the spout does not point at the viewer'); assert.ok(Math.abs(lid[1] - 0.18) < 0.02, 'the lid lies on the mouth'); for (const w0 of ['in shares', 'fitted to body', 'from the side']) assert.ok(out.said.includes(w0), `${w0} is said: ${out.said}`);
   near(out.cup.size[1], 0.1, 0.01, 'a cup of 100 is one of 100 millimetres'); assert.ok(out.cup.size[0] > 0.09 * 1.2, 'and its handle can be held');
+});
+
+test('a vessel lies where it is laid and keeps its faces: across the view, towards the viewer, or leaning up from there', async () => {
+  const { out, error } = await inPage(`const barrel = o => ({ part: 'vessel', id: 'barrel', solid: true, width: 0.2, height: 0.5, ...o });
+for (const [k, o] of Object.entries({ across: { lie: true }, rolled: { roll: 90 }, ahead: { lie: 'front' }, turned: { turn: [90, 0, 0] } })) out[k] = box(thing(k, { parts: [barrel(o)] })).size;
+const t = thing('set', { parts: [barrel({ lie: true }), { part: 'dial', id: 'dial', on: 'barrel front', size: 0.1 }, { part: 'knob', id: 'knob', on: 'barrel right', size: 0.05 }, { part: 'button', id: 'button', on: 'barrel top', at: [0.6, 0], size: 0.03 }] }); out.p = t.places;
+const s = thing('stand', { parts: [{ part: 'vessel', id: 'post', solid: true, width: 0.04, height: 0.4 }, { part: 'vessel', id: 'pipe', on: 'post top', lie: 'front', tilt: 30, solid: true, width: 0.06, height: 0.5 }, { part: 'lens', id: 'lens', on: 'pipe front', size: 0.05 }, { part: 'vessel', id: 'can', on: 'post front', upright: true, solid: true, width: 0.1, height: 0.2 }] }); out.s = s.places;`);
+  assert.equal(error, undefined); for (const k of ['across', 'rolled']) { near(out[k][0], 0.5, 0.01, `${k}: its length is across`); near(out[k][1], 0.2, 0.01, `${k}: it is as high as it is thick`); } for (const k of ['ahead', 'turned']) near(out[k][2], 0.5, 0.01, `${k}: its length is towards the viewer`);
+  const p = out.p; near(p.dial[2], 0.1, 0.01, 'the dial is on the side that looks to the viewer'); near(p.dial[1], 0.1, 0.01, 'in the middle of it'); near(p.knob[0], 0.25, 0.01, 'the knob is at its right end'); near(p.button[1], 0.2, 0.01, 'the button is on top'); near(p.button[0], 0.15, 0.01, 'and to the right');
+  const s = out.s; assert.ok(s.lens[2] > 0.18 && s.lens[1] > s.pipe[1] + 0.08, 'a pipe laid on a post and tilted looks up and forward'); near(s.can[2], 0.02 + 0.05, 0.004, 'what stands against a post touches it with its side'); near(s.can[1], 0.2, 0.01, 'at the height it was put');
+});
+
+test('what a name says is a roller, a knob or a dial is made as that part, and a sheet on a roller is its paper; what carries other parts stays as it is', async () => {
+  const { out, error } = await inPage(`const t = thing('machine', { parts: [{ part: 'case', id: 'box', size: [0.3, 0.1, 0.3] }, { part: 'vessel', id: 'platen', on: 'box top', at: [0, 0.4], width: 0.3, height: 0.03, profile: [[1, 0], [0.5, 1]] }, { part: 'case', id: 'paper', on: 'platen top', size: [0.2, 0.001, 0.12] }, { part: 'text', on: 'paper front', text: 'Good morning' }, { part: 'vessel', id: 'knobL', on: 'box left', width: 0.03, height: 0.02 }, { part: 'case', id: 'dial', on: 'box front', size: [0.1, 0.1, 0.02] }, { part: 'dial', id: 'face', on: 'dial front', size: 0.08 }] });
+out.box = box(t); out.moves = Object.keys(t.moves); out.said = arm.notes.filter(n => /put right/.test(n)).join(' | ');`);
+  assert.equal(error, undefined); assert.ok(out.moves.includes('platen'), 'the platen is a roller, which turns'); assert.ok(out.box.size[0] > 0.31, `it lies across, with a knob at each end: ${out.box.size[0]}`); assert.ok(out.box.size[1] > 0.22 && out.box.size[1] < 0.5, `its paper stands up behind it: ${out.box.size[1]}`);
+  for (const w of ['the kit has a roller', 'the kit has a knob', 'is the paper of "platen"']) assert.ok(out.said.includes(w), `${w} is said: ${out.said}`); assert.ok(!out.said.includes('"dial" was'), 'the box a dial is let into stays a box');
+});
+
+test('what is said once of a pair is made for both: arms with their hands, legs with their feet, pans at both ends of a beam; and a beam lies over both posts', async () => {
+  const { out, error } = await inPage(`const t = thing('toy', { parts: [{ part: 'case', id: 'trunk', size: [0.2, 0.2, 0.1] }, { part: 'tube', id: 'arm', on: 'trunk right', at: [0, 0.6], path: [[0, 0, 0], [0.05, 0, 0], [0.06, -0.1, 0.02]], thick: 0.02, mirror: true }, { part: 'ball', id: 'hand', on: 'arm end', width: 0.04 }, { part: 'vessel', id: 'leg', on: 'trunk bottom', at: [0.5, 0], solid: true, width: 0.04, height: 0.1, mirror: true }, { part: 'case', id: 'shoe', on: 'leg bottom', size: [0.05, 0.02, 0.08] }] }); out.toy = t.places; out.box = box(t);
+const b = thing('scales', { at: [2, 0, 0], parts: [{ part: 'vessel', id: 'post', solid: true, width: 0.05, height: 0.3 }, { part: 'cast', id: 'beam', on: 'post top', path: [[-0.2, 0, 0], [0.2, 0, 0]], thick: 0.02 }, { part: 'vessel', id: 'pan', on: 'beam end', hang: 0.15, width: 0.1, height: 0.02, mirror: true }] }); out.scales = b.places;
+const g = thing('gate', { at: [4, 0, 0], parts: [{ part: 'vessel', id: 'post', at: [0.3, 0, 0], mirror: true, solid: true, width: 0.05, height: 0.4 }, { part: 'case', id: 'beam', on: 'post top', size: [0.8, 0.05, 0.06] }] }); out.gate = g.places; out.wide = box(g).size;`);
+  assert.equal(error, undefined); const t = out.toy, both = (o: Record<string, number[]>, a: string, x = 0) => { assert.ok(o[a] && o[`${a}-2`], `there are two: ${a}`); near(o[a][0] - x, -(o[`${a}-2`][0] - x), 0.003, `${a} on either side`); near(o[a][1], o[`${a}-2`][1], 0.003, `${a} at one height`); }; for (const k of ['hand', 'leg', 'shoe']) both(t, k); near(out.box.min[1], 0, 0.002, 'it stands on its shoes');
+  both(out.scales, 'pan', 2); near(out.scales['post-top'][1] - out.scales['pan-top'][1], 0.15, 0.012, 'the pans hang that far down'); near(out.gate.beam[0], 4, 0.004, 'the beam is in the middle between the posts'); near(out.wide[0], 0.8, 0.01, 'and as long as it was said to be');
+});
+
+/** The patterns a page prints, as programs: `kind 'id' option value ...; kind ...`, an option without a value being true. */
+function patterns(page: string): { name: string; spec: string }[] {
+  const words = (s: string) => [...s.matchAll(/'[^']*'|-?\d*\.?\d+(?![\w])|[A-Za-z][\w-]*|(\[(?:[^[\]]|\[(?:[^[\]]|\[[^[\]]*\])*\])*\]|\{[^}]*\})/g)].map(m => m[0]), options = (w: string[]) => { const out: string[] = []; for (let i = 0; i < w.length; i++) if (w[i + 1] !== undefined && !/^[A-Za-z]/.test(w[i + 1])) { out.push(`${w[i]}: ${w[i + 1]}`); i++; } else out.push(`${w[i]}: true`); return out; };
+  return [...page.matchAll(/^ {2}([a-z][a-z ]*?)(?: \(([^)]*)\))?: ((?:vessel|turned|case|cast|tube|ball) [^\n]+)$/gm)].map(m => ({ name: m[1].replace(/ /g, '-'), spec: `{ ${[...options(words(m[2] ?? '')), ''].join(', ')}parts: [${m[3].split(/;\s*/).map(p => { const w = words(p), id = /^'/.test(w[1] ?? ''); return `{ part: '${w[0]}'${id ? `, id: ${w[1]}` : ''}, ${options(w.slice(id ? 2 : 1)).join(', ')} }`; }).join(', ')}] }` }));
+}
+test('every pattern of the page is built as it is printed, with nothing to put right, within the cost of a thing', async () => {
+  const page = ['../docs-patterns.txt'].map(f => new URL(f, import.meta.url)).filter(f => existsSync(f)).map(f => readFileSync(f, 'utf8')).join('\n') || Object.values(PAGES).map(p => p.text).join('\n'), all = patterns(page); if (!all.length) return;
+  const { out, error } = await inPage(`${all.map((p, i) => `{ const o = thing('${p.name}', ${p.spec.replace(/^\{/, `{ at: [${i * 2}, 0, 0], `)}); out['${p.name}'] = { ...box(o), tris: count(o), bad: sound(o) }; }`).join('\n')} out.said = arm.notes.filter(n => /put right/.test(n));`);
+  assert.equal(error, undefined); assert.ok(all.length >= 4, `${all.length} patterns are read`); assert.deepEqual(out.said, []); for (const p of all) { const o = out[p.name]; near(o.min[1], 0, 0.004, `${p.name} stands on the ground`); assert.equal(o.bad, 0, `${p.name} has a number that is none`); assert.ok(o.tris > 1000 && o.tris < 150000, `${p.name}: ${o.tris} triangles`); }
 });
 
 test('odd arguments are put right and said, and nothing throws where the meaning is plain', async () => {
