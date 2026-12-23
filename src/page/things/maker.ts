@@ -45,6 +45,8 @@ export class Maker {
   private base: THREE.Matrix4 | null = null; /** How many points have been laid. */ private points = 0;
   /** What is laid down while this runs can carry other parts, under this name. */
   carrier(id: string, frame0: THREE.Matrix4, round: boolean, f: () => void): Body { const frame = this.base ? this.base.clone().multiply(frame0) : frame0, b: Body = { id, frame: frame.clone(), box: new THREE.Box3(), P: [], I: [], round }; this.stack.push({ body: b, m: frame }); try { f(); } finally { this.stack.pop(); } if (!b.P.length) { b.box.set(new THREE.Vector3(-0.01, 0, -0.01), new THREE.Vector3(0.01, 0.02, 0.01)); } else { const inv = frame.clone().invert(), p = new THREE.Vector3(); for (let i = 0; i < b.P.length; i += 3) b.box.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2]).applyMatrix4(inv)); } this.bodies.set(id, b); this.last = b; this.main ??= b; return b; }
+  /** The lowest point of all that has been laid so far. */
+  lowest(): number { let y = Infinity; for (const q of this.trays.values()) for (let i = 1; i < q.P.length; i += 3) if (q.P[i] < y) y = q.P[i]; return y; }
   /** From where to where what has been laid so far reaches along z. */
   reach(): V2 { let a = Infinity, b = -Infinity; for (const t of this.trays.values()) for (let i = 2; i < t.P.length; i += 3) { if (t.P[i] < a) a = t.P[i]; if (t.P[i] > b) b = t.P[i]; } return [a, b]; }
   /** Which stretch of every tray was laid while this ran: what one part is made of. */
