@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
 import { mended, nearest, brief } from '../mend.ts';
+import type { Crank } from './moving.ts';
 import { colour, glass, glow, stuffs, type Stuff, type StuffSpec } from './stuff.ts';
 import { a3, clamp, facing, grid, moved, v, type Piece, type V2, type V3 } from './mesh.ts';
 
@@ -35,7 +36,10 @@ export class Maker {
   glow(c: string, k: number): Stuff { const m = glow(colour(this.where, c, '#ffd9a0'), k); return { key: m.name, material: m, color: new THREE.Color(1, 1, 1), turned: false, glass: false, name: 'light' }; }
   own(name: string, material: THREE.Material): Stuff { return { key: `own|${name}|${material.uuid}`, material, color: new THREE.Color(1, 1, 1), turned: false, glass: false, name }; }
   /** What is laid down while this runs turns about `pivot` by itself (a wheel, a hand, a crank). */
-  apart<T>(name: string, pivot: V3, f: () => T, q?: THREE.Quaternion): T { const was = this.group; this.group = name; this.pivots.set(name, this.base ? v(pivot).applyMatrix4(this.base) : v(pivot)); if (q) this.axles.set(name, q.clone()); try { return f(); } finally { this.group = was; } }
+  apart<T>(name: string, pivot: V3, f: () => T, q?: THREE.Quaternion, /** About what it turns, as a way in the thing's own frame: out of the face it is on where nothing else is said. */ axis?: V3): T { if (this.led) return f(); const was = this.group; this.group = name; this.pivots.set(name, this.base ? v(pivot).applyMatrix4(this.base) : v(pivot)); this.axes.set(name, (axis ? v(axis) : this.outward?.clone() ?? new THREE.Vector3(0, 0, 1)).normalize()); this.opened.push(name); if (q) this.axles.set(name, q.clone()); try { return f(); } finally { this.group = was; } }
+  /** What is laid down while this runs goes with something that moves already, and does nothing by itself. */
+  goesWith<T>(name: string, f: () => T): T { const was = [this.group, this.led] as const; this.group = name; this.led = true; try { return f(); } finally { [this.group, this.led] = was; } }
+  private led = false; /** About what each part that is kept apart turns. */ readonly axes = new Map<string, THREE.Vector3>(); /** With which of them a body goes, for what is set on it later. */ readonly goes = new Map<string, string>(); /** Their names, in the order they came. */ readonly opened: string[] = []; /** The way out of the face that is being worked on. */ outward: THREE.Vector3 | null = null; /** What goes round with a wheel, on its crank. */ readonly cranks = new Map<string, Crank>();
   /** What is laid down while this runs is described in a frame of its own: a cab beside the arm of a digger, turned with it. */
   within<T>(frame: THREE.Matrix4, f: () => T): T { const was = this.base; this.base = was ? was.clone().multiply(frame) : frame; try { return f(); } finally { this.base = was; } }
   private base: THREE.Matrix4 | null = null; /** How many points have been laid. */ private points = 0;
@@ -63,7 +67,7 @@ export class Maker {
   }
   /** All that was laid for one moving group laid again for another, turned by `turn` about the pivot: four wheels are made once. */
   again(from: string, to: string, pivot: V3, turn: THREE.Matrix4, q?: THREE.Quaternion): void {
-    const o = this.pivots.get(from)!, p = v(pivot), M = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z)), e = M.elements; this.pivots.set(to, p); if (q) this.axles.set(to, q.clone());
+    const o = this.pivots.get(from)!, p = v(pivot), M = new THREE.Matrix4().makeTranslation(p.x, p.y, p.z).multiply(turn).multiply(new THREE.Matrix4().makeTranslation(-o.x, -o.y, -o.z)), e = M.elements; this.pivots.set(to, p); const ax = this.axes.get(from); if (ax) this.axes.set(to, ax.clone()); if (q) this.axles.set(to, q.clone());
     for (const [key, t] of [...this.trays]) { if (key.slice(0, key.indexOf('|')) !== from) continue; const P = new Array<number>(t.P.length), N = new Array<number>(t.N.length); for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) { P[i + k] = e[k] * t.P[i] + e[4 + k] * t.P[i + 1] + e[8 + k] * t.P[i + 2] + e[12 + k]; N[i + k] = e[k] * t.N[i] + e[4 + k] * t.N[i + 1] + e[8 + k] * t.N[i + 2]; } this.trays.set(`${to}${key.slice(key.indexOf('|'))}`, { stuff: t.stuff, P, N, U: t.U, S: t.S, C: t.C, I: t.I }); }
   }
   /** The body meant by a name; the last one made when none is given. */

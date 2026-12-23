@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import * as THREE from 'three';
 import { onMend } from '../src/page/mend.ts';
-import { aircraft, boat, thing, vehicle, type Built } from '../src/page/things/index.ts';
+import { aircraft, boat, crankAt, thing, vehicle, type Built } from '../src/page/things/index.ts';
 import type { Lent, Spec } from '../src/page/things/job.ts';
 
 // Letters and labels are drawn on a canvas, of which there is none here: one that takes everything and shows nothing does for shapes.
@@ -48,6 +48,20 @@ test('what flies and has no wings is made of what it has when it is asked of air
   for (const [name, more, tall, long] of [['hot-air-balloon', { height: 18 }, 18, 0], ['airship', { length: 90, flying: 30 }, 0, 90], ['helicopter', { length: 12 }, 0, 12], ['rocket', { height: 25 }, 25, 0], ['paraglider', { flying: 20 }, 8, 0], ['kite', { at: [0, 3, 0] }, 1.9, 0]] as [string, Spec, number, number][]) {
     let b!: Built; const said = noted(() => { b = CALLS.aircraft(name, { ...more, paint: '#2244aa', second: '#eeeeee' }); }), box = extent(b), size = { y: box.max.y - box.min.y, z: box.max.z - box.min.z }; sound(b, name); assert.equal(said.length, 1, `${name}: ${said.join(' | ')}`); assert.match(said[0], /told to thing\(\)/); if (tall) assert.ok(Math.abs(size.y / tall - 1) < 0.06, `${name} is ${size.y} high`); if (long) assert.ok(Math.abs(size.z / long - 1) < 0.2, `${name} is ${size.z} long`); }
   assert.deepEqual(noted(() => CALLS.aircraft('kite-hawk', { kind: 'biplane' })), [], 'what is said to be a biplane is one, whatever it is called');
+});
+
+test('what is named to move is laid apart with all that is on it, and turns where it is joined: a lid at its back edge, a door away from its knob, a pendulum at its upper end', () => {
+  const near = (v: { toArray(): number[] } | undefined, to: number[], what: string): void => { assert.ok(v, what); v.toArray().forEach((x, i) => assert.ok(Math.abs(x - to[i]) < 0.02, `${what}: ${v.toArray().map(q => q.toFixed(3))} and not ${to}`)); }, of = (b: Built, g: string): string[] => b.made.filter(m => m.group === g).map(m => m.name);
+  const chest: Spec[] = [{ part: 'case', id: 'box', size: [0.8, 0.4, 0.5], open: true, material: 'oak' }, { part: 'case', id: 'lid', on: 'box top', size: [0.82, 0.06, 0.52], material: 'pine' }, { part: 'handle', on: 'lid front', size: 0.12, material: 'brass' }], still = CALLS.thing('chest', { parts: chest }), moving = CALLS.thing('chest', { parts: chest, move: { lid: { open: 60 } } });
+  assert.deepEqual(noted(() => CALLS.thing('chest', { parts: chest, move: { lid: { open: 60 } } })), []); near(moving.pivots.get('lid'), [0, 0.4, -0.26], 'the lid'); near(moving.axes.get('lid'), [-1, 0, 0], 'the lid opens upwards'); assert.ok(of(moving, 'lid').some(n => /brass/.test(n)), 'its handle goes with it'); const a = extent(still), b = extent(moving); for (const k of ['min', 'max'] as const) near(b[k], a[k].toArray(), 'and closed it looks as it did');
+  const cupboard = CALLS.thing('cupboard', { move: { door: { open: 80 }, 'door-2': { open: 80 } }, parts: [{ part: 'case', id: 'body', size: [0.9, 1.8, 0.4] }, ...[[-0.5, 0.8, ''], [0.5, -0.8, '-2']].flatMap(([x, k, n]) => [{ part: 'case', id: `door${n}`, on: 'body front', at: [x, 0], size: [0.42, 1.2, 0.02] }, { part: 'knob', on: `door${n} front`, at: [k, 0], size: 0.03 }])] });
+  near(cupboard.axes.get('door'), [0, -1, 0], 'the left door swings out at its left'); near(cupboard.axes.get('door-2'), [0, 1, 0], 'and the right one at its right'); assert.ok(cupboard.pivots.get('door')!.x < -0.42 && cupboard.pivots.get('door-2')!.x > 0.42);
+  const clock = CALLS.thing('clock', { move: { pendulum: { swing: 8 }, hands: 1 }, parts: [{ part: 'case', id: 'body', size: [0.4, 1.9, 0.25] }, { part: 'dial', style: 'clock', on: 'body front', at: [0, 0.8], size: 0.26 }, { part: 'tube', id: 'pendulum-rod', path: [[0, 1.5, 0.14], [0, 0.7, 0.14]], thick: 0.01 }, { part: 'turned', id: 'pendulum-bob', at: [0, 0.62, 0.13], lie: 'front', width: 0.12, height: 0.02 }] });
+  near(clock.pivots.get('pendulum'), [0, 1.5, 0.14], 'the pendulum with its bob'); near(clock.axes.get('pendulum'), [0, 0, 1], 'swings across'); for (const h of ['hour-hand', 'minute-hand']) near(clock.axes.get(h), [0, 0, 1], h);
+  const scales = CALLS.thing('scales', { move: { beam: { swing: 6 }, crank: 30 }, parts: [{ part: 'turned', id: 'post', width: 0.04, height: 0.4 }, { part: 'case', id: 'beam', on: 'post top', size: [0.4, 0.02, 0.03] }, { part: 'crank', on: 'post front', size: 0.1 }, { part: 'knob', on: 'crank front', size: 0.02, material: 'ivory' }] });
+  near(scales.axes.get('beam'), [0, 0, 1], 'a beam rocks over its post'); near(scales.pivots.get('beam'), [0, 0.4, 0], 'on the post'); assert.ok(of(scales, 'crank').some(n => /ivory/.test(n)), 'a knob on a crank goes round with it');
+  // The rods of an engine: a pin that has gone round once is where it was, and the crosshead runs to and fro by twice the crank.
+  const engine = CALLS.vehicle('engine', { kind: 'steam engine' }), rod = engine.cranks.get('rods-left')!, cross = engine.cranks.get('crosshead-left')!; assert.ok(rod && cross && engine.cranks.get('rod-right')); const round = crankAt(rod, Math.PI * 2), z = Array.from({ length: 73 }, (_, i) => crankAt(cross, (i / 72) * Math.PI * 2)); assert.ok(Math.abs(round.y) < 1e-9 && Math.abs(round.z) < 1e-9 && z.every(q => q.y === 0)); assert.ok(Math.abs(Math.max(...z.map(q => q.z)) - Math.min(...z.map(q => q.z)) - 2 * rod.r) < 0.12 * rod.r);
 });
 
 test('every line of the book of vehicles, boats and what flies is made as it is printed, with nothing to put right, on its feet and within its cost', () => {

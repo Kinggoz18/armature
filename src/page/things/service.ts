@@ -5,7 +5,7 @@ import type { Spec } from './job.ts';
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), isObj = (x: unknown): x is Spec => !!x && typeof x === 'object' && !Array.isArray(x), some = (x: unknown): boolean => x !== undefined && x !== null && x !== false && x !== 'none';
 /** Where something can be laid: how wide and long it is between its sides, and what it is called. */
-export interface Floor { on: string; w: number; len: number; sides: number }
+export interface Floor { on: string; w: number; len: number; sides: number; /** Between stakes, which hold what is round. */ staked?: boolean }
 /** As many of one size as go across and along, side by side. */
 const rows = (f: Floor, w: number, l: number): { row: number; rows: number } => ({ row: Math.max(1, Math.floor((f.w + 0.02) / (w * 1.06))), rows: Math.max(1, Math.floor((f.len + 0.02) / (l * 1.06))) });
 type Goods = (f: Floor, small: number) => Spec[];
@@ -15,7 +15,8 @@ const mound = (f: Floor, width: number, n: number, material: string, more: Spec 
 const GOODS: [RegExp, Goods][] = [
   [/hay|straw|bale/, (f, k) => [...layers(f, [0.5 * k, 0.4 * k, 0.95 * k], Math.max(2, Math.min(4, Math.round((f.w * 0.62) / (0.4 * k)))), { material: 'straw', edge: 0.16, corner: 0.12 }), { part: 'tuft', on: `${f.on} top`, at: [0.3, 0.92], size: [f.w * 0.5, 0.2 * k], long: 0.3 * k, count: 160, spread: 30, material: 'straw' }]],
   [/plank|board|lumber/, (f, k) => layers({ ...f, len: f.len * 0.98 }, [0.24 * k, 0.05 * k, f.len * 0.95], Math.max(4, Math.round((f.sides + 0.25 * k) / (0.05 * k))), { material: 'pine' })],
-  [/log|timber|trunk|wood/, (f, k) => { const d = 0.3 * k, n = Math.max(2, Math.floor(f.w / (d * 1.04))); return Array.from({ length: Math.min(4, n) }, (_, i) => ({ part: 'turned', on: `${f.on} top`, lie: 'front', width: d * 0.98, height: f.len * 0.97, row: n - i, shift: [0, i * d * 0.88, 0], material: 'driftwood' } as Spec)); }],
+  // Between stakes every layer lies in the hollows of the one below; without them they lie in a heap that holds by itself.
+  [/log|timber|trunk|wood/, (f, k) => { const d = 0.33 * k, n = Math.max(2, Math.floor((f.w - (f.staked ? 0.12 : 0)) / (d * 1.03))); return Array.from({ length: f.staked ? 5 : Math.min(4, n) }, (_, i) => ({ part: 'turned', on: `${f.on} top`, lie: 'front', width: d * (0.99 - 0.05 * ((i * 7) % 3)), height: f.len * (0.98 - 0.025 * ((i * 5) % 3)), row: f.staked ? Math.max(1, n - (i % 2)) : n - i, gap: (d * 1.02) / f.w, shift: [0, i * d * 0.87, 0], material: 'bark' } as Spec)); }],
   [/pipe|tube/, (f, k) => { const d = 0.34 * k, n = Math.max(2, Math.floor(f.w / (d * 1.04))); return Array.from({ length: Math.min(3, n) }, (_, i) => ({ part: 'tube', on: `${f.on} top`, path: [[0, d / 2, -f.len * 0.48], [0, d / 2, f.len * 0.48]], thick: d * 0.98, open: 'both', wall: d * 0.06, row: n - i, gap: (d * 1.04) / f.w, shift: [0, i * d * 0.88, 0], material: 'rust' } as Spec)); }],
   [/sack|bag|flour|grain|potato|cement|mail|post/, (f, k) => layers(f, [0.62 * k, 0.22 * k, 0.42 * k], Math.max(2, Math.min(3, Math.round((f.sides + 0.3 * k) / (0.22 * k)))), { shape: 'soft', material: 'canvas', color: '#b9a27a' })],
   [/barrel|cask|keg|drum/, (f, k) => { const d = 0.58 * k, r = rows(f, d, d); return [{ part: 'turned', on: `${f.on} top`, width: d * 0.97, height: 0.86 * k, profile: [[0.84, 0], [1, 0.5], [0.84, 1]], row: r.row, rows: r.rows, material: 'oak' }]; }],

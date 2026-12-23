@@ -14,4 +14,5 @@ export const boat = (id: string, given: BoatSpec, kit: Lent, water: boolean): Bu
 export const aircraft = (id: string, given: AircraftSpec, kit: Lent): Built => { const s = asSaid(given), other = unwinged(`aircraft "${id}"`, String(id), s); return other ? thing(id, other as ThingSpec, kit) : safely(`aircraft "${id}"`, s, x => flying(id, x as AircraftSpec, kit)); };
 export { pullsOf } from './vehicle.ts';
 export { draggedUp } from './craftkinds.ts';
+export { crankAt, type Crank } from './moving.ts';
 export type { ThingSpec, Built, VehicleSpec, BoatSpec, AircraftSpec };
