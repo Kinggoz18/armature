@@ -79,7 +79,7 @@ export function voussoirs(b: Bench, P: Paint, w: number, h: number, t: Top, high
   for (let i = 0; i < n; i++) { const e = 0.035 / n, [a] = at(i / n + e), [c] = at((i + 1) / n - e), na = out(i / n), nc = out((i + 1) / n), k = key && i === n >> 1 ? 1.25 : 1; b.slab(P, [a, [a[0] + na[0] * high * k, a[1] + na[1] * high * k], [c[0] + nc[0] * high * k, c[1] + nc[1] * high * k], c], 0, proud * (k > 1 ? 1.8 : 1), { r: Math.min(0.006, proud * 0.6) }); }
 }
 /** A head over an opening. */
-function head(b: Bench, kind: (typeof HEADS)[number], w: number, h: number, t: Top, S: Paints): void {
+export function head(b: Bench, kind: (typeof HEADS)[number], w: number, h: number, t: Top, S: Paints): void {
   const st = S.stone; if (kind === 'none') return; if (kind === 'bricks') { voussoirs(b, { ...S.wall, skin: 'clay', vary: 0.16, c: dim(S.wall.c, 0.92) }, w, h, t, 0.225, 0.006, 0.075); return; } if (kind === 'arch') { voussoirs(b, { ...st, vary: 0.1 }, w, h, t, Math.max(0.16, Math.min(0.34, w * 0.2)), 0.03, Math.max(0.14, w * 0.17), true); return; }
   if (kind === 'timber') { b.box(S.timber, 0, h + 0.086, 0.01, w + 0.36, 0.18, 0.08, { r: 0.012 }); return; } if (t !== 'flat') { voussoirs(b, { ...st, vary: 0.08 }, w, h, t, 0.16, 0.03, 0.26); return; }
   b.box(st, 0, h + 0.096, -0.02, w + 0.3, 0.2, 0.09, { r: 0.008 }); if (kind === 'lintel') return; const y = h + 0.2, W = w + 0.42, prof: V2[] = [[0, 0], [0.03, 0], [0.045, 0.03], [0.09, 0.05], [0.1, 0.08], [0.1, 0.1], [0, 0.115]]; b.sweep(st, prof, [[-W / 2, y, 0], [-W / 2, y, 0.02], [W / 2, y, 0.02], [W / 2, y, 0]]); for (const s of [-1, 1]) b.box(st, s * (w / 2 + 0.08), h - 0.06, 0.05, 0.09, 0.3, 0.1, { r: 0.015 });
