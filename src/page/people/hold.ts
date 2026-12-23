@@ -42,7 +42,7 @@ export function heldFor(use: Use, lie: Lie, side: 1 | -1, b: Bones, way: V3 | nu
   if (typeof use.to === 'string') {
     // To the body: what goes under the chin points away over the arm; what goes to the mouth, the eye or the ear comes from in front and below.
     const w = placeWord(use.to), short = lie.tip < 0.17; if (!w) return null; const point = w === 'chin' ? on(side * 38, -138, 48) : w === 'mouth' ? on(0, -68, 100) : w === 'eye' ? on(side * 31, 0, 101) : on(side * 84, -20, 14);
-    const y = way ?? body(w === 'chin' ? [-0.62, 0.05, -0.78] : w === 'mouth' ? (short ? [-0.12, 0.88, -0.46] : [-0.14, 0.62, -0.77]) : w === 'eye' ? [-0.08, 0.03, -1] : [-0.12, 0.96, -0.26]), Y = unit3(y); return { at: add3(point, Y, -lie.tip), turn: frame(Y, w === 'chin' ? add3([0, 1, 0], body([-1, 0, 0.35]), 0.5) : w === 'ear' ? body([-1, 0, 0]) : w === 'mouth' && short ? body([0, 0, 1]) : [0, 1, 0]), point, taken: taking(w, Y) };
+    const y = way ?? body(w === 'chin' ? [-0.62, 0.05, -0.78] : w === 'mouth' ? (short ? [-0.12, 0.88, -0.46] : [-0.14, 0.62, -0.77]) : w === 'eye' ? [-0.08, 0.03, -1] : [-0.12, 0.96, -0.26]), Y = unit3(y); const deep = w === 'chin' ? Math.max(0, thickAt(lie) - 0.03) : 0 /* what is thicker than fits under a chin is held lower: it must not stand before the face */; return { at: add3(add3(point, Y, -lie.tip - 0.4 * deep), [0, 1, 0], -deep), turn: frame(Y, w === 'chin' ? add3([0, 1, 0], body([-1, 0, 0.35]), 0.5) : w === 'ear' ? body([-1, 0, 0]) : w === 'mouth' && short ? body([0, 0, 1]) : [0, 1, 0]), point, taken: taking(w, Y) };
   }
   if (Array.isArray(use.to)) {
     // To a point: from where the elbow is by itself; what is short, a pen or a needle, stands steeper on what it touches.
@@ -50,6 +50,8 @@ export function heldFor(use: Use, lie: Lie, side: 1 | -1, b: Bones, way: V3 | nu
   }
   return null;
 }
+/** How far a thing stands up, on its upper side, near its far end. */
+export const thickAt = (lie: Lie): number => { const c = lie.cut(lie.tip - 0.2 * (lie.tip - lie.tail)); return c.length ? Math.max(...c.map(q => q[1])) : 0; };
 /** A book, a letter, a slate: thin, longer than it is wide, small enough for two hands; it is held up to be read. */
 export const isRead = (lie: Lie): boolean => { const s = lie.box.getSize(new THREE.Vector3()); return s.y < 0.07 && Math.max(s.x, s.z) < 0.5 && Math.min(s.x, s.z) > 0.05 && Math.abs(s.x - s.z) > 0.022; };
 /** Something broad carried before the body in two hands: where it is, and how each hand has it: from below at the ends when it is flat, from both sides when it is not. */
