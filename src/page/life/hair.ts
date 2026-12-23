@@ -16,13 +16,13 @@ export interface Growth {
   count: number; /** Fine hairs besides. */ wisps: number;
   /** How soon it gives in to its own weight, 0 (stands) to 1 (hangs at once). */ falls: number;
   /** How far neighbours differ, 0 to 1. */ loose: number;
-  tone: THREE.Color; /** A second tone, for some of the locks. */ other?: THREE.Color; floor?: number; curl?: number;
+  tone: THREE.Color; /** A second tone, for some of the locks. */ other?: THREE.Color; floor?: number; curl?: number; /** Cut to one length, as wide at the end as at the root: a brush, not a row of spikes. */ blunt?: boolean;
   /** Keeps a point outside what it lies on. */ clear?(p: THREE.Vector3): THREE.Vector3;
 }
 export function locksOf(g: Growth, seed: number): Lock[] {
   const rnd = chance(seed), list: Lock[] = [], down = new THREE.Vector3(0, -1, 0), n = g.count + g.wisps;
   for (let i = 0; i < n; i++) {
-    const wisp = i >= g.count, f = wisp ? rnd(i) : (i + 0.5 + (rnd(i) - 0.5) * 0.9) / g.count, layer = wisp ? 1 : ((i * 7) % 5) / 5, side = (rnd(i + 5000) - 0.5) * 2, r = g.root(Math.min(1, Math.max(0, f)), side), L = g.length * (0.78 + 0.4 * rnd(i + 900)) * (wisp ? 0.92 : 1), steps = 6, at = r.at.clone(), way = r.way.clone().normalize(), pts: V3[] = [v3(at)], across = new THREE.Vector3().crossVectors(way, r.out).normalize(), swing = (rnd(i + 1700) - 0.5) * g.loose, turn = (rnd(i + 2600) - 0.5) * 6.28;
+    const wisp = i >= g.count, f = wisp ? rnd(i) : (i + 0.5 + (rnd(i) - 0.5) * 0.9) / g.count, layer = wisp ? 1 : ((i * 7) % 5) / 5, side = (rnd(i + 5000) - 0.5) * 2, r = g.root(Math.min(1, Math.max(0, f)), side), L = g.length * (g.blunt ? 0.93 + 0.1 * rnd(i + 900) : 0.78 + 0.4 * rnd(i + 900)) * (wisp ? 0.92 : 1), steps = 6, at = r.at.clone(), way = r.way.clone().normalize(), pts: V3[] = [v3(at)], across = new THREE.Vector3().crossVectors(way, r.out).normalize(), swing = (rnd(i + 1700) - 0.5) * g.loose, turn = (rnd(i + 2600) - 0.5) * 6.28;
     way.addScaledVector(across, swing * 0.8).addScaledVector(r.out, (rnd(i + 3300) - 0.3) * 0.3 * g.loose).normalize();
     for (let k = 1; k <= steps; k++) {
       way.lerp(down, g.falls * (0.16 + 0.5 * (k / steps))).normalize(); at.addScaledVector(way, L / steps); const p = at.clone();
@@ -31,7 +31,7 @@ export function locksOf(g: Growth, seed: number): Lock[] {
     }
     const w = wisp ? g.wide * 0.09 : g.wide * (0.7 + 0.6 * rnd(i + 400)), c = (g.other && rnd(i + 77) < 0.3 ? g.other : g.tone).clone().multiplyScalar((0.62 + 0.3 * layer) * (0.85 + 0.42 * rnd(i + 300)));
     list.push({ path: pts, // The flat of a lock faces out all the way down: its width runs across the way it set off in.
-      r: wisp ? [w, w, w, w * 0.7, w * 0.2] : [[w * 0.2, w * 0.55], [w * 0.26, w], [w * 0.22, w * 0.95], [w * 0.16, w * 0.62], [w * 0.05, w * 0.06]], color: c.getHex(), up: v3(across) });
+      r: wisp ? [w, w, w, w * 0.7, w * 0.2] : g.blunt ? [[w * 0.24, w * 0.8], [w * 0.26, w], [w * 0.24, w], [w * 0.2, w * 0.92], [w * 0.1, w * 0.6]] : [[w * 0.2, w * 0.55], [w * 0.26, w], [w * 0.22, w * 0.95], [w * 0.16, w * 0.62], [w * 0.05, w * 0.06]], color: c.getHex(), up: v3(across) });
   }
   return list;
 }
