@@ -29,6 +29,7 @@ import { mended, brief, nearest, asPoint, hued, itself } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import type { Develop } from './darkroom.ts';
 import { vapour, type SmokeSpec } from './vapour.ts';
+import { spray, sprayed } from './spray.ts';
 import { asFinned, boneless, legless, postOf, warmBlooded, beast, carry, fleece, sleek, hide, jelly, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec, type Flower, type FlowerSpec } from './nature/index.ts';
 import { coverWord, type CoverKind } from './nature/covers.ts';
@@ -1108,6 +1109,12 @@ export class Kit {
   smoke = (id: string, spec: SmokeSpec & { from?: unknown } = {}): THREE.Mesh => {
     const where = `smoke "${String(id).slice(0, 40)}"`, g = spec && typeof spec === 'object' ? { ...spec } : {}, out = typeof g.from === 'string' ? this.arm.scene.getObjectByName(normalId(g.from)) ?? null : (g.from as THREE.Object3D | undefined)?.isObject3D ? g.from as THREE.Object3D : null; if (g.from !== undefined && !out && !asPoint(g.from)) mended(`${where} from: there is no "${String(g.from).slice(0, 30)}" yet; at is used`);
     let at = asPoint(g.at) ?? (out ? null : asPoint(g.from)) ?? null; if (out && !at) { const p = (out as THREE.Object3D & { places?: Record<string, number[]> }).places ?? {}, k = ['chimney', 'funnel', 'smokestack', 'spout', 'mouth', 'exhaust'].find(q => p[q]) ?? Object.keys(p).find(q => /chimney|funnel|stack|spout/.test(q)); if (k) at = [...p[k]]; else { out.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(out), c = b.getCenter(new THREE.Vector3()); at = [c.x, b.max.y, c.z]; } }
+    // What is thrown up and falls again is grains, with a haze of their own colour about them.
+    const thrown = sprayed(g.kind); if (thrown) {
+      const s = spray(where, thrown, { ...g, at: at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0] }, this.arm.seed); s.mesh.name = this.takeId(normalId(id)); this.arm.scene.add(s.mesh); this.arm.backdrop(s.mesh); s.mesh.userData.armatureAir = true; s.mesh.userData.armatureAt = at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0]; let of = out; while (of?.parent && of.parent !== this.arm.scene) of = of.parent; s.mesh.userData.armatureFrom = of ?? s.mesh.userData.armatureAt;
+      const moves = g.moves === true || (g.moves === undefined && !!of?.userData.armatureGoes), haze = s.haze ? this.smoke(`${id}-haze`, { kind: 'steam', ...s.haze, dims: thrown === 'snow' || thrown === 'water' ? 0.22 : 0.7, moves, ...(of ? { from: of } : {}) }) : null; if (haze) haze.userData.armatureFrom = s.mesh.userData.armatureFrom;
+      if (moves) this.motion.animate(`${normalId(id)}-flies`, t => { s.at(t); }, { duration: s.round, loop: 'repeat', objects: [s.mesh] }); return s.mesh;
+    }
     const made = vapour(where, { ...g, at: at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0] }, this.arm.seed); made.mesh.name = this.takeId(normalId(id)); this.arm.scene.add(made.mesh); this.arm.backdrop(made.mesh); made.mesh.userData.armatureAir = true; let top = out; while (top?.parent && top.parent !== this.arm.scene) top = top.parent; made.mesh.userData.armatureAt = at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0]; made.mesh.userData.armatureFrom = top ?? made.mesh.userData.armatureAt; /* it goes with what it comes out of */ if (g.moves === true || (g.moves === undefined && top?.userData.armatureGoes)) this.motion.animate(`${normalId(id)}-drifts`, t => { made.at(t); }, { duration: Math.min(600, made.round), loop: 'repeat', objects: [made.mesh] }); return made.mesh;
   };
   /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */
