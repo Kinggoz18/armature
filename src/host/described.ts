@@ -76,11 +76,13 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   };
 
   /** One version from nothing: the program, and its mending until it runs. */
-  const draft = async (n: number): Promise<{ st: Standing; talk: Message[] } | null> => {
+  const opened = (n: number): Message[] => {
     const other = n > 1 ? `\n\nSomebody else has made a version already, which you do not see. Make yours differ in what is up to you: another moment, another side, other surroundings or light, as good as you can.` : '';
-    const talk: Message[] = [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${unseen}${other}\n\nFirst think briefly: what does the real thing look like, in proportions; what is round it; where does the light come from; from where is it best seen? Then answer with the whole program in one \`\`\`js block and nothing else.`), ...refPart] }];
+    return [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${unseen}${other}\n\nFirst think briefly: what does the real thing look like, in proportions; what is round it; where does the light come from; from where is it best seen? Then answer with the whole program in one \`\`\`js block and nothing else.`), ...refPart] }];
+  };
+  const draft = async (talk: Message[], opening: string | null): Promise<{ st: Standing; talk: Message[] } | null> => {
     for (let k = 0; k < 4; k++) {
-      const said = await reply(k ? 'mend' : 'first', system, talk); if (said === null) return null; talk.push({ role: 'assistant', text: said, calls: [] });
+      const said = k || opening === null ? await reply(k ? 'mend' : 'first', system, talk) : opening; if (said === null) return null; talk.push({ role: 'assistant', text: said, calls: [] });
       const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
       if (page) { talk.push({ role: 'user', parts: [text(`The page on ${page} is in your instructions now. Answer with the whole program in one \`\`\`js block.`)] }); continue; }
       if (!code) { talk.push({ role: 'user', parts: [text('There is no program in that. Answer with the whole program in one ```js block.')] }); continue; }
@@ -132,8 +134,11 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     talk = [{ role: 'user', parts: [text(`A scene stands, not finished. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\``), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : [])] }, { role: 'assistant', text: 'I know it now.', calls: [] }];
   } else {
     // ---------- first versions, and the best of them ----------
-    const first = await draft(1); if (!first) return ended('gave-up'); now = first.st; talk = first.talk;
-    for (let n = 2; n <= c.drafts && !over(); n++) { c.log({ event: 'part', name: 'whole', round: 0, draft: n }); const d = await draft(n); if (d && await better(now, d.st)) { now = d.st; talk = d.talk; } }
+    const first = await draft(opened(1), null); if (!first && (c.drafts < 2 || error || over())) return ended('gave-up'); let best = first;
+    // The others are asked for all at once, when the first has left the instructions in the provider's cache, and tried one after another.
+    const others = Array.from({ length: Math.max(0, c.drafts - 1) }, (_, k) => opened(k + 2)), said = over() ? [] : await Promise.all(others.map(t => reply('first', system, t)));
+    for (const [k, t] of others.entries()) { if (over()) break; if (!said[k]) continue; c.log({ event: 'part', name: 'whole', round: 0, draft: k + 2 }); const d = await draft(t, said[k]); if (d && (!best || await better(best.st, d.st))) best = d; }
+    if (!best) return ended('gave-up'); now = best.st; talk = best.talk;
   }
 
   // ---------- looks ----------
