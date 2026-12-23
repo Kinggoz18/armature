@@ -78,3 +78,12 @@ test('an insect with nothing said stands on its six feet; a beetle, a butterfly 
   assert.equal(error, undefined); assert.ok(out.sound.every(Boolean), `${out.sound}`); assert.ok(out.tris < 150000); assert.equal(out.feet.length, 6); assert.ok(out.feet.every((y: number) => Math.abs(y) < 0.002), `${out.feet}`); assert.equal(out.eight, 8); assert.ok(out.flies > 0.95);
   assert.ok(out.on.every((d: number) => Math.abs(d - 0.05) < 0.003), `its feet are on the round stone: ${out.on}`);
 });
+
+test('nothing hangs through the ground it stands on: a walking bird, furred insects, and a bird that comes down on a branch', async () => {
+  const { out, error } = await inPage(`const { insect } = arm.sdk, low = (g, only) => { g.updateMatrixWorld(true); let y = 9; g.traverse(o => { if (!o.isMesh || (only && !only.test(o.name))) return; const P = o.geometry.getAttribute('position'), v = new THREE.Vector3(); for (let i = 0; i < P.count; i++) y = Math.min(y, v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld).y); }); return y; };
+    out.walk = low(bird('walker', { length: 0.3, pose: 'walking' })) / 0.3; out.wader = low(bird('wader', { length: 0.3, at: [1, 0, 0], pose: 'walking', legs: { length: 1.4, feet: 'wading' } })) / 0.3;
+    out.bugs = [{ fur: 0.1, abdomen: { length: 0.5, wide: 0.5, deep: 0.5, shape: 'round' }, legs: { fur: 0.7 } }, { fur: 0.09, wings: { kind: 'scaled', hold: 'roof' }, pose: 'resting' }, { abdomen: { droop: 40 } }, { pitch: 20 }, { legs: { pairs: 4, length: 1.8, fur: 0.7 }, fur: 0.06 }].map((g, i) => low(insect('b' + i, { length: 0.03, at: [2 + i, 0, 0], ...g })) / 0.03);
+    const limb = part('limb', geo.tube([[8, 1, -0.6], [8, 1.05, 0], [8, 1, 0.6]], 0.03), mat.pbr({ color: 0x665544 }), { fixed: true }), l = bird('lander', { length: 0.4, on: limb, at: [8, 1.08, 0], pose: 'landing' }); out.land = low(l, /legs|claws/) - 1.08; out.over = l.places['foot-left'].map((v, i) => (v + l.places['foot-right'][i]) / 2);`);
+  assert.equal(error, undefined); assert.ok(out.walk > -0.006 && out.wader > -0.006, `a walking bird: ${out.walk}, ${out.wader} of its length`); assert.ok(out.bugs.every((y: number) => y > -0.004), `insects: ${out.bugs} of their length`);
+  assert.ok(out.land > 0.005 && out.land < 0.15, `its claws are ${out.land} m over the branch`); assert.ok(Math.hypot(out.over[0] - 8, out.over[2]) < 0.01, `its feet are over the place: ${out.over}`);
+});

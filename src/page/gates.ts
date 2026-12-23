@@ -195,9 +195,12 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
     const a = live[i], b = live[j]; if (wholes.get(a) && wholes.get(a) === wholes.get(b)) continue;
     const grown = (x: Body, y: Body) => GROWN.has(x.mesh) && (GROWN.has(y.mesh) || isLand(y.mesh)); if (grown(a, b) || grown(b, a)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
-    // Narrowed until it settles: over a land kilometres wide the first answer is metres, and every face of what stands on it was held against all the
-    // ground about it. A face that is too near another lies in the box of its own part, so the smaller of the two says how far off that can be.
-    let maxGap = Math.min(sceneGap, gapIn(a.box.clone().union(b.box))); for (let q = 0; q < 6; q++) { const g = Math.min(maxGap, gapIn(region.copy(b.box).expandByScalar(maxGap).intersect(a.box)), gapIn(region.copy(a.box).expandByScalar(maxGap).intersect(b.box))), done = g > maxGap * 0.8; maxGap = g; if (done) break; } region.copy(a.box).expandByScalar(maxGap); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
+    // Two faces that a camera cannot tell apart are nearer than the gap to each other, so they lie where the two boxes, each grown by the gap, meet: and the gap
+    // that counts is the one there. Taken again from that place it only gets smaller, and still holds. Land out to the horizon was compared with every feather
+    // and hair of a small animal on it at a gap of metres, which took minutes.
+    let maxGap = Math.min(sceneGap, gapIn(a.box.clone().union(b.box))), apart = false;
+    for (let k = 0; k < 10; k++) { region.copy(a.box).expandByScalar(maxGap).intersect(b.box.clone().expandByScalar(maxGap)); if (region.isEmpty()) { apart = true; break; } const g = Math.min(maxGap, gapIn(region)), settled = g > maxGap * 0.9; maxGap = g; if (settled) break; }
+    if (apart || !a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
     const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];
     const toT = new THREE.Matrix4().copy(t.matrix).invert();
     const bvh: MeshBVH = t.bvh, tMirrored = t.matrix.determinant() < 0;

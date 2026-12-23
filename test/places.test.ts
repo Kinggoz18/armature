@@ -14,7 +14,7 @@ after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true 
 type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
 const source = (body: string) => `import * as THREE from 'three';
 export default async function (arm) {
-  const { building, street, fence, way, room, seat, table, shelf, bed, lamp, rug, hanging, potted } = arm.sdk, out = {};
+  const { building, street, fence, way, stairs, room, seat, table, shelf, bed, lamp, rug, hanging, potted } = arm.sdk, out = {};
   const box = g => { const b = new THREE.Box3().setFromObject(g); return [...b.min.toArray(), ...b.max.toArray()]; };
   const triangles = g => { let t = 0; g.traverse(o => { if (o.isMesh) t += o.geometry.index.count / 3; }); return t; };
   const sum = g => { let s = 0; g.traverse(o => { if (o.isMesh) { const p = o.geometry.attributes.position.array, c = o.geometry.attributes.color.array; for (let i = 0; i < p.length; i += 7) s += p[i] * (i % 13 + 1); for (let i = 0; i < c.length; i += 11) s += c[i]; } }); return s; };
@@ -49,6 +49,13 @@ test('in a room, things keep to its walls and out of each other, and windows sta
     out.a = box(a); out.b = box(b); out.c = box(c); out.d = d.all.map(q => box(q)); const l = lamp('l', { on: 't' }); out.l = box(l); out.t = t.places.top;`);
   assert.equal(error, undefined); assert.ok(out.a[2] > -2.001 && out.a[2] < -1.9, 'the shelf is at the wall'); assert.ok(out.a[3] < -0.7 || out.a[0] > 0.7, 'and beside the window'); assert.ok(out.b[0] > -2.501 && out.b[0] < -2.4); assert.ok(out.b[2] > out.a[5] - 0.05 || out.b[3] < out.a[0] + 0.05 || out.b[0] > out.a[3] - 0.05, 'the two shelves do not share a corner');
   assert.ok(out.c[3] <= 2.5, 'what was put outside stands inside'); assert.equal(out.d.length, 4); assert.ok(Math.abs(out.l[1] - out.t[1]) < 0.01, 'the lamp stands on the table'); assert.match(out.notes.join('\n'), /shelf "a" would be in the (curtain|window)/);
+});
+
+test('the land rises under what is to stand high, stairs reach the gallery, and a door gives way to a window', async () => {
+  const { out, error } = await inPage(`arm.sdk.look.outdoor({ ground: 'grass' }); const c = building('c', { at: [3, 4, 0], width: 6, depth: 8 }), f = fence('f', { points: [[-2, 9], [8, 9]], made: 'stone', height: 1 }); out.c = box(c); out.rise = box(arm.scene.getObjectByName('c-rise')); out.f = box(f);`);
+  assert.equal(error, undefined); assert.ok(out.rise[4] > 3.9 && out.rise[4] < 4.4, `the rise is ${out.rise[4]} high`); assert.ok(out.rise[3] - out.rise[0] > 20, 'and falls off softly'); assert.ok(out.c[4] > 9, 'the house stands on it'); assert.ok(out.f[4] > 1.2, 'and the wall follows it');
+  const o = await inPage(`const r = room({ size: [7, 7, 5.4], windows: [{ wall: 'back', along: 0, width: 2 }], door: { wall: 'back', along: 0 }, gallery: { height: 2.7, sides: ['back'] } }), s = stairs('s', { against: 'left' }), b = shelf('b', { on: 'gallery', against: 'back', along: -0.9, width: 1, height: 9 }); out.places = r.places; out.s = s.places.top; out.b = box(b);`);
+  assert.equal(o.error, undefined); assert.ok(Math.abs(o.out.s[1] - 2.7) < 0.02, `the stairs end at ${o.out.s[1]}`); assert.ok(o.out.b[1] > 2.69 && o.out.b[4] < 5.4, 'the shelf stands on the gallery and under the ceiling'); assert.ok(Math.abs(o.out.places.door[0]) > 1.4 || Math.abs(o.out.places.door[2]) < 3, 'the door is beside the window'); assert.match(o.out.notes.join('\n'), /door/);
 });
 
 test('the same seed makes the same thing, another a different one', async () => {
