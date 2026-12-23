@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { LIVES } from './marks.ts';
 
 export type How = 'hangs' | 'lands' | 'mouths' | 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
-export interface Meant { said: string; a: string; how: How; b: string }
+export interface Meant { said: string; a: string; how: How; b: string; /** From the story, which is told in whole sentences: put right where it can be, and said to be amiss only where there is no doubt. */ story?: boolean }
 /** A whole thing; with `at`, the part of it that was named, by where it is. */
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
 export interface Around { /** Water at a place, and the nearest to one. */ water(x: number, z: number): { top: number } | null; shore(x: number, z: number): [number, number] | null; /** What somebody has in hand, paw or mouth. */ holds(o: THREE.Object3D): THREE.Object3D[]; eye: THREE.Vector3 | null }
@@ -23,7 +23,7 @@ const WAYS: [How, RegExp, boolean?][] = ([
 /** One sentence taken apart, by the word that says how the two stand to each other. */
 export function meaning(said: string): Meant | null {
   const s = ` ${said.trim().replace(/[.;!]+$/, '')} `, hits = WAYS.map(([how, r, back]) => ({ how, back, m: r.exec(s) })).filter(h => h.m).sort((x, y) => x.m!.index - y.m!.index || y.m![0].length - x.m![0].length), h = hits[0]; if (!h?.m) return null;
-  const clean = (t: string) => t.trim().split(/\s*[,;:]\s*/)[0].replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index).replace(h.how === 'hangs' ? /^.*\bwith\b/i : /^$/, '')), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
+  const clean = (t: string) => t.trim().split(/\s*[,;:]\s*/)[0].replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index).replace(h.how === 'hangs' ? /^.*\bwith\b/i : /^$/, '').replace(/(\S)\s+(?:is |are )?(?:\w{2,}ing)\s+(?:a|an|the|his|her|its|their|some|two|three)\s.*$/i, '$1') /* a girl flying a kite on a hill: it is the girl who is on it */), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
 }
 /** What a sentence says of those in it who live, each with the rest of what is said: "father's arms open, waiting to catch her" says of the father "arms open, waiting to catch her". `alive` finds them by one word. */
 export function saidOf(said: string, alive: (word: string) => THREE.Object3D[]): { who: THREE.Object3D; rest: string }[] {
@@ -75,6 +75,7 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
   const C = mid(B!), S = size(B!);
   switch (m.how) {
     case 'holds': {
+      if (b.o.userData.armatureTied === a.o) return null;   // by its line
       if (!LIVES.has(a.o)) return gap(A, B!) < 0.06 ? null : { say: `they are ${n2(gap(A, B!))} m apart` }; if (w.holds(a.o).includes(b.o)) return null;
       const reach = Object.entries((a.o as { places?: Record<string, number[]> }).places ?? {}).filter(([k]) => /hand|mouth|beak|paw|foot|claw/.test(k)).map(([, p]) => new THREE.Vector3(...(p as [number, number, number]))), d = Math.min(...reach.map(p => B!.distanceToPoint(p))); return d < 0.05 ? null : { say: `it is held by nobody${Number.isFinite(d) ? `, ${n2(d)} m from the nearest hand` : ''}: hold: in the call that makes ${a.o.name}, with ${b.o.name} made before it, puts it there` };
     }

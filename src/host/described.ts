@@ -45,15 +45,14 @@ export function happenings(brief: string, plan: string): string[] {
   const goes = /\bHAPPENING\b[^A-Za-z0-9]*([\s\S]*?)(?=\n\s*[*#]*\s*(?:THINGS|LIGHT|VIEW|CLOSE UP|MEASURES|KNOWN BY|BASE|CAMERA)\b|\n\s*```|\n\s*---|$)/.exec(plan)?.[1] ?? '';
   return [...cut(brief).slice(0, 4), ...cut(goes).slice(0, 6)];
 }
-/** A program with those sentences among what its picture is to show, where it does not say them itself: a small model has them right in its plan and leaves them out of the program, and what is said there is held against the scene (src/page/meant.ts). */
-export function showing(code: string, says: string[]): string {
+/** A program with those sentences as the story of its picture, where it does not say them itself: a small model has them right in its plan and leaves them out of the program, and what is said there is held against the scene (src/page/meant.ts). */
+export function telling(code: string, says: string[]): string {
   const call = /\bphoto\(\s*\{/.exec(code); if (!call || !says.length) return code; const words = (s: string): Set<string> => new Set(s.toLowerCase().match(/[a-z]{3,}/g)?.filter(w => !/^(the|and|with|her|his|its|their|from|into|onto|for|are|has)$/.test(w)) ?? []);
   /** Where a bracket closes that opens at `i`, past strings and comments. */
   const closes = (i: number): number => { let deep = 0; for (let k = i; k < code.length; k++) { const c = code[k]; if (c === '/' && code[k + 1] === '/') { k = code.indexOf('\n', k); if (k < 0) return -1; } else if (c === '"' || c === "'" || c === '`') { for (k++; k < code.length && code[k] !== c; k++) if (code[k] === '\\') k++; } else if ('{[('.includes(c)) deep++; else if ('}])'.includes(c) && !--deep) return k; } return -1; };
-  const from = call.index + call[0].length - 1, to = closes(from); if (to < 0) return code; const m = /\bshows\s*:\s*\[/.exec(code.slice(from, to)), open = m ? from + m.index + m[0].length - 1 : -1, end = m ? closes(open) : -1; if (m && end < 0) return code;
-  const had = m ? [...code.slice(open + 1, end).matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(q => q[2]) : [], out: string[] = []; for (const s of says) { const w = words(s); if (!w.size || [...had, ...out].some(h => { const q = words(h); return [...w].filter(x => q.has(x)).length >= 0.75 * w.size; })) continue; out.push(s); } if (!out.length) return code;
-  const text = out.map(s => `'${s.replace(/\\/g, '').replace(/'/g, "\\'")}'`).join(', '); if (m) return `${code.slice(0, end).replace(/[\s,]+$/, '')}${had.length ? ', ' : ''}${text}${code.slice(end)}`;
-  return `${code.slice(0, to).replace(/[\s,]+$/, '')}, shows: [${text}] ${code.slice(to)}`;
+  const from = call.index + call[0].length - 1, to = closes(from); if (to < 0) return code; const inside = code.slice(from, to); if (/\bstory\s*:/.test(inside)) return code;
+  const had = [...inside.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(q => q[2]), out: string[] = []; for (const s of says) { const w = words(s); if (!w.size || [...had, ...out].some(h => { const q = words(h); return [...w].filter(x => q.has(x)).length >= 0.75 * w.size; })) continue; out.push(s); }
+  return out.length ? `${code.slice(0, to).replace(/[\s,]+$/, '')}, story: [${out.map(s => `'${s.replace(/\\/g, '').replace(/'/g, "\\'")}'`).join(', ')}] ${code.slice(to)}` : code;
 }
 export const FAULTS = `Name what is wrong with it, at most six faults, the one that costs the picture most first, one short line each. Go through these in turn: (1) what you asked for that is not there or not happening (who does what with what); (2) the features by which anybody knows such a thing, that are missing or wrong in shape or marking; (3) proportion: which part is too large, small, long, short, thick or thin beside the others, and by about how much; (4) what is broken, floats, goes through something else or is held by nobody; (5) what is plain where a close look at the real one shows detail; (6) what is turned away, cut off, too small, too dark or bare. For each say where in the picture it is and what should be there instead. No praise, and nothing you are not sure to see.
 
@@ -141,7 +140,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
       if (page) { talk.push({ role: 'user', parts: [text(`${newly()}Now answer with the whole program in one \`\`\`js block.`)] }); continue; }
       if (!code) { talk.push({ role: 'user', parts: [text('There is no program in that. Answer with the whole program in one ```js block.')] }); continue; }
-      if (!k) says = happenings(c.brief, said); const r = await run(showing(code, says)); if (r.ran) return { st: r.st, talk };
+      if (!k) says = happenings(c.brief, said); const r = await run(telling(code, says)); if (r.ran) return { st: r.st, talk };
       talk.push({ role: 'user', parts: [text(`${newly()}It does not run.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
     return null;
