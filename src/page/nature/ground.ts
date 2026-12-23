@@ -76,7 +76,7 @@ export class Ground {
   /** Water to the horizon on every side, and no ground: the middle is at its surface. */ open = false;
   /** The swells that run over an open sea: which way and how close one is on the next (radians to the metre), how high from trough to crest, and how many pass in a round of time. */ readonly swells: [number, number, number, number][] = [];
   /** How high the open sea stands at a place, above its mean, at the beginning. */
-  seaAt(x: number, z: number): number { let y = 0; for (const [kx, kz, a] of this.swells) y += a * ((0.5 + 0.5 * Math.cos(kx * x + kz * z)) ** 1.5 - 0.42); return y; }
+  seaAt(x: number, z: number, /** The share of the round of time that is over. */ u = 0): number { let y = 0; for (const [kx, kz, a, n] of this.swells) y += a * ((0.5 + 0.5 * Math.cos(kx * x + kz * z - 2 * Math.PI * n * u)) ** 1.5 - 0.42); return y; }
   /** Whether anything was said of what covers the land. */ private readonly covered: boolean;
   /** Where things stand about the middle that do not float; not known before all of them are there. */ amid: V2[] | null = null;
   /** A hollow in rock: its walls and its roof. */ readonly cave: Cave | null = null; /** A hillside with the mouth of a tunnel or a cave in it. */ readonly mouth: Mouth | null = null; /** What comes out of that where nobody laid anything. */ trail: PathSpec | null = null;

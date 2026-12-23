@@ -7,7 +7,7 @@ import { Heap, Noise, clamp, seeded, smooth, type V3 } from './tools.ts';
 export interface Going { x: number; z: number; way: number; long: number; beam: number; fast: number }
 /** Water thrown up about a place, as far as `r`. */
 export interface Burst { x: number; z: number; r: number; k: number }
-export interface Churn { map: THREE.DataTexture; /** Its corner, and one over how wide it is. */ at: V3 }
+export interface Churn { /** Where the hull it belongs to is by now, and how far it has turned (x, z, cosine, sine); and where it was when this was painted. */ go?: THREE.Vector4; was?: THREE.Vector2; map: THREE.DataTexture; /** Its corner, and one over how wide it is. */ at: V3 }
 const N = 512;
 export function churn(ships: Going[], bursts: Burst[], seed: number): Churn | null {
   if (!ships.length && !bursts.length) return null; let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity; const take = (x: number, z: number, r: number): void => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); z0 = Math.min(z0, z - r); z1 = Math.max(z1, z + r); };
