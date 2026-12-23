@@ -16,7 +16,7 @@ type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 async function inPage(body: string, later = '', seed = 1): Promise<{ out: Out; notes: string[]; error?: string }> {
   const url = `/programs/nature-${++n}.js`; h.server.put(url, `import * as THREE from 'three';
 export default async function (arm) {
-  const { land, trees, plants, rocks, part, geo, mat, look, shot, solve } = arm.sdk, out = {}; globalThis.__out = out;
+  const { land, trees, plants, rocks, branch, flower, part, geo, mat, look, shot, photo, solve } = arm.sdk, out = {}; globalThis.__out = out; globalThis.__notes = arm.notes;
   const mesh = id => arm.scene.getObjectByName(id), count = id => { const m = mesh(id); return m ? m.geometry.index.count / 3 : 0; };
   const box = id => { const b = new THREE.Box3().setFromObject(mesh(id)); return [...b.min.toArray(), ...b.max.toArray()]; };
   const sum = id => { const p = mesh(id).geometry.getAttribute('position').array; let s = 0; for (let i = 0; i < p.length; i += 7) s = (s * 31 + Math.round(p[i] * 1e4)) | 0; return s; };
@@ -25,7 +25,7 @@ export default async function (arm) {
   await solve();
   ${later}
 }`);
-  const page = await openRunPage(h.launched.browser, h.server.origin, { seed }), load = await page.call('load', url, seed, null), out = (await page.page.evaluate(() => (globalThis as unknown as { __out?: Out }).__out)) ?? {}; await page.close(); return { out, notes: (load as { notes?: string[] }).notes ?? [], error: load.error };
+  const page = await openRunPage(h.launched.browser, h.server.origin, { seed }), load = await page.call('load', url, seed, null), out = (await page.page.evaluate(() => (globalThis as unknown as { __out?: Out }).__out)) ?? {}, notes = (await page.page.evaluate(() => (globalThis as unknown as { __notes?: string[] }).__notes)) ?? []; await page.close(); return { out, notes, error: load.error };
 }
 
 test('a land, a wood, plants and rocks build with nothing said about them', async () => {
@@ -59,4 +59,51 @@ test('what grows keeps clear of the subject and of the view to it', async () => 
 test('the same seed gives the same place, another seed another', async () => {
   const body = `land({ relief: 'rolling', cover: ['grass', 'stones'] }); trees('wood', { to: 60 }); look.outdoor(); eye(0, 1.6, 9);`, later = `out.s = [sum('land'), sum('land-blades'), sum('wood-wood')];`, [a, b, c] = [await inPage(body, later, 3), await inPage(body, later, 3), await inPage(body, later, 4)];
   assert.deepEqual(a.out.s, b.out.s); assert.notDeepEqual(a.out.s, c.out.s);
+});
+
+test('a branch hangs where it is said to, a log lies and a stump stands on the land', async () => {
+  const { out, error } = await inPage(`land({ relief: 'rolling', cover: 'moss' }); const b = branch('bough', { from: [-1, 1.4, 0], to: [1.2, 1.5, 0], thick: 0.1, leaf: 'broad' }), l = branch('log', { lying: true, length: 2, thick: 0.3, at: [2, 3] }), s = branch('stump', { stump: true, thick: 0.5, height: 0.4, at: [-3, 2] }); look.outdoor(); eye(0, 1.5, 6); out.top = b.places.top; out.end = b.at(1); out.log = l.places.top[1]; out.stump = s.places.top[1];`,
+    `out.box = box('bough-wood'); out.logBox = box('log-wood'); out.g = arm.scene.getObjectByName('land') ? 1 : 0;`);
+  assert.equal(error, undefined); assert.ok(Math.abs(out.top[0] - 0.1) < 0.4 && out.top[1] > 1.35 && out.top[1] < 1.75, `the place on it is on it: ${out.top}`); assert.ok(out.end[0] > 0.9, `its end: ${out.end}`);
+  assert.ok(out.box[0] < -0.9 && out.box[3] > 1.1, 'it reaches from the one point to the other'); assert.ok(out.log > 0.15 && out.log < 0.7, `the log's upper side: ${out.log}`); assert.ok(out.stump > 0.25 && out.stump < 0.8, `the stump's: ${out.stump}`);
+});
+
+test('what stands on a cliff by the sea stands on top of it, with beds of rock below and the water at its foot', async () => {
+  const { out, notes, error } = await inPage(`const g = land({ relief: { kind: 'cliff', height: 14 }, cover: 'grass', water: { kind: 'sea', side: 'behind' } }); part('crate', geo.box(2, 2, 2), mat.surface('planks'), { at: [0, 1, 0] }); look.outdoor(); photo({ of: 'crate' });`,
+    `const e = arm.cameras.get('hero').camera.position, l = Math.hypot(e.x, e.z); out.here = g.at(0, 0); out.before = g.at((e.x / l) * 30, (e.z / l) * 30); out.rock = count('land-rock'); out.water = g.water; out.key = mesh('crate').material.customProgramCacheKey();`);
+  assert.equal(error, undefined); assert.ok(notes.some(q => /headland/.test(q)), 'it is said'); assert.ok(Math.abs(out.here) < 0.2, `level under it: ${out.here}`); assert.ok(out.before < -8, `it falls away before it: ${out.before}`); assert.ok(out.water < -8, `the water lies below: ${out.water}`); assert.ok(out.rock > 1000, `beds of rock: ${out.rock}`);
+  assert.match(out.key, /\|air$/, 'what stands there has the air of the land');
+});
+
+test('a flower has a head on its stem, a bed has as many as were said, and a bunch comes out of the mouth of its vase', async () => {
+  const { out, error } = await inPage(`land({ relief: 'level', cover: 'grass' }); const f = flower('one', { form: 'rays', height: 0.4, size: 0.06, tilt: 20, at: [0, 0] }), b = flower('bed', { form: 'cup', count: 6, spread: 0.3, at: [1, 0], height: 0.35 }), v = part('vase', geo.lathe([[0.001, 0], [0.06, 0], [0.05, 0.2], [0.044, 0.2], [0.05, 0.01], [0.001, 0.01]]), mat.pbr({ color: '#ddd' }), { at: [-1, 0, 0] }), w = flower('bunch', { form: 'rings', in: v, count: 4, height: 0.25, size: 0.07 }), odd = flower('odd', { form: 'sunflower', petals: { count: 1e6, tip: 'spiky' }, open: 9, at: [2, 0] });
+    look.outdoor(); eye(0, 0.6, 3); out.head = f.places.head; out.petal = f.places.petal; out.bed = b.feet.length; out.heads = Object.keys(b.places).filter(k => k.startsWith('head')).length; out.feet = w.feet.map(p => Math.hypot(p[0] + 1, p[2])); out.high = w.places.head[1]; let all = 0; for (const g of [f, b, w, odd]) g.traverse(o => { if (o.isMesh) all += o.geometry.index.count / 3; }); out.all = all;`,
+    `out.box = box('one');`);
+  assert.equal(error, undefined); assert.ok(out.head[1] > 0.33 && out.head[1] < 0.45, `the head is at the top: ${out.head}`); assert.ok(Math.hypot(out.petal[0] - out.head[0], out.petal[1] - out.head[1], out.petal[2] - out.head[2]) < 0.05, 'a petal is by the head'); assert.ok(Math.abs(out.box[4] - out.box[1] - 0.4) < 0.08, `as high as said: ${out.box[4] - out.box[1]}`);
+  assert.equal(out.bed, 6); assert.equal(out.heads, 6); assert.ok(out.feet.every((d: number) => d < 0.045), `the stems stand in the vase: ${out.feet}`); assert.ok(out.high > 0.3, 'and rise out of it'); assert.ok(out.all < 260_000, `${out.all} triangles in all`);
+});
+
+test('a land that says nothing of the distance has something there, and none where that is said', async () => {
+  const later = `out.trees = count('land-trees-far') + count('land-hedge-far'); out.wood = count('land-wood-wood') + count('land-wood-far');`, crate = `part('crate', geo.box(1, 1, 1), mat.surface('planks'), { at: [0, 0.5, 0] }); look.outdoor(); photo({ of: 'crate' });`;
+  const a = await inPage(`land({ cover: 'grass' }); ${crate}`, later), b = await inPage(`land({ cover: ['leaves', 'moss'] }); ${crate}`, later), c = await inPage(`land({ cover: 'grass', far: 'none' }); ${crate}`, later);
+  assert.ok(a.out.trees > 100, `a line of trees: ${a.out.trees}`); assert.ok(b.out.wood > 500, `the wood the leaves fell from: ${b.out.wood}`); assert.equal(c.out.trees + c.out.wood, 0, 'an empty horizon');
+});
+
+test('flowers nobody gave a place stand side by side, one on a pond floats on it, one set in a pot has earth round it, and a bell hangs', async () => {
+  const { out, notes, error } = await inPage(`land({ relief: 'level', cover: 'grass', water: { kind: 'pond', side: 'middle', from: 6 } }); const lily = flower('lily', { form: 'rings', height: 0.12, size: 0.2, at: [0, 0] }); out.lily = lily.places.head[1]; look.outdoor(); eye(0, 1.2, 3);`, `out.box = box('lily-leaves');`);
+  assert.equal(error, undefined); assert.ok(out.box[4] - out.box[1] < 0.2, `its leaves lie on the water: ${out.box[4] - out.box[1]}`); assert.ok(out.lily > out.box[1], 'its head stands above them'); assert.equal(notes.filter(q => /floating/.test(q)).length, 0);
+  const b = await inPage(`const f = [0, 1, 2, 3].map(i => flower('f' + i, { form: 'bell', height: 0.2, size: 0.03, tilt: 60 })), a = flower('a', { form: 'cup', at: [1, 0], height: 0.4 }); out.feet = f.map(q => q.feet[0]); out.hang = f[0].places.head[1] < f[0].feet[0][1] + 0.2 && f[0].places.petal[1] < 0.2; part('pot', geo.lathe([[0.001, 0], [0.1, 0], [0.14, 0.2], [0.125, 0.2], [0.09, 0.02], [0.001, 0.02]]), mat.pbr({ color: '#b5633c' }), { at: [1, 0, 0] }); eye(0, 0.6, 3);`, `out.soil = box('a-soil');`);
+  assert.equal(b.error, undefined); const feet = b.out.feet as number[][]; for (let i = 0; i < 4; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(feet[i][0] - feet[j][0], feet[i][2] - feet[j][2]) > 0.03, `${i} and ${j} stand apart`); assert.ok(b.out.hang, 'the bells hang'); assert.ok(b.notes.some(q => /a bell hangs/.test(q)) && b.notes.some(q => /nothing is said of where/.test(q)), 'and it is said');
+  assert.ok(b.out.soil[4] > 0.1 && b.out.soil[4] < 0.2, `earth in the pot, under its edge: ${b.out.soil[4]}`);
+});
+
+test('shallow water stands over the bed all round, weed rises no higher than its surface, and what stands in it wets the water and is wetted', async () => {
+  const { out, error } = await inPage(`const g = land({ relief: 'level', cover: ['sand', 'stones'], water: { kind: 'shallows', deep: 0.5 } }); plants('kelp', { form: 'kelp', height: 2, where: 'around', from: 1, to: 8 }); plants('grass', { form: 'eelgrass', where: 'around', from: 1, to: 8 }); rocks('stones', { size: [0.3, 0.8], from: 1, to: 6, count: 6 }); plants('wrack', { form: 'wrack', on: 'stones' }); part('post', geo.cylinder(0.1, 1.4), mat.surface('planks'), { at: [0, 0.7, 0] }); look.outdoor(); eye(0, 1.4, 5); out.water = g.water; out.bed = g.at(0, 0);`,
+    `out.kelp = box('kelp-plants'); out.wrack = count('wrack-plants'); out.grass = count('grass-plants'); out.post = mesh('post').material.customProgramCacheKey(); const w = mesh('land-water'); out.rings = !!w;`);
+  assert.equal(error, undefined); assert.ok(Math.abs(out.water - 0.5) < 0.01 && Math.abs(out.bed) < 0.1, `the bed is where the land is, ${out.bed}, and the water ${out.water} over it`); assert.ok(out.kelp[4] < 0.56, `the kelp lies over at the surface: ${out.kelp[4]}`); assert.ok(out.kelp[4] > 0.45, 'and comes up to it'); assert.ok(out.wrack > 100 && out.grass > 100, `weed on the stones ${out.wrack}, grass ${out.grass}`); assert.ok(out.rings); assert.match(out.post, /\|air\|wet$/, 'the post is wet at its foot');
+});
+
+test('behind something dark the air is pale, behind something light the wood is dark', async () => {
+  const at = (c: string) => `land({ cover: 'grass' }); trees('wood', { where: 'behind', from: 8, to: 40 }); part('crate', geo.box(1, 1, 1), mat.pbr({ color: '${c}' }), { at: [0, 0.5, 0] }); look.outdoor({ time: 'day', haze: 0.3 }); photo({ of: 'crate' });`, later = `const m = mesh('wood-leaves') ?? mesh('wood-far'); out.leaf = m.material.color.g;`, dark = await inPage(at('#1c1612'), later), light = await inPage(at('#f2eee6'), later), mid = await inPage(at('#8a8478'), later);
+  assert.ok(light.out.leaf < 0.7 * mid.out.leaf, `the wood behind the white crate is darker: ${light.out.leaf} to ${mid.out.leaf}`); assert.ok(dark.out.leaf >= mid.out.leaf, 'behind the black one it is not');
 });

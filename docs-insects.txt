@@ -1,7 +1,7 @@
 INSECTS, and spiders: insect(id, spec), not body(). It knows no species: your numbers and colours make it one. Every measure but the facts is a share of its length; for a small one put the camera close. Leave out what this one does not have.
   const i = insect('insect', {
     real: { length: 0.03, span: 0.09 },   // FIRST, the facts a book gives: the front of the head to the end of the hind body, and from wing tip to wing tip (a spider: across its legs), in metres
-    on: 'daisy',                      // what it stands on: the id of a part, or of one plants('daisy', { form: 'flower', at: [[0, 0]], height: 0.3, headSize: 0.06 }): it settles on the highest flower; at: [x, y, z] another place on it, or its place in the air
+    on: 'daisy',                      // what it stands on: a part, or flower('daisy', { form: 'rays', height: 0.3, size: 0.05 }): it sits on the head of it, with leaves out of focus behind them (no land() needed); at: [x, y, z] another place on it, or its place in the air
     facing: 50,                       // 0 faces the viewer, 90 a plain side view with the head to the right, -90 to the left
     pose: 'standing',                 // standing walking resting (wings spread flat) feeding flying; pitch: degrees nose up
     head: { length: 0.17, wide: 0.26 },                          // deep; nod: degrees it looks down
@@ -10,7 +10,7 @@ INSECTS, and spiders: insect(id, spec), not body(). It knows no species: your nu
     legs: { length: 0.85, thick: 0.036, pairs: 3 },              // pairs: 4 for a spider (length 1.9); hind: 2 long jumping ones; spines: 0 to 1; fur: 0 to 1
     eyes: { size: 1, color: '#1c100c' },                         // size: 2.2 for a dragonfly; count: 8
     antennae: { length: 0.5, shape: 'thread' },                  // thread club (a butterfly's) feather (a moth's) elbow (an ant's, a bee's) horns
-    wings: { kind: 'clear', length: 0.95, breadth: 0.42, hold: 'folded', shape: 'narrow' },   // kind: clear (skin with veins) scaled (coloured, a butterfly's or moth's: length 1.4, breadth 1) shell (hard cases over folded wings, a beetle's); hold: spread raised (together over the back) folded roof (a moth at rest) open (cases lifted); shape: rounded pointed tailed narrow broad; pairs: 1 for a fly
+    wings: { kind: 'clear', length: 0.95, breadth: 0.42, hold: 'folded', shape: 'narrow' },   // kind: clear (skin with veins) scaled (coloured, a butterfly's or moth's: length 1.4, breadth 1) shell (hard cases over folded wings, a beetle's); hold: spread raised (together over the back) folded roof (a moth at rest) open (cases lifted); open: 0.5 between shut over the back (0) and flat (1); shape: rounded pointed tailed narrow broad; pairs: 1 for a fly
     color: '#3a2c22',                 // all over, and then by place:
     paint: { thorax: '#2a2018', wings: '#e8a030' },   // head face collar thorax abdomen abdomen-tip belly shell legs knees feet antennae antenna-tips jaws fur wings hindwings wing-edges wing-tips wing-roots veins
     pattern: [{ kind: 'bars', color: '#f0b81c', amount: 0.4, on: ['abdomen'] }],   // on bodies and cases: bars (one to a ring) stripes spots speckles patches; on: ['wings']: veins (dark along them) edge (a border) edge-spots (a row in the border) eyes spots bars patches; at: [0.6, 0.7] puts an eye: from the front edge to the hind edge, and from the root to the rim; size, amount

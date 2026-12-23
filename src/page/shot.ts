@@ -62,7 +62,7 @@ export type View = 'eye' | 'low' | 'high' | 'above' | number;
 /** The height a subject is cut at, and, for a head and shoulders, how far from its middle it is looked at: an arm held out is let go past the edge. */
 export interface Crop { y: number; about?: [number, number]; reach?: number }
 /** A flower is its head: what lies further down its stem is in the picture too, but does not say how large the picture is. */
-function headed(points: THREE.Vector3[], objs: THREE.Object3D[]): THREE.Vector3[] { const low = objs.length === 1 ? (objs[0].userData.armatureFrameLow as number | undefined) : undefined; if (low === undefined) return points; const above = points.filter(p => p.y >= low); return above.length > 60 ? above : points; }
+function headed(points: THREE.Vector3[], objs: THREE.Object3D[]): THREE.Vector3[] { /* With what sits on it: that is no lower. */ const lows = objs.map(o => o.userData.armatureFrameLow as number | undefined), flower = lows.filter(v => v !== undefined); if (!flower.length) return points; const low = Math.min(...objs.map((o, i) => lows[i] ?? new THREE.Box3().setFromObject(o).min.y), ...flower); const above = points.filter(p => p.y >= low); if (above.length < 60) return points; const tall = Math.max(...above.map(p => p.y)) - low; return [...above, ...above.filter(p => p.y < low + 0.4 * tall).map(p => new THREE.Vector3(p.x, low, p.z))]; }
 /** What of a subject is framed: all of it, or what is above the cut, which goes down to it. */
 function framed(points: THREE.Vector3[], crop?: Crop): THREE.Vector3[] {
   if (!crop) return points; const { y, about, reach } = crop, up = points.filter(p => p.y >= y && (!about || !reach || Math.hypot(p.x - about[0], p.z - about[1]) < reach)); if (up.length < 8) return points;

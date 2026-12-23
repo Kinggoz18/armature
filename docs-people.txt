@@ -1,6 +1,12 @@
-PEOPLE: human(id, spec) makes any person, dressed, in any pose. Say what you know of them (age, height, weight, sex, skin, hair, what they wear and do); what you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. Say what you know of them; what you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+AT WORK: what somebody does with a thing goes in doing, not in arms. Make the tool and what it is done to first:
+  human('gardener', { at: [0, 0, 1], doing: { what: 'dig', with: spade, at: [0.6, 0, 0.8] } })
+  human('cook', { at: [0, 0, 1], doing: { what: 'stir', with: spoon, at: pot } })
+what: push pull sweep rake dig chop hammer cut stir pour write paint sew knead wipe lift carry 'hold up' reach pick feed steer play drink, or the word for the job; with: what is in the hands (a tool, a cart to push, a crate to lift; none for bare hands; [violin, bow]); at: the thing, or the point [x, y, z], it is done to. Which end works, where both hands hold it, where to stand, how far to bend and where to look are found from the shapes: give no facing, arms, spine, legs, look or hold with it. The viewer sees the work from the side.
+TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle (breathes, looks about); true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground, for ever if it ends where it began; circle: 3 goes round. Leave out pose, arms and legs.
+WHO:
   const m = human('waiter', {
-    at: [0, 0, 0], facing: 20,          // facing 0 looks at the viewer, 90 to the right, -90 to the left. at: 'armchair', the id of a chair made before, with pose: 'sit' puts them in it, turned as it is
+    at: [0, 0, 0], facing: 20,          // 0 looks at the viewer, 90 to the right. at: 'armchair', a chair made before, with pose: 'sit' puts them in it, turned as it is
     sex: 'female', age: 34, height: 1.68, weight: 61,   // 'girl' or 'boy' with its age is a child; build: 'athletic' (slim stocky frail)
     skin: 'light',                      // pale fair light medium olive tan brown dark deep, or a colour
     hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3, curl: 0, volume: 0.5 },   // bald shaved cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back forward side up; tied: bun ponytail plait plaits pigtails; fringe: true; recede, grey: 0 to 1
@@ -8,22 +14,17 @@ PEOPLE: human(id, spec) makes any person, dressed, in any pose. Say what you kno
     wear: [
       { kind: 'shirt', color: '#dfe3e6', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
       { kind: 'waistcoat', color: '#2a2c33' }, { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
-    pose: 'stand',                      // stand walk run sit kneel crouch lean; give arms and legs only to change it
-    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip thigh knee chest belly together pray elbow (arms folded) chin cheek head back pocket, or a point [x, y, z] of the scene; or reach: down forward out up back across, bend at the elbow; hand: relaxed fist flat point open
-    legs: { left: { raise: 'back', by: 40, bend: 20 } },   // forward back out
+    pose: 'stand',                      // stand walk run sit kneel crouch lean; arms and legs only to change it
+    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip thigh knee chest belly together pray elbow (arms folded) chin cheek head back pocket, or [x, y, z]; or reach: down forward out up back across; hand: relaxed fist flat point open
+    legs: { left: { raise: 'back', by: 40, bend: 20 } },
     spine: { bend: 10, side: 0, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // + is forward, to the person's left, down
-    look: 'viewer',                     // or [x, y, z]: head and eyes turn there
-    hold: { right: lantern },           // see HOLDING
+    look: 'viewer',                     // or [x, y, z]
+    hold: { right: lantern },           // only held: right, left or both (a tray, an open book, a staff on the ground); { part: cup, to: 'mouth' } also 'eye' 'ear' 'chin'
     expression: 'calm',                 // smile grin laughing stern angry effort sad surprised thoughtful singing
-    face: { jaw: 1, chin: 1, cheekbones: 1, cheeks: 1, brow: 1, lips: 1, nose: { length: 1, width: 1, bump: 0 }, eyes: { color: 'brown', size: 1 } }, freckles: 0,   // 1 is usual, 0.8 less, 1.2 more: change two or three
+    face: { jaw: 1, chin: 1, cheekbones: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } }, freckles: 0,   // 1 is usual
   });
-HOLDING: hold is part of the spec, not a call. Make the thing first, at its own origin: the hand closes round its [0, 0, 0], its length runs along y. The arm goes where the use needs it, so give no arms for it:
-  hold: { right: lantern },                               // carried, +y up; { part, points: 'forward' } turns its +y
-  hold: { right: { part: pen, to: [0.1, 0.76, 0.4] } },   // its +y end touches that point (pen on paper); or to: 'mouth' (cup, flute) 'eye' 'ear' 'chin'
-  hold: { left: { part: violin, to: 'chin' }, right: { part: bow, across: 'left' } },   // laid at a right angle over what the other hand holds (strings on its +z side)
-  hold: { both: tray },   // a tray, box, ball or open book before the body; a spade or a broom that stands on the ground
 TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer blazer coat raincoat chef-jacket scrubs dress gown robe leotard overalls dungarees spacesuit (with its helmet, gloves, boots, pack) apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet barefoot socks; hat straw-hat cap flat-cap beanie toque hard-hat hood headscarf; glasses; belt braces tie bow-tie scarf shawl gloves; bag backpack.
-Any may have color, material (cotton wool tweed denim knit silk velvet leather canvas nylon), pattern (stripes hoops check tartan dots flowers), fit (tight close regular loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim. Everybody is dressed: what is missing is filled in.
-m is one assembly; m.places.eyes, .chest, .waist, .lap, ['head-top'], ['right-hand'], ['left-foot'] ... are [x, y, z].
+Any may have color, material (cotton wool tweed denim knit silk velvet leather canvas nylon), pattern (stripes hoops check tartan dots flowers), fit (tight close regular loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim.
+m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z].
 A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders, 'half' to the hips: the person is whole, the picture's edge cuts it.
-Men are 1.76 and 78 kg, women 1.63 and 64; a child of ten 1.39 and 32; a chair seat is 0.45. At most three people in a scene.
+At most three people in a scene.

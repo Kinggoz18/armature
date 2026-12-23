@@ -1,10 +1,12 @@
 // Anything that swims, from a description: a body by its length, its depth and where it is deepest, bent as it is when it drives itself
 // forward; a head with a mouth that opens; fins where they are said to be; scales or none; colours by place. A shark, an eel, a ray and a
 // whale are said in the same words: what is not theirs is left out. It knows no kind of fish.
+import { fishMover, tieSchool, type FishMove, type Gauge } from './swim.ts';
+import type { Mover, MoveSpec } from './going.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { asPoint } from '../mend.ts';
-import { chance, clamp, curve, deg, inShares, lerp, mixed, none, reader, rgb, smooth, v3, type RGB, type V3 } from './words.ts';
+import { chance, clamp, curve, deg, inShares, lerp, members, mixed, none, reader, rgb, smooth, v3, type RGB, type V3 } from './words.ts';
 import { BOOK, gillAt, paintHide, placesAt, type Hide, type Mark, type Place, type SwimPlan, type WebLook } from './hide.ts';
 import { Blades, FINS, FORM, Webs, type FinShape } from './fins.ts';
 import { glintOf, irisOf } from './face.ts';
@@ -16,6 +18,7 @@ import { named } from './places.ts';
 type Loose<T> = { [K in keyof T]?: T[K] };
 export interface FinSpec { at: number; length: number; height: number; shape: string; lean: number }
 export interface FishSpec {
+  /** How it moves: 'swim', 'hover', or { kind, along: [[x, y, z], ...], speed, circle, seconds }. */ move?: string | MoveSpec;
   /** What a reference book says of it: how long it is with its tail, what it weighs, how deep it is ... in metres and kilograms. */ real?: Record<string, unknown>;
   length?: number; at?: V3; facing?: number; pitch?: number; roll?: number; pose?: string; bend?: number; on?: unknown;
   body?: Loose<{ deep: number; wide: number; full: number; belly: number; hump: number; root: number; taper: number; rings: number; spikes: number }>; head?: Loose<{ length: number; snout: number; beak: number; beakDeep: number }>;
@@ -23,6 +26,10 @@ export interface FishSpec {
   fins?: Record<string, unknown>; tail?: Loose<{ length: number; height: number; shape: string; upper: number }>;
   /** Feelers at the mouth of a carp or a catfish: how many. */ whiskers?: number | boolean | { count?: number; length?: number }; scales?: Loose<{ size: number; shine: number }> | number | string; color?: string; colour?: string; paint?: Partial<Record<Place, string>>; pattern?: unknown; /** Many of them: how many, and how far they are spread from the middle, in metres. */ school?: number | { count?: number; spread?: number };
 }
+const MEMBERS = ['move', 'real', 'length', 'at', 'facing', 'pitch', 'roll', 'pose', 'bend', 'on', 'body', 'head', 'mouth', 'eyes', 'gills', 'fins', 'tail', 'whiskers', 'scales', 'color', 'colour', 'paint', 'pattern', 'school'] as const;
+const MEMBER_LIKE: Record<string, string> = { position: 'at', pos: 'at', place: 'at', direction: 'facing', heading: 'facing', size: 'length', posture: 'pose', action: 'pose', motion: 'move', animation: 'move', animate: 'move', colors: 'paint', colours: 'paint', markings: 'pattern', marks: 'pattern', eye: 'eyes', species: '', name: '', type: '', kind: '', barbels: 'whiskers', feelers: 'whiskers', fin: 'fins', scale: 'scales', weight: 'real.weight', mass: 'real.weight', depth: 'body.deep', dorsal: 'fins.dorsal', pectoral: 'fins.pectoral', pelvic: 'fins.pelvic', anal: 'fins.anal', tailfin: 'tail', caudal: 'tail', snout: 'head.snout', beak: 'head.beak', teeth: 'mouth.teeth', shoal: 'school', count: 'school', bodycolor: 'color', skin: 'scales' };
+/** The description by the names its members have here. */
+export const fishSaid = (what: string, g: FishSpec): FishSpec => members(what, g, MEMBERS, MEMBER_LIKE);
 const SWIMS = ['swimming', 'turning', 'still', 'leaping', 'lying', 'upright'] as const, TAILS = ['forked', 'crescent', 'rounded', 'square', 'pointed', 'veil', 'fluke', 'whip', 'none'] as const, MOUTHS = ['front', 'up', 'under'] as const, FIN_NAMES = ['dorsal', 'dorsal2', 'anal', 'pectoral', 'pelvic'] as const;
 type FinName = (typeof FIN_NAMES)[number];
 interface Fin { at: number; length: number; height: number; shape: FinShape | 'wing'; lean: number | null }
@@ -66,7 +73,9 @@ function fit(b: Read, f: { weight?: number; depth?: number; span?: number }, dee
 }
 
 export interface FishPiece { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }
-export interface FishMade { pieces: FishPiece[]; places: Record<string, V3>; pose: string; /** Half its thickness as it lies on its side. */ half: number }
+/** What a fish that is to move is told: how, along which way, and where it is. */
+export interface FishGoing { kind: FishMove; spec: MoveSpec; at: THREE.Vector3; facing: number }
+export interface FishMade { gauge: Gauge | null; held: { pitch: number; roll: number }; mover: Mover | null; pieces: FishPiece[]; places: Record<string, V3>; pose: string; /** Half its thickness as it lies on its side. */ half: number }
 /** How far a body reaches over, under and beside its line, from the nose (0) to the root of the tail (1): its own length is 1. */
 function formOf(b: Pick<Read, 'body' | 'head' | 'tail' | 'mouth'>) {
   const { deep: D, wide: W, full: F, root } = b.body, tl = b.tail;
@@ -77,8 +86,9 @@ function formOf(b: Pick<Read, 'body' | 'head' | 'tail' | 'mouth'>) {
   return { bk, bell, top, bottom, half, lens, rise, volume };
 }
 /** `coarse`: drawn small, one of many. */
-export function buildFish(name: string, g: FishSpec, seed: number, coarse = false): FishMade {
-  const b = readFish(name, g), { deep: D, wide: W, root } = b.body, HL = b.head.beak > 0 ? (b.head.beak + b.head.length) / (1 + b.head.beak) : b.head.length, plan = b.plan, tl = b.tail, whole = 1 + tl.length * (tl.shape === 'forked' || tl.shape === 'crescent' ? 0.95 : 1), scale = b.length / whole, up3 = new THREE.Vector3(0, 1, 0);
+export function buildFish(name: string, g: FishSpec, seed: number, coarse = false, going: FishGoing | null = null): FishMade {
+  const b = readFish(name, g), held = { pitch: deg(b.pitch), roll: deg(b.roll) }; if (g.move) { b.bend = b.flick = b.pitch = b.roll = 0; if (b.pose !== 'upright') b.pose = 'swimming'; }   // one that moves is built straight
+  const { deep: D, wide: W, root } = b.body, HL = b.head.beak > 0 ? (b.head.beak + b.head.length) / (1 + b.head.beak) : b.head.length, plan = b.plan, tl = b.tail, whole = 1 + tl.length * (tl.shape === 'forked' || tl.shape === 'crescent' ? 0.95 : 1), scale = b.length / whole, up3 = new THREE.Vector3(0, 1, 0);
   // The form: how far it reaches over, under and beside its line, from the nose (0) to the root of the tail (1).
   const { bk, bell, top, bottom, half, lens, rise } = formOf(b);
   // Its line, bent sideways as a fish drives itself, or up and down as a whale does; an upright one hangs from its head and curls its tail.
@@ -159,7 +169,12 @@ export function buildFish(name: string, g: FishSpec, seed: number, coarse = fals
   Object.assign(places, { nose: on(0).p, mouth: at(Math.max(0.002, m0), Math.PI - 0.05).lerp(on(m0).p, 0.4), head: on(HL * 0.5).p, back: at(0.42, 0), belly: at(0.42, Math.PI), 'side-left': at(0.42, Math.PI / 2), 'side-right': at(0.42, -Math.PI / 2), 'tail-root': on(1).p });
   // Its middle at the origin, the way it swims along +Z, then its own size, tilt and roll.
   const c = on(b.pose === 'upright' ? 0.5 : 0.42).p, dir = b.pose === 'upright' ? new THREE.Vector3(0, 0, 1) : on(0.12).p.sub(on(0.72).p).normalize(), all = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(-deg(b.pitch), 0, deg(b.pose === 'lying' ? 90 : -b.roll), 'XYZ')).multiply(new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(dir, new THREE.Vector3(0, 0, 1)))).premultiply(new THREE.Matrix4().makeScale(scale, scale, scale)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z)); for (const p of pieces) { p.geometry.applyMatrix4(all); p.geometry.computeBoundingBox(); p.geometry.computeBoundingSphere(); }
-  return { pieces, pose: b.pose, half: (W / 2) * scale, places: Object.fromEntries(Object.entries(places).map(([n, p]) => [n, v3(p.clone().applyMatrix4(all))])) };
+  let gauge: Gauge | null = null; if (g.move) {
+    const fins = (['pectoral', 'pelvic'] as const).flatMap(n => { const f = b.fins[n]; if (!f || f.shape === 'wing') return []; const A = f.shape === 'blade' ? (n === 'pectoral' ? 2.05 : 2.6) : n === 'pectoral' ? 1.92 : 2.76, q = cut(f.at, A); return [{ t: f.at, x: Math.abs(q[0]), y: q[1], end: f.at + Math.max(f.length, 1.3 * f.height) }]; }), wf = b.fins.pectoral?.shape === 'wing' ? b.fins.pectoral : null;
+    gauge = { scale, long: b.length, half, tail: tl.shape === 'none' ? 0.05 : tl.length, level, upright: b.pose === 'upright', waves: lerp(1.45, 0.85, smooth(0.05, 0.16, D)), even: smooth(0.15, 0.06, D), solid: b.solid, fins: b.pose === 'upright' ? [] : fins, wings: wf ? { t0: wf.at, t1: Math.min(1, wf.at + wf.length), out: half(0.4) + wf.height } : null, seed };
+  }
+  const mover = gauge && going ? fishMover(going.kind, going.spec, gauge, pieces, going.at, going.facing, held, null) : null;
+  return { pieces, gauge, held, mover, pose: b.pose, half: (W / 2) * scale, places: Object.fromEntries(Object.entries(places).map(([n, p]) => [n, v3(p.clone().applyMatrix4(all))])) };
 
   /** What is seen in an open mouth: palate and floor, dark towards the throat, a tongue, teeth along both jaws. */
   function mouthOf(): void {
@@ -183,10 +198,10 @@ export function buildFish(name: string, g: FishSpec, seed: number, coarse = fals
   }
 }
 /** Many of one kind: a few of them made, each bent its own way, and set again and again, none in another's place, all of one mind where to go. */
-export function buildSchool(name: string, g: FishSpec, seed: number): FishMade {
-  const k = g.school, given = (k && typeof k === 'object' ? k : { count: k }) as { count?: number; spread?: number }, r = reader(`fish "${name}"`), n = Math.round(r.num('school.count', given.count === undefined || (given.count as unknown) === true ? 24 : given.count, 1, 400, 24)), long = r.num('length', g.length, 0.005, 40, 0.3), wide = r.num('school.spread', given.spread, long, 200, long * 1.5 * n ** (1 / 3)), made = Array.from({ length: Math.min(5, n) }, (_, i) => buildFish(name, { ...g, school: undefined, bend: ((i % 2 ? -1 : 1) * (0.18 + 0.09 * i)) } as FishSpec, seed, n > 8 || i > 0)), at: THREE.Vector3[] = [], lists = new Map<string, { m: THREE.Material; l: THREE.BufferGeometry[] }>();
+export function buildSchool(name: string, g: FishSpec, seed: number, going: FishGoing | null = null): FishMade {
+  const k = g.school, given = (k && typeof k === 'object' ? k : { count: k }) as { count?: number; spread?: number }, r = reader(`fish "${name}"`), n = Math.round(r.num('school.count', given.count === undefined || (given.count as unknown) === true ? 24 : given.count, 1, 400, 24)), long = r.num('length', g.length, 0.005, 40, 0.3), wide = r.num('school.spread', given.spread, long, 200, long * 1.5 * n ** (1 / 3)), made = Array.from({ length: Math.min(5, n) }, (_, i) => buildFish(name, { ...g, school: undefined, bend: ((i % 2 ? -1 : 1) * (0.18 + 0.09 * i)) } as FishSpec, seed, n > 8 || i > 0)), at: THREE.Vector3[] = [], own: THREE.Matrix4[] = [], lists = new Map<string, { m: THREE.Material; l: THREE.BufferGeometry[] }>();
   for (let i = 0, t = 0; i < n && t < n * 60; t++) { const p = new THREE.Vector3(chance(t, seed + 1) * 2 - 1, chance(t, seed + 2) * 2 - 1, chance(t, seed + 3) * 2 - 1); if (p.lengthSq() > 1) continue; p.multiply(new THREE.Vector3(0.75 * wide, 0.5 * wide, wide)); if (at.some(q => q.distanceTo(p) < long * (t > n * 30 ? 0.5 : 0.85))) continue; at.push(p); i++; }
-  at.forEach((p, i) => { const f = made[i % made.length], M = new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16 * (chance(i, 7) - 0.5), 0.42 * (chance(i, 8) - 0.5) + 0.25 * Math.sin(p.x / wide + p.y), 0)), new THREE.Vector3().setScalar(0.86 + 0.28 * chance(i, 9))); for (const q of f.pieces) { const e = lists.get(q.name) ?? lists.set(q.name, { m: q.material, l: [] }).get(q.name)!; e.l.push(q.geometry.clone().applyMatrix4(M)); } });
-  const pieces = [...lists].map(([nm, e]): FishPiece => { const q = mergeGeometries(e.l)!; q.computeBoundingBox(); q.computeBoundingSphere(); return { name: nm, geometry: q, material: e.m }; }); return { pieces, pose: 'swimming', half: long / 2, places: { head: [0, 0, wide], middle: [0, 0, 0], 'tail-tip': [0, 0, -wide] } };
+  at.forEach((p, i) => { const f = made[i % made.length], M = new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromEuler(new THREE.Euler(0.16 * (chance(i, 7) - 0.5), 0.42 * (chance(i, 8) - 0.5) + 0.25 * Math.sin(p.x / wide + p.y), 0)), new THREE.Vector3().setScalar(0.86 + 0.28 * chance(i, 9))); own.push(M); for (const q of f.pieces) { const e = lists.get(q.name) ?? lists.set(q.name, { m: q.material, l: [] }).get(q.name)!; e.l.push(q.geometry.clone().applyMatrix4(M)); } });
+  const pieces = [...lists].map(([nm, e]): FishPiece => { const q = mergeGeometries(e.l)!; q.computeBoundingBox(); q.computeBoundingSphere(); if (going && made[0].gauge) { const first: number[] = []; let c = 0; for (const x of e.l) { first.push(c); c += x.getAttribute('position').count; } tieSchool(made[0].gauge, q, nm, first, own); } return { name: nm, geometry: q, material: e.m }; }), mover = going && made[0].gauge ? fishMover(going.kind, going.spec, made[0].gauge, pieces, going.at, going.facing, { pitch: 0, roll: 0 }, own.map((m, i) => ({ own: m, of: i % made.length })), wide) : null; return { pieces, gauge: made[0].gauge, held: { pitch: 0, roll: 0 }, mover, pose: 'swimming', half: long / 2, places: { head: [0, 0, wide], middle: [0, 0, 0], 'tail-tip': [0, 0, -wide] } };
 }
 void asPoint; void named;

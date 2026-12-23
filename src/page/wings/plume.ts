@@ -118,6 +118,7 @@ export interface Blade { cell: Cell; ribs: Rib[]; /** Its breadth where it is br
 /** Feathers laid one by one into a single shape. */
 export class Plumage {
   private readonly pos: number[] = []; private readonly nor: number[] = []; private readonly col: number[] = []; private readonly tex: [Cell, number, number][] = []; private readonly idx: number[] = []; count = 0;
+  /** What is being laid now, and what each place of it all belongs to: a wing, the tail, the head. */ mark = 0; readonly marks: number[] = [];
   get triangles(): number { return this.idx.length / 3; }
   lay(b: Blade): void {
     const m = MAKES[b.cell.kind], rows = m.rows, across = b.fine === undefined ? (m.long ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1]) : b.fine ? [-1, -0.5, 0, 0.5, 1] : [-1, 0, 1], first = this.pos.length / 3, n = across.length, dome = b.dome ?? 0.06, root = b.root ?? 0.62, s = b.flip ? -1 : 1, up = V0, p = V1;
@@ -127,7 +128,7 @@ export class Plumage {
       for (const c of across) {
         const side = c < 0 ? 0 : 1, H = (side ? 1 - m.shaft : 1 + m.shaft) * Math.max(m.half(v, side), 0.1) * 1.03, off = (c * H * b.wide) / 2;
         p.copy(rib.p).addScaledVector(rib.side, off * s).addScaledVector(rib.up, -dome * b.wide * c * c); this.pos.push(p.x, p.y, p.z);
-        up.copy(rib.up).addScaledVector(rib.side, (s * 4 * dome * c) / Math.max(H, 0.3)).normalize(); if (b.calm) up.lerp(b.calm, b.still ?? 0.55).normalize(); this.nor.push(up.x, up.y, up.z); this.col.push(k[0], k[1], k[2]); this.tex.push([b.cell, m.shaft + c * H, v]);
+        up.copy(rib.up).addScaledVector(rib.side, (s * 4 * dome * c) / Math.max(H, 0.3)).normalize(); if (b.calm) up.lerp(b.calm, b.still ?? 0.55).normalize(); this.nor.push(up.x, up.y, up.z); this.col.push(k[0], k[1], k[2]); this.marks.push(this.mark); this.tex.push([b.cell, m.shaft + c * H, v]);
       }
     });
     for (let r = 0; r < rows.length - 1; r++) for (let c = 0; c < n - 1; c++) { const a = first + r * n + c, d = a + n; if (s > 0) this.idx.push(a, a + 1, d, a + 1, d + 1, d); else this.idx.push(a, d, a + 1, a + 1, d, d + 1); }

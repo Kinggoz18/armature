@@ -25,6 +25,21 @@ export function inShares<T extends object>(what: string, g: T, head: unknown, le
   if (typeof head !== 'number' || typeof length !== 'number' || head >= least || length > 0.8 || head > length) return g; const k = 1 / Math.max(1e-4, long(length)), turn = (o: unknown, depth: number): unknown => (Array.isArray(o) ? o.map(q => turn(q, depth)) : o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype && depth < 4 ? Object.fromEntries(Object.entries(o).map(([n, v]) => [n, typeof v === 'number' && keys.includes(n) ? v * k : turn(v, depth + 1)])) : o);
   mended(`${what}: its measures are in metres; they are taken as shares of the body, which is what they are to be`); const { length: l, ...rest } = turn(g, 0) as Record<string, unknown>; void l; return { ...rest, length } as unknown as T;
 }
+/** A whole description by the names its members have here. One that is no member is taken as the nearest that was not given; `like` says of some words
+ * which that is, 'legs.color' and 'real.span' what of a member it is, '' that it says nothing here. A colour under a name of its own (`breast`, `wingColor`) goes to that
+ * place's paint. What is left over is left out, and told: a word nobody reads and nobody speaks of is said again the next time. */
+export function members<T extends object>(what: string, spec: T, known: readonly string[], like: Record<string, string>): T {
+  if (!spec || typeof spec !== 'object') return {} as T; const own = spec as Record<string, unknown>, out: Record<string, unknown> = {}, over: string[] = [], bag = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x); for (const k of known) if (own[k] !== undefined) out[k] = own[k];
+  for (const [k, v] of Object.entries(own)) {
+    if (known.includes(k) || v === undefined || v === null) continue; const flat = k.toLowerCase().replace(/[^a-z0-9]/g, ''), tint = typeof v === 'string' && (/^\s*(#|rgb|hsl)/i.test(v) || v.toLowerCase().replace(/\s+/g, '') in THREE.Color.NAMES), bare = flat.replace(/colou?rs?$/, '');
+    let to: string | null = like[flat] ?? null; if (to === null && tint && bare) { const m = like[bare]?.split('.')[0] || nearest(bare, known); to = m && TINTED.includes(m) ? `${m}.color` : known.includes('paint') ? `paint.${k.replace(/[-_ ]?colou?rs?$/i, '').replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}` : m; } to ??= nearest(k, known); if (to === '') continue;
+    const [a, b] = (to ?? '').split('.'), had = out[a]; if (!to || (b ? had !== undefined && !bag(had) || (bag(had) && had[b] !== undefined) : had !== undefined)) { over.push(k.slice(0, 24)); continue; }
+    out[a] = b ? { ...(bag(had) ? had : {}), [b]: v } : v; mended(`${what}: ${k.slice(0, 24)} is taken as ${to}`);
+  }
+  if (over.length) mended(`${what} has no ${over.join(', ')}, left out; it has ${known.filter(k => k !== 'colour').join(', ')}`); return out as T;
+}
+/** Members that have a colour of their own. */
+const TINTED = ['bill', 'eyes', 'legs', 'comb', 'wattle', 'crest', 'antennae', 'jaws', 'mouth'];
 /** What was put right is said with the name of the thing it was said of. */
 export interface Reader {
   num(name: string, x: unknown, lo: number, hi: number, d: number): number;
