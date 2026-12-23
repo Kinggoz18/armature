@@ -48,7 +48,7 @@ export interface ShotSpec {
   from?: { side?: number; height?: number };
   /** A photograph (photo()): the viewer stands at +Z whichever way the subject faces; the camera is held where a photographer would
    * hold it for a thing of that size; the picture's own shape is what it fills; and what looks to one side has room before it. */
-  photo?: { view: View; shape: number; lead?: [number, number]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean };
+  photo?: { view: View; shape: number; lead?: [number, number]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean; /** Nobody said how much of the picture it fills. */ open?: boolean; /** How far down the rock it stands on is seen, in metres. */ below?: number };
 }
 export type View = 'eye' | 'low' | 'high' | 'above' | number;
 export type Axis = '+x' | '-x' | '+z' | '-z';
@@ -178,21 +178,26 @@ export function aimedAtFill(camera: THREE.PerspectiveCamera, subject: THREE.Obje
 export function overlook(cam: THREE.PerspectiveCamera, height: Country, lens: number, side = 0, up = 0): { position: THREE.Vector3; aim: THREE.Vector3 } {
   height.alone();
   // Water in the middle is what there is to see: the view stands back from its shore and looks down on it a little.
-  const sx = Math.sin(deg(side)), sz = Math.cos(deg(side)), r = height.reach(sx, sz), d = r ? r * 1.15 + 4 : 13, x = sx * d, z = sz * d, rise = d * Math.tan(deg(Math.max(0, Math.min(60, up)))), y = (r ? height(x, z) + 0.06 * d : Math.max(height(x, z), height(x * 0.7, z * 0.7) - 0.4)) + 1.65 + rise;
+  const sx = Math.sin(deg(side)), sz = Math.cos(deg(side)), fall = height.drop()?.tall ?? 0; if (fall) { const d = 2.3 * fall + 18; cam.fov = fovFor(lens); cam.near = 0.05; cam.far = 6000; cam.position.set(sx * d, -0.45 * fall + d * Math.tan(deg(Math.max(0, up))), sz * d); const aim = new THREE.Vector3(0, -0.32 * fall, 0); cam.up.set(0, 1, 0); cam.lookAt(aim); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); return { position: cam.position.clone(), aim }; }   // it is seen from over what it falls to
+  const r = height.reach(sx, sz), d = r ? r * 1.15 + 4 : 13, x = sx * d, z = sz * d, rise = d * Math.tan(deg(Math.max(0, Math.min(60, up)))), y = (r ? height(x, z) + 0.06 * d : Math.max(height(x, z), height(x * 0.7, z * 0.7) - 0.4)) + 1.65 + rise;
   const aim = r ? new THREE.Vector3(0, y - 0.09 * d - 0.92 * rise, 0) : new THREE.Vector3(-x * 0.6, Math.max(y - 1.65 + 1.9 - up * 0.12, height(0, 0) + 0.2), -z * 0.6);
   cam.fov = fovFor(lens); cam.near = 0.05; cam.far = 6000; cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(aim); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); return { position: cam.position.clone(), aim };
 }
 export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTerms, budget: number, search: 'cmaes' | 'random' = 'cmaes'): ShotResult {
   const cam = spec.camera, objs = subjectOf(arm, spec), subject = meshesUnder(objs), country = objs.length ? COUNTRY.get(objs[0]) : undefined;
   if (country && objs.length === 1) { cam.aspect = 1; const v = overlook(cam, country, spec.lens, spec.from?.side ?? 0, spec.from?.height ?? (spec.framing === 'high' || spec.framing === 'top' ? 22 : 0)); return { az: spec.from?.side ?? 0, el: 0, distance: v.position.length(), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 1.6, evaluations: 0, problems: [], lines: [`shot "${spec.name}": a view over the land from (${v3(v.position)})`], cost: 0, ...v }; }
-  let land = false; arm.scene.traverse(o => { if (COUNTRY.has(o)) land = true; });
+  let land = false, fall = 0, set = 0; arm.scene.traverse(o => { const c = COUNTRY.get(o); if (c) { const d = c.drop(); land = true; fall = d?.show ?? 0; set = d?.set ?? 0; } });
   if (!subject.size) throw new Error(`shot "${spec.name}": the subject has no visible mesh`);
   arm.scene.updateMatrixWorld(true);
   meter.refresh();
   const points = silhouettePoints(subject, 1500), P = new Projector(points);
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
-  const t = Math.tan(deg(fovFor(spec.lens) / 2)), ph = spec.photo; if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y)))), ph.alive) };
+  // What stands on a headland is seen with the rock it stands on: smaller than it would be by itself, in the upper part of the picture, from a little below. Said otherwise, it is as it was said.
+  const ph = spec.photo, size = box.getSize(new THREE.Vector3()); let below = 0; if (ph && fall > 0) { const S = Math.max(size.y, Math.hypot(size.x, size.z) / Math.max(1, ph.shape)); if (ph.open) { spec.fill = Math.min(spec.fill, Math.max(0.24, S / (1.25 * (S + fall)))); const high = S / spec.fill; below = Math.max(0, Math.min(fall, 0.8 * high - S)); ph.lead = [ph.lead?.[0] ?? 0, (2 * (below + S / 2)) / high - 1]; ph.open = false; ph.below = below; } else below = ph.below ?? 0; }
+  const t = Math.tan(deg(fovFor(spec.lens) / 2)); if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y)))), ph.alive) };
+  // From as low as it can be seen from: the brink before it may hide its foot, no more.
+  if (ph && below > 0 && ph.view === 'eye') { const away = radius / (spec.fill * t), low = Math.min(0.45 * below, (0.07 * size.y * Math.max(1, away - set)) / Math.max(0.3, set)); spec.from!.height = Math.max(-13, -THREE.MathUtils.radToDeg(Math.atan2(low + size.y / 2, away))); }
   const front = ph ? new THREE.Vector3(0, 0, 1) : frontOf(objs, spec.front), F = framingOf(spec, land, objs);
   // A camera keeps 5 cm from every surface, or the subject's radius if that is smaller (a ring).
   const room = Math.min(CLEARANCE, radius);

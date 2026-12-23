@@ -18,6 +18,6 @@ export const LIVES = new WeakSet<THREE.Object3D>();
 export const GROWN = new WeakSet<THREE.Object3D>();
 /** Of those, what was set out over the whole land in one mesh (a wood, a field of rocks): kept clear of everything else as it was set out, and not measured against it. */
 export const STREWN = new WeakSet<THREE.Object3D>();
-/** Land described to the kit (nature/site.ts): how high it lies at a place, how far water in the middle of it reaches to one side, and that a picture is of it alone. */
-export interface Country { (x: number, z: number): number; reach(dx: number, dz: number): number; alone(): void }
+/** Land described to the kit (nature/site.ts): how high it lies at a place, how far water in the middle of it reaches to one side, that a picture is of it alone, and, where it falls away before what stands on it, how far down, how much of that a picture should show, and how near the brink is. */
+export interface Country { (x: number, z: number): number; reach(dx: number, dz: number): number; alone(): void; drop(): { tall: number; show: number; set: number } | null }
 export const COUNTRY = new WeakMap<THREE.Object3D, Country>();
