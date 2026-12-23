@@ -32,7 +32,7 @@ const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: s
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
 
 const SYSTEM = 'You are an experienced 3D artist who builds finished, realistic scenes by describing them to Armature.';
-const EDITS = `Reply with edits, one \`\`\`edit block each: the lines as they stand in the program, copied exactly, then a line =====, then what takes their place. Or, if most of it changes, the whole program in one \`\`\`js block. Say nothing else.`;
+const EDITS = `Reply with edits, one \`\`\`edit block each: the lines as they stand in the program, copied exactly, then a line =====, then what takes their place. Or, if most of it changes, the whole program in one \`\`\`js block.`;
 
 /** The program in a reply: its longest fenced block, or the reply itself when it is nothing but a program. */
 export function programIn(reply: string): string | null {
@@ -56,7 +56,7 @@ export function applyEdits(program: string, reply: string): { code: string; done
 
 interface Standing { code: string; rev: number; png: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
 /** Of what was measured in a picture, what somebody would object to. */
-const amiss = (seen: string[]): string[] => seen.filter(l => /NOT IN THE PICTURE|SMALL|cut off|hidden|^light:/.test(l));
+const amiss = (seen: string[]): string[] => seen.filter(l => /NOT IN THE PICTURE|SMALL|BARE|cut off|hidden|^light:/.test(l));
 
 export async function described(c: DescribedContext): Promise<{ stop: Stop; usage: Usage; error?: string }> {
   const s = c.session, total = noUsage(), started = Date.now(), minutes = () => (Date.now() - started) / 60000; let error: string | undefined, pages: string[] = [], system = '';
@@ -158,7 +158,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks });
     const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\n${EDITS}`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${EDITS}`
-      : `They asked for: ${c.brief}\n\nLook at the picture as they will. Is everything they named in it, plain to see, and in the right place? What looks wrong in shape, size or colour? What is bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${other()}${wrong()}\n\n${EDITS}`;
+      : `They asked for: ${c.brief}\n\nLook at the picture as they will. Is everything they named in it, plain to see, and in the right place? What looks wrong in shape, size or colour? What is bare, dark, small, cut off or hidden?\nFirst write one short line for each thing they named: is it there, where in the picture, and is it right? Then put right the two or three things that matter most, worst first: what they named and is missing or wrong comes before everything else. Leave the rest as it is.${where()}${other()}${wrong()}\n\n${EDITS}`;
     const message: Message = { role: 'user', parts: [...(now.png && !only ? [text('This is the picture it makes:'), picture(now.png)] : []), text(ask)] }, said = await reply(only ? 'mend' : 'look', system, [...talk, message]); if (said === null) break;
     if (/^\W*DONE\W*$/i.test(said.trim())) { if (!now.failing.length) break; continue; }
     const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(`The page on ${page} is in your instructions now.`)] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];

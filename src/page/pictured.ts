@@ -31,21 +31,25 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
       const first = [...over].sort((a, b) => b[1] - a[1])[0], edge = (k: number, long: number): boolean => k > 0.02 * long;
       out.push({ name: t.name, subject: is(t), wide: (x1 - x0 + 1) / w, high: (y1 - y0 + 1) / h, x: (x0 + x1 + 1) / 2 / w, y: (y0 + y1 + 1) / 2 / h, hidden: 1 - vis / n, behind: first && first[1] > 0.04 * n ? first[0].name || null : null, cut: [...(edge(l, h) ? ['left'] : []), ...(edge(r, h) ? ['right'] : []), ...(edge(u, w) ? ['top'] : []), ...(edge(d, w) ? ['bottom'] : [])], where: null });
     }
+    // How much of the picture is the place and nothing in it: walls and floor, or ground and sky.
+    const round = [...things.keys()].find(t => box(t).containsPoint(eye) && !is(t)) ?? [...things.keys()].find(t => box(t).containsPoint(eye)); let empty = 0; for (const id of full) { const m = id ? of.get(id) : undefined; if (!m || isBackdropMesh(m) || COUNTRY.has(m) || LAID.has(m) || (round && top(m) === round)) empty++; }
+    const bare = { share: empty / full.length, inside: !!round };
     // Light, as the eye takes it: the middle tone, what is lost in the dark or burnt out, and how the subject stands off from what is round it.
     const px = passes.beauty(arm.scene, c, w, h).rgba, lum = new Float32Array(w * h); for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * px[4 * i] + 0.7152 * px[4 * i + 1] + 0.0722 * px[4 * i + 2]) / 255;
     const sorted = [...lum].sort((a, b) => a - b), mean = (f: (i: number) => boolean): number | null => { let s = 0, k = 0; for (let i = 0; i < lum.length; i++) if (f(i)) { s += lum[i]; k++; } return k > 12 ? s / k : null; };
     const near = (i: number): boolean => { if (cover[i]) return false; const x = i % w, y = (i / w) | 0; for (const [a, b] of [[-7, 0], [7, 0], [0, -7], [0, 7], [-5, -5], [5, -5], [-5, 5], [5, 5]]) { const X = x + a, Y = y + b; if (X >= 0 && X < w && Y >= 0 && Y < h && cover[Y * w + X]) return true; } return false; };
     const light = { middle: sorted[sorted.length >> 1], dark: sorted.filter(v => v < 0.05).length / sorted.length, bright: sorted.filter(v => v > 0.975).length / sorted.length, subject: mean(i => cover[i] === 1), round: mean(near) };
-    return { things: out, light, lines: told(out, light) };
+    return { things: out, light, lines: told(out, light, bare) };
   } finally { c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); }
 }
 
-function told(things: Seen[], light: { middle: number; dark: number; bright: number; subject: number | null; round: number | null }): string[] {
+function told(things: Seen[], light: { middle: number; dark: number; bright: number; subject: number | null; round: number | null }, bare: { share: number; inside: boolean }): string[] {
   const lines = things.map(t => {
     if (t.where) return `${t.name}: NOT IN THE PICTURE, it is ${t.where}`;
     const small = t.subject && Math.max(t.wide, t.high) < 0.4;
     return `${t.name}${t.subject ? ' (what photo() is of)' : ''}: ${pc(t.wide)} of the picture's width, ${pc(t.high)} of its height, its middle ${pc(t.x)} across and ${pc(t.y)} down${small ? '; SMALL for what the picture is of' : ''}${t.cut.length ? `; cut off at the ${t.cut.join(' and ')}` : ''}${t.hidden > 0.12 ? `; ${pc(t.hidden)} of it hidden${t.behind ? ` behind ${t.behind}` : ''}` : ''}`;
   });
+  if (bare.inside ? bare.share > 0.72 : bare.share > 0.86 && !things.some(t => t.subject && Math.max(t.wide, t.high) > 0.5)) lines.push(`BARE: ${pc(bare.share)} of the picture is ${bare.inside ? 'walls, floor and ceiling' : 'ground and sky'} with nothing on it; it needs more of what belongs there, or a closer view`);
   const l: string[] = []; if (light.middle < 0.13) l.push('the picture is very dark'); else if (light.middle < 0.2) l.push('the picture is dark'); if (light.dark > 0.3) l.push(`${pc(light.dark)} of it is lost in black`); if (light.bright > 0.12) l.push(`${pc(light.bright)} of it is burnt out white`);
   if (light.subject !== null && light.round !== null && Math.abs(light.subject - light.round) < 0.045) l.push('the subject is exactly as light as what is behind it and hardly stands off from it');
   return l.length ? [...lines, `light: ${l.join('; ')}`] : lines;
