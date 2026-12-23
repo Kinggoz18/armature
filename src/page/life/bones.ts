@@ -78,6 +78,8 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
   const far = (p: { z: number; y: number }, q: { z: number; y: number }) => Math.hypot(p.z - q.z, p.y - q.y), arm = far(S0, E0), fore = far(E0, W0), palm = far(W0, F0), thigh = far(P0, K0), shin = far(K0, T0), sole = far(T0, G0), reach = Math.hypot(S0.z - P0.z, S0.y - P0.y);
   // Where the hips are, and how far the trunk is tilted about them.
   let hipY = P0.y * (P.hip ?? 1), pitch = deg((P.pitch ?? 0) + b.trunk.pitch); const a0 = S0.z - P0.z, b0 = S0.y - P0.y, tilt = Math.atan2(b0, a0);
+  // A trunk that slopes up to the shoulders has them where its height says, and its hips lower.
+  if (b.trunk.pitch > 10 && b.trunk.pitch <= 36 && b.legs.fore >= 0.75 && ['stand', 'walk', 'trot', 'gallop', 'graze'].includes(pose)) hipY = Math.max(0.62 * D, S0.y * (P.hip ?? 1) - reach * Math.sin(deg(b.trunk.pitch) + tilt));
   if (pose === 'sit') { hipY = 0.4 * D; pitch = Math.asin(Math.max(-0.95, Math.min(0.95, (S0.y * 0.99 - hipY) / reach))) - tilt; }
   // Sitting up, what is small folds its back into a bow over big haunches, and a bear slumps into a round one; a dog sits like a post.
   const bent = pose === 'sit-up' ? Math.max(b.hunch ?? 0, b.legs.broad ? 0.7 : 0) : 0; if (pose === 'sit-up') { hipY = 0.42 * D; pitch = deg(66 - 10 * bent) - tilt; }
@@ -89,7 +91,7 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
   const hip = new THREE.Vector3(0, hipY, P0.z), ahead = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)), up = new THREE.Vector3(0, Math.cos(pitch), -Math.sin(pitch)), round = ((P.round ?? 0) + 0.13 * hunch + 0.13 * bent + (pose === 'gallop' ? 0.07 * (b.hunch ?? 0) : 0)) * H, cloven = !paws;
   const trunk = (z: number, y: number, x = 0): THREE.Vector3 => { const t = Math.max(0, Math.min(1, (z - P0.z) / a0)); return hip.clone().addScaledVector(ahead, z - P0.z).addScaledVector(up, y - P0.y + round * Math.sin(Math.PI * t)).setX(x); };
   const spreadF = 0.34 * W, spreadH = 0.34 * W, legs: Leg[] = [];
-  const lifted = b.legs.fore < 0.75 || b.trunk.pitch > 24 || pose === 'sit-up', haunch = pose === 'sit' || pose === 'sit-up' || pose === 'lie' || hunch > 0.5, pairs: { front: boolean; dz: number; turn: number }[] = []; for (let k = 0; k < b.legs.pairs; k++) pairs.push(b.legs.pairs === 1 || k === b.legs.pairs - 1 ? { front: false, dz: 0, turn: 0 } : { front: true, dz: k ? -(0.62 * L * k) / (b.legs.pairs - 1) : 0, turn: k % 2 });
+  /* One that carries its front a little high still goes on its hands, and its arms are as long as that asks for: an ape's. */ const lifted = b.legs.fore < 0.75 || b.trunk.pitch > 36 || pose === 'sit-up', haunch = pose === 'sit' || pose === 'sit-up' || pose === 'lie' || hunch > 0.5, pairs: { front: boolean; dz: number; turn: number }[] = []; for (let k = 0; k < b.legs.pairs; k++) pairs.push(b.legs.pairs === 1 || k === b.legs.pairs - 1 ? { front: false, dz: 0, turn: 0 } : { front: true, dz: k ? -(0.62 * L * k) / (b.legs.pairs - 1) : 0, turn: k % 2 });
   for (const { front, dz, turn } of pairs) for (const [i, side] of ([1, -1] as const).entries()) {
     const free = front && lifted && !dz, k = free ? Math.max(0.35, Math.min(1, b.legs.fore ** 0.7)) : 1, hands = free ? Math.min(1, b.legs.fore) : 1;
     const q = (front ? P.fore : P.hind)[turn ? 1 - i : i], root = front ? trunk(S0.z + dz, S0.y, side * 0.34 * W) : trunk(P0.z, P0.y, side * 0.24 * W), lift = raise && raise.leg === `${front ? 'fore' : 'hind'}-${side > 0 ? 'left' : 'right'}` ? raise.by * H : 0;
