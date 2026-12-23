@@ -5,13 +5,13 @@ import { BirdRig, birdMover, FLAT, inAir, OF, type BirdMove, type Built } from '
 import type { Mover, MoveSpec } from './going.ts';
 import * as THREE from 'three';
 import { asPoint, mended, brief } from '../mend.ts';
-import { clamp, deg, inShares, lerp, light, members, none, reader, smooth, v3, type RGB, type V3, mixed } from './words.ts';
+import { clamp, deg, inShares, lerp, light, members, none, reader, smooth, v3, wordsIn, type RGB, type Takes, type V3, mixed } from './words.ts';
 import { stanceOf, postureOf, POSES, POSE_LIKE, HOLDS, ALOFT, type Hold, type Pose, type Shape, type Stance, type Stand } from './stance.ts';
 import { billOf, join, BILLS, BILL_LIKE, type Bill } from './bill.ts';
 import { eyesOf, skullOf, skullFlesh } from './face.ts';
 import { Flesh, lineOf, skinOf, sleeve, star } from './flesh.ts';
 import { Atlas, Plumage } from './plume.ts';
-import { colourAt, placeOf, placesOn, planOf, type Place, type Plan, type Weights } from './places.ts';
+import { colourAt, MARKS, placeOf, placesOn, planOf, type Place, type Plan, type Weights } from './places.ts';
 import { clothe, dressOf, topOf } from './coat.ts';
 import { flippers, foldWings, openWings, strokeOf, TIPS, type Wing } from './wing.ts';
 import { layTail, TAILS, type Tail } from './tail.ts';
@@ -35,11 +35,13 @@ export interface BirdSpec {
 }
 const MEMBERS = ['move', 'real', 'length', 'height', 'at', 'on', 'facing', 'pose', 'bank', 'upright', 'body', 'neck', 'head', 'bill', 'eyes', 'crest', 'comb', 'wattle', 'legs', 'tail', 'wings', 'hold', 'color', 'colour', 'paint', 'pattern', 'gloss', 'fluff', 'bare'] as const;
 const MEMBER_LIKE: Record<string, string> = { holds: 'hold', holding: 'hold', carries: 'hold', carrying: 'hold', prey: 'hold', catch: 'hold', inbill: 'hold', inbeak: 'hold', position: 'at', pos: 'at', place: 'at', direction: 'facing', heading: 'facing', size: 'length', posture: 'pose', action: 'pose', motion: 'move', animation: 'move', animate: 'move', colors: 'paint', colours: 'paint', markings: 'pattern', marks: 'pattern', eye: 'eyes', species: '', name: '', type: '', kind: '', beak: 'bill', leg: 'legs', feet: 'legs.feet', foot: 'legs.feet', talons: 'legs.claws', claws: 'legs.claws', wing: 'wings', wingspan: 'real.span', span: 'real.span', weight: 'real.weight', mass: 'real.weight', hackles: 'neck.hackles', brow: 'head.brow', look: 'head.look', turn: 'head.turn', tilt: 'head.tilt', beat: 'wings.beat', feathercolor: 'color', bodycolor: 'color', plumage: 'paint', lean: 'upright', iridescence: 'gloss', sheen: 'gloss' };
+/** Which member of a part takes which words, however they are told: crest: { fan: true } is a crest of that shape. */
+const TAKES: Takes = { bill: [['shape', BILLS, BILL_LIKE]], crest: [['shape', CRESTS, CREST_LIKE]], tail: [['shape', TAILS, { rounded: 'round', pointed: 'wedge', graduated: 'wedge', swallow: 'forked', notched: 'forked', fanned: 'fan', spread: 'fan', ribbons: 'streamers', streamer: 'streamers', arched: 'sickle', plumes: 'train' }]], legs: [['feet', FEET, FEET_LIKE]], wings: [['hold', ['folded', 'half', 'spread', 'arched'], { closed: 'folded', open: 'spread', raised: 'spread' }], ['tip', TIPS, { fingers: 'fingered', slotted: 'fingered', sharp: 'pointed' }]], neck: [['hold', HOLDS, { curved: 's', 's-shaped': 's', straight: 'up', upright: 'up', stretched: 'forward', tucked: 'tucked' }]], pattern: [['kind', MARKS]] };
 /** The description by the names its members have here. */
 export const birdSaid = (what: string, g0: BirdSpec): BirdSpec => {
   // What is said to be in the bill is held: { bill: { holds: fish } } is { hold: fish }.
   const g = g0 && typeof g0 === 'object' ? { ...g0 } as BirdSpec & Record<string, unknown> : g0, b = (g as { bill?: Record<string, unknown> } | undefined)?.bill; if (b && typeof b === 'object') for (const k of ['holds', 'hold', 'holding', 'with', 'contains', 'fish', 'prey']) if (k in b) { const { [k]: held, ...rest } = b; (g as { bill?: unknown }).bill = rest; if (g.hold === undefined && held) g.hold = held; break; }
-  return members(what, g, MEMBERS, MEMBER_LIKE);
+  return wordsIn(what, members(what, g, MEMBERS, MEMBER_LIKE), TAKES);
 };
 export type Look = 'feathers' | 'gloss' | 'skin' | 'horn' | 'flesh' | 'eye';
 export interface Piece { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }

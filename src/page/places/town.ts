@@ -10,7 +10,7 @@ import type { Foot, Plan } from './plan.ts';
 /** A street in its own frame: x runs along it, z across it; houses stand at negative z, and at positive z too where it has two sides. */
 export interface Street {
   name: string; M: THREE.Matrix4; I: THREE.Matrix4; /** Degrees its frame is turned. */ deg: number; half: number; wide: number; pave: number; /** How far from its middle its houses reach. */ deep: number; sides: number; /** It runs away from the viewer, its near end at -half. */ away: boolean;
-  /** What a tram runs on, once it is laid. */ rails: { gauge: number; z: number } | null; lay(gauge?: number): { gauge: number; z: number }; /** Where the viewer stands along it, when they stand in it. */ eye: number | null; /** A line from house to house across it, or along its one side. */ across(along: number, y?: number): [V3, V3]; tall: number; /** The names of its houses. */ houses: string[]; /** Made out from houses somebody set down facing each other, and looked at again when there are more. */ guessed?: number;
+  /** What a tram runs on, once it is laid. */ rails: { gauge: number; z: number } | null; lay(gauge?: number): { gauge: number; z: number }; /** Where the viewer stands along it, when they stand in it. */ eye: number | null; /** A line from house to house across it, or along its one side. */ across(along: number, y?: number): [V3, V3]; tall: number; /** The names of its houses. */ houses: string[]; /** There is water between its quays, and no road. */ wet?: boolean; /** Made out from houses somebody set down facing each other, and looked at again when there are more. */ guessed?: number;
 }
 export interface Asked { kind: string; name: string; where: string; size: V3 }
 export interface Sited { at: V3; facing?: number }
@@ -26,7 +26,7 @@ export function townOf(plan: Plan, level: (x: number, z: number) => number) {
   const local = (s: Street, p: V3): THREE.Vector3 => new THREE.Vector3(p[0], 0, p[2]).applyMatrix4(s.I), world = (s: Street, x: number, z: number): V3 => { const v = new THREE.Vector3(x, 0, z).applyMatrix4(s.M); return [v.x, 0, v.z]; };
   const covers = (s: Street, p: V3, pad = 2): boolean => { const q = local(s, p); return Math.abs(q.x) < s.half + pad && q.z > -s.deep - 0.5 && q.z < (s.sides === 2 ? s.deep + 0.5 : s.wide / 2 + s.pave + 1.5); };
   const foot = (p: Asked, at: V3, facing: number, pad = 0): Foot => ({ name: p.name, kind: p.kind, x: at[0], z: at[2], hw: p.size[0] / 2 + pad, hd: p.size[2] / 2 + pad, yaw: facing * DEG, y0: at[1], y1: at[1] + p.size[1] });
-  const hit = (f: Foot): string | null => plan.feet.find(q => q.name !== f.name && !plan.apart(f, q))?.name ?? null;
+  const hit = (f: Foot): string | null => plan.feet.find(q => q.name !== f.name && q.kind !== 'canal' && !plan.apart(f, q))?.name ?? null;
 
   /** Where a thing goes that is put into a street, or was put where one of its houses stands. Null when it is nothing to do with one. */
   const sited = (p: Asked, g: Say): Sited | null => {
@@ -48,7 +48,7 @@ export function townOf(plan: Plan, level: (x: number, z: number) => number) {
     } else {
       // On its feet: anywhere on the road or the pavement, and before a single row anywhere in front of it.
       const lo = -(edge + S.pave), hi = S.sides === 2 ? edge + S.pave : Math.max(edge + S.pave, own ? q.z : 0) + 0.01, a = (facing ?? 0) - S.deg, hw = (Math.abs(Math.cos(a * DEG)) * W + Math.abs(Math.sin(a * DEG)) * D) / 2, hd = (Math.abs(Math.sin(a * DEG)) * W + Math.abs(Math.cos(a * DEG)) * D) / 2; if (!own) z = g.side !== undefined ? (side < 0 ? side * -(lo + hd + 0.12) : side * (hi - hd - 0.12)) : (n % 2 || S.sides === 1 ? 1 : -1) * (edge + S.pave * 0.45 - (S.pave ? 0 : hd + 0.3)) * (S.sides === 1 ? -1 : 1);
-      const kerb = FURNITURE.test(p.kind) && S.pave >= 1 && g.side === undefined; for (let r = 0; r < 60 && r * 0.2 < least; r++) for (let k = 0; k < (r ? 16 : 1); k++) { const t = (k / 16) * 2 * Math.PI, X = x + Math.sin(t) * r * 0.2, Z = z + Math.cos(t) * r * 0.2; if (X < near - 1e-6 || X > end || Z < lo + hd - 0.02 || Z > hi - hd + 0.02) continue; if (X + hw > S.half + 0.4) continue; const cost = r * 0.2 + (kerb && Math.abs(Z) < edge ? 1.1 : 0); if (cost < least && !hit(foot(p, put(X, Z), facing ?? S.deg, 0.03))) { least = cost; best = { x: X, z: Z }; } }
+      const kerb = FURNITURE.test(p.kind) && S.pave >= 1 && g.side === undefined; for (let r = 0; r < 60 && r * 0.2 < least; r++) for (let k = 0; k < (r ? 16 : 1); k++) { const t = (k / 16) * 2 * Math.PI, X = x + Math.sin(t) * r * 0.2, Z = z + Math.cos(t) * r * 0.2; if (X < near - 1e-6 || X > end || Z < lo + hd - 0.02 || Z > hi - hd + 0.02 || (S.wet && Math.abs(Z) < edge + 0.42 + hd)) continue; if (X + hw > S.half + 0.4) continue; const cost = r * 0.2 + (kerb && Math.abs(Z) < edge ? 1.1 : 0); if (cost < least && !hit(foot(p, put(X, Z), facing ?? S.deg, 0.03))) { least = cost; best = { x: X, z: Z }; } }
       // What has a front and was not told where to look has its back to the houses.
       if (facing === undefined && FURNITURE.test(p.kind) && best) facing = turned((best as { z: number }).z <= 0 ? S.deg : S.deg + 180);
     }
