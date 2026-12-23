@@ -11,7 +11,7 @@ import { meaning, type Mean } from './words.ts';
 import { at as shift, ball, block, circle, clamp, ease, flow, grid, LAY, limb, mix, moved, OUT, pillow, rad, rect, slab, soft, tube, turn, turnAt, warp, way, bent, type V2, type V3 } from './mesh.ts';
 
 export interface ThingSpec { parts?: Spec[] | Record<string, Spec>; at?: V3 | number[]; facing?: number; /** Turned over or laid down before it is stood on the ground: degrees about x, y and z. */ lay?: V3; /** What its small metal parts are of. */ metal?: StuffSpec; wear?: number; material?: StuffSpec; dirt?: number }
-export interface Built { made: Made[]; places: Record<string, V3>; pivots: Map<string, THREE.Vector3>; axles: Map<string, THREE.Quaternion>; m: THREE.Matrix4; pieces: string[] }
+export interface Built { made: Made[]; places: Record<string, V3>; pivots: Map<string, THREE.Vector3>; axles: Map<string, THREE.Quaternion>; m: THREE.Matrix4; pieces: string[]; /** What a hull needs of water, and whether it stands ashore. */ hulk?: { long: number; beam: number; draft: number; dry: boolean } }
 /** What a part is also called, and the style that name means. */
 /** Names that say what a plain body is meant for, where there is a part that does it better: a platen modelled as a vessel stands on end. */
 const BETTER = ['platen', 'roller', 'spout', 'lid', 'knob', 'dial', 'gauge', 'keys', 'keyboard', 'wheel', 'handwheel', 'flywheel', 'gear', 'cog', 'foot', 'feet', 'leg', 'legs'];
@@ -276,8 +276,8 @@ export function thing(id: string, given: ThingSpec, kit: Lent): Built {
   return stand(m, spec, where);
 }
 /** Laid down if it is asked to be, stood on the ground, turned and put where it goes. */
-export function stand(m: Maker, spec: { at?: unknown; facing?: unknown; lay?: unknown }, where: string, sunk = 0): Built {
+export function stand(m: Maker, spec: { at?: unknown; facing?: unknown; lay?: unknown }, where: string, /** Its own nought is where it lies, not its lowest point: what floats. */ afloat = false): Built {
   const lay = Array.isArray(spec.lay) ? (spec.lay as unknown[]).filter(plain) : [], made = m.made(), L = turnAt(lay[0] ?? 0, lay[1] ?? 0, lay[2] ?? 0), box = new THREE.Box3(), p = new THREE.Vector3(); for (const g of made) { const P = g.geometry.getAttribute('position'), o = m.pivots.get(g.group); for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); if (g.group && o) { const q = m.axles.get(g.group); if (q) p.applyQuaternion(q); p.add(o); } box.expandByPoint(p.applyMatrix4(L)); } }
-  const a = Array.isArray(spec.at) ? (spec.at as unknown[]).filter(plain) : [], at: V3 = a.length > 2 ? [a[0], a[1], a[2]] : a.length === 2 ? [a[0], 0, a[1]] : [0, 0, 0], f = held(`${where} facing`, spec.facing, -720, 720, 0), M = new THREE.Matrix4().makeRotationY(rad(f)).setPosition(at[0], at[1] - (box.isEmpty() ? 0 : box.min.y) - sunk, at[2]).multiply(L), places: Record<string, V3> = {}; for (const [k, x] of Object.entries(m.places)) places[k] = new THREE.Vector3(...x).applyMatrix4(M).toArray() as V3; places.top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).applyMatrix4(L.clone().invert()).applyMatrix4(M).toArray() as V3;
+  const a = Array.isArray(spec.at) ? (spec.at as unknown[]).filter(plain) : [], at: V3 = a.length > 2 ? [a[0], a[1], a[2]] : a.length === 2 ? [a[0], 0, a[1]] : [0, 0, 0], f = held(`${where} facing`, spec.facing, -720, 720, 0), M = new THREE.Matrix4().makeRotationY(rad(f)).setPosition(at[0], at[1] - (box.isEmpty() || afloat ? 0 : box.min.y), at[2]).multiply(L), places: Record<string, V3> = {}; for (const [k, x] of Object.entries(m.places)) places[k] = new THREE.Vector3(...x).applyMatrix4(M).toArray() as V3; places.top = new THREE.Vector3((box.min.x + box.max.x) / 2, box.max.y, (box.min.z + box.max.z) / 2).applyMatrix4(L.clone().invert()).applyMatrix4(M).toArray() as V3;
   return { made, places, pivots: m.pivots, axles: m.axles, m: M, pieces: [...m.bodies.keys()] };
 }

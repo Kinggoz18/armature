@@ -29,6 +29,7 @@ import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type 
 import { makePlaces, type Places } from './places/index.ts';
 import { human, worldOf, type HumanSpec } from './people/index.ts';
 import { aircraft, boat, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
+import { berth, watersOf, type Hulk, type Waters } from './things/afloat.ts';
 import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, padsOf, coralsOf, type Bed, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -586,6 +587,7 @@ export class Kit {
     const day = this.outdoor; if (this.carried || !day || this.natureInstance || this.lined || !this.arm.hands) return; const told: THREE.Object3D[] = []; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'subject') told.push(o); }); if (!told.length) return;
     // A program that laid a floor of its own, or a sea, has its place.
     let own = false; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || own || HORIZON.has(m) || !this.ids.has(m.name) || wholeOf(m)) return; for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p.userData.armatureDescribed) return; const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3()); own = Math.min(s.x, s.z) > 9 && s.y < 0.6 && b.max.y < 0.5; }); if (own) return;
+    if (this.groundKind === null && this.craft.length && told.every(o => this.craft.some(c => c.of === o && c.ashore))) { this.carried = true; this.nature.land({ relief: 'level', cover: 'sand', water: { kind: 'sea', side: 'behind' }, far: { kind: 'hills', from: 900, side: 'behind' } }); this.launch(); mended('nothing was said of the place: the boat lies off a beach, with hills far off over the sea (land({ water }) says it your own way; afloat: false puts it on chocks)'); return; }
     const kind = this.groundKind ?? 'grass', cover = ({ grass: ['grass', 'meadow'], foliage: ['meadow', 'grass'], earth: ['earth', 'grass'], bark: ['leaves', 'earth'], sand: 'sand', snow: 'snow', gravel: ['gravel', 'grass'], rock: ['rock', 'grass'], moss: ['moss', 'leaves'] } as Record<string, NonNullable<LandSpec['cover']>>)[kind]; if (!cover) return; this.carried = true;
     // Round a street the land is level, with hills behind the roofs.
     if (this.built) { this.nature.land({ relief: 'level', cover, far: { kind: 'hills' } }); return; }
@@ -629,7 +631,7 @@ export class Kit {
       subject: () => { const s = this.shots.find(q => q.subject); return s ? subjectOf(this.arm, s) : []; }, outdoor: () => { if (!this.outdoor) { mended('land: no light was asked for; look.outdoor() is used'); this.look.outdoor(); } return this.outdoor!; }, note: t => { this.arm.notes.push(t); } }));
   }
   private whitened = false;
-  land = (spec: LandSpec = {}): Land => { this.grown.add('land'); this.whitened = /"snow"/.test(JSON.stringify((spec as { cover?: unknown } | null)?.cover ?? '') ?? ''); return this.nature.land(spec); };
+  land = (spec: LandSpec = {}): Land => { this.grown.add('land'); this.whitened = /"snow"/.test(JSON.stringify((spec as { cover?: unknown } | null)?.cover ?? '') ?? ''); const l = this.nature.land(spec); this.launch(); return l; };
   /** What of a place the program has made itself: a water lays its own bed only where there is none. */
   private readonly grown = new Set<string>();
   trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
@@ -678,7 +680,27 @@ export class Kit {
   /** Without the words that say where in a street it goes. */
   private bare<S>(spec: S): S { if (!spec || typeof spec !== 'object' || !('in' in spec || 'street' in spec || 'air' in spec)) return spec; const { in: _i, street: _s, along: _a, side: _d, air: _f, ...rest } = spec as Record<string, unknown>; void _i; void _s; void _a; void _d; void _f; return rest as S; }
   /** Whatever floats, from its hull, its houses and its rig (things/boat.ts): afloat where there is water, on chocks where there is none. */
-  boat = (id: string, spec: BoatSpec = {}) => { let water = spec?.afloat === true; this.arm.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && m.userData?.armatureSurface?.kind === 'water') water = true; }); return this.standing(id, boat(String(id), this.bare(spec), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }, water), water, 'boat', spec); };
+  boat = (id: string, spec: BoatSpec = {}) => {
+    const g = spec && typeof spec === 'object' ? spec : {}, wet = g.afloat !== false && !!this.wet(), b = boat(String(id), this.bare(g), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }, wet || g.afloat === true), made = this.standing(id, b, wet || g.afloat === true, 'boat', g), e = b.m.elements, q = b.hulk!;
+    this.craft.push({ of: made, name: `boat "${id}"`, hulk: { x: e[12], z: e[14], facing: THREE.MathUtils.radToDeg(Math.atan2(e[8], e[10])), long: q.long, beam: q.beam, draft: q.draft }, y: e[13], ashore: q.dry && g.afloat !== false, chocks: made.moves.chocks, said: g.at !== undefined }); if (wet && this.natureInstance?.water()) this.natureInstance.float(this.craft[this.craft.length - 1]); return made;
+  };
+  /** Boats, and where each lies: one made before there was any water stands on chocks until there is. */
+  private readonly craft: { of: THREE.Group; name: string; hulk: Hulk; y: number; ashore: boolean; chocks: THREE.Group | undefined; said: boolean }[] = [];
+  /** The water there is to float in: of the land, or a part of the scene that has the look of water. */
+  private wet(): { waters: Waters; level: number | null; settled: boolean; reach: number } | null {
+    const land = this.natureInstance?.water(); if (land) return { ...land, reach: 260 }; const own = new Set(this.craft.map(c => c.of as THREE.Object3D)), w = watersOf(this.arm.scene, o => { if (isBackdropMesh(o as THREE.Mesh) || SCATTER.has(o)) return true; for (let p: THREE.Object3D | null = o; p; p = p.parent) if (own.has(p)) return true; return false; }); return w ? { ...w, level: null, settled: true } : null;
+  }
+  /** Where in the water a hull goes that was wanted at a place: there, if it can lie there, or the nearest place where it can. */
+  private berthed(name: string, h: Hulk, y: number, said: boolean): { x: number; y: number; z: number } | null {
+    const w = this.wet(); if (!w) return null; if (!w.settled && w.level !== null) { if (said && Math.abs(w.level - y) > 0.05) mended(`${name}: at says ${brief(y)} m, and the water of the land stands at ${brief(w.level)} m; it lies in it`); return { x: h.x, y: w.level, z: h.z }; }
+    const to = berth(w.waters, h, w.reach); if (!to) { const l = w.waters.level(h.x, h.z); mended(`${name}: there is no water here with room and depth for a hull of ${brief(h.long)} by ${brief(h.beam)} m that lies ${brief(h.draft)} m deep${l === null ? '' : '; it lies as deep as it can'}`); return l === null ? null : { x: h.x, y: l, z: h.z }; }
+    const far = Math.hypot(to.x - h.x, to.z - h.z); if (far > 0.3) mended(`${name} was put at [${brief(h.x)}, ${brief(h.z)}], where there is no water it can lie in; it lies in the water at [${brief(to.x)}, ${brief(to.y)}, ${brief(to.z)}]`); else if (said && Math.abs(to.y - y) > 0.05) mended(`${name}: at says ${brief(y)} m, and the water stands at ${brief(to.y)} m; it lies in it`); return to;
+  }
+  /** Boats that were made before the water was: the chocks go, and each goes to where it can lie. */
+  private launch(): void {
+    for (const c of this.craft) { if (!c.ashore || !c.of.parent) continue; const to = this.berthed(c.name, c.hulk, c.y, false); if (!to) continue; c.ashore = false; if (c.chocks) { c.chocks.traverse(o => { if ((o as THREE.Mesh).isMesh) { this.ids.delete(o.name); this.fixed.delete(o as THREE.Mesh); } }); c.chocks.removeFromParent(); }
+      c.of.position.x += to.x - c.hulk.x; c.of.position.y += to.y - c.y; c.of.position.z += to.z - c.hulk.z; c.hulk.x = to.x; c.hulk.z = to.z; c.y = to.y; c.of.updateMatrixWorld(true); if (this.natureInstance?.water()) this.natureInstance.float(c); }
+  }
   /** Whatever flies on wings (things/aircraft.ts): on its wheels or floats, or with `flying`, so many metres up. */
   aircraft = (id: string, spec: AircraftSpec = {}) => { const made = this.standing(id, aircraft(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), !!spec?.flying); if (spec?.flying) this.arm.allow.floating(made, 'it flies'); return made; };
   /** What a maker hands over, as ordinary parts of one assembly; what turns by itself is a group about its own pivot, in `moves`. */
@@ -687,9 +709,11 @@ export class Kit {
     const box = new THREE.Box3(), one = new THREE.Box3(), own = new THREE.Box3(); for (const p of b.made) { const o = p.group ? b.pivots.get(p.group) : undefined; p.geometry.computeBoundingBox(); one.copy(p.geometry.boundingBox!); if (o) one.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(b.axles.get(p.group) ?? new THREE.Quaternion()).setPosition(o)); own.union(one); box.union(one.applyMatrix4(b.m)); }
     // In a street it goes where there is room for it, and stands on the paving.
     if (kind && spec && this.placed && !own.isEmpty()) { const z = own.getSize(new THREE.Vector3()), was = spec as { at?: unknown; facing?: unknown }, put = this.sited(kind, id, spec, [z.x, z.y, z.z]) as { at?: unknown; facing?: unknown }; if (put !== spec && Array.isArray(put.at) && put.at !== was.at) { const at = put.at as [number, number, number], N = new THREE.Matrix4().makeRotationY(deg(typeof put.facing === 'number' ? put.facing : 0)).setPosition(at[0], at[1] - own.min.y, at[2]), go = N.clone().multiply(b.m.clone().invert()), v = new THREE.Vector3(); for (const k of Object.keys(b.places)) b.places[k] = v.set(...b.places[k]).applyMatrix4(go).toArray() as [number, number, number]; b.m.copy(N); box.copy(own).applyMatrix4(b.m); afloat = true; } }
+    // A hull lies in the water: at its height, and where there is some.
+    if (b.hulk && !b.hulk.dry && spec) { const e = b.m.elements, was = [e[12], e[13], e[14]], said = Array.isArray((spec as { at?: unknown }).at) && !this.placed, to = this.berthed(`boat "${id}"`, { x: was[0], z: was[2], facing: THREE.MathUtils.radToDeg(Math.atan2(e[8], e[10])), long: b.hulk.long, beam: b.hulk.beam, draft: b.hulk.draft }, was[1], said); if (to) { b.m.premultiply(new THREE.Matrix4().makeTranslation(to.x - was[0], to.y - was[1], to.z - was[2])); for (const k of Object.keys(b.places)) b.places[k] = [b.places[k][0] + to.x - was[0], b.places[k][1] + to.y - was[1], b.places[k][2] + to.z - was[2]]; box.copy(own).applyMatrix4(b.m); } }
     const y = box.min.y; if (!afloat && y > 0.002 && y < 0.95 * (box.max.y - y)) { let held = false; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (held || !m.isMesh || isBackdropMesh(m)) return; one.setFromObject(m); if (Math.abs(one.max.y - y) < 0.02 + 0.02 * (box.max.y - y) && one.min.x < box.max.x && one.max.x > box.min.x && one.min.z < box.max.z && one.max.z > box.min.z) held = true; }); if (!held) { b.m.premultiply(new THREE.Matrix4().makeTranslation(0, -y, 0)); for (const k of Object.keys(b.places)) b.places[k] = [b.places[k][0], b.places[k][1] - y, b.places[k][2]]; mended(`${id}: at is where its foot stands, and nothing is under it at ${brief(y)} m; it stands on the ground`); } }
     const moves: Record<string, THREE.Group> = {}, turn = new THREE.Quaternion().setFromRotationMatrix(b.m), all = b.made.map(p => { const o = p.group ? b.pivots.get(p.group) : undefined; if (!o) return this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(b.m), p.material, { fixed: true, finish: false }); const mesh = this.part(`${normalId(id)}-${p.name}`, p.geometry, p.material, { fixed: true, finish: false }), g = (moves[p.group] ??= (() => { const g = new THREE.Group(); g.name = this.takeId(`${normalId(id)}-${p.group}`); g.position.copy(o).applyMatrix4(b.m); g.quaternion.copy(turn).multiply(b.axles.get(p.group) ?? new THREE.Quaternion()); this.arm.scene.add(g); return g; })()); g.add(mesh); return g; });
-    const group = this.assembly(id, [...new Set(all)]), e = b.m.elements; this.whole(group, THREE.MathUtils.radToDeg(Math.atan2(e[8], e[10])), false, null); return Object.assign(group, { places: b.places, moves });
+    const group = this.assembly(id, [...new Set(all)]), e = b.m.elements; for (const o of all) o.traverse(m => { if (((m as THREE.Mesh).material as THREE.Material | undefined)?.userData?.armatureOver) m.renderOrder = 2; }); /* foam lies on the water, whichever is drawn first */ this.whole(group, THREE.MathUtils.radToDeg(Math.atan2(e[8], e[10])), false, null); return Object.assign(group, { places: b.places, moves });
   }
   /** The camera a street or a room was looked at with when it was made: along the street, or from inside the room. */
   private brought: { by: 'street' | 'room'; camera: THREE.PerspectiveCamera } | null = null;
@@ -1273,7 +1297,7 @@ export class Kit {
     for (const b of this.arm.backdrops) if (typeof b === 'string') { const o = this.arm.scene.getObjectByName(normalId(b)); if (o) o.userData.armatureBackdrop = true; }
     // Colours a kit geometry carries show whoever made the mesh: a crowd of painted trees put in a plain InstancedMesh came out white.
     this.arm.scene.traverse(o => { const m = o as THREE.Mesh, g = m.geometry; if (m.isMesh && g?.userData?.painted && g.getAttribute('color') && !Array.isArray(m.material) && m.material && !m.material.vertexColors) m.material = withVertexColours(m.material, true, c => this.mat.surface(c.kind, c.opts)); });
-    this.layBed(); if (this.natureInstance) { this.natureInstance.settle(); for (const s of this.shots) if (s.subject) s.subject = this.natureInstance.subjects(s.subject); }
+    this.layBed(); this.launch(); if (this.natureInstance) { this.natureInstance.settle(); for (const s of this.shots) if (s.subject) s.subject = this.natureInstance.subjects(s.subject); }
     // Where a scene is described, what was put together from plain shapes in it is told the call that makes it whole, even if no such call was made yet.
     (this.placed ?? (this.arm.hands && this.describes() ? this.places : null))?.settle();
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
