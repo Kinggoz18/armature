@@ -1,5 +1,5 @@
 // The describing calls, as a model reads them: one page for the frame of a program, one for each family of things, one for shapes of its own.
-// Together they are shorter than a few of the reference pages of the modelling kit, so every described build reads all of them.
+// A build reads the frame, the shapes and the pages of what its scene needs, which it names first (described.ts).
 export const FRAME = `ARMATURE: you write one ES module that describes a scene; the harness builds it, frames it, lights it, measures it and shows it to you.
   import * as THREE from 'three';
   export default async function (arm) {
@@ -11,8 +11,9 @@ export const FRAME = `ARMATURE: you write one ES module that describes a scene; 
 Metres, +Y up, the ground at y = 0, a thing faces +Z (towards the viewer); facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
 Describe, do not model: the calls below turn a few numbers and words into finished detail, better than masses and boxes you place yourself. Give the numbers thought: they are what makes it this thing and no other. What no call describes you build from the shapes at the end.`;
 
-export const PAGES: Record<string, string> = {
-  bodies: `BODIES: body(id, spec) makes any animal or invented creature that stands on legs, with its flesh, eyes, coat and markings. It knows no species: your numbers make it one. All lengths but height are shares of the height. Leave out what does not matter; every member has a default.
+export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
+export const PAGES: Record<string, Page> = {
+  bodies: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature that stands on legs, with its flesh, eyes, coat and markings. It knows no species: your numbers make it one. All lengths but height are shares of the height. Leave out what does not matter; every member has a default.
   const b = body('beast', {
     height: 0.62,                     // at the top of the shoulder when standing, metres
     at: [0, 0, 0], facing: 55,        // 0 faces the viewer, 90 is a plain side view with the head to the right, -90 to the left; 40 to 65 shows an animal best
@@ -36,7 +37,7 @@ export const PAGES: Record<string, string> = {
     nose: 'leather',                                                 // leather, skin, or one that hangs, as an elephant's: { length: 0.9, thick: 0.14, hold: 'down' }
   });
 b is one assembly; b.places.back, .withers, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z] where other things can be put. For a statue or a toy give material: mat.pbr({...}) with coat: 'bare'.
-Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.45, head 0.35, legs 0.085; a cat torso 1.3, deep 0.4, a short round head 0.32 with muzzle 0.35; cattle torso 1.25, deep 0.55, wide 0.42; a horse torso 1.02, deep 0.45, neck 0.5, head 0.4, legs 0.075; deer legs 0.05, neck 0.45; heavy beasts deep 0.6, legs 0.16.`,
+Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.45, head 0.35, legs 0.085; a cat torso 1.3, deep 0.4, a short round head 0.32 with muzzle 0.35; cattle torso 1.25, deep 0.55, wide 0.42; a horse torso 1.02, deep 0.45, neck 0.5, head 0.4, legs 0.075; deer legs 0.05, neck 0.45; heavy beasts deep 0.6, legs 0.16.` },
 
 };
 
@@ -50,4 +51,7 @@ CAMERA: photo({ of: thing, fill: 0.65, lens: 60, side: 0, height: 'eye' }): the 
 export const MOVES_TOO = `MOVEMENT: the scene is to move. Everything that moves is a function of time, so any moment can be looked at.
   body(id, { ..., move: 'idle' }) breathes, looks about and swishes its tail, in any pose; 'walk', 'trot', 'gallop' go on the spot (for a view that goes along); { kind: 'trot', circle: 4 } goes round a circle of that radius about where it stands; { kind: 'walk', along: [[x, z], [x, z], ...], speed: 1.4 } goes over the ground through those points, and round for ever if it ends where it began. photo() goes along with what travels far and keeps a short way whole in the picture.
   Anything else: arm.sdk.animate('name', t => { thing.rotation.y = t * 0.8; thing.position.y = 1 + 0.1 * Math.sin(t * 2); }, { duration: 8, loop: 'repeat', objects: [thing] }) with t in seconds; let a loop end as it began (whole turns, whole waves). part() and assembly() return three.js objects with position and rotation.`;
-export const book = (): string => [FRAME, ...Object.values(PAGES), SHAPES].join('\n\n');
+/** The frame, the pages of these names (all of them when none are given) and the shapes. */
+export const book = (names: string[] = Object.keys(PAGES)): string => [FRAME, ...Object.keys(PAGES).filter(n => names.includes(n)).map(n => PAGES[n].text), SHAPES].join('\n\n');
+/** The pages whose calls a program makes. */
+export const pagesOf = (program: string): string[] => Object.keys(PAGES).filter(n => PAGES[n].calls.some(c => new RegExp(`\\b${c}\\s*\\(`).test(program)));

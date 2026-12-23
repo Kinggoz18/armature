@@ -6,7 +6,7 @@ import { chatWithRetry, count, noUsage, type Budget, type Stop, type Usage } fro
 import type { Message, ModelClient, Part, Turn } from './models.ts';
 import type { Session } from './harness.ts';
 import { readFileSync } from 'node:fs';
-import { book, MOVES_TOO } from '../shared/describe.ts';
+import { book, MOVES_TOO, PAGES, pagesOf } from '../shared/describe.ts';
 
 export interface DescribedContext {
   client: ModelClient; session: Session; brief: string; budget: Budget;
@@ -57,7 +57,7 @@ export function applyEdits(program: string, reply: string): { code: string; done
 interface Standing { code: string; rev: number; png: string | null; failing: string[] }
 
 export async function described(c: DescribedContext): Promise<{ stop: Stop; usage: Usage; error?: string }> {
-  const s = c.session, total = noUsage(), started = Date.now(), minutes = () => (Date.now() - started) / 60000, system = `${SYSTEM}\n\n${book()}${c.moving ? `\n\n${MOVES_TOO}` : ''}`; let error: string | undefined;
+  const s = c.session, total = noUsage(), started = Date.now(), minutes = () => (Date.now() - started) / 60000; let error: string | undefined, pages: string[] = [], system = '';
   const over = (): Stop | null => (c.shouldStop() ? 'stopped' : total.turns >= c.budget.maxTurns ? 'turns' : minutes() >= c.budget.maxMinutes ? 'time' : total.input + total.output >= c.budget.maxTokens ? 'tokens' : null);
   const refs = s.references(), size = s.referenceSize(), shape = s.shape ?? (size ? size.width / size.height : 1.5); s.shape = shape; const refPart: Part[] = !c.sees ? [] : (refs.length ? refs.slice(-4).map(f => readFileSync(f).toString('base64')) : c.pictures ?? []).map(picture);
   const reply = async (kind: string, sys: string, messages: Message[]): Promise<string | null> => {
@@ -80,7 +80,8 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     const talk: Message[] = [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${other}\n\nFirst think briefly: what does the real thing look like, in proportions; what is round it; where does the light come from; from where is it best seen? Then answer with the whole program in one \`\`\`js block and nothing else.`), ...refPart] }];
     for (let k = 0; k < 4; k++) {
       const said = await reply(k ? 'mend' : 'first', system, talk); if (said === null) return null; talk.push({ role: 'assistant', text: said, calls: [] });
-      const last = k ? s.program(s.revisions().at(-1) ?? 0) : '', code = programIn(said) ?? (k ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null);
+      const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
+      if (page) { talk.push({ role: 'user', parts: [text(`The page on ${page} is in your instructions now. Answer with the whole program in one \`\`\`js block.`)] }); continue; }
       if (!code) { talk.push({ role: 'user', parts: [text('There is no program in that. Answer with the whole program in one ```js block.')] }); continue; }
       const r = await run(code); if (r.ran) return { st: r.st, talk };
       talk.push({ role: 'user', parts: [text(`It does not run.\n${r.said}\n\nPut that right. ${EDITS}`)] });
@@ -97,15 +98,30 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     return true;
   };
 
+  /** The pages this scene needs, named by the model from their titles: a goat on a rock needs none on vehicles, and pays for none. */
+  const read = async (program: string): Promise<void> => {
+    const names = Object.keys(PAGES), had = pagesOf(program); let more: string[] = [];
+    if (names.length > 3) {
+      const said = await reply('pages', 'You plan 3D scenes.', [{ role: 'user', parts: [text(`${c.change ? `A scene that stands was asked for so: ${c.brief}\nNow they ask: ${c.change}` : `The request: ${c.brief}`}\n\nThese pages say how to describe things:\n${names.map(n => `${n}: ${PAGES[n].about}`).join('\n')}\n\nWhich of them does ${c.change ? 'the change' : 'the scene, with everything that should be round the subject,'} need? Answer with their names and nothing else.`), ...refPart] }]);
+      more = names.filter(n => new RegExp(`\\b${n}\\b`, 'i').test(said ?? ''));
+    }
+    pages = names.filter(n => had.includes(n) || more.includes(n)); if (!pages.length || names.length <= 3) pages = names; tell();
+  };
+  const tell = () => { const rest = Object.keys(PAGES).filter(n => !pages.includes(n)); system = `${SYSTEM}\n\n${book(pages)}${rest.length ? `\n\nThere are pages on other things too, not given here since this scene seemed to need none of them: ${rest.map(n => `${n} (${PAGES[n].about})`).join('; ')}. If it does, answer with the one line PAGE and its name, and you get it.` : ''}${c.moving ? `\n\n${MOVES_TOO}` : ''}`; };
+  /** A page asked for, or needed by a call the program makes without having read about it: it is there from the next reply on. */
+  const turned = (said: string, code: string | null): string | null => { const asked = /^\W*PAGE\W+([a-z]+)/im.exec(said)?.[1]?.toLowerCase(), want = [...(asked && PAGES[asked] ? [asked] : []), ...(code ? pagesOf(code) : [])].filter(n => !pages.includes(n)); if (!want.length) return null; pages.push(...want); tell(); return asked && !code ? asked : null; };
+
   // ---------- a change to what stands ----------
   let now: Standing, talk: Message[];
+  await read(c.change || c.stands ? (s.standing() ? s.program(s.standing()!) : '') : '');
   if (c.change) {
     const rev = s.standing(); if (!rev) return ended('gave-up'); const code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`) };
     talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}\n\nDo that, all of it, and leave everything else exactly as it is. ${EDITS}`)] }];
     let changed: Standing | null = null;
     for (let k = 0; k < 4 && !changed; k++) {
       const said = await reply(k ? 'mend' : 'change', system, talk); if (said === null) return ended('gave-up'); talk.push({ role: 'assistant', text: said, calls: [] });
-      const base = k ? s.program(s.revisions().at(-1) ?? rev) : code, whole = programIn(said), e = whole ? null : applyEdits(base, said), next = whole ?? (e!.done && !e!.lost.length ? e!.code : null);
+      const base = k ? s.program(s.revisions().at(-1) ?? rev) : code, whole = programIn(said), e = whole ? null : applyEdits(base, said), next = whole ?? (e!.done && !e!.lost.length ? e!.code : null), page = turned(said, next);
+      if (page) { talk.push({ role: 'user', parts: [text(`The page on ${page} is in your instructions now. ${EDITS}`)] }); continue; }
       if (!next) { talk.push({ role: 'user', parts: [text(e?.lost.length ? `These lines are not in the program as you wrote them, or stand in more than one place: ${e.lost.map(l => `"${l}"`).join(', ')}. Copy them exactly from the program above, with the line before them, or send the whole program in one \`\`\`js block.` : `There is no edit and no program in that. ${EDITS}`)] }); continue; }
       const r = await run(next); if (r.ran) changed = r.st; else talk.push({ role: 'user', parts: [text(`It does not run now.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
@@ -131,7 +147,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       : `They asked for: ${c.brief}\n\nLook at the picture as they will. Is everything they named in it, plain to see, and in the right place? What looks wrong in shape, size or colour? What is bare, dark, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${wrong()}\n\n${EDITS}`;
     const message: Message = { role: 'user', parts: [...(now.png && !only ? [text('This is the picture it makes:'), picture(now.png)] : []), text(ask)] }, said = await reply(only ? 'mend' : 'look', system, [...talk, message]); if (said === null) break;
     if (/^\W*DONE\W*$/i.test(said.trim())) { if (!now.failing.length) break; continue; }
-    const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null); talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];
+    const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(`The page on ${page} is in your instructions now.`)] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];
     if (!code || squeeze(code) === squeeze(now.code)) { lost++; talk.push({ role: 'user', parts: [text('Nothing in the program was changed by that: the lines to be replaced have to be copied exactly. The program stands as it was.')] }, { role: 'assistant', text: 'Understood.', calls: [] }); continue; }
     const r = await run(code), keep = r.ran && (only ? r.st.failing.length < now.failing.length : r.st.failing.length < now.failing.length && !r.st.failing.length ? !(await better(r.st, now)) : await better(now, r.st));
     c.log({ event: 'review', revision: now.rev, against: r.st.rev, kept: keep ? r.st.rev : now.rev, wrong: [] });
