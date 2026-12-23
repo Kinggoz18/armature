@@ -5,7 +5,7 @@ import { WIND } from '../wind.ts';
 import type { Eye, Ground } from './ground.ts';
 import type { Piece } from './grove.ts';
 import { clamp, colours, held, known, lerp, named, seeded, type RGB } from './tools.ts';
-import { AIR, AIR_PARS, honest, type Air } from './shade.ts';
+import { AIR, AIR_PARS, honest, inAir, type Air } from './shade.ts';
 import { BRIGHT, groundSheet, sheetTexture } from './sprites.ts';
 
 export const FALLS = ['snow', 'rain', 'leaves', 'petals', 'ash', 'none'] as const;
@@ -32,7 +32,7 @@ export function falling(f: Falling, eye: Eye, ground: Ground, air: Air, seed: nu
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); g.setAttribute('color', new THREE.BufferAttribute(C, 3)); g.setAttribute('fall', new THREE.BufferAttribute(F, 4)); g.setAttribute('card', new THREE.BufferAttribute(G, 4)); g.setIndex(new THREE.BufferAttribute(I, 1));
   const flat = f.kind === 'leaves' || f.kind === 'petals', m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, vertexColors: true, side: THREE.DoubleSide, ...(flat ? { alphaTest: 0.4, ...(sheet ? { map: sheetTexture(sheet.sheet) } : {}) } : { transparent: true, depthWrite: false }) }); if (sheet) m.color.setScalar(BRIGHT); (m as unknown as { armatureOwn: string }).armatureOwn = 'falling';
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist, gTime: WIND.time, gWind: WIND.way, fHow: { value: new THREE.Vector4(h.fast, 0, 0, h.swing) }, fGo: { value: new THREE.Vector4(h.blown, f.kind === 'rain' ? 1 : flat ? 2 : 0, 0, 0) } });
+    Object.assign(s.uniforms, { ...inAir(air), gTime: WIND.time, gWind: WIND.way, fHow: { value: new THREE.Vector4(h.fast, 0, 0, h.swing) }, fGo: { value: new THREE.Vector4(h.blown, f.kind === 'rain' ? 1 : flat ? 2 : 0, 0, 0) } });
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>
 attribute vec4 fall; attribute vec4 card; uniform vec4 gTime, gWind, fHow, fGo; varying vec3 vCard;`).replace('#include <begin_vertex>', `float fH = card.w, fT = 6.283185 * gTime.z, fU = fract( fall.x - max( 1.0, floor( fHow.x * 12.0 / fH + 0.5 ) ) * gTime.z ), fGone = 1.0 - fU; vCard = vec3( sign( card.xy ), card.z ); vec3 fDrift = vec3( gWind.x, 0.0, gWind.y ) * gWind.z * fGo.x * fH / fHow.x;
 vec3 transformed = vec3( position.x, position.y + fH * fU, position.z ) + fDrift * ( fGone - 0.5 ) + min( fHow.w, 0.2 * fH ) * vec3( sin( fT * ( fall.w + 1.0 ) + fall.y * 6.28 ), 0.0, sin( fT * fall.w + fall.z * 6.28 ) ); vec3 fWay = normalize( vec3( 0.0, - fH, 0.0 ) + fDrift );

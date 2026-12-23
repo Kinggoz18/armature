@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'no
 import path from 'node:path';
 import * as z from 'zod';
 import { DOCS, DOC_TOPICS, searchDocs } from '../shared/docs.ts';
+import { lookUp, SHELF, shown } from '../shared/book.ts';
 import { emptyBrief, setFields, answer, questions, assumeDefaults, type Brief } from '../shared/brief.ts';
 import { compileDescription } from '../shared/description.ts';
 import { research, summary } from './research.ts';
@@ -31,7 +32,7 @@ export const PROGRAM_GUIDE = `How to write a program for Armature (three.js r187
 - Declare intended exceptions with a reason: arm.allow.overlap(a, b, reason), arm.allow.floating(a, reason), arm.allow.outside(a, reason), arm.allow.mirror(a, reason). arm.allow.detached(part, reason). Declare decals with arm.decal(mesh, surface). A thin object (under 10 cm) may hang on a wall by touching it; anything thicker needs support from below or a declaration.
 - The harness owns the renderer (arm.renderer), the clock and frames: do not create a renderer or start an animation loop.
 - Motion must be a pure function of time (timeline, animate, clip; physics is baked with bake.physics). State what the result must show and do with claim.* (visible, animates, responds to a click, feature toggles); arm_docs topics motion and claims.
-- Describe before you model. arm.sdk has calls that turn a few numbers and words into finished detail: body (animals and creatures), human, bird, fish, insect, land, trees, plants and rocks, building, street, room and its furniture, vehicle, boat, aircraft, thing (any made object), and photo() for the camera. arm_docs topic describe says how, and which page is for what; read the page of each kind of thing in your scene, and model by hand only what none of them describes.
+- Describe before you model. arm.sdk has calls that turn a few numbers and words into finished detail: body (animals and creatures), human, bird, fish, insect, land, trees, plants and rocks, building, street, room and its furniture, vehicle, boat, aircraft, thing (any made object), and photo() for the camera. arm_docs topic describe says how, and which page is for what; look in topic describe-book for what is nearest to your subject, read the page of each kind of thing in your scene, and model by hand only what none of them describes.
 - Prefer the SDK for layout: const { part, shapes, mat, assembly, attach, rel, solve, look } = arm.sdk. Build parts, attach them by named anchors (exact), state relations such as rel.on(lamp, deskTop) and rel.leftOf(a, b, { frame: 'camera:hero' }), then await solve(). Read arm_docs for the reference.
 - Pick a shot and a mood, not a camera position: shot('hero', { subject, framing: 'three-quarter', fill: 0.6, lens: 35 }) and light.rig('key-fill-rim', { mood: 'warm', contrast: 'medium' }); await solve() places the camera, balances the lights and sets exposure. Free parameters: param(name, { min, max, init }, value => { ... }) with objective.minimize, maximize or target. arm_docs topics shots, light and params; arm_solve shows the solver's report.
 - What cannot be measured (does it read as a lamp?) goes to the critic: yes-or-no acceptance questions set with arm_judge before building, asked on a passing revision (arm_docs topic critic). arm_state export writes scene.html, scene.mjs and scene.glb (topic export).
@@ -95,7 +96,7 @@ const probe = z.discriminatedUnion('probe', [
 ]);
 
 // ---------- a build whose model is the caller (arm_build) ----------
-interface Led { line: ReturnType<typeof bridge>; reader: ((a: Asked | DriveResult) => void) | null; box: (Asked | DriveResult) | null; stop: boolean; asking: boolean; over: boolean; log: string[]; /** What was handed out last, for a caller whose connection dropped before it came. */ last?: ToolResult; /** The program that was sent last. */ sent?: string; idle?: NodeJS.Timeout }
+interface Led { line: ReturnType<typeof bridge>; reader: ((a: Asked | DriveResult) => void) | null; box: (Asked | DriveResult) | null; stop: boolean; asking: boolean; /** The step at hand is answered with a program or changes written out. */ writes?: boolean; over: boolean; log: string[]; /** What was handed out last, for a caller whose connection dropped before it came. */ last?: ToolResult; /** The program that was sent last. */ sent?: string; idle?: NodeJS.Timeout }
 /** A caller that says nothing for this long has gone: the build ends, so that its scene and pictures are not held for ever. */
 const GONE_MS = 2 * 3_600_000;
 const led = new WeakMap<Host, Map<string, Led>>();
@@ -110,8 +111,8 @@ const step = async (b: Led, id: string, s: Session): Promise<ToolResult> => {
     b.over = true; const u = m.usage, shot = m.revision && s.facts(m.revision) ? (await (await s.ensurePage()).call('report', 640)).png.replace(/^data:image\/png;base64,/, '') : null;
     return { content: [{ type: 'text', text: `${news ? `${news}\n` : ''}The build is over (${m.stop}${m.error ? `: ${m.error.slice(0, 200)}` : ''}). Session ${id} stands at ${m.revision ? `revision ${m.revision}, ${m.passes ? 'and every check passes' : `which fails ${m.failing.join(', ')}`}` : 'no revision'}. About ${Math.round((u.input + u.output) / 1000)},000 tokens over ${u.turns} turns, ${u.minutes.toFixed(1)} minutes. Go on with arm_run, or export with arm_state.` }, ...(shot ? [{ type: 'image' as const, data: shot, mimeType: 'image/png' }] : [])] };
   }
-  b.asking = m.question; const parts = m.parts.map(p => (p.type === 'text' ? { type: 'text' as const, text: p.text } : { type: 'image' as const, data: p.png, mimeType: 'image/png' }));
-  const how = m.question ? `A QUESTION BY ITSELF. Answer it from its own pictures, in the form it asks for, with arm_build { session: "${id}", text }. If you can hand it to a fresh agent that has not seen the build, do: it judges better.` : `${m.begins ? 'A NEW STEP, complete in itself' : 'THE SAME STEP'}. Answer with arm_build { session: "${id}", code } for a whole program, { section, code } for one section, { edits } for small changes, or { docs: "topic" } to read a page of the reference.`;
+  b.asking = m.question; b.writes = m.writes; const parts = m.parts.map(p => (p.type === 'text' ? { type: 'text' as const, text: p.text } : { type: 'image' as const, data: p.png, mimeType: 'image/png' }));
+  const how = m.question ? `A QUESTION BY ITSELF. Answer it from its own pictures, in the form it asks for, with arm_build { session: "${id}", text }. If you can hand it to a fresh agent that has not seen the build, do: it judges better.` : m.writes ? `${m.begins ? 'A NEW STEP, complete in itself' : 'THE SAME STEP'}. Answer with arm_build { session: "${id}", code } for a whole program, { edits: [{ find, replace }] } for small changes, or { text } with the reply in the form it asks for; { docs: "topic" } reads a page of the reference first.` : `${m.begins ? 'A NEW STEP, complete in itself' : 'THE SAME STEP'}. Answer with arm_build { session: "${id}", code } for a whole program, { section, code } for one section, { edits } for small changes, or { docs: "topic" } to read a page of the reference.`;
   return { content: [{ type: 'text', text: `${news ? `${news}\n` : ''}${how}` }, ...(m.system ? [{ type: 'text' as const, text: m.question ? m.system : `YOUR INSTRUCTIONS (they hold until others are given):\n\n${m.system}` }] : []), ...parts] };
 };
 
@@ -138,6 +139,7 @@ export function createTools(host: Host): Tool[] {
       `The SDK reference and craft packs, by topic: ${DOC_TOPICS.join(', ')}. Or query: words to search for (returns the best k passages). Without either, all of it.`,
       z.object({ topic: z.enum(DOC_TOPICS as [string, ...string[]]).optional(), query: z.string().max(200).optional(), k: z.number().int().min(1).max(10).optional() }),
       async ({ topic, query, k }) => {
+        if (query && topic === 'describe-book') { const l = lookUp(query, 8); return text(l.length ? l.map(shown).join('\n') : `"${query.slice(0, 60)}" is no name in the book. The names in it:\n${SHELF}`); }
         if (query) { const hits = searchDocs(query, k ?? 3); return text(hits.length ? hits.map(h => `[${h.topic}]\n${h.text}`).join('\n\n') : `nothing matched "${query.slice(0, 60)}"; topics: ${DOC_TOPICS.join(', ')}`); }
         return text(topic ? DOCS[topic] : DOC_TOPICS.map(t => DOCS[t]).join('\n\n'));
       }),
@@ -247,11 +249,18 @@ export function createTools(host: Host): Tool[] {
         if (!had || had.over) return failure(`no build of session ${a.session} is under way: start one with request`);
         if (a.stop) had.stop = true;
         if (!had.line.waiting()) return a.stop ? text('The build ends after the step it is at.') : failure('the last answer is still being worked on: wait a minute, then call arm_build with the session alone to be given what comes next');
+        // The same program sent again answers a step its sender never saw, whatever is asked by now.
+        const program = a.code !== undefined || a.edits ? JSON.stringify({ code: a.code, section: a.section, edits: a.edits }) : undefined; if (!a.stop && program && program === had.sent && had.last) return { ...had.last, content: [{ type: 'text', text: 'The same program was sent again; this is the answer it had. Change it, or answer what is asked here.' }, ...had.last.content] };
         if (!a.stop && had.asking && a.text === undefined) return failure('this is a question: answer it in words, with text');
+        // A step that is answered in writing: the program or the changes are put into the form the build reads, whichever way they were sent.
+        if (!a.stop && had.writes) {
+          if (a.docs) return DOCS[a.docs] ? text(DOCS[a.docs]) : failure(`there is no page "${a.docs.slice(0, 40)}"; topics: ${DOC_TOPICS.join(', ')}`);
+          const written = a.text ?? (a.code !== undefined ? `\`\`\`js\n${a.code}\n\`\`\`` : a.edits ? a.edits.map(e => `\`\`\`edit\n${e.find}\n=====\n${e.replace}\n\`\`\``).join('\n') : undefined); if (written === undefined) return failure('answer the step with code, edits or text');
+          had.sent = program; had.line.answer({ text: written }); return handed(had, a.session, s);
+        }
         const call = a.stop || had.asking ? undefined : a.docs ? { name: 'arm_docs', args: { topic: a.docs } } : a.code !== undefined || a.edits ? { name: 'arm_run', args: { ...(a.code !== undefined ? { code: a.code } : {}), ...(a.section ? { section: a.section } : {}), ...(a.edits ? { edits: a.edits } : {}) } } : undefined;
         if (!a.stop && !had.asking && !call && a.text === undefined) return failure('answer the step with code, section and code, edits, or docs');
-        // The same program sent again answers a step its sender never saw.
-        const key = call && call.name === 'arm_run' ? JSON.stringify(call.args) : undefined; if (key && key === had.sent && had.last) return { ...had.last, content: [{ type: 'text', text: 'The same program was sent again; this is the answer it had. Change it, or answer what is asked here.' }, ...had.last.content] }; had.sent = key;
+        had.sent = program;
         had.line.answer({ text: a.text ?? '', ...(call ? { call } : {}) }); return handed(had, a.session, s);
       }),
 

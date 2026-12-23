@@ -152,10 +152,14 @@ test('arm_build leads whoever calls it through the same build, and says what a d
   const said = (r: ToolResult) => r.content.map(c => (c.type === 'text' ? c.text : '<picture>')).join('\n'), go = async (a: Record<string, unknown>) => callTool(tools, 'arm_build', { session: 'led', ...a });
   assert.match(said(await go({ text: 'x' })), /no build of session led is under way/);
   assert.match(said(await go({ request: 'a cube', reference: 'bm90IGEgcG5n' })), /not a whole PNG/);
-  let r = await go({ request: 'a red cube on a floor', deep: true, limits: { turns: 5, tokens: 100_000 } }); assert.match(said(r), /A deep build of a large scene takes about[\s\S]*A QUESTION BY ITSELF[\s\S]*You take things apart/);
+  // A question first (which pages, what is nearest in the reference book), then the program, written by the pages that were asked for.
+  let r = await go({ request: 'a red cube on a floor', deep: true, limits: { turns: 5, tokens: 100_000 } }); assert.match(said(r), /A deep build of a large scene takes about[\s\S]*A QUESTION BY ITSELF[\s\S]*You plan 3D scenes/);
   assert.match(said(await go({ code: SCENE })), /this is a question: answer it in words/);
-  r = await go({ text: STUDY }); assert.match(said(r), /A NEW STEP[\s\S]*YOUR INSTRUCTIONS[\s\S]*== cube ==/);
-  r = await go({ code: SCENE }); assert.match(said(r), /A QUESTION BY ITSELF[\s\S]*You judge pictures[\s\S]*<picture>/);   // too few tokens for another first version: what stands is judged
+  r = await go({ text: 'PAGES: things\nLOOK UP: none' }); assert.match(said(r), /A NEW STEP[\s\S]*YOUR INSTRUCTIONS[\s\S]*THE REQUEST: a red cube on a floor/);
+  // A page of the reference can be read on the way, and the step stands.
+  assert.match(said(await go({ docs: 'describe-things' })), /thing\(id, \{ parts/); assert.match(said(await go({ docs: 'nothing-like-it' })), /there is no page/);
+  // The program goes in as code, the changes as edits: too few tokens for another first version, so what stands is looked at.
+  r = await go({ code: SCENE }); assert.match(said(r), /<picture>/); assert.ok(host.harness);
   r = await go({ stop: true }); assert.match(said(r), /The build is over \(stopped\)\. Session led stands at revision 1, and every check passes[\s\S]*<picture>/); assert.match(said(await go({ request: 'again' })), /already has a scene/);
 });
 

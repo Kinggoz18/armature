@@ -65,6 +65,8 @@ export class Ground {
   sight: { eye: V3; to: V3; half: number }[] = [];
   /** What floats: x, z, how far its hull reaches from its middle, how deep it lies. Water that was only said to be on one side comes to where it lies,
    * and is deep enough under it; what stands on dry land keeps its feet dry. */
+  /** Bridges: where their middle is, which way they go (radians from +z). What flows runs under them, from the boat that is on its way there, if there is one. */
+  over: { x: number; z: number; way: number }[] = [];
   afloat: { x: number; z: number; facing: number; long: number; beam: number; draft: number }[] = []; ashore: { x: number; z: number; rx: number; rz: number }[] = [];
   /** Turned so that behind is behind as the viewer sees it: the angle of the viewer about the upright, 0 at +Z. */
   private turn = 0; private c = 1; private s = 0; private readonly spec: { relief?: ReliefKind | ReliefSpec; water?: WaterKind | WaterSpec | false; path?: PathSpec | V2[] | false };
@@ -216,6 +218,10 @@ export class Ground {
       // What flows comes from far behind and passes by on one side, or crosses; it bends as water does.
       const q = side === 'left' ? -1 : 1, by = from || half + this.clear + 1.2, pts: V2[] = []; for (let i = 0; i <= 12; i++) { const b = lerp(-40, 230, i / 12), k = this.kind === 'gorge' || this.kind === 'valley' ? 0.9 * this.size * n.at(b / (this.size * 2.6), 2) * 0.8 : 0.16 * Math.max(0, b) ** 0.92 * -q * 0.4 + (5 + 0.05 * Math.max(0, b)) * n.at(b / 34, 5); pts.push(side === 'behind' ? this.place(lerp(-150, 150, i / 12), by + 4 * n.at(i * 0.7, 3)) : this.place(q * by + k, b)); } line = rounded(pts, 8);
       const f = hulls[0]; if (f && (kind === 'river' || kind === 'stream')) { let n = 0; line.forEach((p, i) => { if (Math.hypot(p[0] - f.x, p[1] - f.z) < Math.hypot(line[n][0] - f.x, line[n][1] - f.z)) n = i; }); const dx = f.x - line[n][0], dz = f.z - line[n][1]; if (Math.hypot(dx, dz) < 60 && !this.ashore.some(q => line.some(p => Math.hypot(Math.max(0, Math.abs(p[0] + dx - q.x) - q.rx), Math.max(0, Math.abs(p[1] + dz - q.z) - q.rz)) < half * 1.25))) line = line.map(p => [p[0] + dx, p[1] + dz] as V2); }
+    }
+    const B = this.over[0]; if (B && !along.length && (kind === 'river' || kind === 'stream')) {
+      const f = hulls[0]; let dx = Math.cos(B.way), dz = -Math.sin(B.way); if (f && Math.hypot(B.x - f.x, B.z - f.z) > 1) { const l = Math.hypot(B.x - f.x, B.z - f.z); dx = (B.x - f.x) / l; dz = (B.z - f.z) / l; } const bend = (t: number): number => (0.1 * Math.abs(t) + 4) * n.at(t / 38, 5) * smooth(7, 46, Math.abs(t)), far = f ? Math.hypot(B.x - f.x, B.z - f.z) : 0;
+      line = rounded([-190, -120, -70, -38, -18, 0, 18, 38, 70, 120, 190].map(t => { const e = t < 0 && -t < far + 12 ? 0 : bend(t); return [B.x + dx * t - dz * e, B.z + dz * t + dx * e] as V2; }), 8);
     }
     const run = flows ? new Line(line, half * 1.3 + 14) : null; if (run && kind === 'fall') { const [px, pz] = this.place(this.head!.at, this.head!.from - wide * 0.55), pool = wide * 0.95; edge = (x, z) => { const d = run.near(x, z), a = !d ? 14 : d.d - half * 0.62 * (1 + 0.25 * n.at(d.t / (3 + wide), 7)) + 0.3 * n.at(x / 1.7, z / 1.7), b = Math.hypot(x - px, z - pz) - pool * (1 + 0.16 * n.at(x / 3.1, z / 3.1)) + 0.25 * n.at(x / 1.3, z / 1.3); return Math.min(a, b); }; }
     else if (run) edge = (x, z) => { const d = run.near(x, z); return !d ? 14 : d.d - half * (1 + 0.2 * n.at(d.t / (3 + wide), 7)) + 0.12 * Math.min(wide, 4) * n.at(x / 1.7, z / 1.7); };

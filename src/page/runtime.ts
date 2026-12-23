@@ -123,7 +123,9 @@ export interface LoadOptions { hands?: boolean; after?: string;
 const describing = (arm: Arm): Arm => {
   const none = (kind: string) => (a: unknown) => { const n = String((a as { name?: string } | null)?.name ?? a).slice(0, 40); mended(kind === 'floating' || kind === 'detached' ? `arm.allow.${kind}('${n}'): nothing is held up by saying so, and the line does nothing; what stands is put on what is under it, what hangs has its back against a wall or is hung, and what is really in the air has air: true` : `arm.allow.${kind}('${n}'): two things cannot be in one place, and the line does nothing; they are set apart`); };
   const allow = Object.fromEntries(['overlap', 'floating', 'outside', 'mirror', 'detached'].map(k => [k, none(k)]));
-  return new Proxy(arm, { get: (o, k) => { if (k === 'allow') return allow; const v = Reflect.get(o, k, o) as unknown; return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(o) : v; }, set: (o, k, v) => Reflect.set(o, k, v, o) });
+  // Somebody is described by human() here, whatever the call is written as: the two calls of the older way take other words, and what was said in human()'s was lost in them.
+  let kit: object | null = null; const sdk = (): object => (kit ??= new Proxy(arm.sdk, { get: (o, k) => { const real = Reflect.get(o, k, o) as unknown; if (k !== 'person' && k !== 'figure') return real; const human = Reflect.get(o, 'human', o) as (...a: unknown[]) => unknown; return (...a: unknown[]) => { mended(`${String(k)}(): somebody is described by human(), which is used`); return human(...a); }; } }));
+  return new Proxy(arm, { get: (o, k) => { if (k === 'allow') return allow; if (k === 'sdk') return sdk(); const v = Reflect.get(o, k, o) as unknown; return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(o) : v; }, set: (o, k, v) => Reflect.set(o, k, v, o) });
 };
 const runAfter = async (arm: Arm, code: string) => { await (new Function('arm', `return (async () => { ${code}\n})();`) as (a: Arm) => Promise<void>)(arm); };
 
@@ -270,7 +272,7 @@ const api = {
   /** Put right what the harness can by itself (assist.ts): what was done, in words, and what a later change has to keep. */
   assist(o: AssistOptions): { lines: string[]; taken: Taken } {
     const s = need(), physics = s.frozen.physics; s.arm.batch = true; const r = assist(s.arm, s.passes, s.idOf, s.byId, o); s.last = undefined;
-    s.arm.usedKit()?.motion.freeze(); s.frozen = { ...freezeState(s.arm, physics), moved: r.moved, grade: r.grade, unshadowed: r.unshadowed, creases: r.creases, ...(r.background ? { background: r.background } : {}), ...(r.refit ? { refit: r.refit } : {}), batch: true }; return { lines: r.lines, taken: r.taken };
+    s.arm.usedKit()?.motion.freeze(); s.frozen = { ...freezeState(s.arm, physics), moved: r.moved, grade: r.grade, unshadowed: r.unshadowed, thinned: r.thinned, creases: r.creases, ...(r.background ? { background: r.background } : {}), ...(r.refit ? { refit: r.refit } : {}), batch: true }; return { lines: r.lines, taken: r.taken };
   },
   /** What the light and colour of a picture (PNG, base64) are like, a plain background left out. Needs no scene. */
   async tone(reference: string, plain: string | null): Promise<Tone | null> {

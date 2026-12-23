@@ -44,6 +44,10 @@ export class Arm {
   /** The size of the user's reference picture, if any (picture() takes its shape from it). */
   reference: { width: number; height: number } | null = null;
   stageOptions: StageOptions = { ground: true };
+  /** Land lies under all there is, as measured last: then the land bears things, and the stage's own plane at height 0 bears nothing. */
+  landed = false;
+  /** Whether the stage's own plane at height 0 bears what stands on it. */
+  get onStage(): boolean { return this.stageOptions.ground !== false && !this.landed; }
   /** The brief's device profile, if any, and where the budget in force came from. */
   profile: string | null = null;
   budgetFrom: 'default' | 'profile' | 'program' = 'default';

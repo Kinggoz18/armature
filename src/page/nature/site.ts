@@ -7,7 +7,7 @@ import { stamp } from '../geo/check.ts';
 import { mended } from '../mend.ts';
 import { COUNTRY, LAID, LIVES, HORIZON, GROWN, SCATTER, SOFT, STREWN, WATER } from '../marks.ts';
 import { isBackdropMesh } from '../sense.ts';
-import type { Outdoor } from '../outdoor.ts';
+import { skyColours, type Outdoor } from '../outdoor.ts';
 import { clamp, held, known, lerp, lin, seeded, mixed, smooth, times, type RGB, type V2, type V3 } from './tools.ts';
 import { Ground, groundMesh, type Eye, type Pad, type FarKind, type FarSpec, type PathSpec, type ReliefKind, type ReliefSpec, type WaterKind, type WaterSpec } from './ground.ts';
 import { coverOf, lumpsOf, type Cover, type CoverKind, type CoverSpec } from './covers.ts';
@@ -70,9 +70,19 @@ export class Nature implements Stage {
   float(f: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }): void {
     this.floats.push(f); const g = this.ground as Ground | undefined; if (!g || !this.mesh || this.grown) return; this.told2(); g.face(g.turned, g.mid); const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), { at: [f.hulk.x, 3, f.hulk.z + Math.max(12, f.hulk.long)], way: [0, -1], up: -0.1, tan: 0.4, wide: 2 }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, this.seed); old.dispose();
   }
+  /** A bridge goes over what flows: the water comes to where it was put, and where there is none a stream does. Its ends lie on the banks. */
+  private readonly bridges: { of: THREE.Object3D; x: number; z: number; way: number; long: number }[] = [];
+  cross(b: { of: THREE.Object3D; x: number; z: number; way: number; long: number; /** How wide the water may be. */ room: number }): void {
+    const g0 = this.ground as Ground | undefined; if (!g0 || !this.mesh || this.grown) return; if (!g0.water) { this.land({ water: { kind: 'stream', wide: clamp(b.room, 1.2, 8) } }); mended(`${b.of.name}: a bridge goes over something; a stream runs under it (land({ water: { kind: 'stream' } }) says which)`); } const { room: _r, ...q } = b; void _r; this.bridges.push(q); for (const e of [-1, 1]) this.hills.push({ x: b.x + e * Math.sin(b.way) * (b.long / 2 + 0.2), z: b.z + e * Math.cos(b.way) * (b.long / 2 + 0.2), rx: 0.7, rz: 0.7, y: 0.02, soft: 1.2, round: true });
+    const g = this.ground; this.told2(); g.face(g.turned, g.mid);
+  }
+  /** How wide what flows is, and what it is; null where nothing does. */
+  flow(): { kind: string; wide: number } | null { const w = (this.ground as Ground | undefined)?.water; return w && (w.kind === 'stream' || w.kind === 'river') ? { kind: w.kind, wide: 2 * w.half } : null; }
+  /** Where a boat brought the water its own way, the bridge turns across it. */
+  private span(): void { const L = this.ground?.water?.line; if (L && this.floats.length) for (const b of this.bridges) { if (!b.of.parent) continue; const q = L.near(b.x, b.z); if (!q) continue; const p = L.at(q.t), want = Math.atan2(p.wz, -p.wx), turn = ((want - b.way + 3.5 * Math.PI) % Math.PI) - Math.PI / 2, up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3(b.x, 0, b.z); if (Math.abs(turn) < 0.03) continue; b.of.position.sub(c).applyAxisAngle(up, turn).add(c); b.of.rotateOnWorldAxis(up, turn); b.of.updateMatrixWorld(true); b.way += turn; } }
   /** What floats, and what stands on dry land beside it. */
   private told2(): void {
-    const g = this.ground, afloat = this.floats.filter(f => f.of.parent), hulls = new Set(afloat.map(f => f.of)); g.afloat = afloat.map(f => ({ ...f.hulk })); g.ashore = afloat.length ? this.others().filter(o => !hulls.has(o) && !this.hung.has(o)).flatMap(o => { const b = new THREE.Box3(), q = new THREE.Box3(); o.traverse(m => { if (!(m as THREE.Mesh).isMesh) return; q.setFromObject(m, false); if (q.max.y - q.min.y > 0.3) b.union(q); }); const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return b.isEmpty() || Math.max(s.x, s.z) > 80 || b.min.y > 2 || this.within(c) ? [] : [{ x: c.x, z: c.z, rx: s.x / 2, rz: s.z / 2 }]; }) : [];
+    const g = this.ground; g.over = this.bridges.filter(b => b.of.parent).map(b => ({ x: b.x, z: b.z, way: b.way })); const afloat = this.floats.filter(f => f.of.parent), hulls = new Set(afloat.map(f => f.of)); g.afloat = afloat.map(f => ({ ...f.hulk })); g.ashore = afloat.length ? this.others().filter(o => !hulls.has(o) && !this.hung.has(o)).flatMap(o => { const b = new THREE.Box3(), q = new THREE.Box3(); o.traverse(m => { if (!(m as THREE.Mesh).isMesh) return; q.setFromObject(m, false); if (q.max.y - q.min.y > 0.3) b.union(q); }); const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return b.isEmpty() || Math.max(s.x, s.z) > 80 || b.min.y > 2 || this.within(c) ? [] : [{ x: c.x, z: c.z, rx: s.x / 2, rz: s.z / 2 }]; }) : [];
   }
   /** Whether a place is inside one of the hulls: who stands there is aboard. */
   private within(c: THREE.Vector3, f0?: Hulk): boolean { return (f0 ? [f0] : this.floats.map(f => f.hulk)).some(h => { const a = THREE.MathUtils.degToRad(h.facing), x = c.x - h.x, z = c.z - h.z; return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < h.long * 0.5 && Math.abs(x * Math.cos(a) - z * Math.sin(a)) < h.beam * 0.5; }); }
@@ -273,9 +283,10 @@ export class Nature implements Stage {
   private meet(): void {
     // A stone, a tree or a log of the land's own is where the land is already.
     const own = new Set<THREE.Object3D>(this.stood.map(q => q.group)), rooted = (o: THREE.Object3D): boolean => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (own.has(p)) return true; let all = o.children.length > 0; for (const c of o.children) if (!own.has(c)) all = false; return all; };
+    const ray = new THREE.Raycaster(), borne = (b: THREE.Box3): boolean => this.stood.some(q => { const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); return !q.floats && [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].some(([x, z]) => { ray.set(new THREE.Vector3(c.x + x * s.x, b.min.y + 0.06, c.z + z * s.z), new THREE.Vector3(0, -1, 0)); ray.far = 0.16; return ray.intersectObject(q.group, true).length > 0; }); });
     const g = this.ground, low = new Map<THREE.Object3D, number>(); g.pads.push(...this.hills); for (const f of this.things.feet) low.set(f.of, Math.min(low.get(f.of) ?? Infinity, f.box.min.y)); for (const { of, box: b, tall } of this.things.feet) {
       if (this.hung.has(of) || rooted(of) || b.min.y > low.get(of)! + 0.08 + 0.03 * tall) continue;   // a shutter or a lamp of a house that stands on the ground itself
-      const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), y = g.height(c.x, c.z), slack = Math.min(0.4 + 0.25 * tall, 0.02 + 1.5 * Math.max(tall, s.x, s.z)); if (Math.max(s.x, s.z) >= 80 || b.min.y >= y + slack || b.min.y <= y - slack - 0.6) continue;
+      const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), y = g.height(c.x, c.z), slack = Math.min(0.4 + 0.25 * tall, 0.02 + 1.5 * Math.max(tall, s.x, s.z)); if (Math.max(s.x, s.z) >= 80 || b.min.y >= y + slack || b.min.y <= y - slack - 0.6) continue; if (b.min.y > y + 0.05 && borne(b)) continue;   // what sits on a stump or a boulder stands on that, and the land stays where it is
       // What reaches below the ground it was made for is sunk in it, and no pit is dug; what floats has no ground brought up to it.
       // Under paving that is one thin sheet the ground stays a little lower than under a foot: seen from afar, two sheets a few millimetres apart flicker.
       const at = b.min.y + Math.min(0.012, 0.012 * tall) - (tall < 0.02 && Math.min(s.x, s.z) > 1.5 ? 0.014 : 0), wet = !!g.water && g.water.edge(c.x, c.z) < 0 && at < g.water.level + 0.05, told = this.asked.some(q => Math.hypot(q.x - c.x, q.z - c.z) < Math.max(s.x, s.z) * 0.5 + 0.6) || this.hills.some(q => Math.hypot(q.x - c.x, q.z - c.z) < q.rx); if (wet && at > y + 0.4) continue;
@@ -305,7 +316,7 @@ export class Nature implements Stage {
   private facing(eye: Eye, subject: THREE.Box3): void {
     const g = this.ground, mid = g.mid = this.middle(eye, subject); g.bare = subject.isEmpty(); if (this.spec.clear === undefined) g.clear = this.room4(mid);
     this.told2();
-    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = []; if (this.moor(eye)) this.told2();
+    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = []; if (this.moor(eye)) this.told2(); this.span();
   }
   /** How much level ground what stands in the middle needs; on a headland no more than it covers, so that it stands near the brink. */
   private room4(mid: V2): number { const b = new THREE.Box3(); for (const o of this.about()) b.expandByObject(o); if (b.isEmpty()) return 2.5; const x = Math.max(b.max.x - mid[0], mid[0] - b.min.x), z = Math.max(b.max.z - mid[1], mid[1] - b.min.z); return this.ground.kind === 'headland' ? 0.4 + Math.max(x, z) : Math.max(2.5, 0.8 + Math.hypot(x, z)); }
@@ -328,7 +339,7 @@ export class Nature implements Stage {
     const up = this.raise(), g = this.ground as Ground | undefined; if (!g || !this.mesh || !this.about().length || !['valley', 'gorge', 'terraces', 'cliff', 'edge', 'headland', 'slope'].includes(g.kind)) return false; const e = this.eyeOf(c), to = Math.atan2(-e.way[0], -e.way[1]), by = Math.abs(((to - g.turned + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); const b = reachOf(this.about()); if (!up && by < 0.12 && !(g.kind === 'headland' && this.spec.clear === undefined && Math.abs(this.room4(this.middle(e, b)) - g.clear) > 0.3)) return false;
     this.facing(e, b); this.things = new Things(); for (const o of this.others()) this.things.add(o); this.meet(); const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), { ...e, at: [0, 3, 0] }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, this.seed); old.dispose(); return true;
   }
-  /** What falls from it, if anything does. */ private sky: Falling | null = null;
+  /** What falls from it, if anything does. */ private sky: Falling | null = null; /** Whether it rains. */ get rains(): boolean { return this.sky?.kind === 'rain'; }
   private going = false; get goes(): boolean { return this.going; }
   /** Whether there is wind or anything else that moves; if so all that grows gives to it, together with what is drawn of it elsewhere. What an insect or a bird
    * sits on holds still for it. Without either nothing of this is there. */
@@ -398,6 +409,17 @@ export class Nature implements Stage {
   private open(x: number, z: number): number { const g = this.taken.gap(x, z, 1.2); let o = this.things.all.length ? this.things.open(x, z, this.ground.height(x, z)) : 1; if (g < 1.2) o *= 0.45 + 0.55 * smooth(-0.1, 1.1, g); return o; }
   onPath(x: number, z: number): number { const p = this.ground.path; if (!p) return 0; const q = p.line.near(x, z); if (!q) return 0; const e = q.d / p.half + 0.22 * this.ground.rough.sum(x / 0.9, z / 0.9, 2); return smooth(1.12, 0.78, e); }
 
+  /** Mist that was asked for (smoke(), kind mist) lies in layers in the air over the land: thin before what the picture is of, thicker behind it, in wisps, in the colour of the air. */
+  private lay(eye: Eye, near: number, o: Outdoor): void {
+    const B = this.air.banks, g = this.ground!, list: { at: number[] | null; wide: number; high: number; thick: number; color: string | null }[] = []; this.lent.scene.traverse(x => { const b = x.userData.armatureBank; if (b) { x.visible = false; list.push(b); } }); for (const h of B.how.value) h.set(0, 1, 0, 0); if (!list.length) return;
+    if (!o.fog) { o.fog = new THREE.Fog(skyColours(o).horizon, 1e5, 1e6); this.lent.scene.fog = o.fog; } const c = o.fog.color, lum = (q: THREE.Color): number => 0.21 * q.r + 0.72 * q.g + 0.07 * q.b, dir = o.sun.position.clone().sub(o.sun.target.position).normalize(); B.sun.value.set(dir.x, dir.y, dir.z, o.time === 'overcast' || o.time === 'night' ? 0.08 : lerp(0.35, 0.8, smooth(35, 6, o.elevation)));
+    list.sort((a, b) => b.thick * b.high - a.thick * a.high).slice(0, 3).forEach((b, i) => {
+      const sx = eye.at[0] + eye.way[0] * near, sz = eye.at[2] + eye.way[1] * near, small = b.at && b.wide > 0 && b.wide < 40, R = small ? Math.max(b.wide, 2.2 * b.high, 2.5) : 0, x = b.at?.[0] ?? sx, z = b.at?.[2] ?? sz, foot = Math.min(g.height(x, z), small ? 1e9 : g.height(sx, sz)) - 0.05, up = 1 / clamp(0.55 * b.high, 0.12, 40), thick = Math.max((0.18 + 1.1 * b.thick) / (0.55 * near + 1), small ? (0.3 + 1.3 * b.thick) / R : 0);
+      // What the picture is of is seen through it, whatever was said.
+      let on = 0; const y1 = g.height(sx, sz) + Math.min(this.tall * 0.4, 2); for (let q = 0; q < 12; q++) { const t = (q + 0.5) / 12, d = Math.hypot(lerp(eye.at[0], sx, t) - x, lerp(eye.at[2], sz, t) - z); on += (Math.exp(-Math.max(0, lerp(eye.at[1], y1, t) - foot) * up) * (R ? 1 - smooth(0.25 * R, 1.5 * R, d) : 1) * near) / 12; } const most = 0.12 + 0.5 * b.thick; B.how.value[i].set(on * thick > most ? most / on : thick, up, 0.75, 0); B.at.value[i].set(x, foot, z, R);
+      const said = b.color ? new THREE.Color(b.color) : null, t = B.tint.value[i].copy(c).multiplyScalar(1.05); if (said && lum(said) > 0.02) t.lerp(said.multiplyScalar(lum(c) / lum(said)), 0.4);
+    });
+  }
   /** One air for everything that is there. */
   private breathe(): void { if (!this.mesh) return; const own = new Set<THREE.Object3D>(this.made.values()); this.lent.scene.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh || own.has(m) || m === this.mesh || isBackdropMesh(m)) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) if (q) aired(q, this.air); }); }
   /** Light and air for a wide land: the sun's shadow in two depths, fine about what is near, and haze that parts the distances. */
@@ -417,7 +439,7 @@ export class Nature implements Stage {
     // Between trunks the air is full of light; over open ground a little lies low.
     this.air.mist.value.set(this.wooded ? 1 / 48 : 1 / 170, this.wooded ? 1 / 16 : 1 / 11, clamp((this.wooded ? 0.1 : 0.05) + 0.38 * o.haze, 0, 0.5), this.ground.height(eye.at[0] + eye.way[0] * 20, eye.at[2] + eye.way[1] * 20));
     // What the picture is of stands off from what is behind it: something dark before pale mist, something light before a wood in its own shade (dim). Where the hour has no light to give, it is left.
-    const m = this.air.mist.value, pale = o.fog ? 0.21 * o.fog.color.r + 0.72 * o.fog.color.g + 0.07 * o.fog.color.b : 0; if (this.tone !== null && of.length && near < 90) { const dark = smooth(0.2, 0.09, this.tone) * smooth(0.16, 0.4, pale), k = clamp(near, 1.5, 40); if (dark > 0) { m.set(lerp(m.x, 1 / (7 + 1.7 * k), dark), lerp(m.y, 1 / 26, dark), Math.max(m.z, 0.52 * dark * clamp(0.5 + 1.7 * o.haze, 0.5, 1)), m.w); this.air.thick.value.z = lerp(this.air.thick.value.z, Math.min(70, 0.97 * near), dark); } else if (this.dim < 0.9 && o.haze < 0.55) m.z *= lerp(1, 0.3, (1 - this.dim) * 2); }
+    this.lay(eye, near, o); const m = this.air.mist.value, pale = o.fog ? 0.21 * o.fog.color.r + 0.72 * o.fog.color.g + 0.07 * o.fog.color.b : 0; if (this.tone !== null && of.length && near < 90) { const dark = smooth(0.2, 0.09, this.tone) * smooth(0.16, 0.4, pale), k = clamp(near, 1.5, 40); if (dark > 0) { m.set(lerp(m.x, 1 / (7 + 1.7 * k), dark), lerp(m.y, 1 / 26, dark), Math.max(m.z, 0.52 * dark * clamp(0.5 + 1.7 * o.haze, 0.5, 1)), m.w); this.air.thick.value.z = lerp(this.air.thick.value.z, Math.min(70, 0.97 * near), dark); } else if (this.dim < 0.9 && o.haze < 0.55) m.z *= lerp(1, 0.3, (1 - this.dim) * 2); }
   }
 }
 /** The sun's shadow over a wide land: one map for what is near the eye, as far as `split`, and one for the rest. three.js shares the depth out by the

@@ -69,9 +69,21 @@ export class MotionSystem {
 
   /** Cameras that go along with something that travels: the view stays as it was composed and the ground goes by. */
   private along = new Map<THREE.Camera, { of: THREE.Object3D; from: THREE.Vector3 | null; by: THREE.Vector3 }>();
+  /** `of` may say where its foot is on it (armaturePivot): what was built away from the origin swings about that when it turns. */
   follow(camera: THREE.Camera, of: THREE.Object3D): void { this.along.set(camera, { of, from: null, by: new THREE.Vector3() }); }
   /** How far what a camera goes along with is, at the time last shown, from where it was at the start; null for a camera that stays. */
   gone(camera: THREE.Camera): THREE.Vector3 | null { return this.along.get(camera)?.by ?? null; }
+
+  /** What stands or sits on something that goes is taken along, whatever it does by itself: a driver, a load, somebody in a boat. */
+  private loads = new Map<THREE.Object3D, { riders: () => THREE.Object3D[]; list: THREE.Object3D[]; from: THREE.Matrix4 | null }>();
+  carry(of: THREE.Object3D, riders: () => THREE.Object3D[]): void { this.loads.set(of, { riders, list: [], from: null }); }
+  private takeAlong(): void {
+    const D = new THREE.Matrix4(), P = new THREE.Matrix4();
+    for (const [o, l] of this.loads) {
+      o.updateWorldMatrix(true, false); if (!l.from) { l.list = l.riders(); l.from = o.matrixWorld.clone().invert(); } D.multiplyMatrices(o.matrixWorld, l.from);
+      for (const r of l.list) { r.updateMatrix(); if (r.parent) { r.parent.updateWorldMatrix(true, false); P.copy(r.parent.matrixWorld); } else P.identity(); r.matrix.premultiply(P).premultiply(D).premultiply(P.invert()).decompose(r.position, r.quaternion, r.scale); }
+    }
+  }
 
   constructor(scene: THREE.Scene) { this.scene = scene; }
 
@@ -87,14 +99,15 @@ export class MotionSystem {
   /** The scene at time t, whatever was sampled before. */
   renderAt(t: number): void {
     if (!Number.isFinite(t)) fail(`renderAt: t must be a finite number of seconds, got ${t}`);
-    if (t !== 0 && [...this.along.values()].some(f => !f.from)) this.renderAt(0);
+    if (t !== 0 && ([...this.along.values()].some(f => !f.from) || [...this.loads.values()].some(l => !l.from))) this.renderAt(0);
     for (const [o, b] of this.base) { o.position.copy(b.p); o.quaternion.copy(b.q); o.scale.copy(b.s); o.visible = b.visible; }
     for (const [c, b] of this.camBase) { const pc = c as THREE.PerspectiveCamera; c.position.copy(b.p); c.quaternion.copy(b.q); if (b.fov !== undefined) pc.fov = b.fov; if (b.zoom !== undefined) pc.zoom = b.zoom; pc.updateProjectionMatrix?.(); c.updateMatrixWorld(true); }
     (window as unknown as { __armatureSetClock?: (ms: number) => void }).__armatureSetClock?.(t * 1000);
     for (const m of this.motions) m.apply(t);
+    if (this.loads.size) this.takeAlong();
     this.scene.updateMatrixWorld(true);
     for (const [c, f] of this.along) {
-      const at = f.of.getWorldPosition(new THREE.Vector3()); if (!f.from) { f.from = at.clone(); }
+      const own = f.of.userData.armaturePivot as THREE.Vector3 | undefined, at = own ? own.clone().applyMatrix4(f.of.matrixWorld) : f.of.getWorldPosition(new THREE.Vector3()); if (!f.from) { f.from = at.clone(); }
       f.by.copy(at).sub(f.from); if (this.camBase.has(c)) { c.position.add(f.by); c.updateMatrixWorld(true); }
     }
   }

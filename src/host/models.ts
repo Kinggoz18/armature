@@ -17,7 +17,7 @@ export type Message =
 /** `usage.input` is the whole prompt. Of it, `cacheRead` tokens were served from the prompt cache and
  * `cacheWrite` were written to it; the rest was read at the full price. */
 export interface Turn { text: string; calls: ToolCall[]; stop: 'end' | 'tools' | 'length' | 'refusal' | 'other'; usage: { input: number; output: number; cacheRead?: number; cacheWrite?: number }; raw?: unknown }
-export interface ChatRequest { system: string; messages: Message[]; tools?: ToolDef[]; json?: { name: string; schema: Record<string, unknown> }; maxTokens?: number }
+export interface ChatRequest { system: string; messages: Message[]; tools?: ToolDef[]; json?: { name: string; schema: Record<string, unknown> }; maxTokens?: number; /** The answer is a program, or changes to one, written out in the reply. For whoever leads somebody through a build; no provider is told. */ writes?: boolean }
 export interface ModelClient {
   readonly spec: ModelSpec;
   /** True when tool results can carry images; otherwise the caller attaches them to a user turn. */
@@ -30,6 +30,11 @@ export interface ModelSpec { api: 'anthropic' | 'openai'; model: string; baseUrl
 export interface ClientOptions { fetch?: typeof fetch; allowHosted?: boolean; timeoutMs?: number; effort?: 'low' | 'medium' | 'high'; apiKey?: string }
 
 const fail = (msg: string): never => { throw new Error(msg); };
+
+/** Whether a model can tell which of two versions of one picture is the better: every look at its own work rests on that. Marked blind by a much stronger judge, of the pairs of versions within
+ * one build Sonnet 4.6 puts 24 right and 8 wrong, Haiku 4.5 26 and 26, a coin tossed; between two first versions made apart from each other Haiku too is right in 9 of 13. What is small is
+ * taken to see like the second until somebody has measured it. */
+export const keenEyes = (model: string): boolean => !/haiku-[34]|[-_.:](?:mini|nano|lite|small|tiny)\b|(?:^|[^\d.])\d{1,2}(?:\.\d)?b\b/i.test(model);
 
 /** `anthropic:<model>` or `openai:<model>@<base-url>`, for example `openai:qwen3:8b@http://127.0.0.1:11434/v1`. */
 export function parseModel(text: string, keyEnv?: string): ModelSpec {
