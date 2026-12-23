@@ -1,7 +1,7 @@
 // What is in the hands, held as it is used: its far end where it works (a pen on paper, a violin under the chin), laid across what the other
 // hand holds (a bow over strings), or carried by two hands. The thing says how long it is and how deep; the arm goes where that puts the hand.
 import * as THREE from 'three';
-import { add3, by, clamp, cross3, dot3, len3, smooth, sub3, unit3, type Turn, type V3 } from './field.ts';
+import { add3, both, by, clamp, cross3, dot3, len3, smooth, sub3, turned, unit3, type Turn, type V3 } from './field.ts';
 import type { Bones } from './bones.ts';
 
 /** What a thing measures from where it is held: how far it goes along its own y, its box, and a cut through it at a height. */
@@ -24,7 +24,7 @@ export function turnTo(a: V3, b: V3, A: V3, B: V3): Turn {
   const square = (p: V3, q: V3): Turn => { const x = unit3(p), y = unit3(add3(q, x, -dot3(q, x))); return [x, y, cross3(x, y)]; }, L = square(a, b), W = square(A, B); return [0, 1, 2].map(k => add3(add3([W[0][0] * L[0][k], W[0][1] * L[0][k], W[0][2] * L[0][k]], W[1], L[1][k]), W[2], L[2][k])) as Turn;
 }
 /** Where the hand has to hold a thing, and how the thing is turned there, for its use; from how the person stands now. `other`: what the other hand holds, and where. */
-export function heldFor(use: Use, lie: Lie, side: 1 | -1, b: Bones, way: V3 | null, other: { lie: Lie; at: V3; turn: Turn } | null): { at: V3; turn: Turn; point: V3; taken?: Taken } | null {
+export function heldFor(use: Use, lie: Lie, side: 1 | -1, b: Bones, way: V3 | null, other: { lie: Lie; at: V3; turn: Turn } | null, /** How far from the hand it touches, if not by its middle. */ touch?: number): { at: V3; turn: Turn; point: V3; taken?: Taken } | null {
   const H = b.size.height, k = b.size.head / 232, C = b.chest.turn, T = b.head.turn, on = (x: number, y: number, z: number): V3 => add3(b.head.at, by(T, [x * k, (y + 25) * k, (z + 8) * k])), body = (v: V3): V3 => by(C, [v[0] * side, v[1], v[2]]), shoulder = b.arms[side > 0 ? 1 : 0].shoulder;
   /** Its own frame when its y goes one way and its z as nearly another as it can. */
   const frame = (y: V3, z: V3): Turn => { let q = add3(z, y, -dot3(z, y)); if (len3(q) < 0.05) q = add3(body([0, 0, 1]), y, -dot3(body([0, 0, 1]), y)); const Z = unit3(q); return [cross3(y, Z), y, Z]; };
@@ -33,7 +33,7 @@ export function heldFor(use: Use, lie: Lie, side: 1 | -1, b: Bones, way: V3 | nu
     let line: V3, up: V3, point: V3; if (use.across === 'other') { if (!other) return null; const y = other.lie.tip - clamp(use.along, 0, 1) * (other.lie.tip - other.lie.tail), near = other.lie.cut(y).filter(q => Math.abs(q[0]) < 0.022), top = near.length ? Math.max(...near.map(q => q[1])) : other.lie.box.max.z; line = other.turn[1]; up = other.turn[2]; point = add3(add3(other.at, line, y), up, top); }
     else { if (!Array.isArray(use.to)) return null; line = unit3(use.across); up = [0, 1, 0]; point = use.to; }
     // The side of it that works is the one that stands out from the line it is held by: the hair of a bow, the edge of a blade.
-    const far = lie.tip * 0.52, c = lie.cut(far), ex = (f: (q: [number, number]) => number) => (c.length ? Math.max(...c.map(f)) : 0), all: [number, V3][] = [[ex(q => q[0]), [1, 0, 0]], [ex(q => -q[0]), [-1, 0, 0]], [ex(q => q[1]), [0, 0, 1]], [ex(q => -q[1]), [0, 0, -1]]], best = all.reduce((a, q) => (q[0] > a[0] + 0.0015 ? q : a), all[3]);
+    const far = touch ?? lie.tip * 0.52, c = lie.cut(far), ex = (f: (q: [number, number]) => number) => (c.length ? Math.max(...c.map(f)) : 0), all: [number, V3][] = [[ex(q => q[0]), [1, 0, 0]], [ex(q => -q[0]), [-1, 0, 0]], [ex(q => q[1]), [0, 0, 1]], [ex(q => -q[1]), [0, 0, -1]]], best = all.reduce((a, q) => (q[0] > a[0] + 0.0015 ? q : a), all[3]);
     let d = unit3(cross3(line, up)); if (len3(sub3(add3(point, d, -far), shoulder)) > len3(sub3(add3(point, d, far), shoulder))) d = [-d[0], -d[1], -d[2]]; const W: V3 = [-up[0], -up[1], -up[2]], Z: V3 = Math.abs(best[1][2]) > 0.5 ? [W[0] * best[1][2], W[1] * best[1][2], W[2] * best[1][2]] : cross3([W[0] * best[1][0], W[1] * best[1][0], W[2] * best[1][0]], d);
     return { at: add3(add3(point, d, -far), up, Math.max(0, best[0]) + 0.0006), turn: frame(d, Z), point, taken: { thumb: d, fingers: ((f: V3): V3 => (dot3(f, body([0.2, 0, 1])) < 0 ? [-f[0], -f[1], -f[2]] : f))(cross3(d, W)), elbow: [0.9, -0.55, -0.15] } };
   }
@@ -50,9 +50,11 @@ export function heldFor(use: Use, lie: Lie, side: 1 | -1, b: Bones, way: V3 | nu
   }
   return null;
 }
+/** A book, a letter, a slate: thin, longer than it is wide, small enough for two hands; it is held up to be read. */
+export const isRead = (lie: Lie): boolean => { const s = lie.box.getSize(new THREE.Vector3()); return s.y < 0.07 && Math.max(s.x, s.z) < 0.5 && Math.min(s.x, s.z) > 0.05 && Math.abs(s.x - s.z) > 0.022; };
 /** Something broad carried before the body in two hands: where it is, and how each hand has it: from below at the ends when it is flat, from both sides when it is not. */
 export function carried(lie: Lie, b: Bones, to: V3 | null): { at: V3; turn: Turn; hands: { wrist: V3; hand: Turn; elbow: V3 }[] } {
-  const H = b.size.height, L = b.size.hand, C = b.waist.turn, c = lie.box.getCenter(new THREE.Vector3()), h = lie.box.getSize(new THREE.Vector3()).multiplyScalar(0.5), reach = (k: number): number => lie.cut(lie.box.min.y + k * 2 * h.y).reduce((a, q) => Math.max(a, Math.abs(q[0] - c.x)), 0), flat = h.y < 0.035 || (reach(0.04) > 0.8 * h.x && reach(0.35) < 0.86 * h.x && reach(0.6) < 0.86 * h.x), mid = to ?? add3(b.waist.at, by(C, [0, (flat ? 0.05 : 0.035) * H, b.size.waistD + b.size.belly + h.z + 0.05 * H])), at = add3(mid, by(C, [c.x, c.y, c.z]), -1);
+  const H = b.size.height, L = b.size.hand, read = isRead(lie), /* however far the back is bent, a box is carried level and a cup does not spill */ W = b.waist.turn, yaw = (Math.atan2(W[2][0], W[2][2]) * 180) / Math.PI, level = W[1][1] < 0.975 || !!to ? turned(0, yaw) : W, C = read ? both(level, turned(-36, 0)) : level, c = lie.box.getCenter(new THREE.Vector3()), h = lie.box.getSize(new THREE.Vector3()).multiplyScalar(0.5), reach = (k: number): number => lie.cut(lie.box.min.y + k * 2 * h.y).reduce((a, q) => Math.max(a, Math.abs(q[0] - c.x)), 0), flat = h.y < 0.035 || (reach(0.04) > 0.8 * h.x && reach(0.35) < 0.86 * h.x && reach(0.6) < 0.86 * h.x), mid = to ?? add3(b.waist.at, by(level, [0, (read ? 0.095 : flat ? 0.05 : 0.035) * H, b.size.waistD + b.size.belly + h.z + (read ? 0.075 : 0.05) * H])), at = add3(mid, by(C, [c.x, c.y, c.z]), -1);
   return { at, turn: C, hands: [-1, 1].map(s => {
     const f = unit3(by(C, flat ? [-s * 0.5, 0.05, 0.86] : [-s * 0.12, -0.2, 1])), palm = by(C, flat ? [-s * 0.1, 1, 0] : [-s, 0.12, 0]), p = unit3(add3(palm, f, -dot3(palm, f))), t = s > 0 ? cross3(p, f) : cross3(f, p), hand: Turn = [cross3([-f[0], -f[1], -f[2]], t), [-f[0], -f[1], -f[2]], t], touch = add3(mid, by(C, flat ? [s * (h.x - 0.028), -h.y, -0.12 * h.z] : [s * h.x, -0.3 * h.y, -0.1 * h.z]));
     return { wrist: add3(touch, by(hand, [-s * 0.085 * L, (flat ? -0.62 : -0.52) * L, 0]), -1), hand, elbow: [0.72, -0.75, -0.3] };

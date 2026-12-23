@@ -33,12 +33,12 @@ export function moveOf(where: string, given: MoveSpec | Gait | string | undefine
 
 export interface Moment { bones: Bones; turn: number; nod: number; /** Sideways swing of the tail, in degrees at its root. */ tail: number; flick: number; breath: number; /** How each foot is tipped about its toe, in degrees. */ tip: number[]; bob: number }
 /** The body at a moment: its joints, where its head is turned, how its tail hangs. */
-export function momentOf(m: Move, t: number, build: Build, pose: Pose, bow: number): Moment {
+export function momentOf(m: Move, t: number, build: Build, pose: Pose, bow: number, grasp: number | null = null, under: 1 | -1 = 1): Moment {
   const u = wrap(t / m.seconds), breath = Math.sin(TAU * Math.max(1, Math.round(m.seconds / 3)) * u);
   if (m.kind === 'idle') {
     // Harmonics of the whole round, so that it closes: a slow look about, a swish now and then.
     const P = POSTURES[pose], look = Math.sin(TAU * u) * 0.7 + 0.3 * Math.sin(TAU * 2 * u + 1.1), dip = Math.sin(TAU * u + 0.7), swish = Math.max(0, Math.sin(TAU * u * 2 - 0.4)) ** 3 * Math.sin(TAU * u * 8);
-    return { bones: bonesOf(build, pose, undefined, bow + look * 5, { ...P, neck: (P.neck ?? 0) + dip * 1.6, hip: (P.hip ?? 1) * (1 + 0.0022 * breath) }), turn: look * 9, nod: dip * 2.4, tail: 9 * swish + 3 * Math.sin(TAU * u), flick: Math.max(0, Math.sin(TAU * u * 3 + 2)) ** 12, breath, tip: [], bob: 0 };
+    return { bones: bonesOf(build, pose, undefined, bow + look * 5, { ...P, neck: (P.neck ?? 0) + dip * 1.6, hip: (P.hip ?? 1) * (1 + 0.0022 * breath) }, grasp, under), turn: look * 9, nod: dip * 2.4, tail: 9 * swish + 3 * Math.sin(TAU * u), flick: Math.max(0, Math.sin(TAU * u * 3 + 2)) ** 12, breath, tip: [], bob: 0 };
   }
   // What stands on pillars takes short steps and hardly bends.
   const stiff = build.legs.feet === 'pads' ? 0.6 : 1, whole = BEATS[m.kind], B = { ...whole, stride: whole.stride * (stiff < 1 ? 0.72 : 1), lift: whole.lift * stiff, fold: whole.fold * stiff * stiff }, phase = wrap(u * m.strides), sweep = (B.stride * B.duty) / 2, tip: number[] = [];

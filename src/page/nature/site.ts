@@ -17,6 +17,7 @@ import { Things, Taken, reachOf } from './things.ts';
 import { bed } from './bed.ts';
 import type { Stage } from './place.ts';
 import { waters } from './water.ts';
+import { berth, type Hulk, type Waters } from '../things/afloat.ts';
 import { cragOf, faces, steepAt, type Crag, type Kept, type Rock } from './crag.ts';
 import { kindOf, lone, wood, type Dress, type TreesSpec } from './grove.ts';
 import { growPlant, plantKind, type PlantsSpec } from './plants.ts';
@@ -52,6 +53,34 @@ export class Nature implements Stage {
   readonly lent: Lent; ground!: Ground; eye!: Eye; readonly seed: number; things = new Things(); taken = new Taken(); private readonly made = new Map<string, THREE.Mesh>(); private mesh: THREE.Mesh | null = null; private spec: LandSpec = {}; covers: [Cover, Cover | null] = [coverOf('land cover', undefined, 'grass'), null]; readonly air: Air = newAir(); private sun: SunLight | null = null; private grown = '';
   constructor(lent: Lent) { this.lent = lent; this.seed = lent.seed; }
   get landed(): boolean { return !!this.mesh; }
+  /** What floats, told by whoever made it. Where the water lies is only known with the camera: then it comes to them, or they are brought to it. */
+  readonly floats: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }[] = [];
+  /** The water a boat can lie in: how high it stands, and where, if that was said in the world and not as a side of the picture. */
+  water(): { level: number; settled: boolean; waters: Waters } | null {
+    const g = this.ground as Ground | undefined, w = g?.water; if (!g || !w || w.kind === 'puddles' || w.ice > 0.5) return null; const o = this.spec.water && typeof this.spec.water === 'object' ? this.spec.water : {}; return { level: w.kind === 'flood' ? w.level + 0.04 : w.level, settled: !!o.at || (Array.isArray(o.along) && o.along.length > 1), waters: { level: (x, z) => (w.edge(x, z) < -0.12 ? w.level : null), bed: () => -Infinity } };
+  }
+  /** A boat lies in the water of this land. The land that stands in until the camera is known gives way to it at once: a hull below the level of a
+   * meadow was looked for through the grass. */
+  float(f: { of: THREE.Object3D; name: string; hulk: Hulk; said: boolean }): void {
+    this.floats.push(f); const g = this.ground as Ground | undefined; if (!g || !this.mesh || this.grown) return; this.told2(); g.face(g.turned, g.mid); const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), { at: [f.hulk.x, 3, f.hulk.z + Math.max(12, f.hulk.long)], way: [0, -1], up: -0.1, tan: 0.4, wide: 2 }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, this.seed); old.dispose();
+  }
+  /** What floats, and what stands on dry land beside it. */
+  private told2(): void {
+    const g = this.ground, afloat = this.floats.filter(f => f.of.parent), hulls = new Set(afloat.map(f => f.of)); g.afloat = afloat.map(f => ({ ...f.hulk })); g.ashore = afloat.length ? this.others().filter(o => !hulls.has(o) && !this.hung.has(o)).flatMap(o => { const b = new THREE.Box3(), q = new THREE.Box3(); o.traverse(m => { if (!(m as THREE.Mesh).isMesh) return; q.setFromObject(m, false); if (q.max.y - q.min.y > 0.3) b.union(q); }); const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()); return b.isEmpty() || Math.max(s.x, s.z) > 80 || b.min.y > 2 || this.within(c) ? [] : [{ x: c.x, z: c.z, rx: s.x / 2, rz: s.z / 2 }]; }) : [];
+  }
+  /** Whether a place is inside one of the hulls: who stands there is aboard. */
+  private within(c: THREE.Vector3, f0?: Hulk): boolean { return (f0 ? [f0] : this.floats.map(f => f.hulk)).some(h => { const a = THREE.MathUtils.degToRad(h.facing), x = c.x - h.x, z = c.z - h.z; return Math.abs(x * Math.sin(a) + z * Math.cos(a)) < h.long * 0.5 && Math.abs(x * Math.cos(a) - z * Math.sin(a)) < h.beam * 0.5; }); }
+  /** Whoever stands in a boat goes with it. */
+  private aboard(f: { of: THREE.Object3D; hulk: Hulk }, dx: number, dz: number, turn: number): void {
+    const h = f.hulk, up = new THREE.Vector3(0, 1, 0), c = new THREE.Vector3(h.x, 0, h.z), hulls = new Set(this.floats.map(q => q.of)); for (const o of this.others()) { if (hulls.has(o)) continue; const b = new THREE.Box3().setFromObject(o); if (b.isEmpty() || b.max.x - b.min.x > h.long || !this.within(b.getCenter(new THREE.Vector3()), h)) continue; if (turn) { o.position.sub(c).applyAxisAngle(up, THREE.MathUtils.degToRad(turn)).add(c); o.rotateOnWorldAxis(up, THREE.MathUtils.degToRad(turn)); } o.position.x += dx; o.position.z += dz; o.updateMatrixWorld(true); }
+  }
+  /** Boats that would lie dry in the land as it is seen go to the nearest water with room for them, where the picture shows it. */
+  private moor(eye: Eye): boolean {
+    const w = this.water(); let any = false; if (!w) return false; for (const f of this.floats) { if (!f.of.parent) continue; const h = f.hulk, line = this.ground.water!.line, tries = [h.facing]; if (line) { const q = line.near(h.x, h.z); if (q) { const p = line.at(q.t), a = (Math.atan2(p.wx, p.wz) * 180) / Math.PI; tries.push(...[a, a + 180].sort((m, n) => Math.abs(((m - h.facing + 540) % 360) - 180) - Math.abs(((n - h.facing + 540) % 360) - 180))); } }
+      const out = (x: number, z: number): number => { const dx = x - eye.at[0], dz = z - eye.at[2], deep = dx * eye.way[0] + dz * eye.way[1], side = Math.abs(dx * eye.way[1] - dz * eye.way[0]); return deep < h.long ? 60 : side > deep * eye.wide * 0.85 ? 25 : 0; };
+      for (const a of tries) { const to = berth(w.waters, { ...h, facing: a }, 260, out); if (!to) continue; const dx = to.x - h.x, dz = to.z - h.z, turn = a - h.facing; if (Math.hypot(dx, dz) < 0.02 && Math.abs(turn) < 0.5) break; if (turn) { f.of.position.sub(new THREE.Vector3(h.x, 0, h.z)).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(turn)).add(new THREE.Vector3(h.x, 0, h.z)); f.of.rotateOnWorldAxis(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(turn)); } f.of.position.x += dx; f.of.position.z += dz; f.of.updateMatrixWorld(true); any = true; this.aboard(f, dx, dz, turn);
+        if (Math.hypot(dx, dz) > 0.3 || Math.abs(turn) > 4) mended(`${f.name} lay at [${h.x.toFixed(1)}, ${h.z.toFixed(1)}], where the land is dry; it lies in the water at [${to.x.toFixed(1)}, ${to.z.toFixed(1)}]${Math.abs(turn) > 4 ? ', along it' : ''}`); h.x = to.x; h.z = to.z; h.facing = a; break; } } return any;
+  }
   get plain(): boolean { return !this.rocky; }
   get stone(): [RGB, RGB] { return this.rockTones(); }
   private rocky = false; private wooded = false; private crag: Crag | null = null; walls: ((x: number, z: number) => number) | null = null; ledges: Kept[] = [];
@@ -101,7 +130,7 @@ export class Nature implements Stage {
   trees(id: string, given: TreesSpec): Grown {
     const k = kindOf(id, given, this.seed + this.noted.length * 13 + this.stood.length * 7 + 1), out = this.handle(id);
     if (k.single && k.place.spots.length <= 4) {
-      const parts: THREE.Object3D[] = []; let d: Dress | undefined; k.place.spots.forEach(([x, z], i) => { const t = lone(k, i, this.air, d); d = t.dress; const y = this.ground ? this.ground.height(x, z) : 0, n = k.place.spots.length > 1 ? `${id}-${i + 1}` : id, own: THREE.Object3D[] = [], add = (name: string, g: THREE.BufferGeometry, m: THREE.Material) => { const mesh = this.lent.part(name, g, m); mesh.position.set(x, y, z); mesh.updateMatrixWorld(true); GROWN.add(mesh); SCATTER.add(mesh); own.push(mesh); }; add(`${n}-wood`, t.tree.wood.geometry(), t.dress.wood); if (t.tree.leaf.triangles) add(`${n}-leaves`, t.tree.leaf.geometry(), t.dress.leaf); for (const m of own) this.stood.push({ group: m, x, z, y, r: t.tree.wide / 2, trunk: 0.02 * t.tree.tall, low: k.low }); parts.push(...own); out.at.push([x, y, z]); for (const q of t.tree.perch) out.perches.push({ at: [q.at[0] + x, q.at[1] + y, q.at[2] + z], way: q.way }); });
+      const parts: THREE.Object3D[] = []; let d: Dress | undefined; k.place.spots.forEach(([x, z], i) => { const t = lone(k, i, this.air, d); d = t.dress; const y = this.ground ? this.ground.height(x, z) : 0, n = k.place.spots.length > 1 ? `${id}-${i + 1}` : id, own: THREE.Object3D[] = [], add = (name: string, g: THREE.BufferGeometry, m: THREE.Material) => { const mesh = this.lent.part(name, g, m); mesh.position.set(x, y, z); mesh.updateMatrixWorld(true); GROWN.add(mesh); SCATTER.add(mesh); own.push(mesh); }; add(`${n}-wood`, t.tree.wood.geometry(), t.dress.wood); if (t.tree.leaf.triangles) add(`${n}-leaves`, t.tree.leaf.geometry(), t.dress.leaf); this.asked.push({ x, z, y }); for (const m of own) this.stood.push({ group: m, x, z, y, r: t.tree.wide / 2, trunk: 0.02 * t.tree.tall, low: k.low }); parts.push(...own); out.at.push([x, y, z]); for (const q of t.tree.perch) out.perches.push({ at: [q.at[0] + x, q.at[1] + y, q.at[2] + z], way: q.way }); });
       return Object.assign(this.lent.assembly(id, parts), { at: out.at, perches: out.perches });
     }
     if ((k.tall[0] + k.tall[1]) / 2 > 3.5 && k.place.from < 60) { this.wooded = true; if (!/^land-/.test(id) && k.place.from < 40) this.tallest = Math.max(this.tallest, 0.5 * (k.tall[0] + k.tall[1]) * 1.04); } if (k.bears === 'palm' && !/^land-/.test(id)) this.palm = given;
@@ -121,7 +150,7 @@ export class Nature implements Stage {
   rocks(id: string, given: RocksSpec): Grown {
     this.rocky = true;
     const k = rockKind(id, given, this.seed + this.noted.length * 17 + this.stood.length * 5 + 3, this.rockTones()), out = this.handle(id), skin = () => rockSkin(k, this.air, this.seed, this.ground?.water?.level);
-    if (k.single && k.place.spots.length <= 6) { const m = skin(), parts: THREE.Object3D[] = []; k.place.spots.forEach(([x, z], i) => { const q = lonely(k, i), y = this.ground ? this.ground.height(x, z) : 0, mesh = this.lent.part(k.place.spots.length > 1 ? `${id}-${i + 1}` : `${id}-rock`, q.heap.geometry(), m); mesh.position.set(x, y, z); mesh.updateMatrixWorld(true); GROWN.add(mesh); SCATTER.add(mesh); parts.push(mesh); this.stood.push({ group: mesh, x, z, y, r: 0, trunk: q.r * 0.72, low: 0 }); out.at.push([x, y, z]); out.perches.push({ at: [x, y + q.top, z], way: [0, 1, 0] }); }); return Object.assign(this.lent.assembly(id, parts), { at: out.at, perches: out.perches }); }
+    if (k.single && k.place.spots.length <= 6) { const m = skin(), parts: THREE.Object3D[] = []; k.place.spots.forEach(([x, z], i) => { const q = lonely(k, i), y = this.ground ? this.ground.height(x, z) : 0, mesh = this.lent.part(k.place.spots.length > 1 ? `${id}-${i + 1}` : `${id}-rock`, q.heap.geometry(), m); mesh.position.set(x, y, z); mesh.updateMatrixWorld(true); GROWN.add(mesh); SCATTER.add(mesh); parts.push(mesh); this.asked.push({ x, z, y }); this.stood.push({ group: mesh, x, z, y, r: 0, trunk: q.r * 0.72, low: 0 }); out.at.push([x, y, z]); out.perches.push({ at: [x, y + q.top, z], way: [0, 1, 0] }); }); return Object.assign(this.lent.assembly(id, parts), { at: out.at, perches: out.perches }); }
     this.noted.push({ id, make: (budget, salt) => { const w = strewn(this, k, Math.min(budget, 60_000), salt); if (w.heap.triangles) this.group(id, [this.put(`${id}-rocks`, w.heap.geometry(), skin(), false, true)]); for (const q of w.stood) this.taken.add(q.x, q.z, q.r); return w.heap.triangles; } }); return out;
   }
   /** Plants of one kind: one or a few where they are said to be, up something, or over the land. A bush is grown as a tree is, from the ground. */
@@ -132,10 +161,11 @@ export class Nature implements Stage {
     if (k.form === 'vine' || target) { if (!target) { this.lent.note(`plants "${id}": a vine climbs something: give it on: a part, an assembly or the id of one; without it there is nothing to climb and it is left out`); return out; } const h = climb(k, target); if (h.triangles) { const m = this.lent.part(`${id}-vine`, h.geometry(), plantSkin(k, this.air)); GROWN.add(m); SCATTER.add(m); STREWN.add(m); this.climbers.add(m); return Object.assign(this.lent.assembly(id, [m]), { at: out.at, perches: out.perches }); } return out; }
     // A handful close about the middle is a thing of its own, that a picture can be of.
     if (!k.single && k.place.count !== null && k.place.count <= 14 && k.place.to <= 3 && (k.place.where === 'around' || k.place.where === 'near')) { const r = seeded(k.seed + 71); k.single = true; for (let i = 0; i < 400 && k.place.spots.length < k.place.count; i++) { const a = r() * Math.PI * 2, d = Math.sqrt(r()) * Math.min(k.place.to, Math.sqrt(k.place.count) * k.wide * 1.15), x = Math.sin(a) * d, z = Math.cos(a) * d; if (k.place.spots.every(q => Math.hypot(q[0] - x, q[1] - z) > k.wide * 0.8)) k.place.spots.push([x, z]); } }
-    if (k.single && k.place.spots.length <= 14) { const m = plantSkin(k, this.air), parts: THREE.Object3D[] = []; k.place.spots.forEach(([x, z], i) => { const h = growPlant(k, 0, k.seed * 7 + i * 5 + 1), wet = k.form === 'pads' && this.ground?.water, y = wet ? this.ground.water!.level : this.ground ? this.ground.height(x, z) : 0, mesh = this.lent.part(k.place.spots.length > 1 ? `${id}-${i + 1}` : `${id}-plant`, h.geometry(), m), b = h.reach(); mesh.position.set(x, y, z); mesh.updateMatrixWorld(true); GROWN.add(mesh); SCATTER.add(mesh); parts.push(mesh); if (!wet) this.stood.push({ group: mesh, x, z, y, r: 0, trunk: k.solid || k.form === 'rosette' ? b.r * 0.6 : 0.02, low: 0 }); out.at.push([x, y, z]); if (this.ground && !wet) this.asked.push({ x, z, y }); const heads = [...h.heads].sort((p, q) => q.at[1] - p.at[1]); if (heads.length) for (const q of heads) out.perches.push({ at: [x + q.at[0], y + q.at[1], z + q.at[2]], way: q.way }); else out.perches.push({ at: [x, y + b.top, z], way: [0, 1, 0] }); }); return Object.assign(this.lent.assembly(id, parts), { at: out.at, perches: out.perches }); }
+    if (k.single && k.place.spots.length <= 14) { const m = plantSkin(k, this.air), parts: THREE.Object3D[] = []; k.place.spots.forEach(([x, z], i) => { const h = growPlant(k, 0, k.seed * 7 + i * 5 + 1), wet = k.form === 'pads' && this.ground?.water, y = wet ? this.ground.water!.level : this.ground ? this.ground.height(x, z) : 0, mesh = this.lent.part(k.place.spots.length > 1 ? `${id}-${i + 1}` : `${id}-plant`, h.geometry(), m), b = h.reach(); mesh.position.set(x, y, z); mesh.updateMatrixWorld(true); GROWN.add(mesh); SCATTER.add(mesh); parts.push(mesh); if (!wet) this.stood.push({ group: mesh, x, z, y, r: 0, trunk: k.solid || k.form === 'rosette' ? b.r * 0.6 : 0.02, low: 0 }); out.at.push([x, y, z]); if (!wet) this.asked.push({ x, z, y }); const heads = [...h.heads].sort((p, q) => q.at[1] - p.at[1]); if (heads.length) for (const q of heads) out.perches.push({ at: [x + q.at[0], y + q.at[1], z + q.at[2]], way: q.way }); else out.perches.push({ at: [x, y + b.top, z], way: [0, 1, 0] }); }); return Object.assign(this.lent.assembly(id, parts), { at: out.at, perches: out.perches }); }
     this.noted.push({ id, make: (budget, salt) => { const w = plot(this, k, this.lent.renderer, Math.min(budget, 70_000), salt); this.group(id, w.pieces.map(q => this.put(q.name, q.geometry, q.material, false, q.casts, q.open))); for (const q of w.stood) this.taken.add(q.x, q.z, q.r); return took(w.pieces); } }); return out;
   }
   private readonly unshaded = new Set<THREE.Object3D>();
+  /** Where the height of the ground was asked for, or something single was stood that others may sit on: it is kept there. */
   private asked: { x: number; z: number; y: number }[] = [];
   private readonly climbers = new Set<THREE.Object3D>();
   /** What was set out in one call is one thing, by the name it was given. */
@@ -213,6 +243,8 @@ export class Nature implements Stage {
   }
   /** The surface of the water at a place and the bed under it, before either is drawn: what wades or swims there is set by it. */
   waterAt(x: number, z: number): { top: number; bed: number } | null { const w = this.ground?.water; return w && w.edge(x, z) < 0 ? { top: w.level, bed: Math.min(w.level, this.ground.height(x, z)) } : null; }
+  /** The ground comes up, or goes down, to a height at a place: where something wades there is a shallow. */
+  meetAt(x: number, z: number, y: number): void { this.asked.push({ x, z, y }); }
   /** What the picture is of, if that is something in the place and not the place itself. */
   private about(): THREE.Object3D[] { const own = new Set<THREE.Object3D>([...this.groups.values(), ...this.made.values(), ...(this.mesh ? [this.mesh] : [])]); return this.lent.subject().filter(o => !own.has(o)); }
   /** The land comes up or goes down to what was stood on it. */
@@ -249,7 +281,8 @@ export class Nature implements Stage {
   /** The land turns to who looks at it, its middle where its subject stands, with level ground a little wider than that. */
   private facing(eye: Eye, subject: THREE.Box3): void {
     const g = this.ground, mid = g.mid = this.middle(eye, subject); g.bare = subject.isEmpty(); if (this.spec.clear === undefined) g.clear = this.room4(mid);
-    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = [];
+    this.told2();
+    this.told(eye, subject); g.face(Math.atan2(-eye.way[0], -eye.way[1]), mid); g.pads = []; g.sight = []; g.views = []; if (this.moor(eye)) this.told2();
   }
   /** How much level ground what stands in the middle needs; on a headland no more than it covers, so that it stands near the brink. */
   private room4(mid: V2): number { const b = new THREE.Box3(); for (const o of this.about()) b.expandByObject(o); if (b.isEmpty()) return 2.5; const x = Math.max(b.max.x - mid[0], mid[0] - b.min.x), z = Math.max(b.max.z - mid[1], mid[1] - b.min.z); return this.ground.kind === 'headland' ? 0.4 + Math.max(x, z) : Math.max(2.5, 0.8 + Math.hypot(x, z)); }
@@ -278,7 +311,7 @@ export class Nature implements Stage {
     // Without land of its own a wood stands on level ground, which the program laid itself.
     if (!this.ground) { this.ground = new Ground({ relief: { kind: 'level', height: 0 } }, this.seed); this.ground.lumps = { high: 0, wide: 1 }; }
     const g = this.ground; let eye = this.eyeOf(cam); const subject = reachOf(this.about()); this.things = new Things(); this.taken = new Taken(); this.canopy = []; for (const o of this.others()) this.things.add(o);
-    g.swell = null; this.facing(eye, subject); g.promised = []; for (const q of this.asked) if (Math.abs(g.height(q.x, q.z) - q.y) > 0.002) g.promised.push(q);
+    g.swell = null; this.facing(eye, subject); if (this.floats.length) { this.things = new Things(); for (const o of this.others()) this.things.add(o); } g.promised = []; for (const q of this.asked) if (Math.abs(g.height(q.x, q.z) - q.y) > 0.002) g.promised.push(q);
     // The land meets what was stood about where the land is, and keeps below the line from the eye to what the picture is of.
     this.meet();
     if (!subject.isEmpty()) { const c = subject.getCenter(new THREE.Vector3()), s = subject.getSize(new THREE.Vector3()); const foot = clamp(g.height(c.x, c.z), subject.min.y, subject.max.y); g.sight.push({ eye: eye.at, to: [c.x, foot + 0.12 * (subject.max.y - foot), c.z], half: Math.max(s.x, s.z) * 0.6 }); const reach = g.out(c.x, c.z) + Math.max(s.x, s.z) * 0.55 + 0.04; this.clear = this.spec.clear === undefined ? reach : Math.max(g.clear, reach); this.tall = subject.max.y; } else { this.clear = this.spec.clear === undefined ? 0.2 : g.clear; this.tall = 1; }
@@ -338,13 +371,13 @@ export class Nature implements Stage {
   private light(eye: Eye): void {
     const o = this.lent.outdoor(), r = this.lent.renderer, of = this.about(), near = Math.max(of.length ? 1.5 : 15, ...of.map(s => new THREE.Box3().setFromObject(s)).filter(b => !b.isEmpty()).map(b => b.getCenter(new THREE.Vector3()).distanceTo(new THREE.Vector3(...eye.at)) + b.getSize(new THREE.Vector3()).length() * 0.7), 0);
     // Under water there is no sky to paint and no sun to follow: the haze is the water's, and all else is as look.underwater set it.
-    if (o.sea) { this.air.thick.value.set(1.2 / o.sea.clear, 1.3, 0); this.air.high.value.setRGB(1, 1, 1); this.air.mist.value.z = 0; this.breathe(); this.lent.scene.traverse(x => { const m = x as THREE.Mesh; if (m.isMesh && !isBackdropMesh(m)) { m.castShadow = m !== this.mesh && !m.userData.armatureLight; m.receiveShadow = !this.unshaded.has(m); } }); return; }
+    if (o.sea) { this.air.thick.value.set(1.2 / o.sea.clear, 1.3, 0); this.air.high.value.setRGB(1, 1, 1); this.air.mist.value.z = 0; this.breathe(); this.lent.scene.traverse(x => { const m = x as THREE.Mesh; if (m.isMesh && !isBackdropMesh(m)) { m.castShadow = m !== this.mesh && !m.userData.armatureLight && !m.userData.armatureFlat; m.receiveShadow = !this.unshaded.has(m); } }); return; }
     if (this.skyFor !== o.sky && this.mesh) { const c = skyColours(o), sky = paintedSky(r, { zenith: c.zenith, horizon: c.horizon, light: c.light, sun: c.dir, clouds: o.clouds, sheet: o.time === 'overcast', night: o.time === 'night', low: smooth(30, 4, o.elevation), seed: this.seed }); if (this.lent.scene.background === o.sky) this.lent.scene.background = sky as unknown as THREE.Texture; o.sky = this.skyFor = sky as unknown as THREE.Texture; }
     if (!this.sun) { this.sun = new SunLight(0xffffff, 1); this.sun.name = 'look-sun-wide'; this.sun.userData.armatureOutdoor = true; this.sun.shadow = new WideShadow(); this.lent.scene.add(this.sun); }
     const s = this.sun, dir = o.sun.position.clone().sub(o.sun.target.position).normalize(), sh = s.shadow as WideShadow; if (o.sun.intensity > 0) { s.color.copy(o.sun.color); s.intensity = o.sun.intensity; o.sun.intensity = 0; } o.sun.castShadow = false; s.position.copy(dir); s.castShadow = o.shadows; s.userData.armatureSize = o.sun.userData.armatureSize;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; sh.split = near * 1.35; sh.camera.far = clamp(near * 14, 90, 170); sh.mapSize.set(3072, 3072); sh.radius = 2; sh.bias = 0; sh.normalBias = 0.004;
     this.breathe();
-    this.lent.scene.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; const back = isBackdropMesh(m), clear = (Array.isArray(m.material) ? m.material : [m.material]).some(k => k?.transparent && k.opacity < 0.9); m.castShadow = !back && !clear && !m.userData.armatureLight && (m !== this.mesh || this.steep()); m.receiveShadow = !back && !this.unshaded.has(m); });
+    this.lent.scene.traverse(x => { const m = x as THREE.Mesh; if (!m.isMesh) return; const back = isBackdropMesh(m), clear = (Array.isArray(m.material) ? m.material : [m.material]).some(k => k?.transparent && k.opacity < 0.9); m.castShadow = !back && !clear && !m.userData.armatureLight && !m.userData.armatureFlat && (m !== this.mesh || this.steep()); m.receiveShadow = !back && !this.unshaded.has(m); });
     // Shade out of doors is lit by the whole sky and by the sunlit ground round it, and is not as blue as the sky overhead: the painted sky gives less of it, the soft light more, and paler.
     const soft = this.lent.scene.getObjectByName('look-sky') as THREE.HemisphereLight | undefined; if (soft && soft.userData.armatureWas === undefined) { const k = soft.intensity; soft.userData.armatureWas = k; soft.color.lerp(new THREE.Color(1, 0.97, 0.93), 0.5); soft.groundColor.lerp(new THREE.Color(...this.covers[0].tints[0]), 0.6).multiplyScalar(1.4); soft.intensity = k * 1.15; this.lent.scene.environmentIntensity *= 0.5; }
     // Nothing near is touched by the haze; a range on the horizon keeps about a third of its own colour on an ordinary day.

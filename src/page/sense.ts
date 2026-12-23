@@ -301,7 +301,7 @@ const supportsFromBelow = (p: Body, a: Body) => !a.box.clone().expandByScalar(CO
   (p.box.max.y <= a.box.min.y + 0.01 || (p.box.max.y < (a.box.min.y + a.box.max.y) / 2 && p.box.min.y < a.box.min.y - CONTACT));
 
 function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching: Map<string, Set<string>>, ground: Set<Body>): ObjectFact[] {
-  const stageGround = arm.stageOptions.ground !== false, mem = memory(arm), scene = all.map(b => `${b.id}@${stampOf(b)}`).join(';'); if (mem.scene !== scene) { mem.scene = scene; mem.gaps.clear(); }
+  const stageGround = arm.stageOptions.ground !== false, mem = memory(arm), stamp = new Map(all.map(b => [b, `${b.id}@${stampOf(b)}`])), wholes = new Map(all.map(b => [b, wholeOf(b.mesh)])); if (mem.gaps.size > 6000) mem.gaps.clear();
   const key = (a: Body, b: Body) => (a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`);
   const byId = new Map(all.map(b => [b.id, b]));
   return all.map(a => {
@@ -320,11 +320,12 @@ function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching
       // Objects resting on it (a mug on a table) are neither its support nor something it leans on.
       for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a) || bears(p, a, all)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
       // Gap: the nearest surface among objects below it (including the stage ground at y = 0).
-      const cands = all.filter(b => b !== a && b.finite && !b.backdrop && b.box.min.y <= a.box.min.y + CONTACT &&
+      // Pieces of one thing the kit made are not what holds it up, and how far apart they are is no gap.
+      const mine = wholes.get(a), cands = all.filter(b => b !== a && b.finite && !b.backdrop && !(mine && wholes.get(b) === mine) && b.box.min.y <= a.box.min.y + CONTACT &&
         b.box.min.x <= a.box.max.x + 0.01 && b.box.max.x >= a.box.min.x - 0.01 && b.box.min.z <= a.box.max.z + 0.01 && b.box.max.z >= a.box.min.z - 0.01);
       let least = Infinity;
       if (stageGround && a.box.min.y >= -CONTACT) { least = a.box.min.y; if (a.box.min.y <= CONTACT && !restsOn.length) restsOn.push('ground'); }
-      const known = cands.map(b => pairs.get(key(a, b))).filter((d): d is number => d !== undefined); least = Math.min(least, ...known); if (!SCATTER.has(a.mesh) && (all.length <= 80 || !touching.get(a.id)?.size)) { const had = mem.gaps.get(a.id); if (had !== undefined) least = Math.min(least, had); else { const heavy = cands.filter(b => a.tris + b.tris > 12_000), light = cands.filter(b => a.tris + b.tris <= 12_000); mem.gaps.set(a.id, least = Math.min(nearestOf(a, light, least).distance, straightDown(a, heavy))); } }   // in a large scene, only for what touches nothing; a strewn copy was stood on its ground by the kit
+      const known = cands.map(b => pairs.get(key(a, b))).filter((d): d is number => d !== undefined); least = Math.min(least, ...known); if (!SCATTER.has(a.mesh) && ((all.length <= 80 && !mine) || !touching.get(a.id)?.size)) { const k = `${stamp.get(a)}<${cands.map(b => stamp.get(b)).join(',')}`, had = mem.gaps.get(k); if (had !== undefined) least = Math.min(least, had); else { const heavy = cands.filter(b => a.tris + b.tris > 12_000), light = cands.filter(b => a.tris + b.tris <= 12_000); mem.gaps.set(k, least = Math.min(nearestOf(a, light, least).distance, straightDown(a, heavy))); } }   // in a large scene, only for what touches nothing; a strewn copy was stood on its ground by the kit
       gap = Number.isFinite(least) ? r4(least) : null;
       support = restsOn.length ? 'below' : leansOn.length ? 'side' : 'none';
     }
@@ -377,8 +378,8 @@ function between(a: Body, b: Body, one: boolean, many: boolean, had: number | un
 /** What two bodies are to each other, kept while neither moves: a scene is measured again after a few of its parts were put right, and again
  * by the checks, and nothing between the others has changed. */
 type Between = { contact?: number; into?: PairFact; near?: number } | null;
-const remembered = new WeakMap<Arm, { pairs: Map<string, Between>; gaps: Map<string, number>; scene: string }>();
-const memory = (arm: Arm) => remembered.get(arm) ?? remembered.set(arm, { pairs: new Map(), gaps: new Map(), scene: '' }).get(arm)!;
+const remembered = new WeakMap<Arm, { pairs: Map<string, Between>; gaps: Map<string, number> }>();
+const memory = (arm: Arm) => remembered.get(arm) ?? remembered.set(arm, { pairs: new Map(), gaps: new Map() }).get(arm)!;
 const stampOf = (b: Body): string => `${b.geometry.uuid}.${(b.geometry.getAttribute('position') as THREE.BufferAttribute | undefined)?.version ?? 0}/${b.matrix.elements.map(x => Math.fround(x)).join(',')}`;
 export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): { contacts: PairFact[]; penetrations: PairFact[] } {
   const sections = arm?.sections ?? [], part = new Map<Body, string>(); if (sections.length) for (const b of all) if (b.instance < 0) { const n = sections.find(s => b.id === s || b.id.startsWith(`${s}-`)); if (n) part.set(b, n); }
@@ -389,7 +390,7 @@ export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): {
     const a = live[i], b = live[j];
     if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
     if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue; if (a.mesh !== b.mesh && GROWN.has(a.mesh) && GROWN.has(b.mesh)) continue;   // two plants side by side reach into each other
-    if ((STREWN.has(a.mesh) && !isLand(b.mesh)) || (STREWN.has(b.mesh) && !isLand(a.mesh))) continue;
+    if ((STREWN.has(a.mesh) && !isWater(a.mesh) && !isLand(b.mesh)) || (STREWN.has(b.mesh) && !isWater(b.mesh) && !isLand(a.mesh))) continue;
     // Hair gives way to what it touches, and every hair of one coat was tried against every hair of another for a minute and more: the skin under it is measured.
     if (SOFT.has(a.mesh) || SOFT.has(b.mesh)) continue; const w0 = whole(a); if (w0 && w0 === whole(b)) continue;
     // Copies in a crowd (grass, leaves, gravel as one InstancedMesh) are not judged against each other.

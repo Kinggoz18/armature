@@ -1,7 +1,7 @@
 // Page runtime: loads one program into a fresh scene and answers the host's calls.
 // Exposed as window.__armature; every return value is plain data.
 import * as THREE from 'three';
-import { onMend, mendedAgain } from './mend.ts';
+import { mended, onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
 import { LOOKS } from './darkroom.ts';
 import { pictured } from './pictured.ts';
@@ -34,7 +34,7 @@ export interface LoadResult {
 interface State { arm: Arm; passes: Passes; idOf: Map<THREE.Object3D, number>; byId: Map<number, { mesh: THREE.Object3D; instance: number }>; autoCamera: boolean; frozen: Frozen; last?: { facts: Facts; bodies: Body[] } }
 let state: State | null = null;
 import { cached, cacheStats, takeProduced } from './cache.ts';
-import { wrongNames } from './guard.ts';
+import { forgotten, wrongNames } from './guard.ts';
 import { inWorker } from './worker.ts';
 import { loadReference } from './reference.ts';
 import { prepareGeo } from './geo/index.ts';
@@ -114,8 +114,17 @@ export interface LoadOptions { hands?: boolean; after?: string;
   reference?: { width: number; height: number } | null;
   /** Width over height of the picture that will be shown, when that is known: photo() fills that shape. */
   shape?: number | null;
+  /** A described build: the program says what is there, and the kit knows by itself what may hang or meet; a program has no exceptions of its own to give. */
+  described?: boolean;
   /** A guided build: what the harness puts right itself after the program has run (assist.ts). Kept with the revision. */
   assist?: AssistOptions | null }
+/** What a described program is handed: everything the scene has but the exceptions. A small model that is told a pot hangs in the air wrote that it may, and the pot
+ * stayed there; what the kit itself knows (a bird flies, a hand holds) it declares by itself. */
+const describing = (arm: Arm): Arm => {
+  const none = (kind: string) => (a: unknown) => { const n = String((a as { name?: string } | null)?.name ?? a).slice(0, 40); mended(kind === 'floating' || kind === 'detached' ? `arm.allow.${kind}('${n}'): nothing is held up by saying so, and the line does nothing; what stands is put on what is under it, what hangs has its back against a wall or is hung, and what is really in the air has air: true` : `arm.allow.${kind}('${n}'): two things cannot be in one place, and the line does nothing; they are set apart`); };
+  const allow = Object.fromEntries(['overlap', 'floating', 'outside', 'mirror', 'detached'].map(k => [k, none(k)]));
+  return new Proxy(arm, { get: (o, k) => { if (k === 'allow') return allow; const v = Reflect.get(o, k, o) as unknown; return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(o) : v; }, set: (o, k, v) => Reflect.set(o, k, v, o) });
+};
 const runAfter = async (arm: Arm, code: string) => { await (new Function('arm', `return (async () => { ${code}\n})();`) as (a: Arm) => Promise<void>)(arm); };
 
 async function load(url: string, seed: number, profile: string | null = null, opts: LoadOptions = {}): Promise<LoadResult> {
@@ -137,7 +146,8 @@ async function load(url: string, seed: number, profile: string | null = null, op
   try {
     const mod = await import(url) as { default?: (arm: Arm) => unknown };
     if (typeof mod.default !== 'function') throw new Error('the program must export a default function: export default async function (arm) { ... }');
-    await mod.default(arm);
+    await mod.default(opts.described ? describing(arm) : arm);
+    try { for (const f of forgotten(await (await fetch(url, { cache: 'no-store' })).text())) mended(f); } catch { /* said if it can be */ }
     if (opts.after) await runAfter(arm, opts.after);
   } catch (e) {
     const err = e as Error;

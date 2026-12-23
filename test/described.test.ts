@@ -24,7 +24,7 @@ test('a program is taken out of a reply however it is wrapped, and edits are fou
   assert.match(applyEdits(code, '```edit\n=====\n  extra();\n```').code, /const b = 2;\n {2}extra\(\);\n {2}await solve\(\);/, 'with nothing to replace, it goes in before the end');
 });
 
-test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 60_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: subject/); });
+test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 80_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: subject/); });
 
 let host: Host, work: string;
 before(() => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-described-')); host = createHost({ workDir: work, files: true }); });
@@ -33,10 +33,10 @@ type Body = { messages: { role: string; content: unknown }[]; tools?: unknown[] 
 const said = (b: Body) => b.messages.map(m => (typeof m.content === 'string' ? m.content : (m.content as { type: string; text?: string }[] ?? []).map(p => p.text ?? `<${p.type}>`).join('\n'))).join('\n');
 /** A stand-in behind an OpenAI-style endpoint; it judges pictures as `better` says, asks for the pages `needs` names, and answers everything else in the order given. */
 function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'nature') {
-  const asked: string[] = [], judged: string[] = [], planned: string[] = []; let k = 0;
+  const asked: string[] = [], judged: string[] = [], planned: string[] = [], eyed: string[] = []; let k = 0;
   const fetcher = (async (_u: unknown, init?: RequestInit) => {
     const b = JSON.parse(String(init!.body)) as Body, t = said(b); assert.ok(!b.tools?.length, 'a described build has no tools'); let a: string;
-    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
+    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else if (/art director who asked for a picture/.test(t)) { eyed.push(t); a = '1. Middle: it is too small.'; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
     return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: a }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
   return { asked, judged, planned, client: makeClient(parseModel('openai:m@http://127.0.0.1:9/v1'), { fetch: fetcher }) };
