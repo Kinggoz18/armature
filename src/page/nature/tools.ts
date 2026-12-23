@@ -18,6 +18,7 @@ export const smooth = (a: number, b: number, x: number): number => { const t = c
 export const held = (where: string, x: unknown, lo: number, hi: number, d: number): number => {
   if (typeof x === 'string' && x.trim() !== '' && Number.isFinite(Number(x))) x = Number(x);
   if (typeof x !== 'number' || !Number.isFinite(x)) { if (x !== undefined && x !== null) mended(`${where} is a number from ${lo} to ${hi}; ${brief(d)} is used`); return d; }
+  if (x <= 0 && lo > 0) { mended(`${where} is above 0 and was ${brief(x)}; ${brief(d)} is used`); return d; }   // a size of nothing says nothing
   const k = clamp(x, lo, hi); if (k !== x) mended(`${where} is from ${lo} to ${hi} and was ${brief(x)}; ${brief(k)} is used`); return k;
 };
 /** One of the words there are; `like` turns what else people say into them. */

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { SunLight } from 'three/addons/lights/SunLight.js';
 import { SunLightShadow } from 'three/addons/lights/SunLightShadow.js';
 import { stamp } from '../geo/check.ts';
+import { mended } from '../mend.ts';
 import { COUNTRY, LAID, HORIZON, GROWN, SCATTER, STREWN, WATER } from '../marks.ts';
 import { isBackdropMesh } from '../sense.ts';
 import { skyColours, type Outdoor } from '../outdoor.ts';
@@ -91,6 +92,11 @@ export class Nature implements Stage {
   private others(): THREE.Object3D[] {
     const mine = new Set<THREE.Object3D>([...this.made.values(), ...this.groups.values(), ...(this.mesh ? [this.mesh] : []), ...this.stood.map(q => q.group), ...this.climbers]), out: THREE.Object3D[] = []; for (const o of this.lent.scene.children) { if (mine.has(o) || (o as THREE.Light).isLight || HORIZON.has(o)) continue; let any = false; o.traverse(x => { if ((x as THREE.Mesh).isMesh && !isBackdropMesh(x) && !mine.has(x)) any = true; }); if (any) out.push(o); } return out;
   }
+  /** Before anything is framed: what stands or grows needs land under it, and there is one ground, not two. */
+  settle(): void {
+    const scene = this.lent.scene; if (!this.mesh && this.noted.length) { let floor = false, kind: string | undefined, color: string | undefined; scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || floor) return; if (HORIZON.has(m)) { const s = (m.material as THREE.Material)?.userData?.armatureSurface as { kind?: string; opts?: { color?: THREE.ColorRepresentation } } | undefined; kind = s?.kind; if (s?.opts?.color !== undefined) color = `#${new THREE.Color(s.opts.color).getHexString()}`; return; } if (GROWN.has(m)) return; const b = new THREE.Box3().setFromObject(m), q = b.getSize(new THREE.Vector3()); if (q.x > 7 && q.z > 7 && q.y < 0.5 * Math.min(q.x, q.z) && Math.abs(b.max.y) < 0.3 + 0.5 * q.y) floor = true; }); if (!floor) { mended(`land() was not called, and what grows needs ground: land({ cover: '${kind ?? 'grass'}' }) is used`); this.land({ relief: 'level', cover: { kind: (kind ?? 'grass') as CoverKind, ...(color ? { color } : {}) } }); } }
+    if (this.mesh) for (const o of [...scene.children]) if (HORIZON.has(o)) scene.remove(o);
+  }
   /** What the picture is of, if that is something in the place and not the place itself. */
   private about(): THREE.Object3D[] { const own = new Set<THREE.Object3D>([...this.groups.values(), ...this.made.values(), ...(this.mesh ? [this.mesh] : [])]); return this.lent.subject().filter(o => !own.has(o)); }
   /** Everything that was said, made: once, when it is known where the camera is; again if that has changed. */
@@ -118,7 +124,7 @@ export class Nature implements Stage {
   }
   /** How high something may stand at a place: not into what is over it, not into the line of sight, not up against the eye. */
   room(x: number, z: number): number {
-    const g = this.ground, y = g.height(x, z), e = this.eye; let h = 99; if (this.taken.gap(x, z, 0.02) < 0.01) return 0; const over = this.things.over(x, z, 0.012); if (over < Infinity) h = Math.min(h, (over - y) * 0.9 - 0.004);
+    const g = this.ground, y = g.height(x, z), e = this.eye; let h = 99; if (this.taken.gap(x, z, 0.02) < 0.01) return 0; const over = this.things.over(x, z, 0.012); if (over < Infinity) h = Math.min(h, (over - y) * 0.9 - 0.004); else if (this.things.over(x, z, 0.17) < y + 0.3) h = Math.min(h, 0.1);   // beside what stands there it is trodden down, and does not lean into it
     const d = Math.hypot(x - e.at[0], z - e.at[2]), up = e.at[1] - y; if (d < up * 2.4) h = Math.min(h, up * 0.8);
     for (const q of g.sight) { const dx = q.to[0] - q.eye[0], dz = q.to[2] - q.eye[2], l2 = dx * dx + dz * dz || 1e-6, t = ((x - q.eye[0]) * dx + (z - q.eye[2]) * dz) / l2, l = Math.sqrt(l2); if (t < 0.02 || t > 1) continue; const side = Math.abs((x - q.eye[0]) * dz - (z - q.eye[2]) * dx) / l, wide = q.half * (0.35 + 0.75 * t); if (side < wide * 1.6) h = Math.min(h, Math.max(0.012, q.eye[1] + (q.to[1] - q.eye[1]) * t - y) + 4 * Math.max(0, side - wide)); } return Math.max(0, h);
   }

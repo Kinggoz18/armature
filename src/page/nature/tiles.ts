@@ -123,8 +123,8 @@ const MAKE: Record<Tile, (p: Plate, r: Rnd) => void> = {
   // White skin that peels across, with dark dashes and black scars where twigs were.
   papery: (p, r) => {
     const a = field(r, 3, 4), b = field(r, 3, 4, 0.55, 3), f = field(r, 26, 3, 0.6, 0.18), g = field(r, 70, 1); all(p, o => { const peel = smooth(0.24, 0.3, f[o]) * smooth(0.02, 0.3, a[o]); p.h[o] = 0.6 + 0.12 * a[o] + 0.08 * f[o] - 0.12 * peel; const k = 1.02 + 0.07 * a[o] + 0.1 * b[o] + 0.06 * f[o] + 0.03 * g[o]; paint(p, o, k * lerp(1, 0.86, peel), k * lerp(0.985, 0.66, peel), k * lerp(0.95, 0.46, peel)); });
-    for (let i = 0; i < 230; i++) { const l = 5 + 26 * r() ** 2, w = 0.8 + 1.5 * r(), k = 0.16 + 0.3 * r(); lay(p, r() * N, r() * N, (r() - 0.5) * 0.06, l, w, (u, v) => (Math.abs(v) > 1 - u * u ? -1 : 0.62), (_u, _v, c) => { c[0] = k * 1.05; c[1] = k; c[2] = k * 0.92; }); }
-    for (let i = 0; i < 6; i++) { const q = 16 + 26 * r(), f0 = r() * 9; lay(p, r() * N, r() * N, 0, q, q * 0.62, (u, v) => { const t = Math.atan2(v, u), d = Math.abs(u) + Math.abs(v) + 0.16 * Math.sin(t * 9 + f0) + 0.1 * Math.sin(t * 17 + f0); return d > 0.86 ? -1 : 0.7 - 0.2 * (1 - d); }, (u, v, c) => { const k = 0.1 + 0.12 * Math.abs(u * v) + 0.06 * r(); c[0] = k * 1.1; c[1] = k; c[2] = k * 0.9; }); }
+    for (let i = 0; i < 260; i++) { const l = 6 + 52 * r() ** 2.2, w = 0.9 + 2.6 * r() ** 1.6, k = 0.12 + 0.26 * r(); lay(p, r() * N, r() * N, (r() - 0.5) * 0.06, l, w, (u, v) => (Math.abs(v) > 1 - u * u ? -1 : 0.62), (_u, _v, c) => { c[0] = k * 1.05; c[1] = k; c[2] = k * 0.92; }); }
+    for (let i = 0; i < 13; i++) { const q = 14 + 44 * r() ** 1.5, f0 = r() * 9; lay(p, r() * N, r() * N, 0, q, q * 0.62, (u, v) => { const t = Math.atan2(v, u), d = Math.abs(u) + Math.abs(v) + 0.16 * Math.sin(t * 9 + f0) + 0.1 * Math.sin(t * 17 + f0); return d > 0.86 ? -1 : 0.7 - 0.2 * (1 - d); }, (u, v, c) => { const k = 0.1 + 0.12 * Math.abs(u * v) + 0.06 * r(); c[0] = k * 1.1; c[1] = k; c[2] = k * 0.9; }); }
   },
   // Plates between deep cracks, flaking in thin layers.
   plates: (p, r) => {

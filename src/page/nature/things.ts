@@ -16,7 +16,7 @@ export class Things {
   }
   /** The lowest thing over a place, within `about` metres of it. */
   over(x: number, z: number, about = 0): number {
-    let y = Infinity; for (const g of this.all) { if (x < g.box.min.x - about - g.cell || x > g.box.max.x + about + g.cell || z < g.box.min.z - about - g.cell || z > g.box.max.z + about + g.cell) continue; const k = Math.min(6, Math.max(1, Math.round(about / g.cell))), i = Math.floor((x - g.x0) / g.cell), j = Math.floor((z - g.z0) / g.cell); for (let q = j - k; q <= j + k; q++) for (let p = i - k; p <= i + k; p++) if (p >= 0 && q >= 0 && p < g.nx && q < g.nz) y = Math.min(y, g.low[q * g.nx + p]); } return y;
+    let y = Infinity; for (const g of this.all) { if (x < g.box.min.x - about - g.cell || x > g.box.max.x + about + g.cell || z < g.box.min.z - about - g.cell || z > g.box.max.z + about + g.cell) continue; const k = Math.min(14, Math.max(1, Math.round(about / g.cell))), i = Math.floor((x - g.x0) / g.cell), j = Math.floor((z - g.z0) / g.cell); for (let q = j - k; q <= j + k; q++) for (let p = i - k; p <= i + k; p++) if (p >= 0 && q >= 0 && p < g.nx && q < g.nz) y = Math.min(y, g.low[q * g.nx + p]); } return y;
   }
   /** How open to the sky the ground is beside and under what stands on it, 1 for quite open. */
   open(x: number, z: number, y: number): number {
