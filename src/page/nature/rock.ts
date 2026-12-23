@@ -1,7 +1,7 @@
 // Stones, from pebbles to boulders. A stone is what is left between planes that broke it off: many planes and hard edges for one fresh from the
 // cliff, edges rounded away for one that a river has rolled; then its own unevenness, beds and hollows. Its make-up is laid on by the
 // material, seen from the side it faces, and moss or snow lies on it from above (shade.ts, rockMaterial).
-import { Heap, Noise, clamp, lerp, mixed, seeded, smooth, TAU, type RGB } from './tools.ts';
+import { Heap, Noise, clamp, lerp, mixed, seeded, smooth, type RGB } from './tools.ts';
 
 export interface RockForm { /** 0 rolled round by water, 1 broken off just now. */ sharp: number; /** How high it is for its breadth, and how deep. */ tall: number; deep: number; /** How strongly it is bedded in layers. */ beds: number; /** How uneven. */ rough: number }
 const T = (1 + Math.sqrt(5)) / 2, L = Math.hypot(1, T), IV: [number, number, number][] = [[-1, T, 0], [1, T, 0], [-1, -T, 0], [1, -T, 0], [0, -1, T], [0, 1, T], [0, -1, -T], [0, 1, -T], [T, 0, -1], [T, 0, 1], [-T, 0, -1], [-T, 0, 1]].map(v => v.map(x => x / L) as [number, number, number]), IF = [0, 11, 5, 0, 5, 1, 0, 1, 7, 0, 7, 10, 0, 10, 11, 1, 5, 9, 5, 11, 4, 11, 10, 2, 10, 7, 6, 7, 1, 8, 3, 9, 4, 3, 4, 2, 3, 2, 6, 3, 6, 8, 3, 8, 9, 4, 9, 5, 2, 4, 11, 6, 2, 10, 8, 6, 7, 9, 8, 1];
@@ -24,4 +24,3 @@ export function rock(seed: number, detail: number, o: RockForm, colour: [RGB, RG
 }
 /** A few stones of one make, to be used again and again, turned and sized. */
 export const some = (n: number, seed: number, detail: number, o: RockForm, colour: [RGB, RGB]): Heap[] => Array.from({ length: n }, (_, i) => rock(seed * 31 + i * 7 + 1, detail, { ...o, tall: o.tall * (0.82 + 0.4 * ((i * 0.37) % 1)), deep: o.deep * (0.78 + 0.4 * ((i * 0.61) % 1)) }, colour));
-export { TAU };

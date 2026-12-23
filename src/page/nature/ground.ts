@@ -15,7 +15,7 @@ export interface WaterSpec { kind?: WaterKind; side?: Side; from?: number; wide?
 export const FARS = ['mountains', 'hills', 'mesas', 'cliffs', 'islands', 'none'] as const;
 export type FarKind = (typeof FARS)[number];
 export interface FarSpec { kind?: FarKind; height?: number; from?: number; side?: Side | 'around'; snow?: number; forest?: number; color?: string }
-const FAR_LIKE: Record<string, FarKind> = { mountain: 'mountains', peaks: 'mountains', alps: 'mountains', range: 'mountains', ridge: 'hills', ridges: 'hills', downs: 'hills', buttes: 'mesas', plateau: 'mesas', plateaus: 'mesas', tableland: 'mesas', canyon: 'mesas', island: 'islands', headland: 'cliffs', coast: 'cliffs', nothing: 'none', false: 'none' };
+const FAR_LIKE: Record<string, FarKind> = { mountain: 'mountains', peaks: 'mountains', alps: 'mountains', range: 'mountains', ridge: 'hills', ridges: 'hills', dunes: 'hills', dune: 'hills', downs: 'hills', buttes: 'mesas', plateau: 'mesas', plateaus: 'mesas', tableland: 'mesas', canyon: 'mesas', island: 'islands', headland: 'cliffs', coast: 'cliffs', nothing: 'none', false: 'none' };
 /** How high each kind of far country is, how far off it begins, and how broad its forms are for their height. */
 const FAR_USUAL: Record<FarKind, [number, number, number]> = { mountains: [620, 1300, 2.3], hills: [120, 330, 4.4], mesas: [150, 520, 3.4], cliffs: [70, 260, 3], islands: [110, 700, 3.2], none: [0, 1e9, 1] };
 export interface Far { kind: FarKind; tall: number; from: number; side: Side | 'around'; snow: number; forest: number; wide: number; color?: string }
@@ -52,7 +52,7 @@ export class Line {
 export function rounded(p: V2[], each = 10): V2[] { if (p.length < 3) return p; const c = new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(q[0], 0, q[1])), false, 'centripetal'); return c.getPoints(Math.min(120, (p.length - 1) * each)).map(q => [q.x, q.z]); }
 
 export class Ground {
-  readonly kind: ReliefKind; readonly tall: number; readonly size: number; readonly side: Side; readonly clear: number; readonly from: number;
+  readonly kind: ReliefKind; readonly tall: number; readonly size: number; readonly side: Side; clear: number; readonly from: number;
   readonly noise: Noise; readonly rough: Noise; readonly far: Far | null = null; water: Water | null = null; path: Path | null = null; pads: Pad[] = [];
   /** From where the place is seen, once that is known: how high the eye is, how far before it the middle lies, half the picture's height as a slope, and how far what stands there reaches. Water is brought to where it can be seen as water. */
   view: { high: number; deep: number; tan: number; clear: number } | null = null;
@@ -74,7 +74,7 @@ export class Ground {
   }
   /** How high the far country stands at a place. */
   private away(x: number, z: number): number {
-    const f = this.far; if (!f) return 0; const d = Math.hypot(x, z); if (d < f.from * 0.8) return 0; const [a, b] = this.seen(x, z), n = this.noise, S = f.wide, H = f.tall, at = Math.atan2(a, b), part = f.side === 'around' ? 1 : f.side === 'behind' ? smooth(1.5, 0.7, Math.abs(at)) : f.side === 'left' ? smooth(0.12, -0.35, at) : f.side === 'right' ? smooth(-0.12, 0.35, at) : f.side === 'both' ? smooth(0.12, 0.45, Math.abs(at)) : smooth(1.6, 2.4, Math.abs(at)); if (part <= 0) return 0;
+    const f = this.far; if (!f) return 0; const d = this.out(x, z); if (d < f.from * 0.8) return 0; const [a, b] = this.seen(x, z), n = this.noise, S = f.wide, H = f.tall, at = Math.atan2(a, b), part = f.side === 'around' ? 1 : f.side === 'behind' ? smooth(1.5, 0.7, Math.abs(at)) : f.side === 'left' ? smooth(0.12, -0.35, at) : f.side === 'right' ? smooth(-0.12, 0.35, at) : f.side === 'both' ? smooth(0.12, 0.45, Math.abs(at)) : smooth(1.6, 2.4, Math.abs(at)); if (part <= 0) return 0;
     const wx = x + 0.3 * S * n.at(x / (S * 0.9) + 3, z / (S * 0.9)), wz = z + 0.3 * S * n.at(x / (S * 0.9), z / (S * 0.9) + 8);
     if (f.kind === 'mountains') { const rise = smooth(f.from, f.from * 1.9, d + 0.22 * f.from * n.at(at * 5, 2)), m = clamp(0.5 + 0.7 * n.at(x / (S * 2.2) + 1, z / (S * 2.2))), r = n.ridge(wx / S, wz / S, 6, 0.46); return part * H * rise * (0.05 + 0.2 * m + (0.45 + 0.5 * m) * r ** 1.2); }
     if (f.kind === 'hills') { const rise = smooth(f.from, f.from * 2.1, d + 0.2 * f.from * n.at(at * 4, 2)), h = 0.5 + 0.5 * n.sum(wx / S, wz / S, 4, 0.44); return part * H * rise * (0.12 + 1.15 * h ** 1.25) * (0.8 + 0.25 * smooth(f.from, f.from * 6, d)); }
@@ -83,17 +83,26 @@ export class Ground {
     const v = n.sum(wx / S + 2, wz / S + 2, 5, 0.52) + (f.kind === 'cliffs' ? 0.55 * smooth(f.from, f.from * 1.5, d) : 0.06), rise = smooth(f.from * 0.9, f.from * 1.15, d), tall = 0.72 + 0.5 * n.at(x / (S * 1.7) + 9, z / (S * 1.7)), skirt = smooth(-0.06, 0.1, v) * 0.34, wall = smooth(0.1, 0.135, v) * 0.36 + smooth(0.17, 0.2, v) * 0.3; return part * rise * H * tall * (skirt + wall + 0.03 * n.at(x / 60, z / 60) * smooth(0.12, 0.2, v));
   }
   /** Turn what was said in words to where the viewer stands. */
-  face(turn: number): void { this.turn = turn; this.c = Math.cos(turn); this.s = Math.sin(turn); this.makeWater(); this.makePath(); }
+  face(turn: number, mid: V2 = this.mid): void { this.turn = turn; this.mid = mid; this.c = Math.cos(turn); this.s = Math.sin(turn); this.makeWater(); this.makePath(); }
+  /** Nothing stands in the middle: the place is looked over by itself. */
+  bare = false;
+  /** How far water that lies in the middle of the place reaches to one side: a view over the land stands back from it. */
+  reach(dx: number, dz: number): number { const w = this.water, [x, z] = this.mid; if (!w || w.kind === 'flood' || w.kind === 'puddles' || w.edge(x, z) > 0) return 0; let r = 1; while (r < 120 && w.edge(x + dx * r, z + dz * r) < 0) r += 0.5; return r < 120 ? r : 0; }
+  /** The middle of the place: what the picture is of, or what the eye looks at. */
+  mid: V2 = [0, 0];
   get turned(): number { return this.turn; }
   /** To the right of the viewer's line, and away from them. */
-  seen(x: number, z: number): V2 { return [x * this.c - z * this.s, -(x * this.s + z * this.c)]; }
+  seen(x: number, z: number): V2 { return this.turnedBy(x - this.mid[0], z - this.mid[1]); }
+  private turnedBy(x: number, z: number): V2 { return [x * this.c - z * this.s, -(x * this.s + z * this.c)]; }
+  /** How far from the middle a place is. */
+  out(x: number, z: number): number { return Math.hypot(x - this.mid[0], z - this.mid[1]); }
   /** And back: a place given as right and away. */
-  place(a: number, b: number): V2 { return [a * this.c - b * this.s, -a * this.s - b * this.c]; }
+  place(a: number, b: number): V2 { return [this.mid[0] + a * this.c - b * this.s, this.mid[1] - a * this.s - b * this.c]; }
   /** How far to a side a place is. */
   private off(side: Side, a: number, b: number): number { return side === 'left' ? -a : side === 'right' ? a : side === 'front' ? -b : side === 'both' ? Math.abs(a) : b; }
 
   private relief(x: number, z: number): number {
-    const [a, b] = this.seen(x, z), n = this.noise, H = this.tall, S = this.size, far = Math.hypot(x, z);
+    const [a, b] = this.seen(x, z), n = this.noise, H = this.tall, S = this.size, far = this.out(x, z);
     switch (this.kind) {
       case 'level': return H * (0.8 * n.sum(x / S, z / S, 3) + 0.0014 * far * n.at(x / (S * 5) + 7, z / (S * 5)));
       case 'rolling': return H * (n.sum(x / S + 3, z / S, 3, 0.42) * 0.9 + 0.25 * smooth(20, 220, far) + 0.003 * far * (0.5 + n.at(x / (S * 3), z / (S * 3) + 5)));
@@ -107,7 +116,7 @@ export class Ground {
         const q = this.off(this.side, a - (this.side === 'both' ? 0.9 * S * n.at(b / (S * 2.6), 2) + 0.25 * S * n.at(b / (S * 0.8), 8) : 0), b), u = (q - this.from + 0.42 * S * n.sum(x / (S * 0.9), z / (S * 0.9), 4, 0.55)) / (S * 0.62); if (u <= 0) return 0.35 * n.sum(x / 9, z / 9, 3);
         const steps = 4.4, t = Math.min(u, 1.6) * steps, i = Math.floor(t), f = t - i, face = (i + smooth(0.48, 0.92, f) + 0.12 * f) / steps; return H * Math.min(1.25, face * 1.05) * (0.86 + 0.3 * n.at(x / (S * 3), z / (S * 3) + 9)) + 0.6 * n.sum(x / 7, z / 7, 3) * smooth(0, 0.3, u);
       }
-      case 'terraces': { const each = Math.max(0.6, H / 14), u = this.terrace(x, z), i = Math.floor(u), f = u - i, rim = this.water?.kind === 'flood' ? 0.24 * smooth(0.0, 0.03, f) * smooth(0.12, 0.07, f) - 0.1 * smooth(0.08, 0.13, f) * smooth(0.86, 0.8, f) : 0; return each * (i + smooth(0.84, 0.985, f)) + rim; }
+      case 'terraces': { const each = this.each, u = this.terrace(x, z), i = Math.floor(u), f = u - i, rim = this.water?.kind === 'flood' ? 0.24 * smooth(0.0, 0.03, f) * smooth(0.12, 0.07, f) - 0.1 * smooth(0.08, 0.13, f) * smooth(0.86, 0.8, f) : 0; return each * (i + smooth(0.84, 0.985, f)) + rim - (this.water?.kind === 'flood' ? 0.13 : 0); }
       case 'cliff': { const q = this.off(this.side, a, b) - this.from + 0.35 * S * n.sum(x / (S * 0.8), z / (S * 0.8), 5, 0.56), u = q / (S * 0.36), foot = smooth(-1.9, 0.3, u) * 0.12, t = clamp(u) * 3.2, i = Math.floor(t), f = t - i, face = clamp((i + smooth(0.2, 0.86, f)) / 3.2); return H * (foot + 0.88 * face * (0.8 + 0.34 * n.at(x / (S * 1.8) + 3, z / (S * 1.8)))) + 0.05 * H * smooth(1, 6, u) * n.sum(x / 14, z / 14, 3) + 0.3 * n.sum(x / 12, z / 12, 3); }
       case 'edge': { const q = this.off(this.side, a, b) - this.from + 0.3 * S * n.sum(x / (S * 0.7), z / (S * 0.7), 5, 0.56), u = q / (S * 0.32), t = clamp(u) * 3.4, i = Math.floor(t), f = t - i; return -H * clamp((i + smooth(0.1, 0.8, f)) / 3.4) + 0.35 * n.sum(x / 14, z / 14, 3); }
       default: { const sea = this.water?.kind === 'sea' ? this.water : null, q = sea ? -this.off(sea.side, a, b) : this.off(this.side, a, b), u = q / S; return sea ? H * (0.22 * u / (1 + 0.6 * Math.abs(u)) + 0.12 * n.sum(x / S, z / S, 3)) : H * (u * 0.9 + 0.4 * n.sum(x / S, z / S, 3)); }
@@ -119,16 +128,24 @@ export class Ground {
     const q = this.head!, [a, b] = this.seen(x, z), S = 9 + q.tall * 0.35, n = this.noise, u = (b - q.from - 0.012 * (a - q.at) ** 2 * (a - q.at > 0 ? 1 : 1) + 0.3 * S * n.sum(x / (S * 0.8), z / (S * 0.8), 4, 0.55)) / (S * 0.34), t = clamp(u) * 3.2, i = Math.floor(t), f = t - i, face = clamp((i + smooth(0.16, 0.84, f)) / 3.2), high = q.tall * (0.94 + 0.3 * n.at(x / (S * 1.8) + 3, z / (S * 1.8))), cut = notch ? 0.16 * q.tall * smooth(q.wide * 0.95, q.wide * 0.42, Math.abs(a - q.at)) : 0; return face * high - (face > 0.5 ? cut : cut * 0.4 * face) + 0.1 * q.tall * smooth(1, 7, u) * (0.5 + n.at(x / 14, z / 14)) * (notch ? smooth(q.wide * 0.5, q.wide * 1.6, Math.abs(a - q.at)) : 1);
   }
   /** Where flooded terraces hold their water. */
-  floodAt(x: number, z: number): number { if (this.kind !== 'terraces') return this.water!.level + 0.04; const each = Math.max(0.6, this.tall / 14); return each * Math.floor(this.terrace(x, z)) + 0.07; }
+  floodAt(x: number, z: number): number { if (this.kind !== 'terraces') return this.water!.level + 0.04; return this.each * Math.floor(this.terrace(x, z)) - 0.06; }
+  /** How high one step of a terraced land is: what was said, if that is what a step can be, or a share of the whole. */
+  private get each(): number { return this.tall <= 4 ? Math.max(0.25, this.tall) : Math.max(0.6, this.tall / 14); }
   /** How far up its step a place is, and which step it is. */
   step(x: number, z: number): { i: number; f: number } { const t = this.terrace(x, z), i = Math.floor(t); return { i, f: t - i }; }
-  /** Which step of a terraced valley a place is on: down from where the viewer stands to its floor, and up again beyond. */
-  private terrace(x: number, z: number): number { const [a, b] = this.seen(x, z), D = clamp(this.size * 11, 24, 260), q = this.off(this.side === 'both' ? 'behind' : this.side, a, b), u = (q - D) / D, H = this.tall / Math.max(0.6, this.tall / 14), v = u < 1.7 ? 0.45 * (u * u - 1) : 0.85 + 0.5 * (u - 1.7) / (1 + 0.5 * (u - 1.7)), n = this.noise; return H * (v + (0.34 * n.at(x / (D * 0.8) + 2, z / (D * 0.8)) + 0.13 * n.at(x / (D * 0.27), z / (D * 0.27) + 7)) * smooth(this.clear, this.clear + 14, Math.hypot(x, z))); }
+  /** The nearest place on the rim of a step, or at the foot of the next, no further off than a corner of the land's mesh may be moved. */
+  rim(x: number, z: number, cell: number): V2 | null {
+    if (this.kind !== 'terraces') return null; const t = this.terrace(x, z), e = 0.15, gx = (this.terrace(x + e, z) - this.terrace(x - e, z)) / (2 * e), gz = (this.terrace(x, z + e) - this.terrace(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 1e-4) return null;
+    for (const f of [this.water?.kind === 'flood' ? 0.05 : 0, 0.84]) { const d = (Math.round(t - f) + f - t) / g; if (Math.abs(d) < 0.5 * cell) return [x + (gx / g) * d, z + (gz / g) * d]; } return null;
+  }
+  /** Which step of a terraced land a place is on. Looked over by itself it is a valley: down from where the viewer stands to its floor, and up again beyond.
+   * With something in its middle it is the hillside behind that, falling a little towards the viewer, so that nothing rises before it. The middle lies in the middle of a step. */
+  private terrace(x: number, z: number): number { const [a, b] = this.seen(x, z), D = clamp(this.size * 11, 24, 260), q = this.off(this.side === 'both' ? 'behind' : this.side, a, b), u = (q - D) / D, H = 14, v = !this.bare ? (q < 0 ? 0.3 * q / D : 0.95 * (q / D) / (1 + 0.12 * q / D)) : u < 1.7 ? 0.45 * (u * u - 1) : 0.85 + 0.5 * (u - 1.7) / (1 + 0.5 * (u - 1.7)), n = this.noise, bend = (x: number, z: number) => 0.34 * n.at(x / (D * 0.8) + 2, z / (D * 0.8)) + 0.13 * n.at(x / (D * 0.27), z / (D * 0.27) + 7); const t = H * (v + bend(x, z) - bend(this.mid[0], this.mid[1])) + 0.42; return this.bare ? t : 0.42 + (t - 0.42) * smooth(this.clear * 0.95, this.clear + Math.max(4, 1.6 * this.clear), this.out(x, z)); }
   /** How high the land lies. */
   height(x: number, z: number): number {
-    const far = Math.hypot(x, z), soft = Math.max(1.5, Math.min(40, this.kind === 'terraces' ? 1.5 : this.kind === 'cliff' || this.kind === 'edge' || this.kind === 'gorge' || this.kind === 'valley' ? Math.max(1, this.from - this.clear) : Math.max(this.size * 0.42, this.tall * 1.5))), m = smooth(this.clear, this.clear + soft, far);
+    const far = this.out(x, z), soft = Math.max(1.5, Math.min(40, this.kind === 'terraces' ? 1.5 : this.kind === 'cliff' || this.kind === 'edge' || this.kind === 'gorge' || this.kind === 'valley' ? Math.max(1, this.from - this.clear) : Math.max(this.size * 0.42, this.tall * 1.5))), m = this.bare && this.kind === 'terraces' ? 1 : smooth(this.clear, this.clear + soft, far);
     let y = m > 0 ? this.relief(x, z) * m : 0; if (this.far) y += this.away(x, z); if (this.head) y = Math.max(y, this.wall(x, z, true)); const l = this.lumps, lump = l.high ? l.high * (this.rough.at(x / l.wide, z / l.wide) + 0.42 * this.rough.at(x / (l.wide * 0.31) + 9, z / (l.wide * 0.31))) : 0; y += lump * (0.3 + 0.7 * smooth(this.clear * 0.6, this.clear * 1.6, far));
-    const p = this.path; if (p) { const q = p.line.near(x, z), e = q ? q.d / p.half : 9; if (q && e < 2.4) { const even = smooth(2.4, 0.9, e), bed = m > 0 ? this.relief(q.x, q.z) * smooth(this.clear, this.clear + soft, Math.hypot(q.x, q.z)) : 0; y = lerp(y, bed + lump * 0.5, even * 0.85) - 0.07 * Math.min(1, p.half) * smooth(1.25, 0.7, e); } }
+    const p = this.path; if (p) { const q = p.line.near(x, z), e = q ? q.d / p.half : 9; if (q && e < 2.4) { const even = smooth(2.4, 0.9, e), bed = m > 0 ? this.relief(q.x, q.z) * smooth(this.clear, this.clear + soft, this.out(q.x, q.z)) : 0; y = lerp(y, bed + lump * 0.5, even * 0.85) - 0.07 * Math.min(1, p.half) * smooth(1.25, 0.7, e); } }
     const w = this.water; if (w && w.kind !== 'flood') { const d = w.edge(x, z), bank = w.kind === 'sea' ? 14 : Math.min(4, 0.8 + w.half * 0.14); if (d < bank * 1.6) { const shore = w.level + (w.kind === 'sea' ? 0.055 * Math.max(0, d) : 0.05 * smooth(0, bank, d) * bank * 0.3); const isle = this.far?.kind === 'islands' && far > this.far.from * 0.8 ? this.away(x, z) : 0; y = isle > 1 ? w.level - 1 + isle : d <= 0 ? w.level - Math.min(w.deep, 0.02 - d * (w.kind === 'sea' ? 0.09 : 0.34)) * (0.86 + 0.2 * this.rough.at(x * 0.4, z * 0.4)) + 0.3 * lump : lerp(Math.min(y, shore + 0.02 + 0.4 * lump), y, smooth(0, bank * 1.6, d)); if (d > 0) y = Math.max(y, w.level + 0.012 + 0.02 * Math.min(1, d)); } }
     // Bent down under the line of sight, not cut off by it.
     for (const q of this.views.length ? [...this.sight, ...this.views] : this.sight) { const u = this.under(q, x, z), k = 0.05 + 0.05 * Math.hypot(x - q.to[0], z - q.to[2]); if (u < y + k) { const h = clamp(0.5 + (0.5 * (y - u)) / k); y = lerp(y, u, h) - k * h * (1 - h); } }
@@ -166,7 +183,7 @@ export class Ground {
     else if (sea) edge = (x, z) => { const [a, b] = this.seen(x, z); return from - this.off(side, a, b) + 5 * n.at((side === 'left' || side === 'right' ? b : a) / 34, 6) + 1.2 * n.at((side === 'left' || side === 'right' ? b : a) / 7, 9) + 0.35 * n.at(x / 1.6, z / 1.6); };
     else if (kind === 'puddles') edge = (x, z) => 0.55 * wide * (0.2 - n.sum(x / (wide * 1.9), z / (wide * 1.9), 3)) - 0.03;
     else if (kind === 'flood') edge = () => -1;
-    else { const c = at ?? (side === 'left' ? this.place(-from - half, 2) : side === 'right' ? this.place(from + half, 2) : side === 'front' ? this.place(0, -from - long / 2) : this.place(0, from + long / 2)), sideways = side === 'left' || side === 'right'; edge = (x, z) => { const [a, b] = this.seen(x - c[0], z - c[1]), ra = sideways ? half : half, rb = long / 2, q = Math.hypot(a / ra, b / rb), least = Math.min(ra, rb), t = Math.atan2(b / rb, a / ra); return (q - 1) * least + 0.24 * least * n.at(Math.cos(t) * 1.4 + 3, Math.sin(t) * 1.4) + 0.05 * least * n.at(Math.cos(t) * 5, Math.sin(t) * 5 + 3) + 0.2 * n.at(x / 1.5, z / 1.5); }; }
+    else { const c = at ?? (/^(cent(er|re)|middle|here)$/i.test(String(o.side ?? '')) ? this.place(0, 0) : side === 'left' ? this.place(-from - half, 2) : side === 'right' ? this.place(from + half, 2) : side === 'front' ? this.place(0, -from - long / 2) : this.place(0, from + long / 2)), sideways = side === 'left' || side === 'right'; edge = (x, z) => { const [a, b] = this.turnedBy(x - c[0], z - c[1]), ra = sideways ? half : half, rb = long / 2, q = Math.hypot(a / ra, b / rb), least = Math.min(ra, rb), t = Math.atan2(b / rb, a / ra); return (q - 1) * least + 0.24 * least * n.at(Math.cos(t) * 1.4 + 3, Math.sin(t) * 1.4) + 0.05 * least * n.at(Math.cos(t) * 5, Math.sin(t) * 5 + 3) + 0.2 * n.at(x / 1.5, z / 1.5); }; }
     this.water = { kind, level, deep, line: run, half, edge, from, side, waves: held(`${w}.waves`, o.waves, 0, 1, sea ? 0.4 : flows ? 0.25 : 0.08), clear: held(`${w}.clear`, o.clear, 0, 1, kind === 'stream' || kind === 'puddles' ? 0.85 : 0.5), ...(typeof o.color === 'string' ? { color: o.color } : {}), ice: o.ice === true ? 1 : typeof o.ice === 'number' ? held(`${w}.ice`, o.ice, 0, 1, 1) : 0 };
     if (this.head) { const q = this.head; let b = q.from - 3; while (b < q.from + 40 && this.wall(...this.place(q.at, b), true) < 0.8 * q.tall * 0.84) b += 0.1; const [fx, fz] = this.place(q.at, b), [tx, tz] = this.place(q.at, b - 1); this.water.fall = { x: fx, z: fz, top: this.wall(fx, fz, true) + 0.12, bottom: level, wide: wide * 0.8, way: [tx - fx, tz - fz] }; }
   }
@@ -182,7 +199,7 @@ export class Ground {
 export interface Eye { at: V3; /** Where it looks, on the ground plane, and how far up. */ way: V2; up: number; /** Half the picture's height, and half its width, as a slope. */ tan: number; wide: number }
 /** The land as triangles: small where the eye is near and where the land bends, large far off and out of the picture. No cracks: each square is
  * never more than twice its neighbour, and is cut to meet the smaller one. */
-export function groundMesh(h: (x: number, z: number) => number, eye: Eye, o: { reach?: number; fine?: number; most?: number } = {}): THREE.BufferGeometry {
+export function groundMesh(h: (x: number, z: number) => number, eye: Eye, o: { reach?: number; fine?: number; most?: number; /** Where a corner is better put, given how large the squares about it are: on the rim of a step, so that the rim is a line. */ rim?: (x: number, z: number, cell: number) => V2 | null } = {}): THREE.BufferGeometry {
   const reach = o.reach ?? 5600, D = 18, unit = (2 * reach) / 2 ** D, eyeY = Math.max(0.12, eye.at[1] - h(eye.at[0], eye.at[2])), ys = new Map<number, number>(), F = 2 ** D + 1, x0 = -reach + eye.at[0], z0 = -reach + eye.at[2];
   const y = (i: number, j: number): number => { const k = i * F + j; let v = ys.get(k); if (v === undefined) { v = h(x0 + i * unit, z0 + j * unit); if (!Number.isFinite(v)) v = 0; ys.set(k, v); } return v; };
   const key = (l: number, i: number, j: number) => (l * 2 ** 19 + i) * 2 ** 19 + j, leaf = new Map<number, [number, number, number]>(), turn = Math.atan2(eye.way[0], eye.way[1]), half = Math.atan(eye.wide * 1.25);
@@ -197,11 +214,12 @@ export function groundMesh(h: (x: number, z: number) => number, eye: Eye, o: { r
   const over = (l: number, i: number, j: number): [number, number, number] | null => { const w = 2 ** l; if (i < 0 || j < 0 || i >= w || j >= w) return null; for (let q = l; q >= 0; q--) { const f = leaf.get(key(q, i >> (l - q), j >> (l - q))); if (f) return f; } return null; };
   const line = [...leaf.values()].sort((a, b) => b[0] - a[0]); while (line.length) { const c = line.pop()!, [l, i, j] = c; if (!leaf.has(key(l, i, j))) continue; for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const f = over(l, i + a, j + b); if (f && f[0] < l - 1) { leaf.delete(key(f[0], f[1], f[2])); for (const [p, q] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { const k: [number, number, number] = [f[0] + 1, 2 * f[1] + p, 2 * f[2] + q]; leaf.set(key(...k), k); line.push(k); } line.push(c); break; } } }
   const pos: number[] = [], idx: number[] = [], at = new Map<number, number>(), point = (i: number, j: number): number => { const k = i * F + j; let v = at.get(k); if (v === undefined) { v = pos.length / 3; pos.push(x0 + i * unit, y(i, j), z0 + j * unit); at.set(k, v); } return v; };
-  const finer = (l: number, i: number, j: number): boolean => { const w = 2 ** l; return i >= 0 && j >= 0 && i < w && j < w && !over(l, i, j); };
+  const cell: number[] = [], finer = (l: number, i: number, j: number): boolean => { const w = 2 ** l; return i >= 0 && j >= 0 && i < w && j < w && !over(l, i, j); };
   for (const [l, i, j] of leaf.values()) {
-    const q = 2 ** (D - l), I = i * q, J = j * q, h2 = q / 2, n = finer(l, i, j - 1), e = finer(l, i + 1, j), s = finer(l, i, j + 1), w = finer(l, i - 1, j), a = point(I, J), b = point(I + q, J), c = point(I + q, J + q), d = point(I, J + q);
+    const q = 2 ** (D - l), I = i * q, J = j * q, h2 = q / 2, n = finer(l, i, j - 1), e = finer(l, i + 1, j), s = finer(l, i, j + 1), w = finer(l, i - 1, j), a = point(I, J), b = point(I + q, J), c = point(I + q, J + q), d = point(I, J + q); if (o.rim) for (const v of [a, b, c, d]) cell[v] = Math.min(cell[v] ?? Infinity, q * unit);
     if (!n && !e && !s && !w) { if (Math.abs(pos[3 * a + 1] - pos[3 * c + 1]) < Math.abs(pos[3 * b + 1] - pos[3 * d + 1])) idx.push(a, d, c, a, c, b); else idx.push(a, d, b, b, d, c); continue; }
-    const round = [a, ...(w ? [point(I, J + h2)] : []), d, ...(s ? [point(I + h2, J + q)] : []), c, ...(e ? [point(I + q, J + h2)] : []), b, ...(n ? [point(I + h2, J)] : [])], m = point(I + h2, J + h2); for (let k = 0; k < round.length; k++) idx.push(m, round[k], round[(k + 1) % round.length]);
+    const round = [a, ...(w ? [point(I, J + h2)] : []), d, ...(s ? [point(I + h2, J + q)] : []), c, ...(e ? [point(I + q, J + h2)] : []), b, ...(n ? [point(I + h2, J)] : [])], m = point(I + h2, J + h2); if (o.rim) for (const v of [m, ...round]) cell[v] = Math.min(cell[v] ?? Infinity, h2 * unit); for (let k = 0; k < round.length; k++) idx.push(m, round[k], round[(k + 1) % round.length]);
   }
+  if (o.rim) for (let v = 0; v < cell.length; v++) { if (!(cell[v] < 6)) continue; const p = o.rim(pos[3 * v], pos[3 * v + 2], cell[v]); if (p) { pos[3 * v] = p[0]; pos[3 * v + 1] = h(p[0], p[1]); pos[3 * v + 2] = p[1]; } }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }

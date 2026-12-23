@@ -5,7 +5,7 @@ import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, defaultSubject } from './meter.ts';
 import { minimizeBox, bisect, rng } from '../shared/optim.ts';
 import { bodies, inside, isBackdropMesh, normaliseId, type Body } from './sense.ts';
-import { COUNTRY, GROWN, LAID, STREWN } from './marks.ts';
+import { COUNTRY, GROWN, LAID, STREWN, type Country } from './marks.ts';
 import { mended } from './mend.ts';
 
 export type Framing = 'front' | 'three-quarter' | 'side' | 'back' | 'high' | 'low' | 'top';
@@ -176,13 +176,16 @@ export function aimedAtFill(camera: THREE.PerspectiveCamera, subject: THREE.Obje
 }
 
 /** A view over a described land: from where somebody stands in it, a little way back from its middle, to the horizon. `side` turns the eye round the middle, `height` lifts it. */
-export function overlook(cam: THREE.PerspectiveCamera, height: (x: number, z: number) => number, lens: number, side = 0, up = 0): { position: THREE.Vector3; aim: THREE.Vector3 } {
-  const d = 13, x = Math.sin(deg(side)) * d, z = Math.cos(deg(side)) * d, y = Math.max(height(x, z), height(x * 0.7, z * 0.7) - 0.4) + 1.65 + d * Math.tan(deg(Math.max(0, Math.min(60, up)))), aim = new THREE.Vector3(-x * 0.6, Math.max(y - 1.65 + 1.9 - up * 0.12, height(0, 0) + 0.2), -z * 0.6);
+export function overlook(cam: THREE.PerspectiveCamera, height: Country, lens: number, side = 0, up = 0): { position: THREE.Vector3; aim: THREE.Vector3 } {
+  height.alone();
+  // Water in the middle is what there is to see: the view stands back from its shore and looks down on it a little.
+  const sx = Math.sin(deg(side)), sz = Math.cos(deg(side)), r = height.reach(sx, sz), d = r ? r * 1.15 + 4 : 13, x = sx * d, z = sz * d, rise = d * Math.tan(deg(Math.max(0, Math.min(60, up)))), y = (r ? height(x, z) + 0.06 * d : Math.max(height(x, z), height(x * 0.7, z * 0.7) - 0.4)) + 1.65 + rise;
+  const aim = r ? new THREE.Vector3(0, y - 0.09 * d - 0.92 * rise, 0) : new THREE.Vector3(-x * 0.6, Math.max(y - 1.65 + 1.9 - up * 0.12, height(0, 0) + 0.2), -z * 0.6);
   cam.fov = fovFor(lens); cam.near = 0.05; cam.far = 6000; cam.position.set(x, y, z); cam.up.set(0, 1, 0); cam.lookAt(aim); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); return { position: cam.position.clone(), aim };
 }
 export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTerms, budget: number, search: 'cmaes' | 'random' = 'cmaes'): ShotResult {
   const cam = spec.camera, objs = subjectOf(arm, spec), subject = meshesUnder(objs), country = objs.length ? COUNTRY.get(objs[0]) : undefined;
-  if (country && objs.length === 1) { cam.aspect = 1; const v = overlook(cam, country, spec.lens, spec.from?.side ?? 0, spec.from?.height ?? 0); return { az: spec.from?.side ?? 0, el: 0, distance: 13, fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 1.6, evaluations: 0, problems: [], lines: [`shot "${spec.name}": a view over the land from (${v3(v.position)})`], cost: 0, ...v }; }
+  if (country && objs.length === 1) { cam.aspect = 1; const v = overlook(cam, country, spec.lens, spec.from?.side ?? 0, spec.from?.height ?? (spec.framing === 'high' || spec.framing === 'top' ? 22 : 0)); return { az: spec.from?.side ?? 0, el: 0, distance: v.position.length(), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 1.6, evaluations: 0, problems: [], lines: [`shot "${spec.name}": a view over the land from (${v3(v.position)})`], cost: 0, ...v }; }
   let land = false; arm.scene.traverse(o => { if (COUNTRY.has(o)) land = true; });
   if (!subject.size) throw new Error(`shot "${spec.name}": the subject has no visible mesh`);
   arm.scene.updateMatrixWorld(true);
