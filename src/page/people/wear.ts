@@ -21,7 +21,9 @@ export function trunkAt(b: Bones, y: number): [number, number, number] {
 const fallen = (b: Bones, y: number): [number, number, number] => { let [w, d, z] = trunkAt(b, y); const up = 0.2 * b.size.height; for (let q = y; q < up; q += 0.02 * b.size.height) { const t = trunkAt(b, q); w = Math.max(w, t[0]); if (t[1] + t[2] > d + z) { const f = t[1] + t[2], k = Math.max(d - z, t[1] - t[2]); d = (f + k) / 2; z = (f - k) / 2; } } return [w, d, z]; };
 
 /** 0 trunk, 1 and 2 right and left sleeve, 3 and 4 right and left leg; 5 is the back of the trunk above the arms, where the stuff is another piece. */
-export type Part = 0 | 1 | 2 | 3 | 4 | 5;
+export type Part = number;
+/** A flared skirt is cut in as many panels as this, numbered from here on. */
+const GORE = 10, GORES = 8;
 export interface Shape {
   solids: Solid[]; cut: Cut; bones: Bones; /** Above nothing where there is no cloth, in metres from its edge. */ gone(x: number, y: number, z: number): number; part(x: number, y: number, z: number): Part; /** The piece of stuff a point is cut from. */ piece(x: number, y: number, z: number): Part;
   /** Where a point is on the picture of its part, in metres across and along. */ chart(p: Part, x: number, y: number, z: number): [number, number]; /** Once round, on that picture. */ round(p: Part): number; /** The way a part's threads run. */ axis(p: Part): V3;
@@ -44,13 +46,13 @@ export function shape(c: Cut, b: Bones): Shape {
   const nk = c.neck, pitY = sy - 0.062 * H - e * 0.8, pitX = Math.max(s.chestW * 0.97, s.sx * 0.94) + e * 0.55, side = (x: number, y: number) => (y < pitY ? (Math.abs(x) - pitX) * 0.914 - (pitY - y) * 0.407 : Math.abs(x) - mix(pitX, s.sx * 0.9, clamp((y - pitY) / (sy + 0.02 * H - pitY), 0, 1))), chest = (s.chestW + s.chestD) / 2 + e, legRound = c.legs ? (s.rThigh + c.legs.hem) / 2 : 0.1, armRound = c.sleeves ? (s.rArm + c.sleeves.cuff) / 2 + 0.01 : 0.05, crotch = hip - 0.045 * H, ridgeZ = -0.017 * H;
   const alongArm = (i: number, x: number, y: number, z: number): { q: V3; along: number } => { const a = R[i].shoulder, q: V3 = [x - a[0], y - a[1], z - a[2]]; return { q, along: dot3(q, armDir[i]) }; };
   return {
-    solids, cut: c, bones: b, axis: p => (p === 0 || p === 5 ? [0, 1, 0] : p < 3 ? armDir[p - 1] : unit3(sub3(L[p - 3].ankle, L[p - 3].hip))), round: p => 6.2832 * (p === 0 || p === 5 ? chest : p < 3 ? armRound : legRound), piece(x, y, z) { const p = this.part(x, y, z); return p === 0 && c.top === 'neck' && y > sy - 0.05 * H && z < ridgeZ ? 5 : p; },
+    solids, cut: c, bones: b, axis: p => (p === 0 || p >= 5 ? [0, 1, 0] : p < 3 ? armDir[p - 1] : unit3(sub3(L[p - 3].ankle, L[p - 3].hip))), round: p => (p >= GORE ? 1e9 : 6.2832 * (p === 0 || p === 5 ? chest : p < 3 ? armRound : legRound)), piece(x, y, z) { const p = this.part(x, y, z); if (p === 0 && c.flare > 0.035 && !c.legs && y < hip + 0.075 * H) return (GORE + Math.min(GORES - 1, Math.floor(((Math.atan2(x, z) + Math.PI) / 6.2832) * GORES))) as Part; return p === 0 && c.top === 'neck' && y > sy - 0.05 * H && z < ridgeZ ? 5 : p; },
     gone(x, y, z) {
       let g = c.legs ? c.legs.to - y : c.hem + (c.lap ? c.lap * smooth(-0.045 * H, 0.03 * H, z) : 0) - y; if (c.top !== 'neck') g = Math.max(g, y - c.topAt + (z > 0 ? 0.01 * H * Math.min(1, z / s.hipD) : 0), Math.min(side(x, y), alongArm(x < 0 ? 0 : 1, x, y, z).along - 0.1 * H));
       else {
         // The neck: round it, deeper in front, or down to a point.
-        const dx = x / nk.width, dz = z - N[2], d = Math.sqrt(dx * dx + (dz / (dz > 0 ? nk.front : nk.back)) ** 2); g = Math.max(g, Math.min((1 - d) * nk.width, y - (sy + mix(nk.nape, -0.09, smooth(-0.024 * H, 0.004 * H, dz)) * H))); if (nk.vee > 0) g = Math.max(g, Math.min(z - 0.004 * H, veeAt(nk, sy, H, y) - Math.abs(x)));
-        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along - 0.009 * H, Math.max(Math.min(side(x, y) - 0.002 * H, y - (sy - 0.03 * H - e * 0.5)), side(x, y) - 0.009 * H - e * 0.55)));
+        const dx = x / nk.width, dz = z - N[2], d = Math.sqrt(dx * dx + (dz / (dz > 0 ? nk.front : nk.back)) ** 2); g = Math.max(g, Math.min((1 - d) * nk.width, y - (sy + mix(nk.nape, -0.09, smooth(-0.011 * H, 0.009 * H, dz)) * H))); if (nk.vee > 0) g = Math.max(g, Math.min(z - 0.004 * H, veeAt(nk, sy, H, y) - Math.abs(x)));
+        const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z); if (c.sleeves) g = Math.max(g, Math.min(along - c.sleeves.to * reach, side(x, y))); else g = Math.max(g, Math.min(along - 0.009 * H, Math.max(Math.min(side(x, y) - 0.002 * H, y - (sy - 0.03 * H - e * 0.5)), side(x, y) - 0.003 * H - e * 0.2)));
       }
       if (c.open && z > 0 && y > c.open.to - 0.02) { const t = clamp((sy + 0.02 * H - y) / Math.max(0.03, sy + 0.02 * H - c.open.to), 0, 1.05), w = mix(c.open.top, c.open.end, t ** 0.85) / 2; g = Math.max(g, Math.min(w - Math.abs(x), y - c.open.to)); } if (c.frontOnly !== null) { const [w] = ringAt(y), waist = hip + 0.085 * H, bib = mix(0.098, 0.066, smooth(waist, sy - 0.06 * H, y)) * H; g = Math.max(g, -z - mix(-0.6, 0.6, c.frontOnly) * w * 0.5, y - (sy - 0.052 * H), y > waist - 0.012 * H ? Math.abs(x) - mix(w * 1.2, bib, smooth(waist - 0.012 * H, waist + 0.03 * H, y)) : -1); } return g;
     },
@@ -58,6 +60,7 @@ export function shape(c: Cut, b: Bones): Shape {
       if (c.legs && y < crotch) return x < 0 ? 3 : 4; if (c.sleeves) { const i = x < 0 ? 0 : 1, { along } = alongArm(i, x, y, z), seam = side(x, y); if (seam > 0 && along > -0.01 * H) return i ? 2 : 1; } return 0;
     },
     chart(p, x, y, z) {
+      if (p >= GORE) { const mid = ((p - GORE + 0.5) / GORES) * 6.2832 - Math.PI, [w, d] = ringAt(y); let a = Math.atan2(x, z) - mid; a -= 6.2832 * Math.round(a / 6.2832); return [a * (w + d) * 0.5 + (p - GORE) * 0.23, -y * 1.04]; }
       if (p === 3 || p === 4) { const i = p - 3, l = L[i], cx = legX(l, y)[0]; return [Math.atan2((x - cx) * (i ? 1 : -1), z) * legRound, -y]; }
       if (p && p < 5) { const i = p - 1, { q, along } = alongArm(i, x, y, z), D = armDir[i], up: V3 = [-D[1] * (i ? 1 : -1), D[0] * (i ? 1 : -1), 0]; return [Math.atan2(q[2], dot3(q, up)) * armRound, along]; }
       if (c.top !== 'neck' || y < sy - 0.05 * H) return [Math.atan2(x, z) * chest, -y]; const front2 = p !== 5, deep = s.chestD * 0.8 + e, zz = front2 ? Math.max(z, mix(z, deep, smooth(sy - 0.05 * H, sy, y))) : Math.min(z, mix(z, -deep, smooth(sy - 0.05 * H, sy, y))), rho = 0.034 * H + e * 0.7, yy = y > sy ? sy + rho * Math.atan2(y - sy, Math.max(0.001, Math.abs(z - ridgeZ))) : y; return [Math.atan2(x, zz) * chest, -yy];
