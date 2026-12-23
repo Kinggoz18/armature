@@ -443,8 +443,10 @@ export class Kit {
   /** Those whose things have come are made; with `all` the rest as well, without what they named. */
   private wake(all = false): void {
     for (let again = true; again;) { again = false; for (const w of [...this.waits]) { if (!all && w.need.some(k => !this.there(k))) continue; this.waits.splice(this.waits.indexOf(w), 1); const made = w.make(); if (made instanceof THREE.Object3D) this.standsFor.set(w.shell, made); again = true; break; } }
-    if (this.standsFor.size) { const now = (o: THREE.Object3D) => this.standsFor.get(o) ?? o; for (const s of this.shots) if (s.subject) s.subject = s.subject.map(o => (o instanceof THREE.Object3D ? now(o) : o)); this.photoOf = this.photoOf.map(now); }
+    this.nowMeant();
   }
+  /** Whatever was said of something that another now stands for is said of that one. */
+  private nowMeant(): void { if (this.standsFor.size) { const now = (o: THREE.Object3D) => this.standsFor.get(o) ?? o; for (const s of this.shots) if (s.subject) s.subject = s.subject.map(o => (o instanceof THREE.Object3D ? now(o) : o)); this.photoOf = this.photoOf.map(now); } }
 
   /** What stands on each thing already, as the ground it takes: the next one is put beside it when nobody says where. */
   private readonly taken = new Map<THREE.Object3D, THREE.Box2[]>();
@@ -1231,6 +1233,7 @@ export class Kit {
   /** A person from a description: build, pose, face, hair and clothes (people/human.ts). One assembly, with the places on it that other
    * things can be put. What is given to hold is moved into the hand, its grip where its own nothing is and its length along its own y. */
   human = (id: string, spec: HumanSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    const asked = { ...(spec && typeof spec === 'object' ? spec : {}) } as Record<string, unknown>;
     // "at: 'armchair'" of somebody who sits is what they sit on; who stands at a table or a stall is behind it, and before what is taller than they are.
     const given = (spec as { at?: unknown } | null)?.at, there = typeof given === 'string' ? this.whose(given)?.o ?? this.named(given)[0]?.o ?? null : (given as THREE.Object3D | undefined)?.isObject3D ? given as THREE.Object3D : null; spec = { ...(spec && typeof spec === 'object' ? spec : {}) };
     if (there) { const b = new THREE.Box3().setFromObject(there), c = b.getCenter(new THREE.Vector3()); if (ridden(spec as Record<string, unknown>, there, false)) { delete spec.at; spec.on = there; } else if (this.settles(spec as Record<string, unknown>, there)) (spec as { pose?: unknown }).pose = 'sit'; if (spec.on === there) { /* astride it */ } else if (Kit.sits(spec)) { delete spec.at; if (!(spec.seat as THREE.Object3D | undefined)?.isObject3D) spec.seat = there; } else { const low = b.max.y - b.min.y < 1.35; spec.at = [c.x, Math.max(0, b.min.y), low ? b.min.z - 0.3 : b.max.z + 0.34]; spec.facing ??= 0; } }
@@ -1247,7 +1250,7 @@ export class Kit {
       // Who moves is one skeleton with everything over it.
       const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); return s;
     });
-    for (const p of parts) { this.arm.allow.detached(p.name, 'worn on the body'); if (/-(hair|beard|brows?|lashes|stubble|moustache)/.test(p.name)) p.userData.armatureFlat = true; }
+    for (const p of parts) { this.arm.allow.detached(p.name, 'worn on the body'); p.userData.armatureFine = /-(head|eyes?|cornea|brows|lashes|teeth|hand|nails)\b/.test(p.name) ? 0.1 : 0.25; if (/-(hair|beard|brows?|lashes|stubble|moustache)/.test(p.name)) p.userData.armatureFlat = true; }
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     const held: (THREE.Object3D | string)[] = [], inHand: { o: THREE.Object3D; i: number; rel?: THREE.Matrix4 }[] = []; for (const [i, q] of made.grips.entries()) {
       const it = q.thing as THREE.Object3D & THREE.BufferGeometry, o = it?.isBufferGeometry ? this.part(`${normalId(id)}-held-${q.side}`, it, mat.pbr({ color: 0x8a7a66, roughness: 0.6 })) : it?.isObject3D ? it : null; if (!o) { mended(`human "${id}": hold.${q.side} takes a part, an assembly or a geometry; nothing is held`); continue; }
@@ -1256,7 +1259,15 @@ export class Kit {
     const group = this.assembly(id, parts); if (made.rig) this.moves(id, group, parts, made.rig, turn, inHand, [at[0], at[1] || 0, at[2] ?? 0]); this.whole(group, made.rig?.way ? THREE.MathUtils.radToDeg(made.rig.at(0).root!.yaw) /* who goes somewhere looks where they go */ : facing, true, /hair|brow|lash|beard|shirt|trouser|skirt|dress|coat|jacket|jumper|scarf|apron|cloak|sewn|hem/, places); for (const o of meant.on) this.arm.allow.overlap(o.name || o, group.name, 'sits on it'); if (meant.on.length) group.userData.armatureOn = meant.on; if (made.cut !== null) { group.userData.armatureCut = made.cut + at[1]; this.arm.allow.floating(group.name, 'a bust or a half figure, which ends in the air'); } for (const o of held) { this.arm.allow.overlap(o, group.name, 'held in the hand'); for (const q of held) if (q !== o) this.arm.allow.overlap(o, q, 'held together'); const it = typeof o === 'string' ? this.arm.scene.getObjectByName(o) : o; if (it) { it.userData.armatureHeld = true; it.userData.armatureHeldBy = group; } }
     // What the work is done on: the tool is in it and the hands lie on it.
     if (world && made.stand) for (const o of new Set([...made.touched, ...held.flatMap(h => (typeof h === 'string' ? this.arm.scene.getObjectByName(h) ?? [] : h)).flatMap(h => { const b = new THREE.Box3().setFromObject(h); return world.near(b.getCenter(new THREE.Vector3()).toArray() as [number, number, number], Math.max(...b.getSize(new THREE.Vector3()).toArray()) / 2).filter(x => new THREE.Box3().setFromObject(x).intersectsBox(b)); })])) { if (held.includes(o.name) || held.includes(o)) continue; this.arm.allow.overlap(o.name || o, group.name, 'the work is done there'); for (const h of held) this.arm.allow.overlap(h, o.name || o, 'the work is done there'); }
-    group.userData.armatureHands = { free: (['right', 'left'] as const).filter((s, i) => !made.busy[i] && !made.grips.some(q => q.side === s || q.both)), at: [at[0], at[1] || 0, at[2] ?? 0] }; return Object.assign(group, { places });
+    group.userData.armatureHands = { free: (['right', 'left'] as const).filter((s, i) => !made.busy[i] && !made.grips.some(q => q.side === s || q.both)), at: [at[0], at[1] || 0, at[2] ?? 0] }; this.askedAs.set(group, { id: String(id), spec: asked }); return Object.assign(group, { places });
+  };
+  /** What everybody was asked for with, for when more is heard of them afterwards. */
+  private readonly askedAs = new Map<THREE.Object3D, { id: string; spec: Record<string, unknown> }>();
+  /** Somebody of whom only a sentence tells that they work: the same person made again in their place, with that to do: { what: 'shape', with: clay, at: wheel }. Whoever has something to do or to hold, or goes somewhere, is left as they are: null. */
+  atWork = (who: THREE.Object3D, doing: { what: string; with?: unknown; at?: unknown }): THREE.Object3D | null => {
+    const had = this.askedAs.get(who); if (!had || !who.parent || had.spec.doing !== undefined || had.spec.reach !== undefined || had.spec.hold !== undefined || (had.spec.move !== undefined && had.spec.move !== false)) return null;
+    // The names go with the one who had them, and whatever was said of that one is said of the new one.
+    who.traverse(o => { if (o.name) this.ids.delete(o.name); }); who.removeFromParent(); this.askedAs.delete(who); const { arms: _arms, spine: _spine, look: _look, ...rest } = had.spec; void _arms; void _spine; void _look; const next = this.human(had.id, { ...rest, doing } as HumanSpec); this.standsFor.set(who, next); this.nowMeant(); mended(`human "${had.id}": the picture is to show them at work (${doing.what}), and nothing was said of it in the call; they do it now (doing: { what, with, at } says so)`); return next;
   };
   /** What goes along when a thing is taken up into a hand: what lies in it or on it, what hangs in the air over it, and the steam that comes out of it. */
   private riding(o: THREE.Object3D, but: THREE.Object3D[]): THREE.Object3D[] {
