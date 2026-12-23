@@ -32,6 +32,7 @@ function distance(a: string, b: string): number {
 /** Three numbers, however a point was given: [x, y, z], a THREE.Vector3, { x, y, z }. Null when it is none of these. */
 export function asPoint(p: unknown, dims = 3): number[] | null {
   if (Array.isArray(p)) return p.every(v => typeof v === 'number') ? p as number[] : null;
+  { const q = (p as { at?: unknown } | null)?.at; if (p && typeof p === 'object' && Array.isArray(q) && q.length >= 2 && q.every(v => typeof v === 'number')) return q as number[]; }   // a perch of a tree, a place
   if (p && typeof p === 'object' && typeof (p as { x?: unknown }).x === 'number' && typeof (p as { y?: unknown }).y === 'number') { const q = p as { x: number; y: number; z?: number }; return dims === 2 ? [q.x, q.y] : [q.x, q.y, q.z ?? 0]; }
   return null;
 }

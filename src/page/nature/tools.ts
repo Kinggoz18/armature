@@ -82,6 +82,7 @@ export class Noise {
 
 /** Triangles being gathered: points with their way out, their place in a picture and their colour. */
 export class Heap {
+  /** Where flowers are on what is grown, and the way each looks: a bee is set there. */ readonly heads: { at: V3; way: V3 }[] = [];
   private P = new Float32Array(3 * 4096); private N = new Float32Array(3 * 4096); private U = new Float32Array(2 * 4096); private C = new Float32Array(3 * 4096); private I = new Uint32Array(3 * 4096); n = 0; private m = 0;
   at(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, r: number, g: number, b: number): number {
     const i = this.n; if (3 * i + 3 > this.P.length) { const more = <T extends Float32Array>(a: T): T => { const q = new Float32Array(a.length * 2) as T; q.set(a); return q; }; this.P = more(this.P); this.N = more(this.N); this.U = more(this.U); this.C = more(this.C); }
