@@ -42,3 +42,20 @@ export class Taken {
   /** How far a place is from the nearest edge of what is there, up to `reach`. */
   gap(x: number, z: number, reach: number): number { let g = reach; const n = Math.ceil((reach + this.most) / this.cell), i = Math.floor(x / this.cell), j = Math.floor(z / this.cell); for (let a = i - n; a <= i + n; a++) for (let b = j - n; b <= j + n; b++) { const l = this.map.get((a + 5e5) * 1e6 + b + 5e5); if (l) for (const p of l) { const d = Math.hypot(p.x - x, p.z - z) - p.r; if (d < g) g = d; } } return g; }
 }
+
+const seen = new WeakMap<THREE.Texture, number>();
+const linear = (c: number): number => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+/** How light a picture on a surface is on the whole, 0 to 1. */
+function mapLight(t: THREE.Texture): number {
+  const had = seen.get(t); if (had !== undefined) return had; let v = 0.5; try {
+    const i = t.image as { data?: ArrayLike<number>; width?: number; height?: number } | undefined; let d: ArrayLike<number> | null = null; if (i?.data && i.data.length > 15) d = i.data; else if (i?.width && typeof document !== 'undefined') { const c = document.createElement('canvas'); c.width = c.height = 12; const g = c.getContext('2d', { willReadFrequently: true }); if (g) { g.drawImage(i as CanvasImageSource, 0, 0, 12, 12); d = g.getImageData(0, 0, 12, 12).data; } }
+    if (d) { const n = Math.floor(d.length / 4), step = Math.max(1, Math.floor(n / 500)), k = d instanceof Uint8Array || d instanceof Uint8ClampedArray ? 255 : 1, srgb = t.colorSpace === THREE.SRGBColorSpace; let s = 0, m = 0; for (let q = 0; q < n; q += step) { const a = d[4 * q + 3] / k; if (a < 0.1) continue; const c = [0, 1, 2].map(e => (srgb ? linear(d![4 * q + e] / k) : d![4 * q + e] / k)); s += 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2]; m++; } if (m) v = s / m; }
+  } catch { /* a picture that may not be read */ } seen.set(t, v); return v;
+}
+/** How light things are by their own colours, 0 black to 1 white, by how much of them there is; null where nothing tells. */
+export function lightOf(list: THREE.Object3D[]): number | null {
+  let sum = 0, all = 0; const coated = list.some(o => { let y = false; o.traverse(q => { if (SOFT.has(q)) y = true; }); return y; }), s = new THREE.Vector3(), box = new THREE.Box3(); for (const o of list) o.traverse(q => {
+    const m = q as THREE.Mesh, P = m.geometry?.getAttribute('position'), mat = (Array.isArray(m.material) ? m.material[0] : m.material) as THREE.MeshStandardMaterial | undefined; if (!m.isMesh || !m.visible || !P || !mat?.color) return; let v = 0.21 * mat.color.r + 0.72 * mat.color.g + 0.07 * mat.color.b; if (mat.map) v *= mapLight(mat.map); const C = mat.vertexColors ? m.geometry.getAttribute('color') : null; if (C) { let c = 0, n = 0; for (let i = 0; i < C.count; i += Math.max(1, Math.floor(C.count / 700))) { c += 0.21 * C.getX(i) + 0.72 * C.getY(i) + 0.07 * C.getZ(i); n++; } if (n) v *= c / n; }
+    box.setFromObject(m).getSize(s); const w = (s.x * s.y + s.y * s.z + s.z * s.x) * (coated && !SOFT.has(m) ? 0.25 : 1); if (Number.isFinite(v) && w > 0) { sum += Math.min(1, v) * w; all += w; }
+  }); return all ? sum / all : null;
+}
