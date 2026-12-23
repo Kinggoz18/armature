@@ -7,7 +7,7 @@ import type { Message, ModelClient, Part, Turn } from './models.ts';
 import type { Session } from './harness.ts';
 import { readFileSync } from 'node:fs';
 import { LAST, MOVES_TOO, PAGES, book, pagesOf } from '../shared/describe.ts';
-import { HOW, lookUp, SHELF, shown, type Line } from '../shared/book.ts';
+import { HOW, lookUp, siblings, SHELF, shown, type Line } from '../shared/book.ts';
 
 export interface DescribedContext {
   client: ModelClient; session: Session; brief: string; budget: Budget;
@@ -211,7 +211,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     if (names.length > 3) {
       const said = await reply('pages', 'You plan 3D scenes.', [{ role: 'user', parts: [text(`${c.change ? `A scene that stands was asked for so: ${c.brief}\nNow they ask: ${c.change}` : `The request: ${c.brief}`}\n\nThese pages say how to describe things:\n${names.map(n => `${n}: ${PAGES[n].about}`).join('\n')}\n\nThere is a reference book too, in which these have been worked out and can be looked up:\n${SHELF}\n\nAnswer in two lines and nothing else.\nPAGES: the names of the pages that ${c.change ? 'the change needs' : 'the scene needs, with everything that should be round the subject'}\nLOOK UP: up to ${NEAREST} pairs, what ${c.change ? 'the change brings' : 'the scene has'} -> the name in the lists above of what is built most like it, copied exactly. ${c.change ? '' : 'First the main subject, then what stands round it. '}What is asked for itself is seldom in the lists, and a name that is not in them helps nobody: then take the nearest in build that is, whatever it is for (unicycle -> bicycle; sphinx -> lion lying; samovar -> lever coffee machine); or none`), ...refPart] }]);
       const [first, kin] = ((s: string) => { const at = s.search(/LOOK\s*UP/i); return at < 0 ? [s, ''] : [s.slice(0, at), s.slice(at)]; })(said ?? ''); more = names.filter(n => new RegExp(`\\b(?:${n}${LIKE[n] ? `|${LIKE[n]}` : ''})\\b`, 'i').test(first.replace(/\([^)]*\)/g, ''))); if (more.includes('buildings')) more.push('places');   // what it shows is made with the calls that page tells of
-      built = lookUp(kin, NEAREST);
+      built = lookUp(kin, NEAREST); built.push(...siblings(c.change ?? c.brief, built, 2));
       // What the lines call has to be known, for the first of them at least; and somebody in the request is somebody, whatever the answer forgot.
       more.push(...pagesOf(built.slice(0, 2).map(b => b.code).join('\n')).filter(n => n !== LAST)); if (SOMEBODY.test(c.change ?? c.brief)) more.push('people');
     }
