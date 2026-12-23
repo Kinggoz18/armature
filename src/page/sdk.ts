@@ -709,7 +709,8 @@ export class Kit {
     mended('nothing was said of the place: the ground goes on to the horizon, with trees far off (land() and trees() say it your own way)');
   }
   /** How far off the streets round about begin: outside all that was built. */
-  private townFrom(): number { const b = new THREE.Box3(); for (const o of this.arm.scene.children) if (o.userData.armatureDescribed) b.expandByObject(o); const s = b.isEmpty() ? new THREE.Vector3(20, 5, 20) : b.getSize(new THREE.Vector3()); return Math.max(20, Math.min(90, Math.hypot(s.x, s.z) / 2 + 7)); }
+  /** A town begins behind whoever takes the picture, who stands about twice as far off as what is there is wide; where they stand in a lane it begins at its end. */
+  private townFrom(): number { const b = new THREE.Box3(); for (const o of this.arm.scene.children) if (o.userData.armatureDescribed) b.expandByObject(o); const s = b.isEmpty() ? new THREE.Vector3(20, 5, 20) : b.getSize(new THREE.Vector3()); return this.placed?.laned() ? Math.max(20, Math.min(90, Math.hypot(s.x, s.z) / 2 + 7)) : Math.max(24, Math.min(110, Math.max(s.x, s.z, s.y * 1.5) * 1.75 + 8)); }
   /** A bird on a branch, an insect on a flower or the flower by itself, and nothing said of where: behind it are leaves of the hour and of the plant's own season, far out of focus, and not the horizon. */
   private amongLeaves(day: Outdoor): boolean {
     if (this.lined || this.placed || this.grown.size || (this.natureInstance && !this.natureInstance.placeless)) return false; const birds: THREE.Object3D[] = [], rest: THREE.Object3D[] = []; for (const o of this.arm.scene.children) { if ((o as THREE.Light).isLight || HORIZON.has(o) || o.userData.armatureOutdoor || o.userData.armatureLook || isBackdropMesh(o as THREE.Mesh)) continue; (o.userData.armaturePerch ? birds : rest).push(o); } const alone = !birds.length && rest.length === 1 && rest[0].userData.armatureSeason?.flower ? rest[0] : null; if (!birds.length && !alone) return false;
@@ -1527,7 +1528,7 @@ export class Kit {
     const out: THREE.Object3D[] = []; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'subject') out.push(o); }); if (out.length) return out;
     // What the program put together itself stands in what was described round it, and is what the picture is of; not its ground, nor what grows there.
     const own = this.arm.scene.children.filter(o => { let mesh = false, laid = false; o.traverse(m => { if ((m as THREE.Mesh).isMesh) { mesh = true; laid ||= isBackdropMesh(m as THREE.Mesh) || COUNTRY.has(m) || GROWN.has(m) || STREWN.has(m) || LAID.has(m); } }); return mesh && !laid && !o.userData.armatureDescribed && this.ids.has(o.name); }).map(o => ({ o, s: new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()) })).filter(q => q.s.y > 0.06 * Math.max(q.s.x, q.s.z)).map(q => q.o);
-    if (own.length) return own; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'setting') out.push(o); }); return out;
+    if (own.length) return own; this.arm.scene.traverse(o => { if (o.userData.armatureDescribed === 'setting' && !o.userData.armatureExtra) out.push(o); }); return out;
   }
 
   /** Lights placed around a shot's subject relative to its camera; the fill is set by measuring the
