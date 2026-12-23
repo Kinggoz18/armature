@@ -47,6 +47,8 @@ test('a scene that says nothing of its light is lit by what is in it', async () 
 
 test('a describing call by another name is taken for the one it means; a name that means nothing is refused', async () => {
   const { said, out } = await built(`look.studio(); const { people, animal } = kit; people('chef', { sex: 'male' }); animal('cat', { length: 0.45, height: 0.25, at: [1, 0, 0] }); photo({ of: 'chef' });`, `out.high = box('chef').max.y;`); assert.ok(out.high > 1.5); assert.match(said, /people: the call is human\(\)/); assert.match(said, /animal: the call is body\(\)/);
+  // The older call for somebody takes other words: in a described scene it is human() too.
+  const p = await built(`look.studio(); const { person } = kit; person('gondolier', { height: 1.8, wear: ['hat'] }); photo({ of: 'gondolier' });`, `out.high = box('gondolier').max.y;`); assert.ok(p.out.high > 1.7); assert.match(p.said, /person\(\): somebody is described by human\(\)/);
   const s = h.session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
 });
 
