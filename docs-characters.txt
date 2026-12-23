@@ -1,5 +1,5 @@
 CHARACTERS: creatures that stand and act like people, a ghost, a star, and anything at all with a face. A real person is human().
-UPRIGHT, with arms and hands: body(id, spec) with its height to the top of its head and no length:
+UPRIGHT, with arms and hands: body(id, spec) with arms (arms: true is enough), its height to the top of its head, and no length:
   const t = body('creature', {
     real: { height: 1.7, weight: 110 },   // the weight makes it slim or heavy: at this height 55 is thin, 75 usual, 110 stout, 170 a heap
     pose: 'stand',   // stand walk run crouch kneel leap sit (on: a stool made before, or on the ground)
