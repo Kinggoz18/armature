@@ -15,4 +15,5 @@ export const aircraft = (id: string, given: AircraftSpec, kit: Lent): Built => {
 export { pullsOf } from './vehicle.ts';
 export { draggedUp } from './craftkinds.ts';
 export { crankAt, type Crank } from './moving.ts';
+export { offStand } from './cycle.ts';
 export type { ThingSpec, Built, VehicleSpec, BoatSpec, AircraftSpec };

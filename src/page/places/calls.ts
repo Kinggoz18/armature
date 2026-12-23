@@ -18,6 +18,8 @@ export function measures(s: Say): { x: [number, number]; y: [number, number]; z:
 }
 const stuff = (m: string | undefined, words: [RegExp, string][], d?: string): string | undefined => (m ? words.find(([re]) => re.test(m.toLowerCase()))?.[1] ?? d : d);
 const LAMP = /\b(street ?|park ?|road ?)?(lamp|light|lantern) ?(post|pole|standard|column)\b|\b(street|park|gas) ?(lamp|light|lantern)\b/, FENCE = /\b(fence|fencing|railings?|balustrade|hedge|palisade|perimeter|boundary|picket)\b|\b(garden|boundary|perimeter|field|dry ?stone|stone|brick|low) wall\b|^walls?$/, FENCES: [RegExp, string][] = [[/picket/, 'pickets'], [/hedge|box ?wood|leaf|foliage/, 'hedge'], [/iron|steel|metal|chrome/, 'iron'], [/brick/, 'brick'], [/stone|rock|granite/, 'stone'], [/rope/, 'rope'], [/bamboo/, 'bamboo'], [/rail|post/, 'rails'], [/plaster|stucco/, 'plaster'], [/wood|board|plank|pine|oak|timber/, 'boards']];
+/** Whether a name is that of something this part of the kit makes, by another call than thing(). */
+export const byAnother = (id: string): boolean => { const n = spoken(id); return LAMP.test(n) || FENCE.test(n) || /\b(chairs?|stools?|bench(es)?|rocker|(string|fairy|festoon) ?(lights?|bulbs?))\b/.test(n); };
 const place = (s: Say): Say => clean({ at: s.at ?? s.position, facing: s.facing ?? s.yaw ?? s.rotation, on: s.on });
 /** A rectangle of places round a middle, turned as it was said. */
 const round = (at: number[], x0: number, x1: number, z0: number, z1: number, turn: number): number[][] => { const c = Math.cos((turn * Math.PI) / 180), S = Math.sin((turn * Math.PI) / 180); return [[x0, z1], [x1, z1], [x1, z0], [x0, z0]].map(([u, v]) => [at[0] + u * c + v * S, at[1] - u * S + v * c]); };

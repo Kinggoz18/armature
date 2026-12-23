@@ -6,7 +6,7 @@ import { MeshBVH } from 'three-mesh-bvh';
 interface Kept { tree: MeshBVH; points: ArrayLike<number>; version: number; count: number }
 const trees = new WeakMap<THREE.BufferGeometry, Kept>(), SMALL = 600;
 /** The tree of a mesh; the triangles stay in their order, so that whoever else reads them finds them as they were. */
-function treeOf(g: THREE.BufferGeometry): MeshBVH | null {
+export function treeOf(g: THREE.BufferGeometry): MeshBVH | null {
   const p = g.getAttribute('position') as THREE.BufferAttribute | undefined; if (!p || p.count < 3 || (p as unknown as { isInterleavedBufferAttribute?: boolean }).isInterleavedBufferAttribute) return null; const had = trees.get(g); if (had && had.points === p.array && had.version === p.version && had.count === p.count) return had.tree;
   const tree = new MeshBVH(g, { indirect: true }); trees.set(g, { tree, points: p.array, version: p.version, count: p.count }); return tree;
 }

@@ -28,10 +28,10 @@ export function inShares<T extends object>(what: string, g: T, head: unknown, le
 /** Sizes told in metres where shares of the body are meant. Each is held both ways against what is usual there, and the whole description together: who writes one length out of a book in metres
  * writes them all so. `unit`: how long the body is, in metres; `usual`: what each size is on most, by where it stands in the description. */
 export function inOwn<T extends object>(what: string, g: T, unit: number | undefined, usual: readonly (readonly [RegExp, number])[]): T {
-  if (!unit || !(unit > 0) || unit > 0.8 || !g || typeof g !== 'object') return g; const off = (v: number, u: number) => Math.min(2.2, Math.abs(Math.log(v / u))); let all = 0;
+  if (!unit || !(unit > 0) || unit > 0.8 || !g || typeof g !== 'object') return g; const off = (v: number, u: number) => Math.min(9, Math.log(v / u) ** 2 / 2); let all = 0;
   const walk = (o: unknown, path: string, f: (v: number, u: number, p: string) => number): unknown => (Array.isArray(o) ? o.map(q => walk(q, path, f)) : o && typeof o === 'object' && Object.getPrototypeOf(o) === Object.prototype ? Object.fromEntries(Object.entries(o).map(([k, v]) => { const p = path ? `${path}.${k}` : k; if (/^(real|at|on|move|hold|school)$/.test(p)) return [k, v]; const u = typeof v === 'number' && v > 0 ? usual.find(([re]) => re.test(p))?.[1] : undefined; return [k, u !== undefined ? f(v as number, u, p) : walk(v, p, f)]; })) : o);
   walk(g, '', (v, u) => { all += off(v, u) - off(v / unit, u); return v; });
-  const out = walk(g, '', (v, u, p) => { const e = off(v, u) - off(v / unit, u); if (e + 0.5 * Math.tanh(1.2 * (all - e)) <= 0.05) return v; return v / unit; }) as T; void what; return out;
+  const out = walk(g, '', (v, u, p) => { const e = off(v, u) - off(v / unit, u); /* the rest of the description weighs more the surer it is: a dragonfly's thin tail among nine shares is a share too */ if (e + 3 * Math.tanh(0.4 * (all - e)) <= 0.05) return v; return v / unit; }) as T; void what; return out;
 }
 /** A whole description by the names its members have here. One that is no member is taken as the nearest that was not given; `like` says of some words
  * which that is, 'legs.color' and 'real.span' what of a member it is, '' that it says nothing here. A colour under a name of its own (`breast`, `wingColor`) goes to that
@@ -45,6 +45,25 @@ export function members<T extends object>(what: string, spec: T, known: readonly
     out[a] = b ? { ...(bag(had) ? had : {}), [b]: v } : v; mended(`${what}: ${k.slice(0, 24)} is taken as ${to}`);
   }
   if (over.length) mended(`${what} has no ${over.join(', ')}, left out; it has ${known.filter(k => k !== 'colour').join(', ')}`); return out as T;
+}
+/** For each part of a description the members that take a word, the words, and what else is said for them; the first of them says of what kind the part is. */
+export type Takes = Record<string, readonly (readonly [member: string, words: readonly string[], like?: Readonly<Record<string, string>>])[]>;
+/** Words that are measures too: tail: { thick: 0.08 } is how thick it is, tail: { thick: true } what kind it is. */
+const MEASURES = /^(out|thick|thin|spread|wide|broad|long|short|high|low|deep|up|down|back|open|level|round)$/, KINDS = /^(kind|shape|type|style|form|sort|curve)$/, HAS_LENGTH = /^(horns|mane|ears|tail|dewlap|crest|bill|antennae|jaws)$/;
+/** A word told as if it were a member, horns: { branched: true } or tail: { brush: 0.4 }, says of what kind that part is: it goes to the member that takes such words, with what was told of it. So does a kind under another name, horns: { shape: 'branched' }. */
+export function wordsIn<T extends object>(what: string, g: T, takes: Takes): T {
+  const bag = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype; if (!bag(g)) return g; const out: Record<string, unknown> = { ...g };
+  const read = (part: string, p: unknown): unknown => {
+    if (Array.isArray(p)) return p.map(q => read(part, q)); if (!bag(p)) return p; const q = { ...p }, by = takes[part], first = by[0];
+    for (const [k, v] of Object.entries(p)) {
+      if (by.some(([m]) => m === k) || !v || none(v)) continue; const word = k.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().replace(/[\s_]+/g, '-'), of = (w: string) => by.map(([m, words, like]) => [m, words.includes(w) ? w : like?.[w]] as const).find(([m, w]) => w !== undefined && q[m] === undefined);
+      if (typeof v === 'string' && KINDS.test(k)) { if (q[first[0]] === undefined && (KINDS.test(first[0]) || of(v.toLowerCase())?.[0] === first[0])) { q[first[0]] = v; delete q[k]; } continue; }
+      const hit = of(word), tint = typeof v === 'string' && (/^\s*(#|rgb|hsl)/i.test(v) || v.toLowerCase().replace(/\s+/g, '') in THREE.Color.NAMES); if (!hit || (v !== true && MEASURES.test(word)) || (typeof v === 'string' && !tint)) continue;
+      delete q[k]; q[hit[0]] = hit[1]; if (typeof v === 'number' && v !== 1 && v < 6 && HAS_LENGTH.test(part)) q.length ??= v; else if (tint) q.color ??= v; else if (bag(v)) for (const [a, b] of Object.entries(v)) q[a] ??= b; mended(`${what} ${part}: ${k.slice(0, 24)} is read as ${hit[0]}: '${hit[1]}'`);
+    }
+    return q;
+  };
+  for (const part of Object.keys(takes)) if (part in out) out[part] = read(part, out[part]); return out as T;
 }
 /** Members that have a colour of their own. */
 const TINTED = ['bill', 'eyes', 'legs', 'comb', 'wattle', 'crest', 'antennae', 'jaws', 'mouth'];

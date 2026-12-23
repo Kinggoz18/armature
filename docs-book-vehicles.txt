@@ -41,7 +41,7 @@ ON RAILS
   steam engine (boiler, chimney, coupled wheels, cab): vehicle('steam-engine',{kind:'steam engine',length:9,paint:'#7a1420',trim:'brass',boiler:{from:.03,to:.66,diameter:1.45},rods:true})
   diesel engine with goods wagons (flat face, long bonnet of louvres): vehicle('diesel',{kind:'diesel',paint:'#1f4e8c',second:'grey',tows:[{kind:'goods wagon'},{kind:'goods wagon',paint:'worn grey'}]})
   old tram/streetcar (two colours, trolley pole, big front lamp): vehicle('tram',{kind:'tram',length:11,paint:'dark red',second:'cream',sign:'5  STATION',pole:true})
-  underground train/metro (long, flat front, many doors): vehicle('metro',{kind:'railway carriage',length:15,height:3.4,paint:'#d9d6cc',second:'#c8201f',split:.36,body:{waist:.44,nose:.42,bonnet:.44,screen:[0,.015],round:.4,soft:.35},windows:{panes:8,front:true},doors:[{at:.16,width:1.2},{at:.5,width:1.2},{at:.84,width:1.2}],gangway:false,sign:'CIRCLE'})
+  underground train/subway/metro (flat front, sliding doors): vehicle('metro',{kind:'metro',sign:'CIRCLE'})
 
 ON TWO WHEELS AND THREE
   lady's bicycle (low frame, basket in front, sprung saddle): vehicle('bicycle',{kind:'bicycle',frame:'step',paint:'#2f6f63',bars:'swept',saddle:'sprung',basket:true,mudguards:true,trim:'chrome'})

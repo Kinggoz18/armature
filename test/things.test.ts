@@ -136,6 +136,12 @@ arm.sdk.land({ relief: 'level' }); b.updateMatrixWorld(true); out.after = box(b)
   assert.equal(error, undefined); near(out.open[1], 0, 0.06, 'it floats on open water'); assert.equal(out.discs, 1); assert.equal(out.left, 0, 'the open water is gone when there is a land'); assert.ok(out.after.min[1] < 0, 'and the boat lies in the water of the land');
 });
 
+test('the example on the page of boats ends on the water: no meadow is laid over it when the scene is finished', async () => {
+  const lines = readFileSync(path.join(import.meta.dirname, '../docs-boats.txt'), 'utf8').split('\n').filter(l => /^ {2}(const|look\.|photo\()/.test(l) && !/aircraft\(/.test(l)); assert.equal(lines.length, 4, 'the example is there');
+  const s = h.session('boat-page') as ReturnType<Harness['session']> & { described?: boolean }; s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n${lines.join('\n')}\n  await solve();\n}`);
+  assert.ok(r.facts, `it runs: ${r.notes.join(' | ').slice(0, 400)}`); assert.ok(!r.notes.some(n => /nothing was said of the place/.test(n)), 'the water is the place'); const low = Math.min(...r.facts!.objects.filter(o => /trawler/.test(`${o.id} ${o.assembly}`)).map(o => o.min[1])); assert.ok(low < -0.3, `its keel is ${low} under the water`);
+});
+
 test('the same seed makes the same thing, and all of it is within the cost of a thing', async () => {
   const program = `const t = Date.now(), a = vehicle('a', { length: 7, width: 2.4, height: 3.2, box: { from: 0.3, style: 'planks' }, body: { to: 0.27 } }), b = thing('b', { parts: [{ part: 'case', id: 'c', size: [0.3, 0.2, 0.2], material: 'worn oak', screws: true }, { part: 'cord', from: 'c back', to: [0.4, 0, 0.2] }] }); out.sum = [sum(a), sum(b)]; out.tris = count(a) + count(b);`;
   const [a, b] = [await inPage(program, 7), await inPage(program, 7)]; assert.equal(a.error, undefined); assert.deepEqual(a.out.sum, b.out.sum); assert.ok(a.out.tris < 330000, `${a.out.tris} triangles`);

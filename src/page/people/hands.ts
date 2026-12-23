@@ -25,7 +25,7 @@ export function handOf(side: 1 | -1, h: number, shape: HandShape, grip: Grip | n
     for (let j = 0; j < 3; j++) {
       const l = BONES[i][j] * h; if (held) {
         // Bent until this bone lies against the thing: its line passes the axis at the thing's radius and its own.
-        const cy = axisAt[1] - slant * (at[2] - axisAt[2]), cx = axisAt[0], dx = -q * (cx - at[0]), dy = -(cy - at[1]), dist = Math.max(1e-6, Math.hypot(dx, dy)), rho = r + rf * (j === 2 ? 0.86 : 0.95), to = Math.atan2(dx, dy), lean = Math.asin(clamp(rho / dist, -1, 1)), want = (to - lean) * 180 / Math.PI, most = [92, 108, 74][j], least = j ? 4 : -8; bend = clamp(want, bend + least, bend + most);
+        const cy = axisAt[1] - slant * (at[2] - axisAt[2]), cx = axisAt[0], dx = -q * (cx - at[0]), dy = -(cy - at[1]), dist = Math.max(1e-6, Math.hypot(dx, dy)), rho = r + rf * (j === 2 ? 0.86 : 0.95), to = Math.atan2(dx, dy), lean = Math.asin(clamp(rho / dist, -1, 1)), want0 = (to - lean) * 180 / Math.PI, want = want0 < bend - 100 ? want0 + 360 : want0 /* on round it, not back */, most = [92, 108, 74][j], least = j ? 4 : -8; bend = clamp(want, bend + least, bend + most);
       } else bend += angles[j]; const a = (bend * Math.PI) / 180, d = unit3([-q * Math.sin(a), -Math.cos(a) * Math.cos(sp), Math.sin(sp) * Math.max(0.25, Math.cos(a))]); at = add3(at, d, l); pts.push(at);
     }
     digits.push(pts); radii.push([rf * 1.06, rf * 0.98, rf * 0.88, rf * 0.72]);
