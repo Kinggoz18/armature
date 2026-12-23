@@ -68,4 +68,4 @@ const FEATS: [RegExp, (t: string) => Feat][] = [
   [/\btree pose|\bon one leg\b/, () => ({ pose: 'stand', arms: both({ to: 'pray' }), foot: { at: [0.005, 0.315, 0.02], knee: [-1, 0.1, 0.4] }, carriage: { knee: 3 }, expression: 'calm' })],
 ];
 /** How the body goes in it, by the words of the pose or of what they do; null for words that are none of these. */
-export function featOf(words: string): Feat | null { const t = words.toLowerCase().trim(); if (!t) return null; const f = FEATS.find(([re]) => re.test(t)); return f ? f[1](t) : null; }
+export function featOf(words: string): Feat | null { const t = words.toLowerCase().trim().replace(/\bflying (?=(saucer|carpet|machine|fish|fox|squirrel|goggles|jacket|helmet|suit|boat|ship|lesson|school|dutchman)\b)/g, '') /* there it says what kind of thing it is */; if (!t) return null; const f = FEATS.find(([re]) => re.test(t)); return f ? f[1](t) : null; }
