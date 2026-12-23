@@ -249,17 +249,18 @@ export function createTools(host: Host): Tool[] {
         if (!had || had.over) return failure(`no build of session ${a.session} is under way: start one with request`);
         if (a.stop) had.stop = true;
         if (!had.line.waiting()) return a.stop ? text('The build ends after the step it is at.') : failure('the last answer is still being worked on: wait a minute, then call arm_build with the session alone to be given what comes next');
+        // The same program sent again answers a step its sender never saw, whatever is asked by now.
+        const program = a.code !== undefined || a.edits ? JSON.stringify({ code: a.code, section: a.section, edits: a.edits }) : undefined; if (!a.stop && program && program === had.sent && had.last) return { ...had.last, content: [{ type: 'text', text: 'The same program was sent again; this is the answer it had. Change it, or answer what is asked here.' }, ...had.last.content] };
         if (!a.stop && had.asking && a.text === undefined) return failure('this is a question: answer it in words, with text');
         // A step that is answered in writing: the program or the changes are put into the form the build reads, whichever way they were sent.
         if (!a.stop && had.writes) {
           if (a.docs) return DOCS[a.docs] ? text(DOCS[a.docs]) : failure(`there is no page "${a.docs.slice(0, 40)}"; topics: ${DOC_TOPICS.join(', ')}`);
           const written = a.text ?? (a.code !== undefined ? `\`\`\`js\n${a.code}\n\`\`\`` : a.edits ? a.edits.map(e => `\`\`\`edit\n${e.find}\n=====\n${e.replace}\n\`\`\``).join('\n') : undefined); if (written === undefined) return failure('answer the step with code, edits or text');
-          if (written === had.sent && had.last) return { ...had.last, content: [{ type: 'text', text: 'The same was sent again; this is the answer it had. Change it, or answer what is asked here.' }, ...had.last.content] }; had.sent = written; had.line.answer({ text: written }); return handed(had, a.session, s);
+          had.sent = program; had.line.answer({ text: written }); return handed(had, a.session, s);
         }
         const call = a.stop || had.asking ? undefined : a.docs ? { name: 'arm_docs', args: { topic: a.docs } } : a.code !== undefined || a.edits ? { name: 'arm_run', args: { ...(a.code !== undefined ? { code: a.code } : {}), ...(a.section ? { section: a.section } : {}), ...(a.edits ? { edits: a.edits } : {}) } } : undefined;
         if (!a.stop && !had.asking && !call && a.text === undefined) return failure('answer the step with code, section and code, edits, or docs');
-        // The same program sent again answers a step its sender never saw.
-        const key = call && call.name === 'arm_run' ? JSON.stringify(call.args) : undefined; if (key && key === had.sent && had.last) return { ...had.last, content: [{ type: 'text', text: 'The same program was sent again; this is the answer it had. Change it, or answer what is asked here.' }, ...had.last.content] }; had.sent = key;
+        had.sent = program;
         had.line.answer({ text: a.text ?? '', ...(call ? { call } : {}) }); return handed(had, a.session, s);
       }),
 
