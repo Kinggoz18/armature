@@ -52,7 +52,7 @@ export function fitStudio(arm: Arm, s: Studio): void {
   arm.scene.traverse(o => { const l = (o as THREE.Mesh).isMesh ? (o as THREE.Mesh).material : null; for (const m of Array.isArray(l) ? l : l ? [l] : []) { const p = m as THREE.MeshPhysicalMaterial; if (!p.isMeshPhysicalMaterial || p.userData.armatureFiltered || p.metalness > 0.5 || p.transmission > 0 || (p.transparent && p.opacity < 0.9)) continue; p.userData.armatureFiltered = true; p.specularIntensity *= 0.42; if (p.clearcoat > 0.01) p.clearcoat *= 0.6; } });
   arm.scene.environmentIntensity = 1; arm.scene.environmentRotation.set(0, head, 0);
   const put = (l: THREE.DirectionalLight, az: number, el: number) => { const a = head + rad(az), e = rad(el); l.position.set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(r * 3 + 0.2).add(c); l.target.position.copy(c); l.updateMatrixWorld(true); l.target.updateMatrixWorld(true); };
-  put(s.key, s.from, 44); put(s.rim, s.from < 0 ? 148 : -148, 34); castShadows(arm, s.key, box); s.key.shadow.radius = s.light === 'hard' ? 2 : 6;
+  s.key.userData.armatureSize = s.light === 'hard' ? 1.2 : 11; put(s.key, s.from, 44); put(s.rim, s.from < 0 ? 148 : -148, 34); castShadows(arm, s.key, box); s.key.shadow.radius = s.light === 'hard' ? 2 : 6;
   // A blur six texels wide looks six texels to the side, and draws stripes on whatever slants away unless it is lifted off by as much.
   s.key.shadow.normalBias = Math.min(0.12, s.key.shadow.normalBias * (1 + 0.6 * s.key.shadow.radius));
   if (s.shadow > 0) ground(arm, s, box, head);

@@ -1,6 +1,7 @@
 // A looking-glass that shows the room it hangs in: the scene is drawn once more as the camera's twin behind the glass sees it, just before the
 // glass itself is drawn (as water.ts does for a lake). It works the same in every picture and in an exported scene, since all draw through the mesh.
 import * as THREE from 'three';
+import { apart } from '../openness.ts';
 
 /** `at` is a point of the glass, `n` the way it faces. The glass gets a material of its own. */
 export function mirror(mesh: THREE.Mesh, at: THREE.Vector3, n: THREE.Vector3, size = 640): void {
@@ -18,6 +19,6 @@ export function mirror(mesh: THREE.Mesh, at: THREE.Vector3, n: THREE.Vector3, si
     turn.extractRotation(c.matrixWorld); ahead.set(0, 0, -1).applyMatrix4(turn); up.set(0, 1, 0).applyMatrix4(turn); over(pos, true); over(ahead, false); over(up, false); eye.position.copy(pos); eye.up.copy(up); eye.lookAt(ahead.add(pos)); eye.near = c.near; eye.far = c.far; eye.updateMatrixWorld(true); eye.projectionMatrix.copy(c.projectionMatrix); toPicture.copy(half).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
     // Nothing behind the glass is seen in it: the near plane is laid along it (Lengyel's oblique clipping).
     plane.setFromNormalAndCoplanarPoint(n, at).applyMatrix4(eye.matrixWorldInverse); clip.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant); const P = eye.projectionMatrix.elements; q.set((Math.sign(clip.x) + P[8]) / P[0], (Math.sign(clip.y) + P[9]) / P[5], -1, (1 + P[10]) / P[14]); clip.multiplyScalar(2 / clip.dot(q)); P[2] = clip.x; P[6] = clip.y; P[10] = clip.z + 1 - 0.0005; P[14] = clip.w; eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-    const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, shown = mesh.visible; busy = true; mesh.visible = false; renderer.shadowMap.autoUpdate = false; try { renderer.setRenderTarget(target); renderer.clear(); renderer.render(scene, eye); } finally { renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; mesh.visible = shown; busy = false; }
+    const was = renderer.getRenderTarget(), auto = renderer.shadowMap.autoUpdate, shown = mesh.visible; busy = true; mesh.visible = false; renderer.shadowMap.autoUpdate = false; try { renderer.setRenderTarget(target); renderer.clear(); apart(() => renderer.render(scene, eye)); } finally { renderer.setRenderTarget(was); renderer.shadowMap.autoUpdate = auto; mesh.visible = shown; busy = false; }
   };
 }

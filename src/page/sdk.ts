@@ -22,6 +22,7 @@ import { TIER_LIMITS, type Tier } from '../shared/tiers.ts';
 import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint, hued, itself } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
+import type { Develop } from './darkroom.ts';
 import { beast, sleek, hide, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec } from './nature/index.ts';
 import { makePlaces, type Places } from './places/index.ts';
@@ -1031,6 +1032,16 @@ export class Kit {
    * photographer would hold it. `of` may be anything a program has in its hands: what a call returned, an id, a place, a list, or nothing. */
   private photoOf: THREE.Object3D[] = [];
   /** What the photograph is of; without one, what is described or made in the scene. */
+  /** How the picture from this camera is to be developed (darkroom.ts): the lens, what it is of, and the room it is in. The opening is that of an ordinary fast lens, and
+   * smaller where the thing itself would not be sharp from end to end: a photographer gives up the background, never the subject. */
+  developing(c: THREE.PerspectiveCamera): Omit<Develop, 'samples'> {
+    const room = this.placed?.walls() ?? null, list = this.photographed().filter(o => !COUNTRY.has(o)), about = new THREE.Box3(); for (const o of list) about.expandByObject(o); if (about.isEmpty()) return { room, about: null, lens: null };
+    c.updateMatrixWorld(true); const toEye = c.matrixWorld.clone().invert(), size = about.getSize(new THREE.Vector3()); let near = Infinity, far = 0; for (let i = 0; i < 8; i++) { const d = -new THREE.Vector3(i & 1 ? about.max.x : about.min.x, i & 2 ? about.max.y : about.min.y, i & 4 ? about.max.z : about.min.z).applyMatrix4(toEye).z; near = Math.min(near, d); far = Math.max(far, d); }
+    if (!(near > 0.01) || room || !this.photoOf.length) return { room, about, lens: null };
+    const mid = (near + far) / 2, half = Math.min((far - near) / 2, size.length() / 2) * 0.7, wide = Math.max(c.projectionMatrix.elements[0], c.projectionMatrix.elements[5]) / 2, ends = list.map(o => (o as THREE.Object3D & { places?: Record<string, [number, number, number]> }).places?.head).find(Boolean), head = ends ? -new THREE.Vector3(...ends).applyMatrix4(toEye).z : NaN, focus = Number.isFinite(head) && head > near * 0.8 && head < far * 1.2 ? head * 0.7 + mid * 0.3 : mid - half * 0.25;
+    // 36 mm of film: the length of the lens over 2.8 is how wide it opens, over 2 for what lives.
+    const film = (0.036 * c.projectionMatrix.elements[0]) / 2, open = film / (list.every(o => LIVES.has(o)) ? 2 : 2.8), blur = (z: number) => wide * Math.abs(1 / focus - 1 / Math.max(0.01, z)), most = 0.0024 / Math.max(1e-9, blur(mid + half), blur(mid - half)); return { room, about, lens: { aperture: Math.min(open, most), focus } };
+  }
   photographed(): THREE.Object3D[] { return this.photoOf.length ? this.photoOf : this.described(); }
   photo = (name: string | PhotoOptions = 'hero', given: PhotoOptions = {}): THREE.PerspectiveCamera => {
     if (typeof name === 'object' && name) { given = name; name = 'hero'; } const w = `photo "${name}"`, o = { ...(given && typeof given === 'object' ? given : {}) } as PhotoOptions & Record<string, unknown>, main = this.arm.scene.children.length ? this.described() : [];

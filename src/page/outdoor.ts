@@ -75,6 +75,8 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
   const mark = <T extends THREE.Object3D>(o: T, name: string): T => { o.userData.armatureOutdoor = true; o.name = name; arm.scene.add(o); return o; };
   mark(new THREE.HemisphereLight(new THREE.Color(t.fill ?? t.horizon), new THREE.Color(t.ground), t.sky * 0.5), 'look-sky');
   const sun = mark(new THREE.DirectionalLight(t.sun, t.sunPower), 'look-sun'); mark(sun.target, 'look-sun-target');
+  // How broad the sun is as it shines, in degrees from its middle: a clear one half a degree, through haze and thin cloud more, and behind a closed sky it is nowhere.
+  sun.userData.armatureSize = time === 'overcast' ? 12 : 0.4 + 1.1 * clouds * clouds + 0.9 * haze;
   const fog = haze > 0 ? new THREE.Fog(t.haze, 1e5, 1e6) : null; arm.scene.fog = fog;
   const out: Outdoor = { time, azimuth, elevation, clouds, haze, shadows, sun, fog, sky, lit, active: true, lines: [] };
   return out;
