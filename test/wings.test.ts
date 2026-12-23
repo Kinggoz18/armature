@@ -60,3 +60,12 @@ test('every pose comes out sound, and those in the air are off the ground', asyn
 test('the same words give the same bird', async () => {
   const body = `out.sum = sum(bird('same', { length: 0.3, pattern: { kind: 'speckles', color: '#221a12' }, crest: 'swept' }));`, a = await inPage(body, 5), b = await inPage(body, 5); assert.equal(a.error, undefined); assert.deepEqual(a.out.sum, b.out.sum);
 });
+
+test('a fish with nothing said swims whole; a shark, an eel and a ray come of the same words; one that lies rests on its side', async () => {
+  const { out, error } = await inPage(`const { fish } = arm.sdk, f = fish('plain', { at: [0, 1, 0], facing: 90 }); out.sound = [sound(f)]; out.box = box(f); out.tris = triangles(f); out.nose = f.places.nose; out.tail = f.places['tail-tip'];
+    const more = [{ scales: 'none', mouth: { at: 'under', open: 0.6, teeth: 0.8 }, fins: { dorsal: { shape: 'blade' } }, tail: 'crescent' }, { body: { deep: 0.08, wide: 0.06 }, scales: 'none', fins: { dorsal: 'ribbon', anal: 'ribbon', pectoral: 'none', pelvic: 'none' }, tail: 'pointed' }, { body: { deep: 0.14, wide: 0.42 }, scales: 'none', fins: { pectoral: { shape: 'wing' } }, tail: 'whip' }, { pose: 'upright', body: { taper: 1, rings: 30 }, head: { beak: 0.1 }, tail: 'none' }, { tail: 'fluke', pose: 'leaping', scales: 'none' }];
+    more.forEach((g, i) => out.sound.push(sound(fish('f' + i, { ...g, length: 1, at: [2 + 2 * i, 1, 0] })))); part('board', geo.box(1, 0.04, 0.6), mat.pbr({ color: 0x9a7a50 }), { at: [0, 0.4, 4], fixed: true }); const l = fish('caught', { length: 0.5, at: [0, 0.4, 4], pose: 'lying' }); out.lies = box(l);
+    const s = fish('many', { length: 0.1, at: [0, 3, 0], school: { count: 40 } }); out.many = [sound(s), triangles(s)]; out.other = arm.sdk.body('mistaken', { at: [20, 1, 0], fins: { dorsal: 0.2 }, scales: 0.03, length: 0.4 }).children.map(o => o.name);`);
+  assert.equal(error, undefined); assert.ok(out.sound.every(Boolean), `${out.sound}`); assert.ok(out.tris > 5000 && out.tris < 60000); assert.ok(Math.abs(out.box.max[0] - out.box.min[0] - 0.3) < 0.03, 'as long as it was said to be'); assert.ok(out.nose[0] > out.tail[0] + 0.25, 'its nose to the right');
+  assert.ok(Math.abs(out.lies.min[1] - 0.42) < 0.003 && out.lies.max[1] < 0.58, `lies from ${out.lies.min[1]} to ${out.lies.max[1]}`); assert.ok(out.many[0] && out.many[1] < 150000, `${out.many[1]} triangles in a school`); assert.ok(out.other.some((n: string) => n.endsWith('-fins')), `${out.other}`);
+});
