@@ -29,6 +29,14 @@ export function sailsOn(b: Bench, o: { count: number; span: number; cloth: numbe
   });
 }
 
+/** A wheel that water turns: two rims on spokes, boards between them that catch it, an axle into the wall. Made about its axle, which runs along z, in front of a wall at z = 0. */
+export function waterWheel(b: Bench, r: number, wide: number, S: Paints): void {
+  const W: Paint = { skin: 'bare', c: mix(S.timber.c, rgb('#5a4a38'), 0.6), vary: 0.16, grime: 0.25 }, wet: Paint = { ...W, c: mix(W.c, rgb('#2f3a2a'), 0.35), grime: 0.45 }, n = Math.max(12, Math.round((2 * Math.PI * r) / 0.62)), z0 = 0.32, spokes = r > 1.6 ? 8 : 6, depth = Math.min(0.5, r * 0.22), at = (a: number, q: number, z: number): V3 => [Math.cos(a) * q, Math.sin(a) * q, z];
+  b.lathe(S.iron, [[0.09, -0.5], [0.09, z0 + wide + 0.25], [0.05, z0 + wide + 0.27], [0, z0 + wide + 0.27]], { axis: [0, 0, 1], seg: 14 }); b.lathe(W, [[0.24, z0 - 0.06], [0.24, z0 + wide + 0.06], [0.09, z0 + wide + 0.08]], { axis: [0, 0, 1], seg: 8 });
+  for (const z of [z0, z0 + wide]) { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, e = ((i + 1) / n) * 6.2832; b.beam(Math.sin(a) < -0.3 ? wet : W, at(a, r - depth / 2, z), at(e, r - depth / 2, z), 0.07, depth, { r: 0.006, up: at((a + e) / 2, 1, 0), over: 0.012 }); } for (let i = 0; i < spokes; i++) { const a = (i / spokes) * 6.2832 + 0.2; b.beam(W, at(a, 0.16, z), at(a, r - depth, z), 0.08, 0.12, { r: 0.008, up: [0, 0, 1] }); } }
+  for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 6.2832, p = at(a, r - depth * 0.55, z0 + wide / 2); b.within({ x: p[0], y: p[1], z: p[2], roll: (a * 180) / Math.PI + 14 }, () => b.box(Math.sin(a) < -0.3 ? wet : W, 0, 0, 0, depth * 1.05, 0.035, wide + 0.05, { r: 0.004, grain: 2 })); }
+}
+
 /** Legs under a floor: posts that spread towards the ground, tied by rails and braces crosswise, on stones; a ladder to the door. `line` is the plan at the floor, anticlockwise. */
 export function legsUnder(b: Bench, o: { /** Where they stand. */ line: V2[]; /** The outline of the floor they carry. */ plate: V2[]; up: number; made: 'wood' | 'steel' | 'stone'; paint: Paint; S: Paints; floor: Paint; ground: (x: number, z: number) => number; ladder: { x: number; z: number; yaw: number } | null }): void {
   const { line, up, made, paint: P } = o, t = made === 'stone' ? Math.min(0.7, 0.3 + up * 0.05) : made === 'steel' ? 0.14 + up * 0.006 : 0.19 + up * 0.006, spread = made === 'stone' ? 0 : 0.055, n = line.length, cx = line.reduce((s, p) => s + p[0], 0) / n, cz = line.reduce((s, p) => s + p[1], 0) / n, at = (i: number, y: number): V3 => { const p = line[((i % n) + n) % n], k = 0.93 + spread * (1 - y / up) * Math.min(1.6, up / 5); return [cx + (p[0] - cx) * k, y, cz + (p[1] - cz) * k]; }, foot = (i: number): V3 => { const p = at(i, 0), y = o.ground(p[0], p[2]); return [p[0], y - 0.15, p[2]]; };

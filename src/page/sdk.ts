@@ -222,6 +222,8 @@ export class Kit {
   private groundKind: string | null = null;
   /** A street or a room makes its own place. */
   private lined = false;
+  /** A street stands on ground that is paved and level; what is beyond it is still to be told. */
+  private built = false;
   /** The studio, if the program asked for that. */
   lit: Studio | null = null;
   /** Relations the program declared, in order. */
@@ -558,6 +560,8 @@ export class Kit {
     // A program that laid a floor of its own, or a sea, has its place.
     let own = false; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || own || HORIZON.has(m) || !this.ids.has(m.name) || wholeOf(m)) return; for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p.userData.armatureDescribed) return; const b = new THREE.Box3().setFromObject(m), s = b.getSize(new THREE.Vector3()); own = Math.min(s.x, s.z) > 9 && s.y < 0.6 && b.max.y < 0.5; }); if (own) return;
     const kind = this.groundKind ?? 'grass', cover = ({ grass: ['grass', 'meadow'], foliage: ['meadow', 'grass'], earth: ['earth', 'grass'], bark: ['leaves', 'earth'], sand: 'sand', snow: 'snow', gravel: ['gravel', 'grass'], rock: ['rock', 'grass'], moss: ['moss', 'leaves'] } as Record<string, NonNullable<LandSpec['cover']>>)[kind]; if (!cover) return; this.carried = true;
+    // Round a street the land is level, with hills behind the roofs.
+    if (this.built) { this.nature.land({ relief: 'level', cover, far: { kind: 'hills' } }); return; }
     const cold = kind === 'snow', bare = kind === 'sand' || kind === 'rock'; this.nature.land({ relief: 'rolling', cover, far: { kind: bare ? 'mesas' : 'hills' } }); if (!bare) this.nature.trees('trees-beyond', { leaf: cold ? 'needle' : 'broad', height: [8, 14], where: 'behind', from: 38, to: 170, amount: 0.34, ...(cold ? { snow: 0.5 } : {}) });
     mended('nothing was said of the place: the ground goes on to the horizon, with trees far off (land() and trees() say it your own way)');
   }
@@ -569,7 +573,8 @@ export class Kit {
     return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), forget: m => { this.ids.delete(m.name); this.fixed.delete(m); m.removeFromParent(); }, camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
       subject: () => { const s = this.shots.find(q => q.subject); return s ? subjectOf(this.arm, s) : []; }, outdoor: () => { if (!this.outdoor) { mended('land: no light was asked for; look.outdoor() is used'); this.look.outdoor(); } return this.outdoor!; }, note: t => { this.arm.notes.push(t); } }));
   }
-  land = (spec: LandSpec = {}): Land => this.nature.land(spec);
+  private whitened = false;
+  land = (spec: LandSpec = {}): Land => { this.whitened = /"snow"/.test(JSON.stringify((spec as { cover?: unknown } | null)?.cover ?? '') ?? ''); return this.nature.land(spec); };
   trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
   rocks = (id: string, spec: RocksSpec = {}): Grown => this.nature.rocks(id, spec);
   plants = (id: string, spec: PlantsSpec = {}): Grown => this.nature.plants(id, spec);
@@ -578,7 +583,7 @@ export class Kit {
   /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */
   private placed: Places | null = null;
   private get places(): Places { return (this.placed ??= makePlaces({ part: (id, g, m, o) => this.part(id, g, m, o), assembly: (id, parts) => this.assembly(id, parts), scene: this.arm.scene, seed: this.arm.seed, floating: (id, why) => { this.arm.allow.floating(id, why); }, overlap: (a, b, why) => { this.arm.allow.overlap(a, b, why); }, detached: (id, why) => { this.arm.allow.detached(id, why); }, decal: m => { const on = this.arm.scene.getObjectByName('land'); if (on) this.arm.decal(m, on); }, note: t => { this.arm.notes.push(t); }, heightOn, lands: () => { const l: THREE.Mesh[] = []; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !HORIZON.has(m) && (m.name === 'land' || provenance(m.geometry)?.op === 'terrain')) l.push(m); }); return l; }, time: () => this.outdoor?.time ?? null, renderer: this.arm.renderer, camera: (name, c) => { this.arm.camera(name, c); }, cameras: this.arm.cameras, backdrop: m => { this.arm.backdrop(m); }, outside: (id, why) => { this.arm.allow.outside(id, why); },
-    indoors: () => { const gone: string[] = []; if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; this.exposures.length = 0; gone.push('look.outdoor'); } const land = this.arm.scene.getObjectByName('land'); if (land && HORIZON.has(land)) { land.removeFromParent(); this.ids.delete('land'); } if (this.shots.length) { const c = this.arm.cameras.get('hero')?.camera, own = this.shots.some(s => s.camera === c); for (const s of this.shots) this.arm.cameras.delete(s.name); gone.push(`shot "${this.shots[0].name}"`); this.shots.length = 0; if (!own && c) this.arm.camera('hero', c); } return gone; }, shots: () => this.shots, shape: this.arm.shape, tied: o => this.joints.some(j => j.child === o || j.parent === o), vehicle: (id, g) => this.vehicle(id, g as VehicleSpec), trees: (id, g) => this.nature.trees(id, g as TreesSpec) })); }
+    indoors: () => { const gone: string[] = []; if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; this.exposures.length = 0; gone.push('look.outdoor'); } const land = this.arm.scene.getObjectByName('land'); if (land && HORIZON.has(land)) { land.removeFromParent(); this.ids.delete('land'); } if (this.shots.length) { const c = this.arm.cameras.get('hero')?.camera, own = this.shots.some(s => s.camera === c); for (const s of this.shots) this.arm.cameras.delete(s.name); gone.push(`shot "${this.shots[0].name}"`); this.shots.length = 0; if (!own && c) this.arm.camera('hero', c); } return gone; }, shots: () => this.shots, shape: this.arm.shape, snowy: () => this.whitened || this.groundKind === 'snow', tied: o => this.joints.some(j => j.child === o || j.parent === o), vehicle: (id, g) => this.vehicle(id, g as VehicleSpec), trees: (id, g) => this.nature.trees(id, g as TreesSpec) })); }
   /** What is put into a street that is there goes where there is room for it (places/town.ts). Gives the description back with its place put right, without the words the makers do not know. */
   private sited<S extends object>(kind: string, id: string, spec: S, size: [number, number, number]): S {
     if (!spec || typeof spec !== 'object') return spec; const g = spec as Record<string, unknown>, put = this.placed?.sited({ kind, name: normalId(id), where: `${kind} "${id}"`, size }, g) ?? null, named = g.in !== undefined || g.street !== undefined; if (!put && !named) return spec;
@@ -623,7 +628,7 @@ export class Kit {
   }
   /** The camera a street or a room was looked at with when it was made: along the street, or from inside the room. */
   private brought: { by: 'street' | 'room'; camera: THREE.PerspectiveCamera } | null = null;
-  private bringing<T>(by: 'street' | 'room', make: () => T): T { this.lined = true; const had = new Set([...this.arm.cameras.values()].map(e => e.camera)), made = make(); for (const e of this.arm.cameras.values()) if (!had.has(e.camera) && (e.camera as THREE.PerspectiveCamera).isPerspectiveCamera) this.brought = { by, camera: e.camera as THREE.PerspectiveCamera }; return made; }
+  private bringing<T>(by: 'street' | 'room', make: () => T): T { if (by === 'room') this.lined = true; else this.built = true; const had = new Set([...this.arm.cameras.values()].map(e => e.camera)), made = make(); for (const e of this.arm.cameras.values()) if (!had.has(e.camera) && (e.camera as THREE.PerspectiveCamera).isPerspectiveCamera) this.brought = { by, camera: e.camera as THREE.PerspectiveCamera }; return made; }
   /** Whatever a call puts into the scene belongs together: a house with its shutters, a street with its houses, its pavement and its lamps. */
   private together<T>(as: 'subject' | 'setting', make: () => T): T {
     const had = new Set(this.arm.scene.children), made = make(); let first: THREE.Object3D | null = null;
@@ -1168,7 +1173,8 @@ export class Kit {
     // Colours a kit geometry carries show whoever made the mesh: a crowd of painted trees put in a plain InstancedMesh came out white.
     this.arm.scene.traverse(o => { const m = o as THREE.Mesh, g = m.geometry; if (m.isMesh && g?.userData?.painted && g.getAttribute('color') && !Array.isArray(m.material) && m.material && !m.material.vertexColors) m.material = withVertexColours(m.material, true, c => this.mat.surface(c.kind, c.opts)); });
     if (this.natureInstance) { this.natureInstance.settle(); for (const s of this.shots) if (s.subject) s.subject = this.natureInstance.subjects(s.subject); }
-    this.placed?.settle();
+    // Where a scene is described, what was put together from plain shapes in it is told the call that makes it whole, even if no such call was made yet.
+    (this.placed ?? (this.arm.hands && this.describes() ? this.places : null))?.settle();
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
     for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
     if (this.frozen) return this.applyFrozen(this.frozen);
