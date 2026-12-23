@@ -31,6 +31,16 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
       const first = [...over].sort((a, b) => b[1] - a[1])[0], edge = (k: number, long: number): boolean => k > 0.02 * long;
       out.push({ name: t.name, subject: is(t), wide: (x1 - x0 + 1) / w, high: (y1 - y0 + 1) / h, x: (x0 + x1 + 1) / 2 / w, y: (y0 + y1 + 1) / 2 / h, hidden: 1 - vis / n, behind: first && first[1] > 0.04 * n ? first[0].name || null : null, cut: [...(edge(l, h) ? ['left'] : []), ...(edge(r, h) ? ['right'] : []), ...(edge(u, w) ? ['top'] : []), ...(edge(d, w) && !t.userData.armatureCropped ? ['bottom'] : [])], where: null });
     }
+    // Hands held out with nothing in them: what somebody is said to do is done with something, and it often hangs beside them in the air.
+    const hands: string[] = []; for (const t of [...things.keys()]) {
+      const h = t.userData.armatureHands as { free: ('right' | 'left')[]; at: number[] } | undefined, places = (t as THREE.Object3D & { places?: Record<string, number[]> }).places; if (!h || !places || !out.some(o => o.name === t.name && !o.where)) continue; const own = new Set<THREE.Object3D>(things.get(t)!), tall = (places['head-top']?.[1] ?? 1.7) - h.at[1];
+      for (const s of h.free) {
+        const p = places[`${s}-hand`]; if (!p) continue; const q = new THREE.Vector3(...(p as [number, number, number])), off = Math.hypot(q.x - h.at[0], q.z - h.at[2]); if (off < 0.2 * tall || q.y - h.at[1] < 0.3 * tall) continue;
+        const near = meshes.filter(m => !own.has(m) && !(m as THREE.InstancedMesh).isInstancedMesh && !isBackdropMesh(m) && !COUNTRY.has(m)).map(m => { const b = new THREE.Box3().setFromObject(m); return { m: m as THREE.Mesh, d: b.distanceToPoint(q) }; }).filter(x => x.d < 0.7).sort((a, b) => a.d - b.d).slice(0, 6); let best = Infinity, name = '';
+        for (const { m } of near) { const P = m.geometry.getAttribute('position'), v = new THREE.Vector3(), a = q.clone().applyMatrix4(m.matrixWorld.clone().invert()), k = m.getWorldScale(new THREE.Vector3()).x, step = Math.max(1, Math.floor(P.count / 9000)); let d = Infinity; for (let i = 0; i < P.count; i += step) d = Math.min(d, v.fromBufferAttribute(P, i).distanceToSquared(a)); d = Math.sqrt(d) * k; const inside = m.geometry.boundingBox?.containsPoint(a); if (inside && d < 0.35) d = Math.min(d, 0.04); if (d < best) { best = d; name = top(m).name || m.name; } }
+        if (best > 0.075) hands.push(`${t.name}: the ${s} hand is empty, held out in the air${name ? `; nearest to it is ${name}, ${best.toFixed(2)} m away` : ''} (hold: { ${s}: thing } puts a thing into it)`);
+      }
+    }
     // How much of the picture is the place and nothing in it: walls and floor, or ground and sky.
     const round = [...things.keys()].find(t => box(t).containsPoint(eye) && !is(t)) ?? [...things.keys()].find(t => box(t).containsPoint(eye)); let empty = 0; for (const id of full) { const m = id ? of.get(id) : undefined; if (!m || isBackdropMesh(m) || COUNTRY.has(m) || LAID.has(m) || (round && top(m) === round)) empty++; }
     const bare = { share: empty / full.length, inside: !!round };
@@ -39,7 +49,7 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
     const sorted = [...lum].sort((a, b) => a - b), mean = (f: (i: number) => boolean): number | null => { let s = 0, k = 0; for (let i = 0; i < lum.length; i++) if (f(i)) { s += lum[i]; k++; } return k > 12 ? s / k : null; };
     const near = (i: number): boolean => { if (cover[i]) return false; const x = i % w, y = (i / w) | 0; for (const [a, b] of [[-7, 0], [7, 0], [0, -7], [0, 7], [-5, -5], [5, -5], [-5, 5], [5, 5]]) { const X = x + a, Y = y + b; if (X >= 0 && X < w && Y >= 0 && Y < h && cover[Y * w + X]) return true; } return false; };
     const light = { middle: sorted[sorted.length >> 1], dark: sorted.filter(v => v < 0.05).length / sorted.length, bright: sorted.filter(v => v > 0.975).length / sorted.length, subject: mean(i => cover[i] === 1), round: mean(near) };
-    return { things: out, light, lines: told(out, light, bare) };
+    return { things: out, light, lines: [...told(out, light, bare), ...hands.slice(0, 3)] };
   } finally { c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); }
 }
 

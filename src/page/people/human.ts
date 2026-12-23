@@ -28,7 +28,7 @@ export interface HumanSpec {
   look?: unknown; from?: string; face?: Record<string, unknown>; expression?: unknown; hair?: unknown; beard?: unknown; wear?: unknown; hold?: { right?: unknown; left?: unknown }; seed?: number; [k: string]: unknown;
 }
 export interface Lent { seed: number; /** Milliseconds of the real clock, when somebody wants to know where the time goes. */ clock?: () => number; log?: (text: string) => void }
-export interface Made { pieces: Piece[]; places: Record<string, V3>; bones: Bones; /** How a thing held is put: its place and the ways of its own x, y and z. */ grips: { side: 'right' | 'left'; thing: unknown; at: V3; turn: Turn }[]; scale: number; /** How high it ends above the ground, as a bust does; null for somebody whole. */ cut: number | null }
+export interface Made { pieces: Piece[]; places: Record<string, V3>; bones: Bones; /** How a thing held is put: its place and the ways of its own x, y and z. */ grips: { side: 'right' | 'left'; thing: unknown; at: V3; turn: Turn; both?: boolean }[]; scale: number; /** How high it ends above the ground, as a bust does; null for somebody whole. */ cut: number | null }
 
 const BUILDS: Record<string, Partial<Record<'shoulders' | 'chest' | 'waist' | 'hips' | 'muscle' | 'fat' | 'neck' | 'legs', number>>> = { average: {}, slim: { fat: 0.16, muscle: 0.35 }, thin: { fat: 0.05, muscle: 0.22 }, frail: { fat: 0.02, muscle: 0.05, shoulders: 0.93 }, athletic: { fat: 0.16, muscle: 0.7, shoulders: 1.04, waist: 0.96 }, muscular: { fat: 0.2, muscle: 1, shoulders: 1.1, neck: 1.1 }, stocky: { fat: 0.42, muscle: 0.7, shoulders: 1.05, legs: 0.97, neck: 1.08 }, heavy: { fat: 0.68, muscle: 0.5 }, fat: { fat: 0.95, muscle: 0.4 }, plump: { fat: 0.55, muscle: 0.35 } };
 const FEEL: Record<string, Partial<Face>> = { calm: {}, smile: { smile: 0.85, squint: 0.26 }, grin: { smile: 0.9, gape: 0.16, teeth: 1, squint: 0.4 }, laughing: { smile: 1, gape: 0.5, teeth: 1, squint: 0.4, lift: 0.2 }, stern: { frown: 0.75, press: 0.45, squint: 0.2 }, angry: { frown: 1, press: 0.5, squint: 0.35, lift: -0.2 }, effort: { frown: 0.7, press: 0.35, squint: 0.65, gape: 0.1, teeth: 0.7 }, sad: { sad: 0.85, smile: -0.35 }, worried: { sad: 0.6, frown: 0.45, lift: 0.3 }, surprised: { lift: 1, gape: 0.45, squint: -0.45 }, sleepy: { squint: 0.75 }, thoughtful: { frown: 0.3, press: 0.25, lift: 0.1 }, singing: { gape: 0.75, lift: 0.4 } };
@@ -107,7 +107,7 @@ export function human(name: string, given: HumanSpec, kit: Lent): Made {
   const belted = things.some(t => t.word === 'belt'), shod = things.find(t => (SHOES as readonly string[]).includes(t.word)), rest = atRest(size), hands: Hand[] = [], grips: Made['grips'] = [];
 
   // ----- hands
-  if (load && pair) grips.push({ side: 'right', thing: pair.thing, at: load.at, turn: load.turn });
+  if (load && pair) grips.push({ side: 'right', thing: pair.thing, at: load.at, turn: load.turn, both: true });
   const skinHands: { hand: Hand; arm: (typeof b.arms)[number]; wrist: Solid }[] = b.arms.map((a, i) => {
     const side = i ? 'left' : 'right', thing = holds[i], hand = handFor(i ? 1 : -1, size.hand, thing, handShape(i), { slim: clamp(0.5 * woman + 0.5 - size.fat, 0, 1), old: smooth(55, 85, age), child, muscle: size.muscle }); hands.push(hand);
     if (thing?.thing) { const G = gripAt(thing, b, i, size.hand, hand), there = thing.at && len3(sub3(thing.at, G.at)) < 0.02 * h; grips.push({ side, thing: thing.thing, at: there ? thing.at! : G.at, turn: thing.turn ?? G.turn }); } return { hand, arm: a, wrist: placed(hand.solids[0], a.hand, a.wrist) };
