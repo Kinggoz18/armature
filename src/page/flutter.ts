@@ -60,6 +60,6 @@ export function flutter(where: string, kind: Fluttered, spec: FlutterSpec, seed:
       mesh.setMatrixAt(i, M.compose(p, q.setFromEuler(e), s));
     }); mesh.instanceMatrix.needsUpdate = true;
   };
-  pose(0); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.position.set(from[0], 0, from[2]); mesh.castShadow = kind !== 'bubbles' && kind !== 'sparkles'; mesh.receiveShadow = kind !== 'bubbles' && kind !== 'sparkles'; mesh.frustumCulled = false; mesh.computeBoundingBox(); mesh.computeBoundingSphere();
+  pose(0); if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; mesh.position.set(from[0], 0, from[2]); mesh.frustumCulled = false; mesh.castShadow = kind !== 'bubbles' && kind !== 'sparkles'; mesh.receiveShadow = kind !== 'bubbles' && kind !== 'sparkles'; mesh.frustumCulled = false; mesh.computeBoundingBox(); mesh.computeBoundingSphere();
   return { mesh, round: seconds, at: pose };
 }
