@@ -197,6 +197,10 @@ export interface Frozen {
   physics: boolean;
   /** Whether the program used the solid kernel (geo booleans, rounding, SDF): an export carries it only then. */
   solids?: boolean;
+  /** The describing calls that were made when the scene was, by the program or by the kit: an export takes along what they need. */
+  calls?: string[];
+  /** How the scene was asked for, where the kit goes by it: described and not modelled, what it is of where it is to move, and the shape of the picture. */
+  described?: boolean; goes?: string | null; shape?: number;
   /** What the harness put right after the program had run (assist.ts): replayed by an export. */
   /** What was drawn coarser, as fine as the picture shows it (thin.ts). */ thinned?: { path: number[]; error: number }[];
   moved?: { path: number[]; by: [number, number, number] }[]; /** The camera the harness placed: its own lens holds, not that of the picture() it was made by, and it is turned about what it looks at now. */ refit?: { camera: string; orbit?: OrbitRange }; grade?: { saturation: number; contrast: number; gain?: [number, number, number] } | null; /** How strong the darkening where things meet is (creases.ts). */ creases?: number; batch?: boolean; /** Strewn things that gave up their shadows (places in the scene tree). */ unshadowed?: number[][]; background?: string;
@@ -1052,6 +1056,8 @@ export class Kit {
   }
   /** What was described, by the calls that did it. */
   private readonly kinds = new Set<string>();
+  /** The describing calls that were made, by the program or by the kit itself (a room put round its furniture, a stool under who sits): an exported page takes along what they need. */
+  calls(): string[] { return [...this.kinds]; }
   /** Somebody described a scene and said nothing of its light: it would be black. A made thing, somebody, a flower stand in a studio; what lives or stands out of doors has the
    * day; a fish has its water. A room brings its own light. */
   private lightIfNone(): void {
@@ -2411,7 +2417,7 @@ export function freezeState(arm: Arm, physics: boolean): Frozen {
     const l = o as THREE.DirectionalLight & THREE.HemisphereLight; if (!l.isLight) return;
     lights.push({ intensity: l.intensity, color: l.color.getHex(), position: v(l.position), target: l.target ? v(l.target.position) : undefined, ground: l.groundColor ? l.groundColor.getHex() : undefined });
   });
-  return { assets: [...arm.assets], reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, ...(kit?.graded ? { grade: kit.graded } : {}) };
+  return { assets: [...arm.assets], reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, calls: kit?.calls() ?? [], ...(arm.described ? { described: true } : {}), ...(arm.goes ? { goes: arm.goes } : {}), shape: arm.shape, ...(kit?.graded ? { grade: kit.graded } : {}) };
 }
 
 /** Surface area: a shape of separate blades that was thinned has lost blades, not detail. */

@@ -10,6 +10,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Arm } from './arm.ts';
 import { poseCamera, type Frozen } from './sdk.ts';
 import { prepareGeo } from './geo/index.ts';
+import { describing } from './describing.ts';
 import { cacheOff } from './cache.ts';
 import { at as placeAt, shift } from './replay.ts';
 import { thinAs } from './thin.ts';
@@ -49,8 +50,8 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   try {
     // No harness is behind an export: nothing is read from its cache, and the solid kernel starts only if the program used it.
     cacheOff(); await prepareGeo(!!frozen.solids);
-    arm.sdk.frozen = frozen; arm.reference = frozen.reference ?? null;
-    await program(arm);
+    arm.sdk.frozen = frozen; arm.reference = frozen.reference ?? null; arm.goes = frozen.goes ?? null; arm.described = !!frozen.described; if (frozen.shape && Number.isFinite(frozen.shape)) arm.shape = frozen.shape;
+    await program(arm.described ? describing(arm) : arm);
   } finally { Math.random = realRandom; }
   arm.scene.updateMatrixWorld(true);
   const kit = arm.usedKit()!;
