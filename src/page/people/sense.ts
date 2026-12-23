@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import { usualHeight } from './bones.ts';
 import type { HumanSpec } from './human.ts';
+import { kindOf, together, type Body, type Change } from './two.ts';
 import { drawnUp, goesAlong, sitting, towards, type Ground, type SeatWork, type Sitting } from './place.ts';
 import { asked } from './words.ts';
 import { handyWord } from './handy.ts';
@@ -17,9 +18,10 @@ export interface Found { o: THREE.Object3D; /** Where the part that was named is
 export interface Round {
   ground: Ground; /** What a name or a few words stand for in the scene. */ find(words: string): Found | null; /** Where the face of somebody is who is there, or is still to come. */ face(name: string): V3 | null;
   /** A plain stool for who has nothing to sit on. */ stool(at: V3, facing: number, high: number): THREE.Object3D | null; /** One small everyday thing by its word: a cup, a loaf, a book. */ small(word: string, more: Record<string, unknown>): THREE.Object3D | null; /** A thing from its parts. */ thing(spec: Record<string, unknown>): THREE.Object3D | null;
+  /** Everybody who is there, the last one last. */ people?(): THREE.Object3D[];
   say(text: string): void;
 }
-export interface Meaning { spec: HumanSpec; /** What bears them, which their body may touch. */ on: THREE.Object3D[] }
+export interface Meaning { spec: HumanSpec; /** What bears them, which their body may touch. */ on: THREE.Object3D[]; /** Who does it with them, and what is changed of that one to answer it. */ with?: { who: THREE.Object3D; change: Change | null }; /** They are carried. */ held?: boolean }
 
 const HER = /\b(girls?|\w*woman|\w*women|lady|mother|mum|mom|mama|grand(ma|mother|daughter)|granny|nana|aunt(ie)?|sister|daughter|niece|wife|widow|bride|queen|princess|nun|witch|maid|waitress|actress|ballerina|hostess|stewardess|midwife|seamstress|schoolgirl|her|she)\b/, HIM = /\b(boys?|\w*man|\w*men|gentleman|father|dad|papa|grand(pa|father|son)|uncle|brother|son|nephew|husband|widower|groom|king|prince|monk|wizard|waiter|schoolboy|his|he|him)\b/;
 const AGES: [RegExp, number][] = [[/\b(baby|infant|newborn)\b/, 1], [/\btoddler\b/, 2.5], [/\b(teen(ager)?|adolescent|youth)\b/, 16], [/\b(old|elderly|aged|grand(ma|mother|pa|father)|granny|nana|pensioner|widow(er)?)\b/, 74], [/\b(boys?|girls?|child(ren)?|kids?|grand(son|daughter)|pupil|school(boy|girl|child))\b/, 8], [/\b(student|apprentice|bride|groom|young)\b/, 24], [/\bmiddle aged\b/, 50]];
@@ -121,8 +123,26 @@ function astride(g: Record<string, any>, o: THREE.Object3D, word: boolean, on: b
   if (lead && arms.left && arms.right) { const zM = own(lead) - 0.06 * (box.max.y - low), w = Math.max(0.015, pts.reduce((m, p) => (Math.abs(p[2] - zM) < 0.03 * H && Math.abs(p[1] - lead[1]) < 0.035 * H ? Math.max(m, Math.abs(p[0])) : m), 0)), c = go(mid, zM, 0, lead[1]); g.reins = [go(c, 0, -w), go(c, 0, w)]; }
   return true;
 }
+/** Somebody who is there, as the other one has to know them. */
+const bodyOf = (o: THREE.Object3D): Body => { const P = (o as { places?: Record<string, V3> }).places ?? {}, h = o.userData.armatureHands as { at?: V3 } | undefined, at = h?.at ?? [P.hips?.[0] ?? 0, boxOf(o).min.y, P.hips?.[2] ?? 0] as V3; return { o, at: [at[0], at[1] || 0, at[2]], facing: Number(o.userData.armatureFacing) || 0, H: Number(o.userData.armatureTall) || Math.max(0.5, (P['head-top']?.[1] ?? 1.7) - (at[1] || 0)), places: P, rests: /^(sit|kneel)$/.test(String(o.userData.armatureStance ?? '')) }; };
+const isPerson = (o: THREE.Object3D | null | undefined): o is THREE.Object3D => { const P = (o as { places?: Record<string, V3> } | null | undefined)?.places; return !!P && !!P['left-hand'] && !!P.chest && !!P.head; };
+/** Two people with one another, said of this one: both put as that goes, and the other told what to do. */
+function pairs(g: Record<string, any>, r: Round): { who: THREE.Object3D; change: Change | null; held: boolean } | null {   // eslint-disable-line @typescript-eslint/no-explicit-any
+  const doing = g.doing, d = plain(doing) ? doing : null, what = `${typeof doing === 'string' ? doing : ''} ${String(d?.what ?? '')}`.trim(); if (!what) return null; const tail = [d?.with, d?.to, d?.at, d?.of].flat().filter(v => typeof v === 'string').join(' '), kind = kindOf(`${what} ${tail}`) ?? kindOf(what); if (!kind) return null;
+  const all = r.people?.() ?? [], other = /^\s*(the )?(other|others|each other|one another|partner|him|her|them|friend|child|baby|father|mother|dad|mum|mom)\s*$/i; let who: THREE.Object3D | null = null;
+  for (const v of [d?.with, d?.to, d?.at, d?.of].flat()) { const o = solid(v) ? v : typeof v === 'string' ? r.find(v)?.o ?? null : null; if (isPerson(o)) { who = o; break; } if (typeof v === 'string' && other.test(v) && all.length) { who = all.at(-1)!; break; } }
+  if (!who) for (const w of what.split(/[^A-Za-z0-9-]+/)) { if (w.length < 3 || /^(hands?|arms?|back|the|her|his|their|with|and|into|open|close|hip|shoulders?)$/i.test(w)) continue; const o = r.find(w)?.o; if (isPerson(o)) { who = o; break; } } if (!who && /\b(each other|one another|him|her|them|other)\b/i.test(what) && all.length) who = all.at(-1)!;
+  if (!who || !isPerson(who)) { if (tail && !solid(d?.with) && !solid(d?.at)) { /* who it is done with is still to come, and will say it */ delete g.doing; } return null; }
+  const at = point(g.at), o = bodyOf(who), me: Body = { o: null, at: at ? [at[0], o.at[1], at[2]] : [...o.at], facing: Number(g.facing) || 0, H: tallOf(g), places: null, rests: g.seat !== undefined || /^(sit|seat|lie|lying|kneel)/i.test(String((g.pose as { name?: string } | null)?.name ?? g.pose ?? '')) }, t = together(kind, `${what} ${tail}`, me, o); if (!t) return null;
+  for (const [k, v] of Object.entries(t.mine)) if (v === undefined) delete g[k]; else g[k] = v; delete g.doing; const held = !!t.mine.held; delete g.held; return { who, change: t.theirs, held };
+}
 /** The whole description, put right by where it stands. */
 export function sense(id: string, given: HumanSpec, r: Round): Meaning {
+  // Who is carried is where the arms have them: nothing else is looked for that bears them.
+  const g = { ...given } as Record<string, unknown>; if (g.held) { delete g.held; return { spec: g as HumanSpec, on: [], held: true }; }
+  const two = pairs(g, r); if (!two) return alone(id, g as HumanSpec, r); if (two.held) return { spec: g as HumanSpec, on: [], with: two, held: true }; const m = alone(id, g as HumanSpec, r); return { ...m, with: two };
+}
+function alone(id: string, given: HumanSpec, r: Round): Meaning {
   const g = { ...given } as Record<string, any>, on: THREE.Object3D[] = [], w = `human "${id}"`, say = (t: string) => r.say(`${w} ${t}`), told: Round = { ...r, say };   // eslint-disable-line @typescript-eslint/no-explicit-any
   { const t = `${typeof g.doing === 'string' ? g.doing : ''} ${String((g.doing as { what?: unknown } | undefined)?.what ?? '')}`; if (/\bblow\w*\b.*\bbubbles?\b/i.test(t) && (g.hold === undefined || g.hold === null)) g.hold = { right: 'bubble wand' }; }
   // Ways to sit and to be low that are called by their own name.
