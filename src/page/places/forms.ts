@@ -39,7 +39,6 @@ const SEATS: Form[] = [
   ['club chair', /\b(club|cigar) ?chair\b/, { width: 0.88, depth: 0.88, made: 'leather', arms: 'rolled', back: { shape: 'square', height: 0.4 } }],
   ['tub chair', /\b(tub|bucket|barrel|shell) ?chair\b/, { width: 0.72, depth: 0.7, made: 'velvet', back: { shape: 'tub', height: 0.36 } }],
   ['cinema seat', /\b(cinema|theat(re|er)|auditorium|movie|opera) ?(seat|chair)?(s|ing)?\b/, { width: 0.56, depth: 0.56, height: 0.45, made: 'velvet', color: '#8a1f2a', arms: 'slim', legs: 'none', back: { shape: 'square', height: 0.56 } }],
-  ['barber chair', /\b(barber'?s?|hair ?dresser'?s?|salon|dentist'?s?|tattoo) ?(chair|seat)\b/, { width: 0.66, depth: 0.74, height: 0.5, made: 'leather', color: '#a3262a', legs: 'pedestal', arms: 'rolled', footrest: true, back: { shape: 'square', height: 0.5 } }],
   ['armchair', /\b(arm ?chair|easy ?chair|lounge ?chair|recliner|reading ?chair|fireside ?chair|nursing ?chair)\b/, n => ({ width: 0.86, depth: 0.88, made: 'velvet', arms: /lounge|nursing/.test(n) ? 'wood' : 'rolled', back: { shape: 'square', height: 0.5 } })],
   ['office chair', /\b(office|swivel|task|gaming|computer|executive|conference) ?chair\b/, { width: 0.62, depth: 0.58, height: 0.48, made: 'leather', color: '#22252a', legs: 'castors', arms: 'slim', back: { shape: 'square', height: 0.58 } }],
   ['rocking chair', /\brock(ing|er)\b/, { rocker: true, made: 'wood', width: 0.58, depth: 0.48, height: 0.42, arms: true, back: { shape: 'spindles', height: 0.68 } }],
@@ -57,7 +56,20 @@ const SEATS: Form[] = [
   ['kitchen chair', /\bkitchen ?chairs?\b/, { width: 0.45, depth: 0.43, height: 0.45, made: 'wood', back: { shape: 'spindles', height: 0.44 } }],
 ];
 /** What is soft by its own word: it is that out of doors as well. */
-const STUFFED = /^(chesterfield|sofa|booth|throne|piano stool|foot stool|cushion|wing chair|club chair|tub chair|cinema seat|barber chair|armchair|office chair)$/;
+const STUFFED = /^(chesterfield|sofa|booth|throne|piano stool|foot stool|cushion|wing chair|club chair|tub chair|cinema seat|armchair|office chair)$/;
+
+// ---------- what somebody is worked on (trade.ts): `stand` says what carries it; back.down is how far its back is let down, in degrees from upright ----------
+const TRADES: Form[] = [
+  ['dentist chair', /\b(dentists?'?s?|dental|orthodont\w*) ?(chair|seat|couch|unit)\b|^(dentist|dental)$/, { stand: 'lift', width: 0.56, height: 0.54, back: { down: 50 }, headrest: true, legrest: 20, arms: 'slim', lamp: true, tray: true, basin: true }],
+  ['tattoo chair', /\b(tattoo\w*|piercing|podiatr\w*|chiropod\w*|pedicure|beauty|facial|treatment|reclining patient) ?(chair|seat)\b/, { stand: 'column', width: 0.58, height: 0.6, color: '#24272b', back: { down: 42 }, headrest: true, legrest: 25, arms: 'slim' }],
+  ['barber chair', /\b(barber'?s?|shaving) ?(chair|seat)\b/, { stand: 'column', width: 0.56, height: 0.56, color: '#9c2a2c', back: { down: 14, height: 0.5 }, headrest: true, footrest: true, arms: true }],
+  ['salon chair', /\b(hair ?dress(er'?s?|ing)|hair|stylist'?s?|salon|styling|hydraulic) ?(chair|seat)\b/, { stand: 'column', width: 0.54, height: 0.52, color: '#2b2c2f', back: { down: 10, height: 0.4 }, headrest: false, footrest: true, arms: 'slim' }],
+  ['operating table', /\b(operating|surgical|surgery|surgeon'?s?|theatre|autopsy) ?(table|bench|bed|couch)\b/, { stand: 'block', width: 0.54, length: 2, height: 0.92, color: '#24282c' }],
+  ['massage table', /\b(massage|physio\w*|therapy|chiropract\w*|osteopath\w*|spa|treatment) ?(table|couch|bed|bench)\b/, { stand: 'legs', width: 0.72, length: 1.9, height: 0.7, color: '#3f6f6a' }],
+  ['examination couch', /\b(examin\w+|medical|doctor'?s?|clinic|patient'?s?) ?(table|couch|bench)\b|\bexam ?(couch|bed)\b/, { stand: 'frame', width: 0.62, length: 1.9, height: 0.74, back: { down: 58 }, paper: true, color: '#46708a' }],
+  ['stretcher', /\b(stretchers?|gurneys?|hospital ?trolleys?|patient ?trolleys?|ambulance ?beds?)\b/, { stand: 'trolley', width: 0.6, length: 2, height: 0.82, back: { down: 62 }, color: '#2f4a5c' }],
+  ['bench desk', /\b(old|old ?fashioned|victorian|antique|vintage|wooden|double|twin|two ?seat\w*) ?(school|pupil'?s?|class ?room) ?desks?\b|\b(bench ?desk|desk ?(and|with) ?(a )?bench|school ?bench)(es|s)?\b/, { stand: 'pupils', width: 1.1, depth: 1.05, height: 0.72 }],
+];
 
 // ---------- tables ----------
 const TABLES: Form[] = [
@@ -74,7 +86,7 @@ const TABLES: Form[] = [
   ['workbench', /\b(work|carpenter'?s?|joiner'?s?|tool) ?bench\b/, { made: 'planks', thick: 0.085, height: 0.88, width: 1.9, depth: 0.7, legs: 'square', shelf: true }],
   ['potting bench', /\b(potting|garden|greenhouse) ?(bench|table)\b/, (_n, w) => ({ made: 'planks', width: 1.4, depth: 0.6, height: w.outdoors ? 0.75 : 0.85, legs: 'square', shelf: true, color: '#9a8466' })],
   ['lab bench', /\b(lab|laboratory|science|chemistry) ?(bench|table|counter)\b/, { made: 'stone', color: '#3b4145', width: 2.6, depth: 0.8, height: 0.9, front: '#e4e8e6' }],
-  ['steel table', /\b(prep|preparation|steel|stainless|operating|autopsy) ?(table|bench)\b/, { made: 'metal', width: 1.8, depth: 0.7, height: 0.9, legs: 'metal', shelf: true, color: '#b9bec1' }],
+  ['steel table', /\b(prep|preparation|steel|stainless|instruments?) ?(table|bench)\b/, { made: 'metal', width: 1.8, depth: 0.7, height: 0.9, legs: 'metal', shelf: true, color: '#b9bec1' }],
   ['coffee table', /\b(coffee|low|tea|cocktail|lounge) ?table\b/, { height: 0.42, width: 1.1, depth: 0.6 }],
   ['bedside table', /\b(bed ?side|night)( ?(table|stand|cabinet))?\b/, { width: 0.45, depth: 0.38, height: 0.58, drawers: 1 }],
   ['side table', /\b(side|lamp|end|occasional|telephone|plant) ?table\b/, { width: 0.48, depth: 0.42, height: 0.56 }],
@@ -136,7 +148,7 @@ const BEDS: Form[] = [
 // ---------- lamps: the word is one the lamp knows ----------
 const LAMPS: Form[] = [
   ['street', /\b(street|park|road|promenade|platform) ?(lamps?|lights?|lanterns?)\b|\blamp ?(posts?|standards?)\b/, { kind: 'street' }], ['string', /\b(string|fairy|festoon|party|christmas|patio) ?(lights?|bulbs?|lamps?)\b|\bbulbs\b/, { kind: 'string' }], ['chandelier', /\bchandelier\b/, { kind: 'chandelier' }], ['candles', /\b(candles?|candelabr\w+|candle ?sticks?|taper)\b/, { kind: 'candles' }], ['lantern', /\blanterns?\b/, { kind: 'lantern' }],
-  ['tube', /\b(fluorescent|strip|tube|neon|led|panel) ?(lights?|lamps?|tubes?)\b/, { kind: 'tube' }], ['spot', /\b(spot|stage|flood|track|theat(re|er)) ?(lights?|lamps?)\b|\bspots?\b/, { kind: 'spot' }], ['wall', /\b(wall ?(lights?|lamps?)|sconces?|picture ?lights?|torch)\b/, { kind: 'wall' }],
+  ['operating', /\b(operating|surgical|surgery|surgeon'?s?|theatre|dental|dentist'?s?|examination|medical) ?(theatre |room )?(lamps?|lights?)\b/, { kind: 'operating' }], ['tube', /\b(fluorescent|strip|tube|neon|led|panel) ?(lights?|lamps?|tubes?)\b/, { kind: 'tube' }], ['spot', /\b(spot|stage|flood|track|theat(re|er)) ?(lights?|lamps?)\b|\bspots?\b/, { kind: 'spot' }], ['wall', /\b(wall ?(lights?|lamps?)|sconces?|picture ?lights?|torch)\b/, { kind: 'wall' }],
   ['desk', /\b(desk|angle ?poise|task|work|banker'?s?|reading|study|architect'?s?) ?(lamps?|lights?)\b/, { kind: 'desk' }], ['floor', /\b(floor|standing|standard|arc|corner) ?(lamps?|lights?)\b/, { kind: 'floor' }], ['hanging', /\b(hanging|pendant|ceiling|overhead|kitchen|industrial|billiard) ?(lamps?|lights?)?\b/, { kind: 'hanging' }], ['table', /\b(table|bed ?side|night|sideboard) ?(lamps?|lights?)\b/, { kind: 'table' }],
 ];
 
@@ -154,17 +166,19 @@ const heardIn = (x: unknown): string => String(x ?? '').replace(/([a-z])([A-Z])/
 /** What a word lays down, with what was said laid over it. A number for a back is its height; a back that was said to be none stays none. */
 function under(d: Say, s: Say, like: Record<string, string>): Say {
   const own = new Set(Object.keys(s).filter(k => s[k] !== undefined).map(k => like[k] ?? (k === 'colour' ? 'color' : k))), out: Say = {}; for (const [k, v] of Object.entries(d)) if (!own.has(k)) out[k] = v;
-  for (const [k, v] of Object.entries(s)) { if (v === undefined) continue; const q = d[k]; out[k] = q && typeof q === 'object' && !Array.isArray(q) ? (v === true ? q : typeof v === 'number' && v > 0.12 ? { ...q, height: v } : v && typeof v === 'object' && !Array.isArray(v) ? { ...q, ...v } : v) : v; } return out;
+  for (const [k, v] of Object.entries(s)) { if (v === undefined) continue; const q = d[k]; out[k] = q && typeof q === 'object' && !Array.isArray(q) ? (v === true ? q : typeof v === 'number' && v > 0.12 ? { ...q, ...(v > 3 ? { down: v } : { height: v }) } : v && typeof v === 'object' && !Array.isArray(v) ? { ...q, ...v } : v) : v; } return out;
 }
 /** Who has nothing said of the chairs at a table gets those that stand at such a one. */
 const SITS: Record<string, string> = { 'dining table': 'dining chair', 'round table': 'dining chair', 'kitchen table': 'kitchen chair', 'bistro table': 'bistro chair', 'garden table': 'bistro chair', 'conference table': 'office chair', 'kitchen island': 'kitchen stool', bar: 'bar stool', 'high table': 'bar stool', 'school desk': 'school chair', desk: 'desk chair', 'writing desk': 'desk chair', 'lab bench': 'bar stool' };
 export const sitsAt = (name: string, kind: unknown): string | null => { const k = heardIn(kind), n = heardIn(name), f = (k && TABLES.find(q => q[1].test(k) || q[0] === k || q[0] === `${k} table`)) || TABLES.find(q => q[1].test(n)); return f ? SITS[f[0]] ?? null : null; };
 /** The words that a piece's kind, or else its name, brings with it. `like`: other words for what can be said of it. */
 export function formed(call: string, name: string, s: Say, w: Where, like: Record<string, string> = {}): Say {
-  const all = ALL[call]; if (!all) return s; const kind = heardIn(s.kind ?? s.type), style = heardIn(s.style), n = heardIn(name), soft = SOFT.test(String(s.made ?? s.material ?? s.fabric ?? s.upholstery ?? '').toLowerCase());
+  const own = ALL[call]; if (!own) return s; const all = /^(seat|table|bed)$/.test(call) ? [...TRADES, ...own] : own; const kind = heardIn(s.kind ?? s.type), style = heardIn(s.style), n = heardIn(name), soft = SOFT.test(String(s.made ?? s.material ?? s.fabric ?? s.upholstery ?? '').toLowerCase());
   // A kind is the bare word ("bar" for a stool); a name is taken whole.
-  const find = (t: string, whole: boolean): Form | undefined => (t ? all.find(f => f[1].test(t) || (whole && f[0] === t)) ?? (whole && !PLAIN.test(t) ? NOUNS[call].map(q => all.find(f => f[1].test(`${t} ${q}`) && !f[1].test(q))).find(Boolean) : undefined) : undefined), f = find(kind, true) ?? find(style, true) ?? find(n, false);
+  const find = (t: string, whole: boolean): Form | undefined => (t ? all.find(f => f[1].test(t) || (whole && f[0] === t)) ?? (whole && !PLAIN.test(t) ? NOUNS[call].map(q => all.find(f => f[1].test(`${t} ${q}`) && !f[1].test(q))).find(Boolean) : undefined) : undefined); let f = find(kind, true) ?? find(style, true) ?? find(n, false);
   if (kind && !f && call !== 'lamp' && !PLAIN.test(kind)) mended(`${call} "${name}": "${kind.slice(0, 24)}" is no kind it knows, and it is made as it was said otherwise; it knows ${all.map(q => q[0]).join(', ')}`);
+  // A dentist's chair told as a deck chair is a dentist's: what it is called says more than the nearest word that was found for its kind.
+  if (call !== 'lamp' && f && !TRADES.includes(f) && kind) { const t = TRADES.find(q => q[1].test(n)) ?? (call === 'seat' && /\b(dentist|dental)/.test(w.room) && /\b(patient|reclin\w*|deck|loung\w*|treatment|sun)\b/.test(`${n} ${kind}`) ? TRADES[0] : undefined); if (t) { mended(`${call} "${name}": a ${t[0]} is a kind of its own (kind: '${t[0]}'), and it is made as that and not as a ${f[0]}`); f = t; } }
   let d: Say = f ? (typeof f[2] === 'function' ? f[2](`${n} ${kind}`, w, soft) : f[2]) : {}; if (call === 'lamp') return f && s.kind === undefined ? { ...s, kind: d.kind } : s;
   if (call === 'seat') {
     // Nothing soft stands out in the rain, unless it was asked for by its word or by its stuff; and a chair of which nothing is said is one to sit at a table on.
