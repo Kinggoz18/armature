@@ -1355,7 +1355,7 @@ export class Kit {
     this.needHands('solve()');
     only('solve', opts, ['budget']);
     const budget = opts.budget === undefined ? undefined : Math.round(pos(opts.budget, 'solve budget'));
-    this.applyPlan(); this.settleDown();
+    this.applyPlan(); this.settleDown(); if (this.exposures.length && !this.arm.cameras.size && !this.shots.length) this.photoIfNone();   // the light of the day is set by a picture, and none was asked for yet
     // Attached parts are in one rigid unit, so no attachment needs placing again; doing so undid
     // adjustments made after attaching (a mirror raised on its wall).
     // A program with only shots, rigs or parameters keeps its layout as it is.
