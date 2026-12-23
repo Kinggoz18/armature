@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { absent, edited, happenings, storyOf, telling, wanted } from '../src/host/described.ts';
-import { falseOf, meaning, meanings, workplace, saidOf } from '../src/page/meant.ts';
+import { falseOf, meaning, meanings, upOn, workplace, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
 
@@ -90,4 +90,10 @@ test('whoever does something to a thing stands at it, and what they put there is
 test('somebody at their trade is in the room of it, where no place is said', () => {
   assert.deepEqual(workplace('A butcher in a striped apron tying up a joint of meat.'), { who: 'butcher', room: 'butcher-shop' }); assert.equal(workplace('A nurse taking the blood pressure of an old man')?.room, 'hospital-ward'); assert.equal(workplace('A chef tasting soup')?.room, 'restaurant-kitchen');
   for (const s of ['A portrait of a butcher', 'A toy chef', 'A baker selling bread at the market', 'A pianist on the beach', 'A brown dog on a chair']) assert.equal(workplace(s), null, s);
+});
+
+test('a bare "top" is the name of nothing, and what stands on what stands on it is on it', () => {
+  assert.deepEqual(meanings('strawberries on top'), []); assert.deepEqual(meanings('A dog on its side'), []); assert.deepEqual(meanings('Two boys on each other'), []); assert.equal(meanings('strawberries on the cake')[0]?.b, 'cake');
+  const box = (y: number, s: [number, number, number]) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(...s)); m.position.y = y + s[1] / 2; g.add(m); g.updateMatrixWorld(true); return g; }, stand = box(0, [0.4, 0.1, 0.4]), cake = box(0.1, [0.3, 0.2, 0.3]), icing = box(0.3, [0.3, 0.02, 0.3]), fruit = box(0.32, [0.05, 0.05, 0.05]), away = box(0.6, [0.05, 0.05, 0.05]);
+  assert.ok(upOn(fruit, stand, [cake, icing, away])); assert.ok(!upOn(away, stand, [cake, icing, fruit])); assert.ok(!upOn(stand, fruit, [cake, icing]));
 });
