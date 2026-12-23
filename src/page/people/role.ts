@@ -45,11 +45,15 @@ const ROLES: [RegExp, Role][] = [
   [/\bdumb.?bells?\b/, { right: n(/dumb.?bell|weight/, 'dumbbell'), left: n(/dumb.?bell|weight/, 'dumbbell'), wear: () => [w('vest', '#4f8f97'), w('shorts', '#1f2126'), w('trainers', '#e9e7e0')] }],
   [/\b(fl(y|ies|ying)|rid(e|es|ing)|soar\w*|astride)\b.*\bbroom|\bbroom(stick)?\b.*\b(fl(y|ies|ying)|rid(e|es|ing)|soar|astride)/, { pose: 'flies on a broom', both: n(/broom|besom/, 'broom') }],
   [/\bhos(e|es|ing)\b|\bnozzle\b/, { pose: 'aims the hose', both: n(/hose|nozzle/, 'hose') }],
+  // ----- against another
+  [/\bsumo/, { pose: 'sumo', expression: 'stern', strict: true, wear: () => ['mawashi', 'barefoot'] }],
+  [/\bhurdl(er|ers|es|ing)\b/, { pose: 'hurdling', wear: woman => [w('vest', '#e2574c'), w('shorts', '#23262e', woman ? { fit: 'close' } : {}), w('trainers', '#f2f2ee')] }],
+  [/\b(tight.?rope|high.?wire|funambul)/, { pose: 'wobbles on the rope', strict: true, wear: () => [w('leotard', '#b3262b', { sleeves: 'long' }), w('tights', '#e8e6df'), 'ballet'] }],
   // ----- with nothing but the body
   [/\bswim(s|mer|mers|ming)?\b|\bfront crawl|\bbreast.?stroke|\bback.?stroke/, { pose: 'swimming', strict: true, wear: woman => [woman ? w('swimsuit', '#24498a') : w('shorts', '#24498a', { length: 'thigh', fit: 'close', material: 'nylon' }), ...(woman ? [] : [w('vest', '#24498a', { fit: 'tight', material: 'nylon' })]), 'barefoot'] }],
   [/\bballerina|\bballet/, { pose: 'arabesque', strict: true, wear: woman => (woman ? [w('leotard', '#f1d9d6', { sleeves: 'none' }), w('tutu', '#f6e8e6'), 'tights', 'ballet'] : [w('leotard', '#3a4a6a', { sleeves: 'long' }), w('tights', '#d9d6cf'), 'ballet']) }],
   [/\bgymnast/, { pose: 'arabesque', strict: true, wear: () => [w('leotard', '#2b56a0', { sleeves: 'long' }), 'barefoot'] }],
-  [/\b(jogger|sprinter|marathon|runner|athlete)s?\b/, { pose: 'run', wear: woman => [w('vest', '#e2574c'), w(woman ? 'leggings' : 'shorts', '#23262e', woman ? { length: 'knee' } : {}), w('trainers', '#f2f2ee')] }],
+  [/\b(jogger|sprinter|marathon|runner|athlete|racer)s?\b/, { pose: 'run', wear: woman => [w('vest', '#e2574c'), w(woman ? 'leggings' : 'shorts', '#23262e', woman ? { length: 'knee' } : {}), w('trainers', '#f2f2ee')] }],
   [/\bacrobat|\btrapeze/, { strict: true, wear: () => [w('leotard', '#b3262b', { sleeves: 'long' }), w('tights', '#e8e6df'), 'ballet'] }],
   [/\b(yoga|pilates)\b/, { wear: () => [w('vest', '#5f8f86'), w('leggings', '#2a3438'), 'barefoot'] }],
   [/\b(rock.?|mountain.?)?(climber|climbing)\b|\bboulderer|\bmountaineer/, { wear: () => [w('t-shirt', '#e2893c'), w('trousers', '#4a4f45'), w('trainers', '#2b2d33'), w('belt', '#b3262b', { width: 0.05 }), w('helmet', '#e9e7e0')] }],

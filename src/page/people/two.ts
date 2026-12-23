@@ -22,7 +22,11 @@ const KINDS: [string, RegExp][] = [
   ['run', /\b(run|walk|rush|toddl|hurr|leap|jump|dash|totter|wander|waddl|steps?|stepping|comes?|coming|goes|going|mov)\w*\b.*\b(to|into|towards?|arms)\b/], ['around', /\barms?\b.*\b(a?round|over)\b/], ['hug', /\bkiss|\bhug(s|ged|ging)?\b|\bembrac|\bcuddl|\bsnuggl|\bhold\w*\b.*\b(close|tight)|\bcling/], ['dance', /\bdanc|\bwaltz|\btango|\btwirl|\bballroom/],
   ['teach', /\bteach|\btaught\b|\binstruct|\btutor|\bshow\w*\b.*\bhow\b|\bhelp\w*\b.*\b(with|to|learn|knit|sew|write|read|draw|paint)\b|\bguid\w*\b.*\bhands?\b|\blearn\w*\b.*\b(from|with)\b/], ['open', /\bopen\w*\b.*\barms\b|\barms\b.*\b(open|wide|out)|\bwelcom|\breach\w*\b.*\b(out|for)\b/], ['carry', /\bcarr(y|ies|ied|ying)|\bcradl|\brock(s|ing)?\b|\blift|\bhold\w*\b.*\b(arms?|hip|baby|child|son|daughter|toddler|up)\b|\b(in|on)\b.*\b(arms?|hip)\b/],
   ['whisper', /\bwhisper|\bmurmur|\bsecret\b/], ['give', /\bgiv(e|es|ing)\b|\bhand(s|ing)\b (?!in\b|over\b.*\bhand)|\boffer|\bpresent(s|ing)?\b|\bpass(es|ing)?\b/], ['talk', /\btalk|\bchat|\bspeak|\bargu|\bgossip|\bconvers|\bdiscuss|\btell|\bsay|\bquarrel|\bjok/],
+  // Against each other, or only turned to each other: a duel, a match over a net, two who bow. What each does in it is in the words.
+  ['face', /\b(each other|one another|face.to.face|facing off|head to head|nose to nose|eye to eye)\b|\b(duel|wrestl|spar|fenc|joust|grappl|box|fight|clash|compet|battl|play)\w*\b.*\b(with|against|versus|vs)\b(?! (?:the|a|an|his|her|their)? ?(?:sword|bat|racket|ball|toys?|dolls?|blocks?|wall|wind|gloves|puppy|dog|cat|kitten|hands?|glass|time)\b)|\bbeat(s|ing)?\b.*\bat\b(?! (?:the|a|his|her) )|\babout to clash/],
 ];
+/** How far apart the feet of two are who do this against each other, in heights of the two; null where any distance will do. */
+export const reachOf = (t: string): number | null => (/\b(sumo|wrestl|grappl|clash|head to head|nose to nose|judo)/.test(t) ? 0.6 : /\b(fenc|sword|duel|rapier|foils?\b|sabre|epee|spear|joust|lung)/.test(t) ? 1.12 : /\b(box|spar|punch|karate|fight|martial|brawl|kick)/.test(t) ? 0.46 : null);
 /** What kind of being together a few words mean; null when it is something else, a work done to somebody or none at all. */
 export const kindOf = (text: string): string | null => KINDS.find(([, re]) => re.test(text.toLowerCase()))?.[0] ?? null;
 
@@ -35,7 +39,7 @@ const deepOf = (b: Body): number => { const c = b.places?.chest, k = b.places?.b
 const eyes = (b: Body, at: V3 = b.at): V3 => (b.places?.eyes && at === b.at ? b.places.eyes : [at[0], at[1] + 0.935 * b.H, at[2]]);
 
 /** Two who are close, breast to breast or hand in hand, are seen from beside and not one behind the other: the line between them runs across the picture. */
-const across = (kind: string, far: number, still: boolean, d: V3): V3 => { if (still || far > 1.5 || !/^(dance|hug|shake|hands)$/.test(kind) || Math.abs(d[0]) > 0.86) return d; const s = d[0] < 0 ? -1 : 1; return [s * 0.927, 0, d[2] < 0 ? -0.375 : 0.375]; };
+const across = (kind: string, far: number, still: boolean, d: V3): V3 => { if (still || far > (kind === 'face' ? 4 : 1.5) || !/^(dance|hug|shake|hands|face)$/.test(kind) || Math.abs(d[0]) > 0.86) return d; const s = d[0] < 0 ? -1 : 1; return [s * 0.927, 0, d[2] < 0 ? -0.375 : 0.375]; };
 /** Where somebody is put who does this with another, and what the arms of both do. Null when it cannot be worked out. */
 export function together(kind: string, text: string, me: Body, other: Body): Together | null {
   const t = text.toLowerCase(), H = me.H, h = other.H, both = (H + h) / 2, hand = (e: 1 | -1, at: V3, fingers: V3, palm: V3, shape = 'relaxed', elbow?: V3): [string, Change] => [e > 0 ? 'left' : 'right', { lies: { at, fingers, palm, ...(elbow ? { elbow } : {}) } satisfies Laid, hand: shape }], arms = (...l: [string, Change][]): Change => Object.fromEntries(l);
@@ -43,6 +47,10 @@ export function together(kind: string, text: string, me: Body, other: Body): Tog
   const dx = me.at[0] - other.at[0], dz = me.at[2] - other.at[2], far = Math.hypot(dx, dz), front = ahead(other.facing), apart: V3 = across(kind, far, me.rests || other.rests, far > 0.12 && far < 6 ? [dx / far, 0, dz / far] : front), to = wrap(Math.atan2(-apart[0], -apart[2]) / R), back = wrap(to + 180), L = leftOf(to), low = other.at[1], stand = (d: number, aside = 0): V3 => { const p = sum([other.at, 1], [apart, d], [L, aside]); return [p[0], low, p[2]]; };
   const face = { pose: undefined, spine: undefined, head: undefined, legs: undefined } satisfies Change, still = me.rests || other.rests, up = (p: V3, y: number): V3 => [p[0], low + y, p[2]];
   if (kind === 'talk') { if (still) return { mine: { look: eyes(other) }, theirs: null }; const at = far > 0.5 && far < 1.6 ? me.at : stand(0.56 * both); return { mine: { at, facing: far > 0.5 && far < 1.6 ? me.facing : wrap(to + 12), look: eyes(other), arms: { right: { reach: 'forward', bend: 98, palm: 'up', hand: 'open' } } }, theirs: { look: eyes(me, at) } }; }
+  if (kind === 'face') {
+    const each = /each other|one another|face.to.face|facing off|head to head|nose to nose|eye to eye|about to clash/.test(t), k = reachOf(t); if (still) return { mine: { look: eyes(other) }, theirs: { look: eyes(me) } };
+    const at = stand(k !== null ? k * both : clamp(far, 0.42 * both, 4.2)); return { mine: { at, facing: to, look: eyes(other), head: undefined }, theirs: { facing: back, look: eyes(me, at), head: undefined, ...(each ? { alike: true } : {}) } };
+  }
   if (kind === 'teach') {
     // Beside who learns it, close, both with their eyes on the work, the near hand laid on theirs.
     const l2 = leftOf(other.facing), F = ahead(other.facing), e = far > 0.05 && dx * l2[0] + dz * l2[2] < 0 ? -1 : 1, nearHand = other.places?.[e > 0 ? 'left-hand' : 'right-hand'], farHand = other.places?.[e > 0 ? 'right-hand' : 'left-hand']; if (!nearHand || !farHand) return null; const W = sum([nearHand, 0.5], [farHand, 0.5]), wide = 0.118 * (H + h) + 0.05, own = (e > 0 ? -1 : 1) as 1 | -1, on: V3 = [nearHand[0], nearHand[1] + 0.035 * h, nearHand[2]];
