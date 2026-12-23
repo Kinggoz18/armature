@@ -23,6 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
+import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, type BirdSpec } from './wings/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -489,6 +490,25 @@ export class Kit {
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     return Object.assign(group, { places });
   };
+  /** Anything with feathers, from its measures, its pose, its wings and the colours of its places (wings/bird.ts). With `on` its toes close
+   * round what is there. It comes back as one assembly, with the places on it that other things can be put. */
+  bird = (id: string, spec: BirdSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), put = this.under(g.on, said), z = sizeBird(String(id), g), there = z.on === 'air' ? null : footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m), z.on === 'water' || z.read.pose === 'wading');
+    // On what was said, or on what is really there: a thing laid on it, a floor a little higher, the bed of the water it wades in.
+    const wet = there?.water ?? null, legs = z.read.shape.legs.length * z.scale, deep = wet !== null && there!.y !== null && there!.y < wet - 0.8 * legs, on = z.on === 'water' || deep || !(put || (there?.y != null && Math.abs(there.y - (said?.[1] ?? 0)) > 0.001)) ? null : there?.thing ?? null, perch = on ? groundUnder(on, said && there!.y !== null ? [said[0], there!.y, said[2] ?? 0] : said, z.scale) : null, at = perch ? perch.at : new THREE.Vector3(said?.[0] ?? 0, said?.[1] ?? 0, said?.[2] ?? 0);
+    if (on) holdOn(z); if (!perch && wet !== null) at.y = z.on === 'water' ? wet : wet - (z.read.pose === 'wading' || z.read.pose === 'one-leg' ? 0.34 : 0.12) * legs; else if (!perch && there?.y != null && z.on !== 'water') at.y = there.y;
+    // Across what it holds, on the side that is seen, unless it was told which way to look.
+    const across = perch?.along ? THREE.MathUtils.radToDeg(Math.atan2(perch.along.z, -perch.along.x)) : 30, facing = typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : perch?.along ? (Math.cos(deg(across)) < 0 ? across + 180 : across) + 40 : 30, place = new THREE.Matrix4().makeRotationY(deg(facing)).setPosition(at); aimHead(z, facing, at);
+    const made = buildBird(String(id), z, perch ? m => perch.to(place.clone().multiply(m)) : null, this.arm.seed), parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
+    for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number];
+    if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); return Object.assign(group, { places });
+  };
+  /** The part somebody means by `on`: the thing itself or its name; for a point, or a place in the air, whatever is there under it. */
+  private under(on: unknown, at: number[] | null): THREE.Object3D | null {
+    if ((on as THREE.Object3D | undefined)?.isObject3D) return on as THREE.Object3D; if (Array.isArray(on) && on.some(o => (o as THREE.Object3D)?.isObject3D)) { const g = on.find(o => (o as THREE.Object3D)?.isObject3D) as THREE.Object3D; return g; }
+    if (typeof on === 'string') { const o = this.arm.scene.getObjectByName(normalId(on)); if (o) return o; mended(`on: there is no part "${on.slice(0, 40)}" yet; what is under the bird is used`); } if (on === undefined || !at) return null;
+    this.arm.scene.updateMatrixWorld(true); const ray = new THREE.Raycaster(new THREE.Vector3(at[0], (at[1] ?? 0) + 0.02, at[2] ?? 0), new THREE.Vector3(0, -1, 0)), near = ray.intersectObjects(this.arm.scene.children, true).find(h => !isBackdropMesh(h.object as THREE.Mesh)); return near && near.distance < 0.3 ? near.object : null;
+  }
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {

@@ -190,7 +190,9 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
-    const maxGap = Math.min(sceneGap, gapIn(region.intersect(b.box.clone().expandByScalar(sceneGap)))); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
+    // Of the two alone first: with a horizon in the scene its gap is metres, and the feathers of a small bird before it, compared at what that leaves, took minutes.
+    const near = Math.min(sceneGap, gapIn(a.box.clone().union(b.box))); region.copy(a.box).expandByScalar(near).intersect(b.box.clone().expandByScalar(near)); if (region.isEmpty()) continue;
+    const maxGap = Math.min(near, gapIn(region)); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
     const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];
     const toT = new THREE.Matrix4().copy(t.matrix).invert();
     const bvh: MeshBVH = t.bvh, tMirrored = t.matrix.determinant() < 0;

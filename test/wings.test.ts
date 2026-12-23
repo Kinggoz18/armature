@@ -1,0 +1,62 @@
+// Birds from a description: that one stands with nothing said, that what was said amiss is put right and told of, that its places are where
+// a hat, a fish or a branch would look for them, and that the same words give the same bird.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Harness } from '../src/host/harness.ts';
+import { openRunPage } from '../src/host/page.ts';
+
+let h: Harness, work: string, n = 0;
+before(async () => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-wings-')); h = await Harness.start({ workDir: work }); });
+after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true }); });
+/** Runs a program in a fresh page and hands back what it left in `out`. */
+async function inPage(body: string, seed = 1): Promise<{ out: Record<string, any>; error?: string }> { // eslint-disable-line @typescript-eslint/no-explicit-any
+  const url = `/programs/wings-${++n}.js`; h.server.put(url, `import * as THREE from 'three';
+export default async function (arm) {
+  const { bird, part, geo, mat } = arm.sdk, out = {}, pieces = g => { const m = []; g.traverse(o => { if (o.isMesh) m.push(o); }); return m; }, named = (g, k) => pieces(g).find(o => o.name.endsWith('-' + k)), box = o => { const b = new THREE.Box3().setFromObject(o); return { min: b.min.toArray(), max: b.max.toArray() }; };
+  const triangles = g => pieces(g).reduce((t, m) => t + m.geometry.index.count / 3, 0), sound = g => pieces(g).every(m => m.geometry.getAttribute('position').array.every(Number.isFinite) && m.geometry.getAttribute('normal').array.every(Number.isFinite));
+  const sum = g => pieces(g).map(m => m.geometry.getAttribute('position').array.reduce((t, v, i) => t + v * ((i % 97) + 1), 0));
+  ${body}
+  out.notes = arm.notes; globalThis.__out = out;
+}`);
+  const page = await openRunPage(h.launched.browser, h.server.origin, { seed }), load = await page.call('load', url, seed, null), out = (await page.page.evaluate(() => (globalThis as unknown as { __out?: Record<string, unknown> }).__out)) ?? {}; await page.close(); return { out, error: load.error };
+}
+
+test('a bird with nothing said about it stands on the ground, whole and within its means', async () => {
+  const { out, error } = await inPage(`const b = bird('plain'); out.box = box(b); out.tris = triangles(b); out.sound = sound(b); out.names = pieces(b).map(m => m.name); out.places = b.places; out.up = [b.up.x, b.up.y];`);
+  assert.equal(error, undefined); assert.ok(out.sound); assert.deepEqual(out.notes, []);
+  assert.ok(out.tris > 20000 && out.tris < 150000, `${out.tris} triangles`);
+  assert.ok(Math.abs(out.box.min[1]) < 0.004, `its lowest place is at ${out.box.min[1]}`);
+  for (const k of ['feathers', 'bill', 'eyes', 'legs', 'claws']) assert.ok(out.names.includes(`plain-${k}`), k);
+  // Head over the back, back over the belly, the bill before and the tail behind: it faces a little to its left when nothing is said.
+  const p = out.places, ahead = (k: string) => Math.sin(Math.PI / 6) * p[k][0] + Math.cos(Math.PI / 6) * p[k][2]; assert.ok(p.head[1] > p.back[1] && p.back[1] > p.belly[1]); assert.ok(ahead('bill-tip') > ahead('head') && ahead('head') > ahead('back') && ahead('back') > ahead('tail-tip'));
+});
+
+test('what is out of range, misspelt or said to be none is put right, and said', async () => {
+  const { out, error } = await inPage(`const b = bird('odd', { length: '0.4', pose: 'crowing', head: { size: 9, look: 'viewer' }, bill: { shape: 'hoked', open: 1 }, tail: 'forkd', wings: 'closed', paint: { chest: '#cc4422', bely: '#ffffff', wheels: '#000000' }, color: 'no colour', pattern: { kind: 'none' }, crest: { shape: 'none' }, legs: { feet: 'web', len: 0.6 } }); out.sound = sound(b); out.names = pieces(b).map(m => m.name);
+    const c = bird('quiet', { at: [2, 0, 0], pattern: 'none', crest: false, comb: 'none', gloss: null }); out.quiet = sound(c);`);
+  assert.equal(error, undefined); assert.ok(out.sound && out.quiet); const told = out.notes.join('\n');
+  for (const k of [/head\.size/, /hoked.*hooked/, /forkd.*forked/, /wheels/, /colour/, /len is taken as length/]) assert.match(told, k);
+  assert.doesNotMatch(told, /none|crowing|chest/);
+});
+
+test('on a branch its toes are round it, on a wall they lie on top, and it stands on what is really there', async () => {
+  const { out, error } = await inPage(`const bough = part('bough', geo.tube([[-1, 1, 0], [1, 1.1, 0]], 0.006), mat.pbr({ color: 0x6a5040 }), { fixed: true }), b = bird('small', { length: 0.15, on: bough, at: [0.2, 1, 0], facing: 30 });
+    out.legs = box(named(b, 'legs')); out.foot = b.places['foot-left']; const wall = part('wall', geo.box(1, 0.7, 0.3), mat.pbr({ color: 0x888888 }), { at: [4, 0.35, 0], fixed: true }); part('cap', geo.box(1.1, 0.05, 0.36), mat.pbr({ color: 0x777777 }), { at: [4, 0.725, 0], fixed: true });
+    const c = bird('big', { length: 0.6, on: wall, at: [4, 0.7, 0], pose: 'standing' }); out.stands = box(c).min[1];
+    const lake = part('lake', geo.cylinder(2, 0.04), mat.surface('water'), { at: [8, 0.3, 0], fixed: true }), d = bird('swimmer', { length: 0.5, at: [8, 0, 0], pose: 'swimming', tail: 0.3 }); out.swims = [box(d).min[1], d.places.back[1]];`);
+  assert.equal(error, undefined); const top = 1.06 + 0.006;
+  assert.ok(Math.abs(out.foot[1] - top) < 0.004, `the foot is at ${out.foot[1]}, the top of the branch at ${top}`); assert.ok(out.legs.min[1] < top - 0.006, 'toes reach below the middle of it');
+  assert.ok(Math.abs(out.stands - 0.75) < 0.006, `stands at ${out.stands}`); assert.ok(out.swims[0] < 0.32 && out.swims[1] > 0.36, `swims at ${out.swims}`);
+});
+
+test('every pose comes out sound, and those in the air are off the ground', async () => {
+  const { out, error } = await inPage(`out.bad = []; out.low = {}; for (const [i, pose] of ['perched', 'one-leg', 'walking', 'sitting', 'gliding', 'hovering', 'landing', 'pecking', 'sleeping'].entries()) { const b = bird('p' + i, { length: 0.4, at: [i, 2, 0], pose, fluff: 0.1, neck: i % 2 ? 0.8 : 0.1, wings: { tip: ['pointed', 'rounded', 'fingered', 'flipper'][i % 4], hold: i % 3 ? undefined : 'spread' }, tail: ['square', 'forked', 'wedge', 'fan', 'streamers', 'sickle', 'train', 'round'][i % 8] }); if (!sound(b)) out.bad.push(pose); out.low[pose] = box(b).min[1]; }`);
+  assert.equal(error, undefined); assert.deepEqual(out.bad, []); for (const k of ['gliding', 'hovering', 'landing']) assert.ok(out.low[k] > 1 && out.low[k] < 2.2, `${k}: ${out.low[k]}`);
+});
+
+test('the same words give the same bird', async () => {
+  const body = `out.sum = sum(bird('same', { length: 0.3, pattern: { kind: 'speckles', color: '#221a12' }, crest: 'swept' }));`, a = await inPage(body, 5), b = await inPage(body, 5); assert.equal(a.error, undefined); assert.deepEqual(a.out.sum, b.out.sum);
+});
