@@ -3,10 +3,12 @@
 // Three things separate a picture of a model from a picture of a place: something behind it, shadows that tie
 // each thing to the ground, and distance that reads as distance. None needs a file: the sky is painted on a
 // canvas from the run's seed, and the sun's shadow is fitted to whatever the scene holds each time that changes.
+import type { Bed } from './wings/sea.ts';
 import * as THREE from 'three';
 import { mended, nearest } from './mend.ts';
 import { num, options } from './geo/check.ts';
 import type { Arm } from './arm.ts';
+import { COUNTRY, GROWN, SCATTER, STREWN } from './marks.ts';
 import { isBackdropMesh } from './sense.ts';
 import { drawSky } from './sky.ts';
 
@@ -27,7 +29,7 @@ export const TIMES_OF_DAY = Object.keys(TIMES);
 export interface OutdoorOptions { time?: string; sun?: { azimuth?: number; elevation?: number }; clouds?: number; haze?: number; shadows?: boolean;
   /** Ground out to the horizon: a surface kind, or { kind, color, y }. Laid by the kit. */
   ground?: string | { kind: string; color?: THREE.ColorRepresentation; y?: number } }
-export interface Outdoor { time: string; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[]; /** Under water instead: the colour it all goes out into, and how it is fitted to what is there. */ sea?: { tint: THREE.Color; fit(centre: THREE.Vector3, size: number, eye: number): void };
+export interface Outdoor { time: string; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[]; /** Under water instead: the colour it all goes out into, and how it is fitted to what is there. */ sea?: { tint: THREE.Color; /** How many metres one sees. */ clear: number; /** What is laid on the bed where the program lays nothing, and how high the surface is. */ bed: Bed | null; top: number | null; fit(centre: THREE.Vector3, size: number, eye: number): void };
   /** A wide land fits the sun's shadow and the haze itself (nature/site.ts): called in place of the fit to a box. */ wide?: () => void }
 
 /** The sky that lights, as an equirectangular picture (the one that is seen is drawn in sky.ts): zenith to horizon above, ground colour below, a glow where the sun is, clouds. */
@@ -83,11 +85,11 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
 }
 /** The box of what the scene holds, backdrops aside, with every transform up to date. Hidden things count: a level of
  * detail that is not showing now, or a part a claim switches on, must fall inside the shadow too. */
-export function sceneBox(arm: Arm): THREE.Box3 {
+export function sceneBox(arm: Arm, skip?: (m: THREE.Mesh) => boolean): THREE.Box3 {
   arm.scene.updateMatrixWorld(true);
   const box = new THREE.Box3(), one = new THREE.Box3();
   arm.scene.traverse(o => { if (Array.isArray(o.userData.armatureWay)) for (const p of o.userData.armatureWay as THREE.Vector3[]) box.expandByPoint(p);   // and all the places it goes to
-    const m = o as THREE.Mesh; if (!m.isMesh || isBackdropMesh(m) || !m.geometry || m.userData.armatureHorizon) return; const of = m.parent?.userData.armatureLodOf; if (of && of !== m) return;   // a lower level of detail follows its part only at a render
+    const m = o as THREE.Mesh; if (!m.isMesh || isBackdropMesh(m) || !m.geometry || m.userData.armatureHorizon || skip?.(m)) return; const of = m.parent?.userData.armatureLodOf; if (of && of !== m) return;   // a lower level of detail follows its part only at a render
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const im = m as THREE.InstancedMesh; if (im.isInstancedMesh) im.computeBoundingBox(); box.union(one.copy(im.isInstancedMesh ? im.boundingBox! : m.geometry.boundingBox!).applyMatrix4(m.matrixWorld)); });
   return box;
 }
@@ -96,7 +98,8 @@ export function sceneBox(arm: Arm): THREE.Box3 {
  * that pass, not of the scene. */
 export function fitOutdoor(arm: Arm, o: Outdoor): void {
   if (!o.active) return;
-  const box = sceneBox(arm); if (!box.isEmpty()) fit(arm, o, TIMES[o.time], box);
+  // Under water the light is about what swims there, not about the bed, which goes on to the horizon.
+  const some = o.sea ? sceneBox(arm, m => COUNTRY.has(m) || GROWN.has(m) || STREWN.has(m) || SCATTER.has(m) || /^(bed-|lily-|corals)/.test(m.name) || /^(bed-|lily-)/.test(m.parent?.name ?? '')) : null, box = some && !some.isEmpty() ? some : sceneBox(arm); if (!box.isEmpty()) fit(arm, o, TIMES[o.time], box);
 }
 /** Take the outdoor light out again (a look.preset after it replaces it). */
 export function removeOutdoor(arm: Arm, o: Outdoor): void {
@@ -126,9 +129,9 @@ export function castShadows(arm: Arm, light: THREE.DirectionalLight, box: THREE.
 function fit(arm: Arm, o: Outdoor, t: Time, box: THREE.Box3): void {
   const centre = box.getCenter(new THREE.Vector3()), r = Math.max(0.5, box.getSize(new THREE.Vector3()).length() / 2), dir = sunDirection(o.azimuth, o.elevation);
   o.sun.target.position.copy(centre); o.sun.position.copy(centre).addScaledVector(dir, r * 2.5); o.sun.target.updateMatrixWorld(); o.sun.updateMatrixWorld();
+  if (o.sea) { o.sea.fit(centre, r, Math.max(r * 2, ...[...arm.cameras.values()].map(c => c.camera.position.distanceTo(centre)))); if (o.wide) o.wide(); else if (o.shadows) castShadows(arm, o.sun, box); return; }
   if (o.wide) { o.wide(); return; }
   if (o.shadows) castShadows(arm, o.sun, box);
-  if (o.sea) { o.sea.fit(centre, r, Math.max(r * 2, ...[...arm.cameras.values()].map(c => c.camera.position.distanceTo(centre)))); return; }
   // Haze: nothing within the scene's own width is touched; a far backdrop fades towards the sky's horizon colour.
   // The fog object was made with the sky and is only resized here: a measuring pass sets scene.fog aside while it
   // draws and puts back what it found, so a fog first made during such a pass would be lost.
