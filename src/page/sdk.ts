@@ -5,6 +5,7 @@
 //   }
 // Everything it builds is an ordinary three.js mesh or group, so the sense and every gate apply.
 import { feeler } from './feel.ts';
+import { flatPlace } from './footing.ts';
 import { figured, isFigure } from './figured.ts';
 import type { StuffSpec } from './things/stuff.ts';
 import { aircraftGoes, boatGoes, partsGo, vehicleGoes } from './going.ts';
@@ -288,6 +289,7 @@ export class Kit {
     // Whatever describes a thing takes its colours as numbers too.
     const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing', 'smoke']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => {
       const l = a.map(x => hued(x)), make = (): unknown => { const q = l.map(x => this.real(x)); q[1] = this.level(n, String(q[0]), this.called(q[1])); if (n === 'street' || n === 'way' || n === 'land') { const i = n === 'land' ? 0 : 1; q[i] = this.wetIn(q[i]); if (n === 'land') this.coverSaid = ((q[0] as { cover?: unknown } | undefined)?.cover as unknown[] | undefined) ?? []; } if (['thing', 'body', 'human', 'vehicle'].includes(n)) q[1] = this.upon(n, String(q[0]), q[1]); else if (n === 'bird' || n === 'insect') q[1] = this.perched(q[1]); const on = n === 'thing' && q[1] && typeof q[1] === 'object' ? (l[1] as { on?: unknown })?.on : null, who = typeof on === 'string' && /(bill|beak|mouth|jaws?|teeth|paws?|claws?|talons?)\s*$/i.test(on) ? this.whose(on)?.o ?? null : null, had = new Set(this.arm.scene.children), made = f(...q); for (const c of this.arm.scene.children) if (!had.has(c)) c.userData.armatureKind ??= n;   // by which call it was made
+        if ((n === 'thing' || n === 'vehicle') && !who) this.foot(made, l[1], q[1]);
         if (who && LIVES.has(who) && !who.userData.armatureHands && made instanceof THREE.Object3D) this.takes(who, made, /(paws?|claws?|talons?)\s*$/i.test(on as string) ? 'hold' : 'mouth'); return made; }, need = this.missing(n, l[1]);
       if (need.length) { this.kinds.add(n); const shell = Object.assign(new THREE.Group(), { places: new Proxy({} as Record<string, number[]>, { get: (o, k) => (typeof k === 'string' ? [0, 1, 0] : Reflect.get(o, k)) }) }); shell.name = normalId(String(l[0])); this.waits.push({ shell, need, call: n, spec: l[1], make }); return shell; }
       this.kinds.add(n); const made = make(); if (['vehicle', 'boat', 'aircraft'].includes(n) && made instanceof THREE.Object3D) made.userData.armatureCarries = true; if (this.waits.length) this.wake(); return made;
@@ -455,6 +457,11 @@ export class Kit {
     o.updateMatrixWorld(true); const a = asPoint(g.at), b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); if (!a || Number(a[1]) > 0.04 || (o as { hangs?: unknown[] }).hangs?.length || b.isEmpty() || s.y < 0.3 * Math.max(s.x, s.z)) return g;
     const ray = new THREE.Raycaster(), x0 = a[0], z0 = a[2] ?? 0, want = b.min.y + 0.8 * s.y, top = (x: number, z: number): number => { ray.set(new THREE.Vector3(x, b.max.y + 1, z), new THREE.Vector3(0, -1, 0)); return ray.intersectObject(o, true).find(q => (q.object as THREE.Mesh).isMesh && !!q.face && q.face.normal.clone().transformDirection(q.object.matrixWorld).y > 0.5)?.point.y ?? -Infinity; }; if (top(x0, z0) >= want) return g;
     for (let k = 1; k <= 12; k++) { if (top(x0 + ((c.x - x0) * k) / 12, z0 + ((c.z - z0) * k) / 12) < want) continue; const t = Math.min(1, k / 12 + 0.15), x = +(x0 + (c.x - x0) * t).toFixed(3), z = +(z0 + (c.z - z0) * t).toFixed(3); mended(`body "${id}" at: [${brief(x0)}, ${brief(z0)}] is beside ${o.name}, or low on its side; it is put on top of it, at [${brief(x)}, ${brief(z)}]`); return { ...g, at: [x, a[1], z] }; } return g;
+  }
+  /** What was put on something and would stand half on a step of it is set down flat beside that. */
+  private foot(made: unknown, said: unknown, spec: unknown): void {
+    const on = (said as { on?: unknown } | null)?.on, y = asPoint((spec as { at?: unknown } | null)?.at)?.[1]; if (on === undefined || on === null || typeof y !== 'number' || !(made instanceof THREE.Object3D)) return; const o = typeof on === 'string' ? this.whose(on)?.o ?? null : (on as THREE.Object3D).isObject3D ? on as THREE.Object3D : null; if (!o || o === made || COUNTRY.has(o) || GROWN.has(o) || LIVES.has(o)) return;
+    const by = flatPlace(made, o, y); if (!by) return; made.position.add(by); made.updateMatrixWorld(true); const p = (made as { places?: Record<string, number[]> }).places; if (p) for (const k of Object.keys(p)) p[k] = [p[k][0] + by.x, p[k][1] + by.y, p[k][2] + by.z]; mended(`${made.name}: half of it would be over an edge of ${o.name}; it stands flat on it, ${brief(Math.hypot(by.x, by.z))} m aside`);
   }
   private upon(call: string, id: string, spec: unknown): unknown {
     const g = spec && typeof spec === 'object' ? spec as Record<string, unknown> : null, on = g?.on; if (!g || on === undefined || on === null) return spec; const found = typeof on === 'string' ? this.whose(on) : null, o = typeof on === 'string' ? found?.o ?? null : (on as THREE.Object3D).isObject3D ? on as THREE.Object3D : null, spot = found?.at ?? null, rest = { ...g }; if (call === 'thing' || call === 'vehicle' || call === 'human') delete rest.on;
