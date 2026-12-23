@@ -138,3 +138,29 @@ test('behind a bird on a branch, when nothing is said of where, there are leaves
   const post = await inPage(`arm.sdk.look.outdoor({}); const w = part('post', geo.cylinder(0.05, 1), mat.pbr({ color: 0x665544 }), { at: [0, 0.5, 0] }), b = bird('robin', { length: 0.14, on: w }); ${tail}`), land = await inPage(`const { branch, look } = arm.sdk; look.outdoor({}); arm.sdk.land({ relief: 'level', cover: 'grass' }); const w = branch('bough', { from: [-1, 1.5, 0], to: [1, 1.6, 0], thick: 0.04 }), b = bird('robin', { length: 0.14, on: w }); ${tail}`);
   for (const q of [one, hand, post, land]) assert.equal(q.error, undefined); for (const q of [one, hand]) { assert.ok(q.out.names.includes('leaves-behind'), `${q.out.names}`); assert.ok(!q.out.names.includes('land')); assert.equal(q.out.said.length, 1); } assert.match(one.out.said[0], /autumn leaves in evening light/); for (const q of [post, land]) assert.ok(!q.out.names.includes('leaves-behind') && q.out.names.includes('land'));
 });
+
+test('a reef stands along the way of what swims there and nothing of it in that way, wherever that is', async () => {
+  const q = await inPage(`const { fish, look } = arm.sdk; look.underwater({ water: 'reef' }); const f = fish('f', { length: 0.2, move: { kind: 'swim', along: [[2, 0.4, 1], [3, 0.45, 1.3], [4, 0.4, 1], [3, 0.35, 0.6], [2, 0.4, 1]] } }); arm.sdk.photo({ of: f }); await arm.sdk.solve();
+    const way = f.userData.armatureWay, line = []; for (let i = 0; i < way.length; i += 8) { const c = new THREE.Vector3(); for (let k = 0; k < 8; k++) c.addScaledVector(way[i + k], 1 / 8); line.push(c); }
+    const m = arm.scene.getObjectByName('corals'), P = m.geometry.getAttribute('position'), v = new THREE.Vector3(), mid = new THREE.Vector3(); let near = Infinity; for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i); mid.addScaledVector(v, 1 / P.count); for (const c of line) near = Math.min(near, c.distanceTo(v)); }
+    out.near = near; out.mid = mid.toArray(); out.little = !!arm.scene.getObjectByName('little-fish'); out.tris = m.geometry.index.count / 3;`);
+  assert.equal(q.error, undefined); assert.ok(q.out.near > 0.05, `a coral is ${q.out.near} m from the middle of the fish's way`); assert.ok(Math.abs(q.out.mid[0] - 3) < 1 && Math.abs(q.out.mid[2] - 0.4) < 1.6, `the reef is about ${q.out.mid}`); assert.ok(q.out.little && q.out.tris < 230000, `${q.out.tris} triangles`);
+});
+
+test('an insect sits on the heart of the flower it was given, with leaves behind them both; a bird on something that stands elsewhere is there too', async () => {
+  const q = await inPage(`const { insect, flower, look } = arm.sdk; look.outdoor({ time: 'morning' }); const f = flower('aster', { form: 'rays', height: 0.35, size: 0.06, tilt: 30, petals: { count: 30, color: '#8a5cc0' } }), b = insect('bee', { real: { length: 0.015 }, on: f, wings: { open: 0.4 }, body: { hairy: 0.8 } });
+    const c = new THREE.Box3().setFromObject(b).getCenter(new THREE.Vector3()), at = f.places.head; out.off = Math.hypot(c.x - at[0], c.z - at[2]); out.fur = !!named(b, 'fur'); arm.sdk.photo({ of: b }); await arm.sdk.solve(); arm.sdk.settleDown(); out.leaves = !!arm.scene.getObjectByName('leaves-behind');`);
+  assert.equal(q.error, undefined); assert.ok(q.out.off < 0.006, `it sits ${q.out.off} m from the heart`); assert.ok(q.out.fur && q.out.leaves); assert.ok(!q.out.notes.some((t: string) => /has no/.test(t)), `${q.out.notes}`);
+  const r = await inPage(`const far = arm.sdk.thing('crate', { at: [3, 0, -2], parts: [{ name: 'box', shape: 'box', size: [0.5, 0.4, 0.5] }] }), b = bird('one', { length: 0.2, on: far }); const c = new THREE.Box3().setFromObject(b).getCenter(new THREE.Vector3()), t = new THREE.Box3().setFromObject(far); out.in = c.x > t.min.x && c.x < t.max.x && c.z > t.min.z && c.z < t.max.z; out.c = c.toArray(); out.t = [t.min.toArray(), t.max.toArray()];`);
+  assert.equal(r.error, undefined); assert.ok(r.out.in, `the bird is at ${r.out.c}, the thing from ${r.out.t[0]} to ${r.out.t[1]}`);
+});
+
+test('a word that is no member is taken as the nearest that was not given, a colour goes to its place, and what is left out is told', async () => {
+  const q = await inPage(`const { fish, insect } = arm.sdk; bird('b', { length: 0.2, beak: { length: 0.2 }, breastColor: '#cc3322', legColor: '#dd9922', wingspan: 0.4, sparkle: 3 }); fish('f', { length: 0.3, barbels: 2, position: [2, 1, 0], weight: 0.4 }); insect('i', { length: 0.02, at: [1, 0, 0], feelers: 'club', fuzzy: 0.5, weight: 0.001 });`);
+  assert.equal(q.error, undefined); const said = q.out.notes.join('\n'); for (const t of [/bird "b": beak is taken as bill/, /breastColor is taken as paint.breast/, /legColor is taken as legs.color/, /wingspan is taken as real.span/, /bird "b" has no sparkle, left out/, /fish "f": barbels is taken as whiskers/, /position is taken as at/, /insect "i": feelers is taken as antennae/, /fuzzy is taken as fur/]) assert.match(said, t); assert.ok(!/weight.*left out/.test(said), said);
+});
+
+test('what goes along a way is where that begins before anybody looks, and heads along it', async () => {
+  const q = await inPage(`const g = bird('gull', { length: 0.6, move: { kind: 'fly', along: [[-6, 3, 1], [0, 3.4, 2], [6, 3, 1]] } }); out.at = g.position.toArray(); out.face = g.userData.armatureFacing;`);
+  assert.equal(q.error, undefined); assert.ok(Math.hypot(q.out.at[0] + 6, q.out.at[2] - 1) < 0.2, `${q.out.at}`); assert.ok(q.out.face > 55 && q.out.face < 100, `${q.out.face}`);
+});

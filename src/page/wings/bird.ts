@@ -5,7 +5,7 @@ import { BirdRig, birdMover, FLAT, inAir, OF, type BirdMove, type Built } from '
 import type { Mover, MoveSpec } from './going.ts';
 import * as THREE from 'three';
 import { asPoint, mended } from '../mend.ts';
-import { clamp, deg, inShares, lerp, light, none, reader, smooth, v3, type RGB, type V3, mixed } from './words.ts';
+import { clamp, deg, inShares, lerp, light, members, none, reader, smooth, v3, type RGB, type V3, mixed } from './words.ts';
 import { stanceOf, postureOf, POSES, POSE_LIKE, HOLDS, ALOFT, type Hold, type Pose, type Shape, type Stance, type Stand } from './stance.ts';
 import { billOf, join, BILLS, BILL_LIKE, type Bill } from './bill.ts';
 import { eyesOf, skullOf, skullFlesh } from './face.ts';
@@ -32,6 +32,10 @@ export interface BirdSpec {
   wings?: Loose<{ hold: string; length: number; breadth: number; tip: string; beat: number }>;
   color?: string; colour?: string; paint?: Partial<Record<Place, string>>; pattern?: unknown; gloss?: unknown; fluff?: number; bare?: unknown;
 }
+const MEMBERS = ['move', 'real', 'length', 'height', 'at', 'on', 'facing', 'pose', 'bank', 'upright', 'body', 'neck', 'head', 'bill', 'eyes', 'crest', 'comb', 'wattle', 'legs', 'tail', 'wings', 'color', 'colour', 'paint', 'pattern', 'gloss', 'fluff', 'bare'] as const;
+const MEMBER_LIKE: Record<string, string> = { position: 'at', pos: 'at', place: 'at', direction: 'facing', heading: 'facing', size: 'length', posture: 'pose', action: 'pose', motion: 'move', animation: 'move', animate: 'move', colors: 'paint', colours: 'paint', markings: 'pattern', marks: 'pattern', eye: 'eyes', species: '', name: '', type: '', kind: '', beak: 'bill', leg: 'legs', feet: 'legs.feet', foot: 'legs.feet', talons: 'legs.claws', claws: 'legs.claws', wing: 'wings', wingspan: 'real.span', span: 'real.span', weight: 'real.weight', mass: 'real.weight', hackles: 'neck.hackles', brow: 'head.brow', look: 'head.look', turn: 'head.turn', tilt: 'head.tilt', beat: 'wings.beat', feathercolor: 'color', bodycolor: 'color', plumage: 'paint', lean: 'upright', iridescence: 'gloss', sheen: 'gloss' };
+/** The description by the names its members have here. */
+export const birdSaid = (what: string, g: BirdSpec): BirdSpec => members(what, g, MEMBERS, MEMBER_LIKE);
 export type Look = 'feathers' | 'gloss' | 'skin' | 'horn' | 'flesh' | 'eye';
 export interface Piece { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }
 export interface Made { /** What moves it, for one that was told to. */ mover: Mover | null; pieces: Piece[]; places: Record<string, V3>; aloft: boolean; swims: boolean }
