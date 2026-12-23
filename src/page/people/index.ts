@@ -4,3 +4,4 @@ export { handy } from './handy.ts';
 export { ridden, sense, type Round } from './sense.ts';
 export { worldOf } from './world.ts';
 export { implement } from './tools.ts';
+export { asSaid } from './said.ts';
