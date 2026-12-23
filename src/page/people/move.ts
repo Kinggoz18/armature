@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { nearest } from '../mend.ts';
 import { add3, both, by, clamp, mix, smooth, turned, type Turn, type V3 } from './field.ts';
-import type { ArmPose, Bones, PoseSpec, Size } from './bones.ts';
+import { bonesOf, type ArmPose, type Bones, type PoseSpec, type Size } from './bones.ts';
 import type { Attitude, Plan } from './work.ts';
 import { asked, held, type Say } from './words.ts';
 
@@ -97,12 +97,16 @@ export function moveOf(given: { kind: MoveKind; spec: MoveSpec }, s: Size, k: nu
       for (const i of [0, 1]) if (free[i]) { const w = Math.sin(a + (i ? 0.35 : 0.35 + Math.PI)); pose.arms[i] = { angles: { swing: 14 + 20 * w, out: 17 + 5 * dip, bend: 84 + 13 * w }, hand: 'relaxed' }; } head(5 * Math.sin(a), -3.5 * dip + 1, 4 * side2); f.brow = 0.2;
     }
     if (kind === 'work' && hands) { const a = hands.at(t / beat); for (const i of [0, 1]) if (a.arms[i]) pose.arms[i] = a.arms[i]!; tool = a.tool; head(1.5 * slow, 1.4 * Math.sin(TAU * Math.round(T / beat) * u), 1.2 * Math.sin(TAU * Math.round(T / beat) * u + 1)); pose.spine.twist = (base.spine.twist ?? 0) + 1.6 * Math.sin(TAU * Math.round(T / beat) * u); }
-    else if (kind === 'work' && plan) { const a = plan.at0(plan.still + t / beat, null); pose.feet = a.pose.feet; pose.tip = a.pose.tip; pose.knee = a.pose.knee; pose.hips = a.pose.hips; pose.spine = { ...a.pose.spine }; for (const i of [0, 1]) if (a.arms[i]) pose.arms[i] = a.arms[i]!; tool = a.tool; head(2 * slow, 1.2 * Math.sin(TAU * Math.round(T / beat) * u)); }
+    else if (kind === 'work' && plan) { const a = plan.at0(plan.still + t / beat, null); pose.feet = a.pose.feet; pose.tip = a.pose.tip; pose.knee = a.pose.knee; pose.hips = a.pose.hips; pose.spine = { ...a.pose.spine }; for (const i of [0, 1]) if (a.arms[i]) pose.arms[i] = a.arms[i]!; tool = a.tool; /* the eyes stay on the work, wherever the back has gone */ const b = bonesOf(s, pose, seed), e = add3(b.head.at, by(b.head.turn, [0, 0.15 * s.head, 0.3 * s.head])), d: V3 = [a.look[0] - e[0], a.look[1] - e[1], a.look[2] - e[2]], n = Math.hypot(...d) || 1; pose.head = { ...base.head, turn: clamp((Math.atan2(d[0], d[2]) * 180 / Math.PI) * 0.86, -78, 78), nod: clamp((Math.asin(clamp(d[1] / n, -1, 1)) * 180 / Math.PI) * 0.7, -40, 40) }; }
     return { pose, face: f, root: null, tool };
   };
   // Made with its arms where they are half the time: raised for a wave, before the chest for clapping, half lifted for talk.
-  const mid = kind === 'clap' ? 0.25 * T / Math.round(2.1 * T) : 0, bind: PoseSpec | null = kind === 'wave' || kind === 'clap' || kind === 'dance' ? at0(mid).pose : kind === 'talk' && stands ? { ...base, arms: [0, 1].map(i => (free[i] ? { angles: { swing: 11, out: 11, bend: 46 }, hand: 'relaxed' } : base.arms[i])) as [ArmPose, ArmPose] } : null;
+  const mid = kind === 'clap' ? 0.25 * T / Math.round(2.1 * T) : 0, bind: PoseSpec | null = kind === 'work' && plan && !hands ? at0(between(at0, T, s, seed)).pose : kind === 'wave' || kind === 'clap' || kind === 'dance' ? at0(mid).pose : kind === 'talk' && stands ? { ...base, arms: [0, 1].map(i => (free[i] ? { angles: { swing: 11, out: 11, bend: 46 }, hand: 'relaxed' } : base.arms[i])) as [ArmPose, ArmPose] } : null;
   return { kind, seconds: T, closed: true, bind, way: null, at: at0 };
+}
+/** The moment of a stroke that is nearest to all the others: made there, no sleeve has to stretch from one end of it to the other. */
+function between(at0: (t: number) => Moment, T: number, s: Size, seed: number): number {
+  const n = 14, all = Array.from({ length: n }, (_, i) => bonesOf(s, at0((i / n) * T).pose, seed)), far = (a: Bones, b: Bones): number => { let d = 0; for (const i of [0, 1]) { const p = a.arms[i], q = b.arms[i], k = p.upper[1][0] * q.upper[1][0] + p.upper[1][1] * q.upper[1][1] + p.upper[1][2] * q.upper[1][2]; d = Math.max(d, Math.abs(p.bend - q.bend) + (Math.acos(clamp(k, -1, 1)) * 180) / Math.PI); } return d; }; let best = 0, least = Infinity; all.forEach((a, i) => { const d = Math.max(...all.map(b => far(a, b))); if (d < least - 1) { least = d; best = i; } }); return (best / n) * T;
 }
 /** The chest while an arm is raised is where it was: a wave does not shake the shoulders it is measured from. */
 const C0of = (_p: PoseSpec, still: Bones): Bones => still;
