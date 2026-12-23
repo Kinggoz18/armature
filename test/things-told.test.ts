@@ -44,6 +44,12 @@ test('nought is the ground: an arm that goes down out of a standing trunk goes u
   const legs = extent(CALLS.thing('stool', { parts: [{ part: 'case', id: 'seat', size: [0.4, 0.05, 0.3] }, { part: 'leg', on: 'seat bottom', at: 'corners', size: 0.4 }] })); assert.ok(legs.getSize(new THREE.Vector3()).y > 0.4, `and legs under it still carry it: ${legs.getSize(new THREE.Vector3()).y}`);
 });
 
+test('what flies and has no wings is made of what it has when it is asked of aircraft(), as large and in the colours that were said, and that is said', () => {
+  for (const [name, more, tall, long] of [['hot-air-balloon', { height: 18 }, 18, 0], ['airship', { length: 90, flying: 30 }, 0, 90], ['helicopter', { length: 12 }, 0, 12], ['rocket', { height: 25 }, 25, 0], ['paraglider', { flying: 20 }, 8, 0], ['kite', { at: [0, 3, 0] }, 1.9, 0]] as [string, Spec, number, number][]) {
+    let b!: Built; const said = noted(() => { b = CALLS.aircraft(name, { ...more, paint: '#2244aa', second: '#eeeeee' }); }), box = extent(b), size = { y: box.max.y - box.min.y, z: box.max.z - box.min.z }; sound(b, name); assert.equal(said.length, 1, `${name}: ${said.join(' | ')}`); assert.match(said[0], /told to thing\(\)/); if (tall) assert.ok(Math.abs(size.y / tall - 1) < 0.06, `${name} is ${size.y} high`); if (long) assert.ok(Math.abs(size.z / long - 1) < 0.2, `${name} is ${size.z} long`); }
+  assert.deepEqual(noted(() => CALLS.aircraft('kite-hawk', { kind: 'biplane' })), [], 'what is said to be a biplane is one, whatever it is called');
+});
+
 test('every line of the book of vehicles, boats and what flies is made as it is printed, with nothing to put right, on its feet and within its cost', () => {
   const page = readFileSync(new URL('../docs-book-vehicles.txt', import.meta.url), 'utf8').split('\n'), lines = page.map(l => /^ {2}(.+?) \((.+?)\): (.+)$/.exec(l)).filter((m): m is RegExpExecArray => !!m), names = lines.map(m => m[1]); assert.ok(lines.length > 40, `there are ${lines.length} of them`); assert.equal(new Set(names).size, names.length, 'no two have one name'); assert.deepEqual(page.filter(l => l.startsWith('  ') && !names.some(n => l.startsWith(`  ${n} (`))), [], 'every line reads as one');
   for (const [, name, , code] of lines) {
