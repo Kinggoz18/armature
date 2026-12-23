@@ -256,6 +256,8 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   sides.forEach((side, k) => {
     const f = (x: number[]) => { const u = unpack(x, side); return cost(u.az, u.rawAz, u.el, u.s, SEARCH_PX).total; };
     const n = Math.floor(budget / sides.length), seed = arm.seed * 977 + k * 31 + spec.name.length;
+    // A photograph that is taken as it was asked for, with next to nothing before its subject, is not looked for any further.
+    if (ph && search === 'cmaes') { const v = f(start); if (v < 0.07) { if (!best || v < best.f - 1e-12) best = { x: start, side, f: v }; return; } }
     // 'random' is the comparison search for the acceptance report: as many uniform samples.
     const r = search === 'random' ? (() => { const R = rng(seed); let bx = start, bf = f(start); for (let i = 1; i < n; i++) { const x = [R(), R(), R()], v = f(x); if (v < bf) { bf = v; bx = x; } } return { x: bx, best: bf }; })()
       : minimizeBox(f, start, { maxEvals: n, seed, sigma: 0.3 });

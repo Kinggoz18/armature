@@ -55,6 +55,8 @@ export function marksOf(said: string, moving = false): number | null { const m =
  * like and not how the kit wants it said; one line about another cow tells it. */
 /** What else a page is called by who needs it. */
 const LIKE: Record<string, string> = { animals: 'bodies|body|animal|creatures?|mammals?|beasts?|pets?', people: 'person|persons|humans?|figures?', birds: 'bird', fish: 'fishes|sea life|marine', insects: 'insect|bugs?|spiders?', nature: 'land|landscape|terrain|plants|trees|water|sky|weather', flowers: 'flower|blossoms?', places: 'place|rooms?|interiors?|furniture|streets?|structures?', buildings: 'building|houses?|architecture', vehicles: 'vehicle|cars?|trains?|bicycles?', craft: 'crafts|boats?|ships?|aircraft|aeroplanes?|airplanes?', things: 'thing|objects?|machines?|tools?|props?' };
+/** The steps that are answered with a program or changes to one; the others are questions. */
+const WRITES = new Set(['first', 'mend', 'look', 'change', 'checks']);
 const NEAREST = 6, SOMEBODY = /\b(she|he|her|his|him|man|men|woman|women|boys?|girls?|child|children|people|person|couple|family|lady|gentleman|baby|crowd|(?:danc|sing|farm|work|paint|play|fight|bak|teach|driv|garden|fire)er|soldier|sailor|king|queen|doctor|nurse|chef|[a-z]+(?:keeper|smith|maker|monger|wright))\b/i;
 const EDITS = `Reply with nothing but edits, one \`\`\`edit block for each place: the line that changes as it stands in the program, copied exactly, then a line =====, then what takes its place. One or two lines a block, in which something changes: never copy lines that stay as they are, and never the program. A new call goes in behind a line that is repeated. Two lines that read the same are told apart by the line before them.`;
 
@@ -92,7 +94,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   const refs = s.references(), size = s.referenceSize(), shape = s.shape ?? (size ? size.width / size.height : 1.5); s.shape = shape; const refPart: Part[] = !c.sees ? [] : (refs.length ? refs.slice(-4).map(f => readFileSync(f).toString('base64')) : c.pictures ?? []).map(picture);
   const unseen = !c.sees && (refs.length || c.pictures?.length) ? '\n\nA picture came with it, but this run cannot see pictures: go by the words. The harness holds every run against the picture and its REFERENCE lines say where the two differ.' : '';
   const reply = async (kind: string, sys: string, messages: Message[]): Promise<string | null> => {
-    if (over()) return null; let t: Turn; try { t = await chatWithRetry(c.client, { system: sys, messages, ...(c.maxOutput ? { maxTokens: c.maxOutput } : {}) }, { waits: c.retryWaits, log: c.log, shouldStop: c.shouldStop }); } catch (e) { error = String((e as Error)?.message ?? e); c.log({ event: kind, error: error.slice(0, 200) }); return null; }
+    if (over()) return null; let t: Turn; try { t = await chatWithRetry(c.client, { system: sys, messages, ...(WRITES.has(kind) ? { writes: true } : {}), ...(c.maxOutput ? { maxTokens: c.maxOutput } : {}) }, { waits: c.retryWaits, log: c.log, shouldStop: c.shouldStop }); } catch (e) { error = String((e as Error)?.message ?? e); c.log({ event: kind, error: error.slice(0, 200) }); return null; }
     count(total, t); c.log({ event: 'turn', n: total.turns, about: kind, text: t.text, calls: [], stop: t.stop, usage: t.usage }); return t.stop === 'refusal' ? null : t.text;
   };
   const ended = (stop: Stop) => ({ stop: error ? 'error' as const : over() ?? stop, usage: { ...total, minutes: minutes() }, error });
