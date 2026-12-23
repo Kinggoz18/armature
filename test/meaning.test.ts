@@ -24,7 +24,7 @@ test('a sentence about a picture is taken apart by the word that says how two th
   const of = (s: string) => { const m = meaning(s); return m && [m.a, m.how, m.b]; };
   assert.deepEqual(of('cup on table'), ['cup', 'on', 'table']); assert.deepEqual(of('the kite is held by a girl'), ['girl', 'holds', 'kite']); assert.deepEqual(of('girl holds the kite'), ['girl', 'holds', 'kite']); assert.deepEqual(of('boat floating in the water'), ['boat', 'in', 'water']);
   assert.deepEqual(of('dog lying in front of the fire'), ['dog', 'front', 'fire']); assert.deepEqual(of('owl looks at the viewer'), ['owl', 'faces', 'viewer']); assert.equal(of('a bright morning'), null);
-  assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']);
+  assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']); assert.deepEqual(of('potter sits at the wheel'), ['potter', 'at', 'wheel']); assert.deepEqual(of('clerk works at the counter'), ['clerk', 'at', 'counter']);
 });
 
 test('what a picture is to show is held against where things are: a cup that is to be on the table is put there, and what cannot be is said', async () => {
@@ -78,4 +78,10 @@ test('the side of a thing that is to be seen is said as a word, and goes by the 
   const a = await built(`${van(90)} photo({ of: 'van', side: 90, shows: ['van seen from its side'] });`, from); assert.ok(Math.min(off(a.out.angle, 0), off(a.out.angle, 180)) < 12, `turned by 90 it is seen from its side at ${a.out.angle}`);
   const b = await built(`${van(-30)} photo({ of: 'van', side: 'front' });`, from); assert.ok(off(b.out.angle, -30) < 12, `its front is at -30, the viewer at ${b.out.angle}`);
   const c = await built(`${van(0)} photo({ of: 'van', side: 'left' });`, from); assert.ok(off(c.out.angle, 90) < 12, `its left is at 90, the viewer at ${c.out.angle}`);
+});
+
+test('somebody who is to be at a thing and was put into the middle of it comes before it, with the stool they sit on', async () => {
+  const { said, out } = await built(`look.studio(); thing('wheel', { parts: [{ part: 'turned', id: 'post', width: 0.3, height: 0.7 }, { part: 'turned', id: 'head', on: 'post top', width: 0.6, height: 0.04 }] }); kit.seat('stool', { made: 'wood', height: 0.45, width: 0.4, depth: 0.4, back: { height: 0 }, arms: 0 }); human('potter', { at: [0, 0.45, 0], pose: 'sit', sex: 'female', height: 1.68 }); photo({ of: ['potter', 'wheel'], shows: ['potter sits at wheel'] });`,
+    `const p = box('potter').getCenter(new THREE.Vector3()), w = box('wheel'), s = box('stool').getCenter(new THREE.Vector3()), c = w.getCenter(new THREE.Vector3()); out.before = c.z - p.z; out.beside = Math.abs(c.x - p.x); out.stool = Math.hypot(s.x - p.x, s.z - p.z); out.gap = w.min.z - box('stool').max.z;`);
+  assert.match(said, /potter: to be at wheel, and potter is in the middle of it; potter is put before it, with stool/); assert.ok(out.before > 0.4 && out.before < 1.2, `the wheel is ${out.before} m before her`); assert.ok(out.beside < 0.15); assert.ok(out.stool < 0.3, `the stool is ${out.stool} m from her`);
 });

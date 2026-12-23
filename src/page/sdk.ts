@@ -4,6 +4,7 @@
 //     const { part, shapes, mat, assembly, attach, rel, solve, look } = arm.sdk;
 //   }
 // Everything it builds is an ordinary three.js mesh or group, so the sense and every gate apply.
+import { feeler } from './feel.ts';
 import { aircraftGoes, boatGoes, partsGo, vehicleGoes } from './going.ts';
 import * as THREE from 'three';
 import type { Arm, OrbitRange } from './arm.ts';
@@ -37,7 +38,7 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, type Around, type Meant, type Named } from './meant.ts';
+import { WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, restsOn, type Around, type Meant, type Named } from './meant.ts';
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { soak } from './wet.ts';
@@ -330,6 +331,14 @@ export class Kit {
     for (const m of this.toBeSo.filter(q => q.how === 'over')) for (const a of this.named(m.a)) {
       const b = this.named(m.b).find(x => x.o !== a.o); if (!b || a.at || LIVES.has(a.o) || a.o.userData.armatureWay || a.o.userData.armatureHeldBy || !a.o.userData.armatureDescribed || this.along(a.o).size > 1 || new THREE.Box3().setFromObject(a.o).min.y > 0.4) continue; const f = falseOf(m, a, b, this.round()); if (!f?.move) continue;
       shift(a.o, f.move); a.o.updateMatrixWorld(true); this.arm.allow.floating(a.o, `it is to be over ${b.o.name}`); mended(`${a.o.name}: it is to be over ${b.o.name}, and ${f.say}; it is put there, in the air`);
+    }
+    // Somebody who is to be at a wheel, a desk or a piano comes before it, with the stool they sit on and what they hold: a small model puts all three in one place.
+    for (const m of this.toBeSo.filter(q => q.how === 'at')) for (const a of this.named(m.a)) {
+      const b = this.named(m.b).find(x => x.o !== a.o); if (!b || a.at || b.at || !a.o.userData.armatureHands || a.o.userData.armatureWay || !a.o.userData.armatureDescribed || LIVES.has(b.o)) continue; a.o.updateMatrixWorld(true); b.o.updateMatrixWorld(true); const f = falseOf(m, a, b, this.round()); if (!f?.move || f.move.length() < 0.03) continue;
+      const list = this.along(a.o), seat = this.arm.scene.children.find(q => q !== a.o && q !== b.o && WHOLE.has(q) && !LIVES.has(q) && !GROWN.has(q) && !COUNTRY.has(q) && !HORIZON.has(q) && !q.userData.armatureShell && restsOn(a.o, q) && !this.arm.scene.children.some(o => o !== a.o && LIVES.has(o) && restsOn(o, q))); if (seat && new THREE.Box3().setFromObject(seat).getSize(new THREE.Vector3()).length() < 3) for (const q of this.along(seat)) if (q !== b.o && !this.along(b.o).has(q)) list.add(q);
+      const room = this.within(), box = new THREE.Box3().setFromObject(a.o).translate(f.move); if (room && (box.min.x < room.min.x || box.max.x > room.max.x || box.min.z < room.min.z || box.max.z > room.max.z)) continue;
+      for (const o of list) { shift(o, f.move); const h = o.userData.armatureHands as { at: number[] } | undefined; if (h) h.at = [h.at[0] + f.move.x, h.at[1], h.at[2] + f.move.z]; for (const p of Object.values((o as { places?: Record<string, number[]> }).places ?? {})) if (Array.isArray(p) && p.length === 3) { p[0] += f.move.x; p[2] += f.move.z; } o.updateMatrixWorld(true); }
+      mended(`${a.o.name}: to be at ${b.o.name}, and ${f.say}; ${a.o.name} is put before it${seat ? `, with ${seat.name}` : ''}`);
     }
     const on = this.toBeSo.filter(m => m.how === 'on' && !IN_WATER.test(m.b) && !GROUND.test(m.b)); if (!on.length) return; const w = this.round();
     for (let pass = 0; pass < 2; pass++) for (const m of [...on].sort((p, q) => Number(on.some(x => x.a === p.b)) - Number(on.some(x => x.a === q.b)))) for (const a of this.named(m.a)) {
@@ -680,10 +689,10 @@ export class Kit {
   /** What is under a place, for whatever is put down to stand: of all the tops there the one nearest to the height it was given, with room above it
    * to stand in. A model says a goat is on a boulder and not how high the boulder is, and when it does say it is wrong as often as not. */
   private underneath(on: unknown, y: number, tall: number, self?: THREE.Object3D, but?: (m: THREE.Mesh) => boolean): (x: number, z: number, near?: number) => number | null {
-    const named = on instanceof THREE.Object3D ? on : typeof on === 'string' ? this.arm.scene.getObjectByName(normalId(on)) ?? null : null, ray = new THREE.Raycaster(), list: THREE.Object3D[] = [], room = 0.55 * tall, far = named ? 1e3 : 1.6 * tall + 1; this.arm.scene.updateMatrixWorld(true);
-    const look = (o: THREE.Object3D): void => { if (o === self || !o.visible) return; const m = o as THREE.Mesh; if (m.isMesh && !but?.(m) && !isBackdropMesh(m) && !SCATTER.has(m) && !SOFT.has(m) && !GROWN.has(m) && !(m as THREE.InstancedMesh).isInstancedMesh && (m.material as THREE.Material)?.userData?.armatureSurface?.kind !== 'water') list.push(m); for (const c of o.children) look(c); }; look(named ?? this.arm.scene);
+    const named = on instanceof THREE.Object3D ? on : typeof on === 'string' ? this.arm.scene.getObjectByName(normalId(on)) ?? null : null, list: THREE.Mesh[] = [], room = 0.55 * tall, far = named ? 1e3 : 1.6 * tall + 1; this.arm.scene.updateMatrixWorld(true);
+    const look = (o: THREE.Object3D): void => { if (o === self || !o.visible) return; const m = o as THREE.Mesh; if (m.isMesh && !but?.(m) && !isBackdropMesh(m) && !SCATTER.has(m) && !SOFT.has(m) && !GROWN.has(m) && !(m as THREE.InstancedMesh).isInstancedMesh && (m.material as THREE.Material)?.userData?.armatureSurface?.kind !== 'water') list.push(m); for (const c of o.children) look(c); }; look(named ?? this.arm.scene); const feel = feeler(list);
     return (x, z, near = y) => {
-      if (!list.length) return null; const faces = (from: number, way: number) => { ray.set(new THREE.Vector3(x, from, z), new THREE.Vector3(0, way, 0)); ray.near = 0; ray.far = 2 * (far + 3 * tall); return ray.intersectObjects(list, false).map(h => ({ y: h.point.y, up: h.face?.normal.clone().transformDirection(h.object.matrixWorld).y ?? 1 })); };
+      if (!list.length) return null; const faces = (from: number, way: 1 | -1) => feel(x, z, from, way, 2 * (far + 3 * tall));
       const all = [...faces(near + far + 3 * tall, -1).filter(f => f.up > 0), ...faces(near - far - 3 * tall, 1).filter(f => f.up < 0)].sort((a, b) => a.y - b.y); let best: number | null = null;
       // A top is somewhere to stand when what comes next above it is the underside of something, far enough up; when it is another top, the place is inside that thing.
       all.forEach((f, i) => { if (f.up < 0.2 || Math.abs(f.y - near) > far) return; const over = all.slice(i + 1).find(q => q.y > f.y + 1e-4 || q.up < 0); if (over && (over.up > 0 || over.y - f.y < room)) return; if (best === null || Math.abs(f.y - near) < Math.abs(best - near)) best = f.y; });
@@ -913,7 +922,7 @@ export class Kit {
       w.root(t, P, Q); if (felt && w.feet) { const u = w.loop ? (((t / w.seconds) % 1) + 1) % 1 : Math.max(0, Math.min(1, t / w.seconds)), k = u * (felt.length - 1), i = Math.min(felt.length - 2, Math.floor(k)), f = k - i, a = felt[i][0] + (felt[i + 1][0] - felt[i][0]) * f, b = felt[i][1] + (felt[i + 1][1] - felt[i][1]) * f, [z1, z0] = w.feet; P.y = b + ((0 - z0) / (z1 - z0)) * (a - b); Q.multiply(tip.setFromAxisAngle(X, -Math.atan2(a - b, z1 - z0))); }
       M.compose(P, Q, S).multiply(back).decompose(made.position, made.quaternion, made.scale); w.parts(t);
     };
-    const lay = (): void => { if (!w.way || !w.feet) return; const under = this.underneath(null, y0, s.y, made), n = Math.min(160, Math.max(24, Math.ceil(w.way.length / 1.2))), L = new THREE.Vector3(), l: ([number, number] | null)[] = []; felt = null; for (let i = 0; i <= n; i++) { w.root((w.seconds * i) / n * (w.loop ? 1 : 0.99999), P, Q); const h = w.feet.map(z => { const x = w.half ?? 0, at = (d: number): number | null => { L.set(d, 0, z).applyQuaternion(Q).add(P); return under(L.x, L.z, y0); }, side = (e: number): number | null => { const l = (craft.rails ? [-0.03, 0, 0.03] : [0]).map(d => at(e * x + d)).filter((v): v is number => v !== null); return l.length ? Math.max(...l) : null; }, a = side(1), b = x > 0.05 ? side(-1) : a; return a === null ? b : b === null ? a : (a + b) / 2; }); l.push(h[0] === null || h[1] === null ? null : [h[0], h[1]]); } let last = l.find(v => v !== null) ?? null; if (!last) return; const f = l.map(v => (last = v ?? last!)), at = (i: number) => f[w.loop ? (i + n) % n : Math.max(0, Math.min(n, i))]; const was = made.position.y; felt = f.map((v, i) => [0, 1].map(k => (at(i - 1)[k] + 2 * v[k] + at(i + 1)[k]) / 4) as [number, number]); put(0); made.updateMatrixWorld(true); const by = made.position.y - was; if (Math.abs(by) > 1e-4) for (const r of this.ridersOf(made)) { r.position.y += by; r.updateMatrixWorld(true); } };
+    const lay = (): void => { if (!w.way || !w.feet) return; const under = this.underneath(null, y0, s.y, made), n = Math.min(120, Math.max(24, Math.ceil(w.way.length / 1.5))), L = new THREE.Vector3(), l: ([number, number] | null)[] = []; felt = null; for (let i = 0; i <= n; i++) { w.root((w.seconds * i) / n * (w.loop ? 1 : 0.99999), P, Q); const h = w.feet.map(z => { const x = w.half ?? 0, at = (d: number): number | null => { L.set(d, 0, z).applyQuaternion(Q).add(P); return under(L.x, L.z, y0); }, side = (e: number): number | null => { const l = (craft.rails ? [-0.03, 0, 0.03] : [0]).map(d => at(e * x + d)).filter((v): v is number => v !== null); return l.length ? Math.max(...l) : null; }, a = side(1), b = x > 0.05 ? side(-1) : a; return a === null ? b : b === null ? a : (a + b) / 2; }); l.push(h[0] === null || h[1] === null ? null : [h[0], h[1]]); } let last = l.find(v => v !== null) ?? null; if (!last) return; const f = l.map(v => (last = v ?? last!)), at = (i: number) => f[w.loop ? (i + n) % n : Math.max(0, Math.min(n, i))]; const was = made.position.y; felt = f.map((v, i) => [0, 1].map(k => (at(i - 1)[k] + 2 * v[k] + at(i + 1)[k]) / 4) as [number, number]); put(0); made.updateMatrixWorld(true); const by = made.position.y - was; if (Math.abs(by) > 1e-4) for (const r of this.ridersOf(made)) { r.position.y += by; r.updateMatrixWorld(true); } };
     made.userData.armatureGoes = true; made.userData.armaturePivot = new THREE.Vector3().applyMatrix4(back.clone().invert());
     // It is where it begins from now on, and what is put on it later is put on it there.
     put(0); made.updateMatrixWorld(true); const by = made.matrixWorld.clone().multiply(G0.clone().invert()), v = new THREE.Vector3(); for (const k of Object.keys(made.places)) made.places[k] = v.set(...made.places[k]).applyMatrix4(by).toArray() as [number, number, number];
