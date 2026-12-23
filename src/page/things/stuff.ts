@@ -58,8 +58,11 @@ export function read(where: string, given: StuffSpec | undefined, d: string): { 
   }
   if (!name) { const like = unknown.map(w => nearest(w, STUFFS)).find(Boolean); const own0 = d.toLowerCase().split(/[^a-z-]+/).reverse().map(w => (w in LOOKS ? w : LIKE[w])).find(Boolean), tinted = !!shade || shades.length > 0; name = like ?? (tinted ? (own0 && LOOKS[own0].kind !== 1 && LOOKS[own0].kind !== 2 ? own0 : 'paint') : ''); if (tinted) unknown.length = 0; /* a colour alone is that colour of what the part is of anyway */ if (!name || unknown.length && !like) { name ||= d.split(' ').pop()!; if (!(name in LOOKS) && name !== 'glass') name = LIKE[name] ?? 'paint'; if (unknown.length) mended(`${where}: there is no material "${text.slice(0, 40)}"; ${name} is used (there are ${STUFFS.join(', ')} and glass; a colour, new, worn, polished, brushed, matt go before it)`); } }
   const said = o.color ?? o.colour, color = said !== undefined ? colour(where, said, '#888888') : shade ? new THREE.Color(shade) : shades.length ? shaded(shades, dark > 1, dark < 1) : dark !== 1 && name !== 'glass' ? new THREE.Color(LOOKS[name].color).multiplyScalar(dark) : undefined;
+  if (color && colouredMetal(name, color)) name = 'paint';
   return { name, color, wear, gloss: typeof o.rough === 'number' ? o.rough / (LOOKS[name]?.rough ?? 0.05) : gloss, frost };
 }
+/** Green steel is painted steel: a metal in a colour that no such metal has by itself. A paler or a darker steel is still steel, and gold may be red. */
+function colouredMetal(name: string, c: THREE.Color): boolean { if (LOOKS[name]?.kind !== 2) return false; const a = c.getHSL({ h: 0, s: 0, l: 0 }), b = new THREE.Color(LOOKS[name].color).getHSL({ h: 0, s: 0, l: 0 }), d = Math.abs(a.h - b.h), far = Math.min(d, 1 - d); return a.s > 0.3 && a.l > 0.03 && a.l < 0.93 && (b.s < 0.15 || far > 0.08); }
 /** A colour however it was said; a middle grey, and a word about it, when it is none. */
 export function colour(where: string, c: unknown, d: string): THREE.Color {
   if (c === undefined || c === null) return new THREE.Color(d); if (typeof c === 'number' && Number.isFinite(c)) return new THREE.Color(c); if ((c as THREE.Color)?.isColor) return (c as THREE.Color).clone(); const t = String(c).trim().toLowerCase(); if (t in SHADES) return new THREE.Color(SHADES[t]);
