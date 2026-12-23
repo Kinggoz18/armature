@@ -27,6 +27,21 @@ export function trunkLine(b: Bones, H: number, D: number, W: number, L: number):
   return { at: f => b.trunk(z(f), top + (H - top) * (1 - f) - 0.45 * D), up: () => b.up.clone(), back: () => back.clone(), length: L, from: 0.07, half: () => W / 2, deep: () => D, scale: f => 0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, 0.14 + f * 0.8)) };
 }
 export function tailLine(c: THREE.CatmullRomCurve3, r: number): Line { const X = new THREE.Vector3(1, 0, 0); return { at: f => c.getPointAt(f), up: f => new THREE.Vector3().crossVectors(X, c.getTangentAt(f)).normalize(), back: f => c.getTangentAt(f), length: c.getLength(), half: f => r * (1.6 - 1.4 * f), deep: f => r * (3.2 - 2.8 * f), scale: f => Math.max(0.16, 0.7 - 0.58 * f) }; }
+/** One dome over the whole trunk, as a tortoise carries it: a row of shields along the middle, one down each side of it and a rim of small ones all round, parted by grooves and each with
+ * the rings of its years; the rim flares a little and turns under. */
+function shellOver(line: Line, base: THREE.Color, H: number, seed: number): THREE.BufferGeometry {
+  const rnd = chance(seed + 83), c = line.at(0.5), up = line.up(0.5), back = line.back(0.5), X = new THREE.Vector3(1, 0, 0), deep = line.deep(0.5), W = line.half(0.5) * 1.3 + 0.05 * H, L = line.length * 0.58 + 0.12 * deep, low = -0.16 * deep, high = 0.7 * deep + 0.12 * H - low, plates: [number, number, number][] = [];
+  for (const z of [-0.74, -0.38, 0, 0.38, 0.74]) plates.push([0, z, 0.2]); for (const s of [1, -1]) for (const z of [-0.57, -0.19, 0.19, 0.57]) plates.push([s * (0.6 - 0.12 * Math.abs(z) ** 2), z, 0.2]); for (let k = 0; k < 24; k++) { const a = ((k + 0.5) / 24) * 2 * Math.PI; plates.push([Math.sin(a) * 0.975, Math.cos(a) * 0.975, 0.075]); }
+  const N = 58, A = 132, pos: number[] = [], col: number[] = [], idx: number[] = [], tone = plates.map((_, i) => 0.86 + 0.28 * rnd(i)), put = (x: number, z: number, y: number, s: number) => { const p = c.clone().addScaledVector(X, x * W).addScaledVector(back, z * L).addScaledVector(up, low + y * high); pos.push(p.x, p.y, p.z); col.push(base.r * s, base.g * s, base.b * s); };
+  for (let i = 0; i <= N; i++) for (let a = 0; a < A; a++) {
+    const r = Math.min(1, i / (N - 2)), q = (a / A) * 2 * Math.PI, x = Math.sin(q) * r, z = Math.cos(q) * r; let d1 = 9, d2 = 9, own = 0; plates.forEach(([px, pz, w], k) => { const d = Math.hypot(x - px, (z - pz) * 0.92) / (0.6 + 2 * w); if (d < d1) { d2 = d1; d1 = d; own = k; } else if (d < d2) d2 = d; });
+    const part = d2 - d1, t = Math.min(1, part / 0.055), groove = 1 - t * t * (3 - 2 * t), years = 0.5 + 0.5 * Math.sin(part * 105), swell = Math.min(1, part / 0.26), flare = r > 0.86 ? ((r - 0.86) / 0.14) ** 2 : 0, y = (1 - r ** 2.5) ** 0.66;
+    if (i > N - 2) { put(x * (i === N ? 0.86 : 1.02), z * (i === N ? 0.86 : 1.02), i === N ? -0.05 : -0.035, 0.5); continue; }
+    put(x * (1 + 0.05 * flare), z * (1 + 0.05 * flare), y + 0.05 * swell * (1 - 0.6 * r) - 0.028 * groove + 0.005 * years * (1 - groove), tone[own] * (0.4 + 0.6 * (1 - groove)) * (0.82 + 0.34 * swell) * (0.96 + 0.08 * years));
+  }
+  for (let i = 0; i < N; i++) for (let a = 0; a < A; a++) { const b = (a + 1) % A, p = i * A + a, q = i * A + b; idx.push(p, p + A, q, q, p + A, q + A); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.getAttribute('normal'); let outward = 0; for (let k = 0; k < n.count; k += 97) outward += n.getX(k) * up.x + n.getY(k) * up.y + n.getZ(k) * up.z; if (outward < 0) { for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]]; g.setIndex(idx); g.computeVertexNormals(); } return g;
+}
 export function armourOn(skin: THREE.BufferGeometry, line: Line, m: Armour, H: number, D: number, seed: number, strands: (l: { path: V3[]; r: number[]; color: number }[], o: { sides: number; steps: number }) => THREE.BufferGeometry): THREE.BufferGeometry | null {
   const bvh = new MeshBVH(skin.clone(), { indirect: true }), P = skin.getAttribute('position'), I = skin.index!, rnd = chance(seed + 71), base = new THREE.Color(m.color), X = new THREE.Vector3(1, 0, 0), size = m.size * H, out = new Build(), L = line.length;
   // The skin above a place along the line, `a` degrees down its side: a ray from outside, so that nothing floats and nothing sinks.
@@ -43,11 +58,7 @@ export function armourOn(skin: THREE.BufferGeometry, line: Line, m: Armour, H: n
     return out.pos.length ? out.done() : null;
   }
   const lay = (f: number, a: number, w: number, l: number, thick: number, c: THREE.Color, keel: number, point: number, lean: number, off: number) => { const at = find(f, a); if (!at) return; const back = line.back(f), Xa = new THREE.Vector3().crossVectors(back, at.n).normalize(), Y = new THREE.Vector3().crossVectors(at.n, Xa).normalize(), Z = at.n.clone().addScaledVector(Y, -lean).normalize(), Yt = new THREE.Vector3().crossVectors(Z, Xa).normalize(); out.shield(at.p.clone().addScaledVector(at.n, off), Xa, Yt, Z, w, l, thick, c, keel, point); };
-  if (m.kind === 'shell') {
-    // A dome over the trunk, of large shields that meet.
-    const N = 5; for (let i = 0; i < N; i++) for (let k = 0; k < 5; k++) lay((i + (k % 2 ? 0.5 : 0) + 0.35) / N, (k - 2) * 38, line.half(0.5) * 0.54, L * 0.12, 0.07 * D, base.clone().multiplyScalar(0.78 + 0.4 * rnd(i * 5 + k)), 0.35, 0, 0, 0.07 * D);
-    return out.pos.length ? out.done() : null;
-  }
+  if (m.kind === 'shell') return shellOver(line, base, H, seed);
   // Scutes: from the tail forward, so that each lies over the one behind it, wide in the middle and smaller down the sides.
   const rows = Math.max(1, m.rows | 1), span = 96 * m.reach; stations(0.8).reverse().forEach((f, i) => { const s = size * line.scale(f); for (let k = 0; k < rows; k++) { const u = rows === 1 ? 0 : (k / (rows - 1)) * 2 - 1, k2 = 1 - 0.34 * Math.abs(u) ** 1.5, arc = (((span * 2 * Math.PI) / 180) * line.half(f)) / Math.max(1, rows - 1); lay(f + (k % 2 ? (0.4 * s) / L : 0), u * span, Math.max(arc * 0.62, s * 0.3 * k2), s * 0.56 * k2, s * 0.06, base.clone().multiplyScalar((0.76 + 0.4 * rnd(i * rows + k)) * (1.05 - 0.2 * Math.abs(u))), 0.9 * (1 - Math.abs(u) * 0.6), 0.35, 0.2, s * 0.045); } });
   return out.pos.length ? out.done() : null;

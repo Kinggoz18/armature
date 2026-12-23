@@ -39,7 +39,7 @@ export function onBody(b: Bones, H: number, D: number, W: number, tail?: THREE.C
     const nn = n.dot(b.neckOver);
     return {
       back: trunk * smooth(0.35, 0.8, nu), belly: trunk * smooth(0.15, 0.6, -nu) * smooth(-0.14, -0.27, h / D) * (1 - front) * (1 - smooth(0.34 * D, 0.2 * D, haunch) * smooth(0.3, 0.6, side)), sides: trunk * (1 - smooth(0.35, 0.8, Math.abs(nu))),
-      chest: Math.max(trunk * Math.max(front * smooth(-0.1, 0.5, nf - 0.25 * side), smooth(0.7, 0.95, s) * smooth(0.1, 0.55, -nu)), neck * (1 - nt) * smooth(-0.15, 0.45, n.z) * (1 - smooth(0.75, 1.15, side))),
+      chest: Math.max(trunk * Math.max(front * smooth(-0.1, 0.5, nf - 0.25 * side) * smooth(0.6, 0.15, n.y), smooth(0.7, 0.95, s) * smooth(0.1, 0.55, -nu)), neck * (1 - nt) * smooth(-0.15, 0.45, n.z) * (1 - smooth(0.75, 1.15, side))),
       throat: neck * smooth(0.05, 0.55, -nn), neck, nape: neck * smooth(0.35, 0.8, nn), rump: trunk * smooth(0.22, 0.02, s) * smooth(-0.3, 0.3, h / D + 0.4), shoulders: trunk * smooth(0.7, 0.86, s) * smooth(0.45, 0.8, side), thighs: (1 - leg) * smooth(0.36, 0.16, s) * smooth(0.5, 0.85, side) * smooth(0.25, -0.1, h / D),
       legs: leg, socks: leg * smooth(0.5, 0.62, q), feet: leg * smooth(0.86, 0.92, q), along: leg > 0.5 ? (q - 0.33) * H * 1.1 : a, round: h, under: trunk * smooth(0, 0.7, -nu) + leg * 0.25,
     };
