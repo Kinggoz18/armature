@@ -10,7 +10,7 @@ import { Maker } from './maker.ts';
 import type { StuffSpec } from './stuff.ts';
 import { fitAll, stand, type Built, type ThingSpec } from './thing.ts';
 import { axlesOf, wheel, wheelOf, type Axle, type Wheel } from './wheels.ts';
-import { at, block, clamp, mix, moved, OUT, rad, rod, soft, tube, turn, way, type V2, type V3 } from './mesh.ts';
+import { at, block, clamp, mix, moved, OUT, rad, rod, soft, tube, turn, way, type V3 } from './mesh.ts';
 
 export interface VehicleSpec { length?: number; width?: number; height?: number; clearance?: number; wheelbase?: number; at?: V3 | number[]; facing?: number; wheels?: Spec; axles?: (number | Spec)[]; body?: Spec | Spec[] | string | false; paint?: StuffSpec; second?: StuffSpec; trim?: StuffSpec; steer?: number; wear?: number; dirt?: number; parts?: ThingSpec['parts']; [k: string]: unknown }
 const plain = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), some = (x: unknown): boolean => x !== undefined && x !== null && x !== false && x !== 'none';
@@ -36,7 +36,7 @@ export function vehicle(id: string, given0: VehicleSpec, kit: Lent): Built {
   else if (some(spec.chassis) || (!single && !shells.some(s => s.z0 - s.z1 > L * 0.75) && other && spec.chassis === undefined)) chassis(m, frame, o('chassis'), spec); else if (shells.length && !single) under(m, frame, shells, Z);
   for (const k of ['box', 'bed'] as const) if (some(spec[k])) for (const [i, b] of (Array.isArray(spec[k]) ? spec[k] as Spec[] : [o(k)]).entries()) box(m, frame, b, i ? `${k}-${i + 1}` : k); for (const k of ['tank', 'boiler'] as const) if (some(spec[k])) barrel(m, frame, o(k), k); if (some(spec.deck)) deck(m, frame, o('deck')); if (some(spec.canopy)) canopy(m, frame, o('canopy')); if (some(spec.seat)) seatOn(m, frame, spec.seat === true ? {} : spec.seat); if (some(spec.steering)) column(m, frame, spec.steering);
   if (single) cycle(m, frame, spec); else if (some(spec.engine)) engine(m, frame, null, new Said(`${where} engine`, o('engine')), spec.exhaust); if (some(spec.mudguards)) mudguards(m, frame, spec.mudguards); railGear(m, frame, spec); const steer = q.num('steer', -45, 45, 0); standOn(m, frame, axles, Z, steer, shells.length > 0);
-  let sunk = 0; if (some(spec.rails)) sunk = track(m, frame, plain(spec.rails) ? spec.rails : (axles.find(a => a.k.rim === 'rail')?.track ?? 1.5) - (axles.find(a => a.k.rim === 'rail')?.k.w ?? 0.13) * 0.5); void sunk;
+  if (some(spec.rails)) track(m, frame, plain(spec.rails) ? spec.rails : (axles.find(a => a.k.rim === 'rail')?.track ?? 1.5) - (axles.find(a => a.k.rim === 'rail')?.k.w ?? 0.13) * 0.5);
   if (some(spec.parts)) fitAll(m, spec.parts, kit, { metal: trim, own: paint }); return stand(m, spec, where);
 }
 /** The wheels, each a group that rolls about its own axle; those that steer are turned a little if it is asked for. */
@@ -45,9 +45,8 @@ function standOn(m: Maker, f: Frame, axles: Axle[], Z: (u: number) => number, st
 }
 /** What shows below a body: a dark floor, the axles, springs, an exhaust. */
 function under(m: Maker, f: Frame, shells: Shell[], Z: (u: number) => number): void {
-  if (!shells.length) return; const dark = m.stuff('matt #111112', 'matt'), iron = m.stuff('worn iron', 'iron'), steel = m.stuff('steel', 'steel'), z0 = Math.max(...shells.map(s => s.z0)) - 0.12, z1 = Math.min(...shells.map(s => s.z1)) + 0.12, R = f.axles.map(a => a.k.d / 2), stops = f.axles.map((a, i) => [Z(a.u) + R[i] * 1.12, Z(a.u) - R[i] * 1.12]).sort((a, b) => b[0] - a[0]);
-  m.lay(moved(block(f.W * 0.4, 0.09, (z0 - z1) * 0.94, 0.02), at(0, f.low - 0.012, (z0 + z1) / 2)), dark); void stops;
+  if (!shells.length) return; const dark = m.stuff('matt #111112', 'matt'), iron = m.stuff('worn iron', 'iron'), steel = m.stuff('steel', 'steel'), z0 = Math.max(...shells.map(s => s.z0)) - 0.12, z1 = Math.min(...shells.map(s => s.z1)) + 0.12, R = f.axles.map(a => a.k.d / 2);
+  m.lay(moved(block(f.W * 0.4, 0.09, (z0 - z1) * 0.94, 0.02), at(0, f.low - 0.012, (z0 + z1) / 2)), dark);
   f.axles.forEach((a, i) => { const y = R[i], z = Z(a.u), x = f.W / 2 - a.k.w; m.lay(rod([-x, y, z], [x, y, z], Math.min(0.045, y * 0.13), 12), iron); if (!a.steer) m.lay(moved(turn(soft([[0, -0.12], [0.09, -0.1], [0.12, 0], [0.09, 0.1], [0, 0.12]], 0.05), 24), at(0, y, z)), iron); for (const s of [1, -1]) { const l: V3[] = [[s * x * 0.72, y + 0.05, z + y * 1.3], [s * x * 0.72, y - 0.05, z], [s * x * 0.72, y + 0.05, z - y * 1.3]]; m.lay(tube(way(l, 14), 1, { section: [[-0.025, -0.018], [0.025, -0.018], [0.025, 0.018], [-0.025, 0.018]] }), iron); } });
   const ex = -f.W * 0.27; m.lay(tube(way([[ex, f.low + 0.02, mix(z0, z1, 0.45)], [ex, f.low, mix(z0, z1, 0.8)], [ex, f.low + 0.01, z1 - 0.06]], 20), 0.021, { sides: 12, ends: 'open' }), steel); m.lay(moved(turn(soft([[0.02, 0], [0.065, 0.02], [0.065, 0.42], [0.02, 0.44]], 0.02), 20), OUT.clone().setPosition(ex, f.low + 0.015, mix(z0, z1, 0.72))), iron);
 }
-export type { V2 };
