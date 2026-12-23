@@ -24,7 +24,7 @@ test('a sentence about a picture is taken apart by the word that says how two th
   const of = (s: string) => { const m = meaning(s); return m && [m.a, m.how, m.b]; };
   assert.deepEqual(of('cup on table'), ['cup', 'on', 'table']); assert.deepEqual(of('the kite is held by a girl'), ['girl', 'holds', 'kite']); assert.deepEqual(of('girl holds the kite'), ['girl', 'holds', 'kite']); assert.deepEqual(of('boat floating in the water'), ['boat', 'in', 'water']);
   assert.deepEqual(of('dog lying in front of the fire'), ['dog', 'front', 'fire']); assert.deepEqual(of('owl looks at the viewer'), ['owl', 'faces', 'viewer']); assert.equal(of('a bright morning'), null);
-  assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']);
+  assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']); assert.deepEqual(of('potter sits at the wheel'), ['potter', 'at', 'wheel']); assert.deepEqual(of('clerk works at the counter'), ['clerk', 'at', 'counter']);
 });
 
 test('what a picture is to show is held against where things are: a cup that is to be on the table is put there, and what cannot be is said', async () => {
@@ -79,3 +79,17 @@ test('the side of a thing that is to be seen is said as a word, and goes by the 
   const b = await built(`${van(-30)} photo({ of: 'van', side: 'front' });`, from); assert.ok(off(b.out.angle, -30) < 12, `its front is at -30, the viewer at ${b.out.angle}`);
   const c = await built(`${van(0)} photo({ of: 'van', side: 'left' });`, from); assert.ok(off(c.out.angle, 90) < 12, `its left is at 90, the viewer at ${c.out.angle}`);
 });
+
+test('somebody who is to be at a thing and was put into the middle of it comes before it, with the stool they sit on', async () => {
+  const { said, out } = await built(`look.studio(); thing('wheel', { parts: [{ part: 'turned', id: 'post', width: 0.3, height: 0.7 }, { part: 'turned', id: 'head', on: 'post top', width: 0.6, height: 0.04 }] }); kit.seat('stool', { made: 'wood', height: 0.45, width: 0.4, depth: 0.4, back: { height: 0 }, arms: 0 }); human('potter', { at: [0, 0.45, 0], pose: 'sit', sex: 'female', height: 1.68 }); photo({ of: ['potter', 'wheel'], shows: ['potter sits at wheel'] });`,
+    `const p = box('potter').getCenter(new THREE.Vector3()), w = box('wheel'), s = box('stool').getCenter(new THREE.Vector3()), c = w.getCenter(new THREE.Vector3()); out.before = c.z - p.z; out.beside = Math.abs(c.x - p.x); out.stool = Math.hypot(s.x - p.x, s.z - p.z); out.gap = w.min.z - box('stool').max.z;`);
+  assert.match(said, /potter: to be at wheel, and potter is in the middle of it; potter is put before it, with stool/); assert.ok(out.before > 0.4 && out.before < 1.2, `the wheel is ${out.before} m before her`); assert.ok(out.beside < 0.15); assert.ok(out.stool < 0.3, `the stool is ${out.stool} m from her`);
+});
+
+test('a cow that is to wade is taken into the river, to its knees; a jug past the edge of a table, as high as its top, stands on it', async () => {
+  const { said, out } = await built(`look.outdoor(); land({ relief: 'level', cover: 'grass', water: { kind: 'river', side: 'middle', from: 7, wide: 9 } }); body('cow', { at: [0, 0, 0], real: { body: 2, height: 1.4, weight: 550 } }); kit.table('board', { at: [4, 0, 2], width: 1.4, depth: 0.8, height: 0.75, made: 'wood' }); thing('jug', { at: [5.1, 0.78, 2], parts: [{ part: 'vessel', width: 0.14, height: 0.24, material: 'ceramic' }] }); thing('trough', { at: [-4, -3, 0], parts: [{ part: 'case', size: [1.2, 0.5, 0.5], material: 'stone' }] }); photo({ of: 'cow', shows: ['cow wades through river'] });`,
+    `const cow = box('cow'), jug = box('jug'), board = box('board'), c = cow.getCenter(new THREE.Vector3()); out.low = cow.min.y; out.z = c.z; out.jug = jug.min.y - board.max.y; out.on = jug.min.x < board.max.x; const tr = box('trough'); out.trough = [tr.min.y, tr.getCenter(new THREE.Vector3()).z];`);
+  assert.match(said, /cow: it is to be in the water, which was [\d.]+ m away; it is taken there/); assert.ok(out.z < -5, `the cow is at z ${out.z}`); assert.ok(out.low < -0.1, `its feet are at ${out.low}`); assert.match(said, /jug: 0\.78 m up with nothing under it, [\d.]+ m from board, whose top is as high; it is put on it/); assert.ok(Math.abs(out.jug) < 0.03, `the jug is ${out.jug} m over the table`); assert.ok(out.on);
+  assert.match(said, /thing "trough": at \[-4, -3, 0\] would be 3 m under the ground; it is taken for \[x, z\]/); assert.ok(out.trough[0] > -0.3 && Math.abs(out.trough[1] + 3) < 0.3, `${out.trough}`);
+});
+
