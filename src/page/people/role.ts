@@ -10,7 +10,7 @@ export interface Role {
   /** What is on the boots. */ feet?: 'skis' | 'skates' | 'rollers';
   /** What they stand or ride on. */ under?: Need & { vehicle?: string };
   /** What lies or flies before them: a ball at the foot, balls in the air. */ at?: Need;
-  /** What they wear: a list for everybody, or by whether it is a woman and a child. Strict: a shirt and a tie have no place in it. */ wear?: (woman: boolean, child: boolean) => (string | Spec)[]; strict?: boolean;
+  /** What they wear: a list for everybody, or by whether it is a woman and a child. Strict: a shirt and a tie have no place in it. */ wear?: (woman: boolean, child: boolean) => (string | Spec)[]; strict?: boolean; /** What a word for a garment means on them: a graduate's gown is a robe. */ as?: Record<string, string>;
 }
 const n = (is: RegExp, make: string, more: Omit<Need, 'is' | 'make'> = {}): Need => ({ is, make, ...more }), w = (kind: string, color?: string, more: Spec = {}): Spec => ({ kind, ...(color ? { color } : {}), ...more });
 const snow = (a: string, b: string) => (): (string | Spec)[] => [w('jacket', a, { material: 'nylon', padded: true, collar: 'stand', zip: true }), w('trousers', b, { material: 'nylon', padded: true, fit: 'loose' }), w('boots', '#2b2d33', { height: 0.27, laces: false, bulk: 1.5, material: 'rubber' }), w('gloves', '#22242a'), w('helmet', '#e9e9e4'), 'goggles'];
@@ -63,6 +63,11 @@ const ROLES: [RegExp, Role][] = [
   [/\bsinger\b|\bvocalist/, { right: n(/micro|\bmic\b/, 'microphone'), expression: 'singing', wear: woman => (woman ? [w('gown', '#8a1f33'), 'heels'] : [w('suit', '#22252d'), w('shirt', '#f0f0ec'), 'shoes']) }],
   [/\bmagician|\bconjur|\billusionist/, { right: n(/wand/, 'wand', { points: [0.2, 0.6, 0.75] }), wear: () => [w('tailcoat', '#17181d'), w('shirt', '#f3f2ee'), w('bow-tie', '#b3262b'), w('trousers', '#17181d'), w('cloak', '#17181d', { lining: '#b3262b' }), 'top-hat', 'shoes'] }],
   [/\bclown/, { expression: 'grin', wear: () => [w('shirt', '#f0c22e', { fit: 'baggy', pattern: { kind: 'dots', color: '#c8322f' } }), w('trousers', '#2f7fa8', { fit: 'baggy' }), w('braces', '#c8322f'), w('bow-tie', '#c8322f'), w('shoes', '#c8322f', { bulk: 1.5 }), w('bowler', '#2f7f4a')] }],
+  [/\bdrumm(er|ers|ing)\b|\bplay\w*\b.*\bdrums?\b/, { right: n(/stick/, 'drumstick', { points: [0.12, -0.12, 0.98] }), left: n(/stick/, 'drumstick', { points: [-0.12, -0.12, 0.98] }), wear: () => [w('t-shirt', '#23262e'), 'jeans', 'trainers'] }],
+  [/\bbag.?pip|\bpiper\b/, { wear: () => ['highland-dress', w('beret', '#1f2a44'), 'shoes'] }],
+  [/\bgraduat/, { as: { gown: 'robe', dress: 'robe', cap: 'mortarboard', hat: 'mortarboard' }, expression: 'laughing', wear: () => [w('robe', '#17181d', { length: 'calf', sleeves: 'wide', collar: 'v', open: 0.9 }), w('shirt', '#f3f2ee'), w('trousers', '#23262e'), w('mortarboard', '#17181d'), 'shoes'] }],
+  [/\bchoir|\bchorister|\bgospel/, { expression: 'singing', wear: () => [w('robe', '#6b2f9a', { length: 'ankle', sleeves: 'wide', material: 'silk' }), w('shawl', '#e8c24a', { material: 'silk' }), 'shoes'] }],
+  [/\b(judo|karate|aikido|taekwondo|martial artist)/, { wear: () => ['judo-suit'] }],
   // ----- at work: what they have on
   [/\bplumber|\bmechanic\b|\belectrician|\bjanitor|\bfactory worker|\bengineer\b(?!.*\bsoftware)/, { wear: () => [w('overalls', '#33507a'), w('boots', '#3a2f28'), w('cap', '#33507a')] }],
   [/\b(construction|building) worker|\bbuilder\b|\bbricklayer|\bscaffold/, { wear: () => [w('shirt', '#5b6f86', { sleeves: 'rolled' }), 'jeans', w('waistcoat', '#e8a21f', { material: 'nylon' }), w('boots', '#8a5a2f'), 'hard-hat'] }],
@@ -95,8 +100,9 @@ const OFFICE = /^(shirt|blouse|blazer|suit|tie|shoes|dress-shoes|loafers|brogues
 
 /** What somebody wears who has a part to play: what the program said, and what goes with the part where it said nothing: boots on a skier who was given a jacket only. Null when nothing is to be changed. */
 export function dressFor(role: Role, given: unknown, woman: boolean, child: boolean): unknown[] | null {
-  if (!role.wear || given === false) return null; const own = role.wear(woman, child), said = given === undefined || given === null ? [] : Array.isArray(given) ? given : [given]; if (!said.length) return own;
-  const keep = role.strict ? said.filter(x => !OFFICE.test(kindOf(x))) : said, out: unknown[] = [...keep], has = new Set(keep.map(placeOf)), whole = has.has('whole'); let new2 = keep.length !== said.length;
+  if (!role.wear || given === false) return null; const own = role.wear(woman, child), said = given === undefined || given === null ? [] : Array.isArray(given) ? [...given] : [given]; if (!said.length) return own;
+  const meant = (x: unknown): unknown => { const k = role.as?.[kindOf(x)]; return k ? { ...(typeof x === 'object' && x ? x as Spec : {}), kind: k } : x; }; let new0 = false; if (role.as) for (const [i, x] of said.entries()) { const y = meant(x); if (y !== x) { said[i] = y; new0 = true; } }
+  const keep = role.strict ? said.filter(x => !OFFICE.test(kindOf(x))) : said, out: unknown[] = [...keep], has = new Set(keep.map(placeOf)), whole = has.has('whole'); let new2 = new0 || keep.length !== said.length;
   for (const o of own) {
     const p = placeOf(o), k = kindOf(o); if (whole && (p === 'top' || p === 'legs' || p === 'over' || p === 'whole')) continue; if (p === 'whole' && (has.has('top') && has.has('legs'))) continue;
     // The same garment said in one word is the one that goes with it: a skier's jacket is padded and closed up to the chin.

@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dressFor, roleOf } from '../src/page/people/role.ts';
-import { asSaid } from '../src/page/people/said.ts';
+import { asSaid, bearsOn } from '../src/page/people/said.ts';
 
 type Spec = Record<string, unknown>;
 const anybody: Spec = { look: 'viewer' }, kneels: Spec = { pose: 'kneel', arms: { left: { reach: 'forward', bend: 20 }, right: { reach: 'forward', bend: 20 } }, look: 'viewer', expression: 'smile' }, stands: Spec = { pose: 'stand', arms: { left: { to: 'hip' }, right: { to: 'hip' } }, look: 'viewer', expression: 'thoughtful' }, sits: Spec = { pose: 'sit', on: 'garden-chair', expression: 'surprised', look: 'viewer' };
@@ -34,7 +34,8 @@ test('a sentence on the arms says where they are', () => {
 test('a deed done with somebody or something names them as the sentence has it', () => {
   all([
     ['arms open, waiting to catch her', kneels, { doing: { what: 'opens arms to', with: 'her' } }], ['hugs her mother', anybody, { doing: { what: 'hugs her mother', with: 'mother' } }], ['points at the map', anybody, { doing: { what: 'points at', at: 'map' } }], ['feeds the ducks', anybody, { doing: { what: 'feeds', at: 'ducks' } }],
-    ['cuts the hair of the customer', anybody, { doing: { what: 'cuts hair', at: 'customer' } }], ['leans close to the boy\'s ear', anybody, { doing: { what: 'leans close to ear', at: 'boy' } }], ['whispers to the child', anybody, { doing: { what: 'whispers to the child', with: 'child' } }], ['plays the violin', anybody, { doing: { what: 'plays', with: 'violin' } }], ['gives her mother a flower', anybody, { doing: { what: 'gives', with: 'flower', to: 'mother' } }], ['holds the spoon to the baby\'s mouth', anybody, { doing: { what: 'holds to mouth', with: 'spoon', at: 'baby' } }], ['reaches for the top shelf', anybody, { doing: { what: 'reaches for', at: 'top shelf' } }], ['sitting on a rock, combing her long hair', anybody, { pose: 'sit', on: 'rock', doing: 'combing hair' }],
+    ['cuts the hair of the customer', anybody, { doing: { what: 'cuts hair', at: 'customer' } }], ['leans close to the boy\'s ear', anybody, { doing: { what: 'leans close to ear', at: 'boy' } }], ['whispers to the child', anybody, { doing: { what: 'whispers to the child', with: 'child' } }], ['plays the violin', anybody, { doing: { what: 'plays', with: 'violin' } }], ['gives her mother a flower', anybody, { doing: { what: 'gives', with: 'flower', to: 'mother' } }], ['holds the spoon to the baby\'s mouth', anybody, { doing: { what: 'holds to mouth', with: 'spoon', at: 'baby' } }], ['hitting a heavy bag', anybody, { doing: { what: 'hitting', at: 'heavy bag' } }], ['throws powder at the boy', anybody, { doing: { what: 'throws', with: 'powder', at: 'boy' } }], ['throwing her cap in the air', anybody, { doing: { what: 'throwing up', with: 'cap' } }], ['holds it steady from behind', anybody, null], ['teaches his granddaughter how to knit', anybody, { doing: { what: 'teaches to knit', with: 'granddaughter' } }], ['floating above the Earth', anybody, { pose: 'floating above the earth' }], ['holds out one finger', anybody, { arms: { right: { reach: 'forward', bend: 46, hand: 'point', palm: 'down' } } }],
+    ['reaches for the top shelf', anybody, { doing: { what: 'reaches for', at: 'top shelf' } }], ['sitting on a rock, combing her long hair', anybody, { pose: 'sit', on: 'rock', doing: 'combing hair' }],
     // The same deed was aimed at a number: whom the sentence names it is done to.
     ['examines the boy', { doing: { what: 'examine', at: [0, 0.5, 0] } }, { doing: { what: 'examines', at: 'boy' } }], ['examines the boy', { doing: { what: 'examines', at: 'boy' } }, null],
   ]);
@@ -58,4 +59,9 @@ test('a name or a deed brings what goes with it, and what was said comes first',
   // Clothes: all of them when none are said, and only what is missing when some are.
   const ski = role('skier')!; assert.deepEqual(kinds(dressFor(ski, undefined, false, false)), ['jacket', 'trousers', 'boots', 'gloves', 'helmet', 'goggles']); const some = dressFor(ski, [{ kind: 'jacket', color: '#123456' }, 'jeans'], false, false)!; assert.deepEqual(kinds(some), ['jacket', 'jeans', 'boots', 'gloves', 'helmet', 'goggles']); assert.equal((some[0] as Spec).color, '#123456'); assert.equal((some[0] as Spec).padded, true);
   assert.ok(!kinds(dressFor(role('swimmer')!, ['shirt', 'trousers', 'shoes'], true, false)).some(k => /shirt|trousers|shoes/.test(k)), 'nobody swims in a shirt and trousers'); assert.equal(dressFor(role('boxer')!, ['vest', 'shorts', 'boxing-gloves', 'boots'], false, false)?.length, 4); assert.equal(dressFor(ski, false, false, false), null);
+});
+
+test('an arm is held out for what sits on its finger, in its palm or on its wrist', () => {
+  assert.deepEqual(bearsOn('outstretched finger', anybody), { arms: { right: { reach: 'forward', bend: 46, hand: 'point', palm: 'down' } } }); assert.deepEqual(bearsOn('left palm', { arms: { right: { to: 'hip' } } }), { arms: { right: { to: 'hip' }, left: { reach: 'forward', bend: 58, hand: 'open', palm: 'up' } } });
+  assert.deepEqual(bearsOn('finger', { arms: { right: { reach: 'forward', bend: 25 } } }), { arms: { right: { reach: 'forward', bend: 25, hand: 'point', palm: 'down' } } }); assert.equal(bearsOn('finger', { arms: { right: { reach: 'forward', hand: 'point' } } }), null); assert.equal(bearsOn('shoulder', anybody), null);
 });
