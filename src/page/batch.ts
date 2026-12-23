@@ -7,12 +7,12 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Arm } from './arm.ts';
 import { WATER } from './marks.ts';
 
-const KEEP = ['position', 'normal', 'uv', 'color', 'own'];
+const KEEP = ['position', 'normal', 'uv', 'color', 'own', 'skin'];
 const pictures = (m: THREE.Material) => Object.entries(m).filter(([, v]) => (v as THREE.Texture)?.isTexture).map(([k, v]) => { const t = v as THREE.Texture; return `${k}:${t.uuid}`; });
 /** Two materials with the same signature draw alike. */
 function signature(m: THREE.Material): string {
   const plain: string[] = []; for (const [k, v] of Object.entries(m)) { if (['uuid', 'name', 'id', 'userData', 'version', '_listeners'].includes(k)) continue; if (v === null || ['number', 'string', 'boolean'].includes(typeof v)) plain.push(`${k}=${v}`); else if ((v as THREE.Color).isColor) plain.push(`${k}=${(v as THREE.Color).getHex()}`); else if ((v as THREE.Vector2).isVector2) plain.push(`${k}=${(v as THREE.Vector2).toArray()}`); }
-  return `${m.type}|${plain.join(',')}|${pictures(m).join(',')}|${m.customProgramCacheKey()}|${m.userData.armatureSurface ? JSON.stringify(m.userData.armatureSurface) : ''}`;
+  return `${m.type}|${plain.join(',')}|${pictures(m).join(',')}|${m.customProgramCacheKey()}|${m.userData.armatureSurface ? JSON.stringify(m.userData.armatureSurface) : ''}|${m.userData.armatureLiving ?? ''}`;
 }
 export interface Batch { group: THREE.Group; hidden: THREE.Mesh[] }
 /** The scene's still, plain meshes joined by material; the originals are taken off every layer, not removed. Null when nothing is gained. */

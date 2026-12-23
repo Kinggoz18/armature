@@ -23,12 +23,14 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
+import { thing, type ThingSpec, type Built } from './things/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
 import { HORIZON, WATER, SCATTER } from './marks.ts';
+import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
@@ -207,6 +209,8 @@ export class Kit {
   readonly mat = { ...mat, surface: (kind: string, opts: SurfaceOptions = {}) => (mat.presets().includes(kind) && !SURFACES.includes(kind) ? (() => { mended(`mat.surface: "${kind}" has no pattern; it is a preset, mat.preset('${kind}'), which is used`); const m = mat.preset(kind); if (opts?.color !== undefined) m.color.set(opts.color); return m; })() : surface(kind, opts, this.arm.seed, fail)), surfaces: () => [...SURFACES] };
   /** The outdoor light, if the program asked for one. */
   outdoor: Outdoor | null = null;
+  /** The studio, if the program asked for that. */
+  lit: Studio | null = null;
   /** Relations the program declared, in order. */
   readonly relations: Relation[] = [];
   /** Attachments in the order they were made; attached objects move together in solve(). */
@@ -489,6 +493,16 @@ export class Kit {
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     return Object.assign(group, { places });
   };
+  /** Something made, put together from parts by their names and places: vessels, cases, castings, and what is fitted to them (things/thing.ts). */
+  thing = (id: string, spec: ThingSpec = {}) => this.standing(id, thing(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }));
+  /** What a maker hands over, as ordinary parts of one assembly; what turns by itself is a group about its own pivot, in `moves`. */
+  private standing(id: string, b: Built): THREE.Group & { places: Record<string, [number, number, number]>; moves: Record<string, THREE.Group> } {
+    // Its height given as where its middle is, as part() has it, left everything hanging in the air: it stands, unless something is there to hold it up.
+    const box = new THREE.Box3(), one = new THREE.Box3(); for (const p of b.made) { const o = p.group ? b.pivots.get(p.group) : undefined; p.geometry.computeBoundingBox(); one.copy(p.geometry.boundingBox!); if (o) one.translate(o); box.union(one.applyMatrix4(b.m)); }
+    const y = box.min.y; if (y > 0.002 && y < 0.95 * (box.max.y - y)) { let held = false; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (held || !m.isMesh || isBackdropMesh(m)) return; one.setFromObject(m); if (Math.abs(one.max.y - y) < 0.02 + 0.02 * (box.max.y - y) && one.min.x < box.max.x && one.max.x > box.min.x && one.min.z < box.max.z && one.max.z > box.min.z) held = true; }); if (!held) { b.m.premultiply(new THREE.Matrix4().makeTranslation(0, -y, 0)); for (const k of Object.keys(b.places)) b.places[k] = [b.places[k][0], b.places[k][1] - y, b.places[k][2]]; mended(`${id}: at is where its foot stands, and nothing is under it at ${brief(y)} m; it stands on the ground`); } }
+    const moves: Record<string, THREE.Group> = {}, turn = new THREE.Quaternion().setFromRotationMatrix(b.m), all = b.made.map(p => { const o = p.group ? b.pivots.get(p.group) : undefined; if (!o) return this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(b.m), p.material, { fixed: true, finish: false }); const mesh = this.part(`${normalId(id)}-${p.name}`, p.geometry, p.material, { fixed: true, finish: false }), g = (moves[p.group] ??= (() => { const g = new THREE.Group(); g.name = this.takeId(`${normalId(id)}-${p.group}`); g.position.copy(o).applyMatrix4(b.m); g.quaternion.copy(turn); this.arm.scene.add(g); return g; })()); g.add(mesh); return g; });
+    return Object.assign(this.assembly(id, [...new Set(all)]), { places: b.places, moves });
+  }
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
@@ -677,12 +691,18 @@ export class Kit {
 
   /** Lighting and tone presets; exposure solved on the rendered pixels. */
   readonly look = {
-    preset: (name: string) => { if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; } applyLook(this.arm, name); },
+    preset: (name: string) => {
+      this.darken(); applyLook(this.arm, name);
+      // The studio presets have a room to be mirrored and a ground to stand on (studio.ts): two lamps alone left chrome and brass black.
+      const studio = /^studio-(soft|hard)$/.exec(LOOKS[name] ? name : nearest(String(name), Object.keys(LOOKS)) ?? ''); if (studio && this.arm.hands) { const back = this.arm.scene.background; this.lit = Object.assign(makeStudio(this.arm, { light: studio[1] as 'soft' | 'hard' }), { preset: true }); this.arm.scene.background = back; }
+    },
     presets: () => Object.keys(LOOKS),
     /** A sky to see and be lit by, a sun that casts shadows, haze for depth; exposure is solved unless one is declared. */
+    /** A studio for one thing: soft boxes that show in chrome, paint and glass, a plain ground without a horizon, a soft shadow (studio.ts). */
+    studio: (opts: StudioOptions = {}) => { if (typeof opts === 'string') opts = { background: opts }; this.darken(); this.lit = makeStudio(this.arm, opts); },
     outdoor: (opts: OutdoorOptions = {}) => {
       if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {};
-      if (this.outdoor) removeOutdoor(this.arm, this.outdoor);
+      this.darken();
       const { ground, ...rest } = opts; this.outdoor = makeOutdoor(this.arm, rest, fail);
       if (ground !== undefined) {
         // Ground that runs to the horizon, so the scene has no edge: a disc a little below the scene's own ground, fading into the haze.
@@ -715,6 +735,8 @@ export class Kit {
     },
   };
 
+  /** The light there was, taken away before another is put in. */
+  private darken(): void { if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; } if (this.lit) { removeStudio(this.arm, this.lit); this.lit = null; } }
   // ---------- Level 3: parameters, objectives, shots, light rigs, exposure ----------
   readonly params: Param[] = [];
   readonly objectives: Objective[] = [];
@@ -886,6 +908,8 @@ export class Kit {
       placeRig(rig, at.camera, subject); this.rigShadows(rig);
       balanceRig(this.arm, this.meter, rig, at.camera, subject, at.name, replaced); done.push('light rig');
     }
+    if (this.lit?.preset && (this.rigs.length || (this.arm.scene.environment && this.arm.scene.environment !== this.lit.env))) this.darken();
+    if (this.lit) fitStudio(this.arm, this.lit);
     if (this.outdoor && this.shots.length) fitOutdoor(this.arm, this.outdoor);   // the haze starts behind the subject as the solved cameras see it
     // Exposure is one setting for the scene: solved once, for every shot.
     // The default exposure follows what the program did after solve() (a lamp added, a wall moved), unless the program set its own.
@@ -904,6 +928,7 @@ export class Kit {
   graded: { saturation: number; contrast: number } | null = null;
   /** Light and exposure once more, after the harness moved something: nothing else is searched again. */
   settleLight(): void {
+    if (this.lit) fitStudio(this.arm, this.lit);
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
     for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
     if (this.exposures.length && this.arm.cameras.size) { const res = solveExposure(this.arm, this.meter, this.exposureSpec(), this.exposureViews()); for (const e of this.exposures) e.solved = res; this.skyLevel(res.exposure); }
@@ -944,6 +969,7 @@ export class Kit {
       prepareRig(this.arm, rig);
       rig.solved = { ratio: RATIOS[rig.contrast], fill: rig.lights.fill.intensity, lines: [], problems: [] };
     }
+    if (this.lit) fitStudio(this.arm, this.lit);
     this.arm.renderer.toneMapping = f.renderer.toneMapping as THREE.ToneMapping; this.arm.renderer.toneMappingExposure = f.renderer.exposure; this.skyLevel(f.renderer.exposure);
     for (const e of this.exposures) e.solved = { exposure: f.renderer.exposure, meanLuminance: 0, clippedHigh: 0, clippedLow: 0, problems: [], lines: [] };
     return [];

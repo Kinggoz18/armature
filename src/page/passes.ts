@@ -5,13 +5,13 @@
 import * as THREE from 'three';
 import { gradePixels, ungrade, type Grade } from './grade.ts';
 import { Creases } from './creases.ts';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Output } from './output.ts';
 
 export interface Frame { width: number; height: number; rgba: Uint8Array } // rows top-down
 
 export class Passes {
   readonly renderer: THREE.WebGLRenderer;
-  private output = new OutputPass();
+  private output = new Output();
   private targets = new Map<string, THREE.WebGLRenderTarget>();
   private idMaterials = new Map<string, THREE.ShaderMaterial>();
   private clay = new THREE.MeshStandardMaterial({ color: 0xbfbfbf, roughness: 0.85, metalness: 0 });
@@ -57,12 +57,11 @@ export class Passes {
     if (plain) { scene.background = null; scene.userData.armaturePlain = plain; this.renderer.setClearColor(0x000000, 0); }
     let hdr: THREE.WebGLRenderTarget; try { hdr = this.renderBeauty(scene, camera, w, h); } finally { if (plain) { scene.background = plain; delete scene.userData.armaturePlain; this.renderer.setClearColor(clear, alpha); } }
     const ldr = this.target('ldr', w, h, { type: THREE.UnsignedByteType });
-    this.output.render(this.renderer, ldr, hdr, 0, false);
+    // The plain colour goes in before the grade, as the colour that comes out of it as asked for: the order an exported page has (player.ts).
+    this.output.under(plain ? (this.grade ? ungrade(plain.getHex(THREE.SRGBColorSpace), this.grade) : plain.getHex(THREE.SRGBColorSpace)) : null, this.renderer); this.output.render(this.renderer, ldr, hdr, 0, false);
     if (this.creases && !scene.overrideMaterial) (this.darken ??= new Creases(this.renderer)).draw(scene, camera as THREE.PerspectiveCamera, ldr, w, h, this.creases);
     this.renderer.setRenderTarget(null);
     const rgba = flipRows(readU8(this.renderer, ldr), w, h);
-    // The plain colour goes in before the grade, as the colour that comes out of it as asked for: the order an exported page has (player.ts).
-    if (plain) { const s = this.grade ? ungrade(plain.getHex(THREE.SRGBColorSpace), this.grade) : plain.getHex(THREE.SRGBColorSpace), c = [(s >> 16) & 255, (s >> 8) & 255, s & 255]; for (let i = 0; i < rgba.length; i += 4) { const a = rgba[i + 3] / 255; if (a < 1) for (let k = 0; k < 3; k++) rgba[i + k] = Math.min(255, rgba[i + k] + c[k] * (1 - a)); rgba[i + 3] = 255; } }
     if (this.grade) gradePixels(rgba, this.grade);
     return { width: w, height: h, rgba };
   }
@@ -148,7 +147,7 @@ export class Passes {
       scene.overrideMaterial = this.wireLines; scene.background = null; this.renderer.autoClear = false;
       this.renderer.render(scene, camera);
     } finally { scene.overrideMaterial = prev; scene.background = bg; this.renderer.autoClear = auto; }
-    this.output.render(this.renderer, ldr, hdr, 0, false);
+    this.output.under(null, this.renderer); this.output.render(this.renderer, ldr, hdr, 0, false);
     this.renderer.setRenderTarget(null);
     return { width: w, height: h, rgba: flipRows(readU8(this.renderer, ldr), w, h) };
   }
