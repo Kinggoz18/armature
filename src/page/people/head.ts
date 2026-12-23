@@ -68,20 +68,20 @@ export function faceOf(f: Face): Features {
   const w = f.woman, c = f.child, old = smooth(38, 82, f.age), worn = smooth(26, 74, f.age), thin = clamp(1 - f.fat / 0.3, 0, 1), full = clamp((f.fat - 0.3) / 0.7, 0, 1), s: Solid[] = [];
   // The lower jaw swings about a point before the ears when the mouth opens.
   const drop = f.gape * 7.5, jaw = (p: V3): V3 => { if (!drop) return p; const a = (drop * Math.PI) / 180, y = p[1] + 8, z = p[2] - 6; return [p[0], -8 + y * Math.cos(a) - z * Math.sin(a), 6 + y * Math.sin(a) + z * Math.cos(a)]; };
-  const wide = f.width * mix(1, 1.035, c), long = f.length * mix(1, 0.86, c) * mix(1, 0.985, w), up = mix(1, 1.045, c);
+  const wide = f.width * mix(1, 1.06, c), long = f.length * mix(1, 0.8, c) * mix(1, 0.945, w * (1 - c)), up = mix(1, 1.05, c);
   /** From the average grown man's head to this one's: broader, longer, a heavier jaw, a child's small face under a large brow. */
   const shape = (p: V3): V3 => {
     let [x, y, z] = p; const low = smooth(12, -20, y), face = smooth(70, 20, y); x *= mix(1 + (wide - 1) * 0.35, wide, face);
-    const gon = hump(y + 78, 34) * smooth(56, 26, z) * smooth(-40, -4, z), taper = smooth(-48, -104, y) * smooth(8, 50, z); x *= 1 + (f.jaw * mix(1, 0.9, w) * mix(1, 0.87, c) - 1) * gon + 0.08 * full * gon; x *= 1 - (0.1 * w + 0.08 * c) * taper;
+    const gon = hump(y + 78, 34) * smooth(56, 26, z) * smooth(-40, -4, z), taper = smooth(-48, -104, y) * smooth(8, 50, z); x *= 1 + (f.jaw * mix(1, 0.835, w * (1 - c)) * mix(1, 0.82, c) - 1) * gon + 0.08 * full * gon; x *= 1 - (0.2 * w * (1 - c) + 0.16 * c) * taper;
     z += low * (f.chin - 1) * 13 * hump(y + 106, 20) * smooth(20, 70, z) - w * 1.5 * hump(y + 104, 22) * smooth(20, 70, z); if (w > 0) z += w * (-2.6 * hump(y - 24, 15) * smooth(40, 80, z) + 2 * hump(y - 58, 26) * smooth(20, 70, z)); if (c > 0) { z += c * (-3.4 * hump(y - 24, 16) + 5 * hump(y - 54, 28)) * smooth(20, 70, z); z -= c * 11 * smooth(4, -84, y) * smooth(10, 70, z); }
     // Flesh on the cheeks, or none; hollow temples and cheeks with age.
-    const cheek = hump(y + 46, 27) * hump(z - 56, 32), young = Math.max(c, 0.42 * w * (1 - old)); x += cheek * (4.2 * full + 6 * (f.cheeks - 1) + 5 * young - 2.2 * thin - 2.3 * old); z += cheek * (2.4 * full + 4.4 * (f.cheeks - 1) + 4 * young - 1.4 * thin - 1.6 * old); const temple = hump(y - 22, 20) * hump(z - 45, 20); x -= temple * (1.6 * thin + 2.6 * old);
+    const cheek = hump(y + 46, 27) * hump(z - 56, 32), young = Math.max(1.35 * c, 0.6 * w * (1 - old)); x += cheek * (4.2 * full + 6 * (f.cheeks - 1) + 5 * young - 2.2 * thin - 2.3 * old); z += cheek * (2.4 * full + 4.4 * (f.cheeks - 1) + 4 * young - 1.4 * thin - 1.6 * old); const temple = hump(y - 22, 20) * hump(z - 45, 20); x -= temple * (1.6 * thin + 2.6 * old);
     y = y < 6 ? 6 + (y - 6) * long : y * up; return [x, y, z];
   };
   const lowRow = (i: number) => i >= 10; s.push(starry(ROWS.flatMap((r, i) => r.map(p => (lowRow(i) ? jaw(shape(p)) : shape(p)))), [0, -8, 4], 1));
   // Points on the face follow it: heights below the eyes with its length, widths with its width.
   const F = (x: number, y: number, z: number): V3 => { const q = shape([Math.abs(x), y, z]); return [x < 0 ? -q[0] : q[0], q[1], q[2]]; }, J = (x: number, y: number, z: number): V3 => jaw(F(x, y, z)), pair = (a: Solid[]) => s.push(...a), two = (g: (q: 1 | -1) => Solid[]) => { pair(g(1)); pair(g(-1)); };
-  const E = f.eyes, big = E.size * mix(1, 1.05, w) * mix(1, 1.09, c), eyeX = 31.5 * wide * E.apart, er = 12.1 * big, eyeZ = 70.2 - 2.4 * (E.deep - 1) * 4 - 1.2 * old - c * 1.5 + w * 0.4;
+  const E = f.eyes, big = E.size * mix(1, 1.075, w) * mix(1, 1.16, c), eyeX = 31.5 * wide * E.apart, er = 12.1 * big, eyeZ = 70.2 - 2.4 * (E.deep - 1) * 4 - 1.2 * old - c * 0.6 + w * 1.1;
 
   // Things that lie on the face are put where its surface is at that moment: looked for from the front, and lifted out of it or sunk in.
   const front = (x: number, y: number, lift = 0): V3 => { const near = around(s, x, y, 90, 46); let z = 134; for (let i = 0; i < 40 && z > 20; i++) { const d = field(near, x, y, z); if (d < 0.03) break; z -= Math.max(0.05, d * 0.85); } const n = unit3(slope(near, x, y, z, 0.6)); return [x + n[0] * lift, y + n[1] * lift, z + n[2] * lift]; };
@@ -91,22 +91,22 @@ export function faceOf(f: Face): Features {
   const soft = (at: V3, size: V3, k: number, turn?: Turn, cut?: boolean): Solid => ball(at, size, { k, ...(turn ? { turn } : {}), ...(cut ? { cut } : {}) });
 
   // Bone and muscle: brow, cheekbones, the arch to the ear, the corner of the jaw, chin.
-  const ridge = f.brow * mix(1, 0.36, w) * mix(1, 0.12, c); two(q => {
+  const ridge = f.brow * mix(1, 0.2, w) * mix(1, 0.05, c); two(q => {
     const lo = -2.4 * f.frown; return [
       limb([F(q * 4, 19.5 + lo, 88), F(q * 17, 23.5 + lo * 0.7, 87), F(q * 33, 24.5 + lo * 0.3, 82), F(q * 48, 16.5, 68)], [4 + 1.3 * ridge, 3.8 + 1.9 * ridge, 3.9 + 1.7 * ridge, 4.6 + 0.6 * ridge], { k: 11 }),
       limb([F(q * 30, -20, 73), F(q * 46, -15.5, 67), F(q * 58, -11.5, 50), F(q * 65.5, -8.5, 22)], [6.5, 7.6 + 4 * (f.cheekbones - 1), 6 + 4 * (f.cheekbones - 1), 3.6], { k: 13 }),
-      soft(J(q * (49 - 2.6 * w - 2.5 * c), -60, 14), [7.5 - 1.8 * w - 1.5 * c, 19, 15], 13, turned(24)),
-      limb([J(q * 47, -73, 3), J(q * 43.5, -86, 24), J(q * 32, -98.5, 52), J(q * 14, -109, 74)], [4 + 1.4 * f.jaw, 4.8 + 1.4 * f.jaw, 5.4 + f.jaw * 0.8, 7].map(v => v * mix(1, 0.84, w) * mix(1, 0.8, c)), { k: 12 }),
+      soft(J(q * (49 - 2.6 * w - 2.5 * c), -60, 14), [7.5 - 2.6 * w * (1 - c) - 2.6 * c, 19, 15], 13, turned(24)),
+      limb([J(q * 47, -73, 3), J(q * 43.5, -86, 24), J(q * 32, -98.5, 52), J(q * 14, -109, 74)], [4 + 1.4 * f.jaw, 4.8 + 1.4 * f.jaw, 5.4 + f.jaw * 0.8, 7].map(v => v * mix(1, 0.74, w * (1 - c)) * mix(1, 0.72, c)), { k: 12 }),
     ];
   });
-  s.push(soft(J(0, -103, 79.5 + (f.chin - 1) * 8), [12.5 * mix(1, 0.82, w), 10.5, 10 + (f.chin - 1) * 5], 11));
+  s.push(soft(J(0, -103, 79.5 + (f.chin - 1) * 8), [12.5 * mix(1, 0.68, w * (1 - c)) * mix(1, 0.7, c), 10.5 * mix(1, 0.92, w), (10 + (f.chin - 1) * 5) * mix(1, 0.86, c)], 11));
   // The floor of the mouth, from under the chin to the throat.
   s.push(limb([J(0, -107, 66), J(0, -106, 48), J(0, -108, 30)], [[13, 5], [19, 7.5], [22, 11]].map(r => [r[0] * mix(1, 0.85, w) * mix(1, 0.76, c), r[1] * mix(1, 0.8, c)]) as [number, number][], { k: 14, up: [0, 0.4, 1] }));
   if (old > 0.05 || full > 0.2) two(q => [soft(J(q * 33, -87 - 3 * old, 53), [9, 11, 12], 14, turned(0, 0, q * 20)), ...(old > 0.3 ? [soft(F(q * 37, -52, 68), [8 + 2 * old, 11, 8], 14)] : [])]);
 
   // The nose. Its ridge is a line from between the eyes to the tip; the wings sit beside it with a crease round them.
-  const N = f.nose, ns = N.size * mix(1, 0.91, w) * mix(1, 0.72, c), nl = N.length * mix(1, 0.96, w) * mix(1, 0.82, c) * mix(1, 1.05, old), nw = N.width * ns * mix(1, 0.97, w) * mix(1, 1.06, c) * (1 + 0.1 * f.smile + 0.08 * f.press), tipY = -37.5 * nl * long, out = 118.6 - 91, tipZ = 91 + out * mix(1, ns, 0.85) * N.size ** 0.2, tilt = N.tip + 2.5 * w + 4 * c - 2.5 * old, br = N.bridge * mix(1, 0.62, c) * mix(1, 0.9, w);
-  const ridgeZ = (t: number) => mix(86.5 + 4.6 * br, tipZ - 0.4, t) + N.bump * 3 * hump(t - 0.4, 0.2) - (1.3 * w + 1.8 * c) * hump(t - 0.55, 0.28) - 0.6 * hump(t - 0.84, 0.1), ridgeAt = (t: number, r: number): V3 => [0, mix(7, tipY, t), ridgeZ(t) - r], nr = N.width ** 0.45 * mix(1, 0.94, w), R2: [number, number][] = [[4.3 * nr, 4.6], [4.2 * nr, 5], [5.1 * nr, 5.8], [5.7 * nr, 6.4], [6.4 * nr, 6.8]];
+  const N = f.nose, ns = N.size * mix(1, 0.86, w * (1 - c)) * mix(1, 0.66, c), nl = N.length * mix(1, 0.93, w * (1 - c)) * mix(1, 0.84, c) * mix(1, 1.05, old), nw = N.width * ns * mix(1, 0.95, w) * mix(1, 1.12, c) * (1 + 0.1 * f.smile + 0.08 * f.press), tipY = -37.5 * nl * long, out = 118.6 - 91, tipZ = 91 + out * mix(1, ns, 0.85) * N.size ** 0.2, tilt = 3 * N.tip + 4 * w * (1 - old) + 5 * c - 2.5 * old, br = N.bridge * mix(1, 0.4, c) * mix(1, 0.78, w);
+  const ridgeZ = (t: number) => mix(86.5 + 4.6 * br, tipZ - 0.4, t) + N.bump * 3 * hump(t - 0.4, 0.2) - (1.9 * w + 2 * c) * hump(t - 0.55, 0.28) - 0.6 * hump(t - 0.84, 0.1), ridgeAt = (t: number, r: number): V3 => [0, mix(7, tipY, t), ridgeZ(t) - r], nr = N.width ** 0.45 * mix(1, 0.94, w), R2: [number, number][] = [[4.3 * nr, 4.6], [4.2 * nr, 5], [5.1 * nr, 5.8], [5.7 * nr, 6.4], [6.4 * nr, 6.8]];
   s.push(limb([[0, 3, 76], [0, mix(0, tipY, 0.5), 82], [0, tipY + 4, 88]], [[8, 6], [10.6 * nw ** 0.7, 8], [12.8 * nw, 9]], { k: 10, up: [0, 0, 1] }), limb([-0.18, 0.14, 0.42, 0.7, 0.93].map((t, i) => ridgeAt(t, R2[i][1])), R2, { k: 6, up: [0, 0, 1] }));
   two(q => [limb([[q * 3.8 * nr, mix(7, tipY, 0.42), ridgeZ(0.42) - 11], [q * 6.4 * nw ** 0.7, mix(7, tipY, 0.72), ridgeZ(0.72) - 14], [q * 8.6 * nw, tipY + 4.4, tipZ - 17.5]], [4, 4.8, 4.8], { k: 8 })]);
   const tip: V3 = [0, tipY + tilt * 0.35, tipZ - 7.9 * ns ** 0.6]; s.push(soft(tip, [7.4 * nw ** 0.8, 7 * ns, 7.9 * ns ** 0.6], 7, turned(-tilt * 1.5))); two(q => [soft(add3(tip, [q * 3.6 * nw, 0.2, -0.4]), [4.6 * ns, 5 * ns, 4.8 * ns], 4)]);
@@ -117,16 +117,16 @@ export function faceOf(f: Face): Features {
   two(q => [crease([[q * (wx + 1.6), wingY + 6.6 * ns], [q * (wx + 5 * ns), wingY + 2.4], [q * (wx + 4.8 * ns), wingY - 4.6 * ns]], 1.7, 1.1, 2.6, 0.5), limb([[q * 5.4 * nw, under + 0.6, tipZ - 11], [q * 6.9 * nw, under + 1.4, tipZ - 15.6], [q * 8.4 * nw, under + 2.2, tipZ - 20]], [2, 2.8 * nw ** 0.5, 2.2], { k: 1.5, cut: true })]);
 
   // The mouth lies on the arch of the teeth. Everything about it is a curve from corner to corner.
-  const sm = f.smile, half = 25.5 * f.mouth * mix(1, 0.94, w) * mix(1, 0.8, c) * wide * (1 + 0.17 * sm + 0.07 * f.press - 0.06 * f.sad), my = -67.5 * long * mix(1, 0.985, c), lz = F(0, -66, 95.6)[2] + 1.6 + (f.lips - 1) * 2, bow = 12.5 + 1.8 * sm, lift = -0.5 + 4.9 * sm - 2.2 * f.frown - 3.2 * f.sad - 0.8 * old, gape = f.gape * 13 + f.teeth * 5.5;
+  const sm = f.smile, half = 25.5 * f.mouth * mix(1, 0.93, w) * mix(1, 0.78, c) * wide * (1 + 0.17 * sm + 0.07 * f.press - 0.06 * f.sad), my = -67.5 * long * mix(1, 0.985, c), lz = F(0, -66, 95.6)[2] + 1.6 + (f.lips - 1) * 2, bow = 12.5 + 1.8 * sm, lift = -0.5 + 4.9 * sm - 2.2 * f.frown - 3.2 * f.sad - 0.8 * old, gape = f.gape * 13 + f.teeth * 5.5;
   const arch = (x: number): number => { const t = Math.min(1.25, Math.abs(x) / half); return lz - bow * t * t * (0.72 + 0.28 * t * t); }, corner = (x: number): number => { const t = Math.min(1.2, Math.abs(x) / half); return lift * t ** 2.1; }, skew = f.asym, seam = (x: number) => my + corner(x) + (skew * 0.8 * x) / half - 0.75 * hump(x, 4.6) + 0.7 * hump(Math.abs(x) - 9.5, 6), apart = (x: number, p: number) => Math.max(0, 1 - (x / half) ** 2) ** p, upLine = (x: number) => seam(x) + gape * 0.3 * apart(x, 0.7), lowLine = (x: number) => seam(x) - gape * 0.7 * apart(x, 0.62);
-  const plump = f.lips * mix(1, 1.2, w) * mix(1, 0.95, c) * mix(1, 0.62, old) * (1 - 0.36 * f.press) * (1 - 0.2 * sm), across = [-1, -0.86, -0.62, -0.38, -0.19, 0, 0.19, 0.38, 0.62, 0.86, 1], thick = (r: number, i: number) => r * (i > 0 && i < 10 ? plump : 1);
+  const plump = f.lips * mix(1, 1.3, w) * mix(1, 1, c) * mix(1, 0.62, old) * (1 - 0.36 * f.press) * (1 - 0.2 * sm), across = [-1, -0.86, -0.62, -0.38, -0.19, 0, 0.19, 0.38, 0.62, 0.86, 1], thick = (r: number, i: number) => r * (i > 0 && i < 10 ? plump : 1);
   // The flesh of the upper lip and the round of the lower, over the teeth, then the red of each.
   s.push(soft([0, my + 11, lz - 11.8], [half * 0.88, 10.5, 9.6], 10), soft([0, my - 10.5 - gape * 0.7, lz - 13], [half * 0.8, 8.5, 8.8], 10));
   const upperR = [0.7, 1.4, 2.6, 3.5, 3.95, 3.3, 3.95, 3.5, 2.6, 1.4, 0.7].map(thick), lowerR = [0.7, 1.6, 3.2, 4.4, 4.8, 4.6, 4.8, 4.4, 3.2, 1.6, 0.7].map(thick);
   const upper = limb(across.map((t, i) => { const x = t * half; return [x, upLine(x) + upperR[i] * 0.86, arch(x) - upperR[i] * 0.52 + 0.3 - (Math.abs(t) > 0.9 ? 0.8 : 0)] as V3; }), upperR, { k: 1.7 }), lower = limb(across.map((t, i) => { const x = t * half; return [x, lowLine(x) - lowerR[i] * 0.82, arch(x) - 1.6 - lowerR[i] * 0.36 - gape * 0.14 - (Math.abs(t) > 0.9 ? 0.4 : 0)] as V3; }), lowerR, { k: 2 }); s.push(upper, lower);
   if (gape > 0.6) { const h = half * 0.965, xs = Array.from({ length: 15 }, (_, i) => -h + (2 * h * i) / 14), rim = outline([...xs.map(x => [x, upLine(x)] as [number, number]), ...xs.slice(1, -1).reverse().map(x => [x, lowLine(x)] as [number, number])]); s.push({ k: 0.8, cut: true, box: [-h, my - gape - 3, lz - 36, h, my + gape + 6, lz + 8], d: (x, y, z) => Math.max(rim(x, y), lz - 32 - z) }); }
   else s.push(limb(across.map(t => { const x = t * half * 1.02; return [x, seam(x) - 0.15, arch(x) + 0.9 - (Math.abs(t) > 0.8 ? 0.7 : 0)] as V3; }), across.map(t => (0.66 + 0.25 * f.press) * (1 - 0.35 * Math.abs(t))), { k: 1.8, cut: true }));
-  s.push(crease([[0, under - 3.4], [0, mix(under - 3.4, upLine(0) + upperR[5] * 1.9, 0.5)], [0, upLine(0) + upperR[5] * 1.95]], 2.6, 1.15, 2.6, 0.9)); two(q => [soft([q * (half + 1.8), my + lift - 0.9, front(q * (half + 1.8), my + lift - 0.9)[2] + 3.1], [2.4, 3, 2.4], 5, undefined, true)]);
+  s.push(crease([[0, under - 3.4], [0, mix(under - 3.4, upLine(0) + upperR[5] * 1.9, 0.5)], [0, upLine(0) + upperR[5] * 1.95]], 2.6, 1.15, 2.6, 0.9)); two(q => [soft([q * (half + 1.8), my + lift - 0.9, front(q * (half + 1.8), my + lift - 0.9)[2] + 3.7 + 0.4 * w - 0.5 * old], [2.4, 3, 2.4], 5, undefined, true)]);
   s.push(crease([[-14, -82 * long - gape * 0.5], [0, -83.5 * long - gape * 0.5], [14, -82 * long - gape * 0.5]], 4, 2.2 + 0.8 * f.chin, 8));
 
   // The fold from the nose to the corner of the mouth, with the cheek standing over it: a hint in the young, a furrow in the old and in a smile.
@@ -144,7 +144,7 @@ export function faceOf(f: Face): Features {
   two(q => {
     const e = eyes[q > 0 ? 1 : 0], th = 2, hood = clamp(E.fold, 0, 1.2), X0 = q * eyeX, inX = X0 - q * eh, outX = X0 + q * eh, slant = Math.tan((e.tilt * Math.PI) / 180), ty = (x: number) => slant * (x - X0) + e.mid;
     // The hollow at the root of the nose, then the lids: a cap over the ball a little flattened, so that they run out to the corners.
-    s.push(soft([X0 - q * 15.5, 6, eyeZ + 17.5], [4.5, 6.5, 8], 9, undefined, true), soft([X0, 0.2, eyeZ - 0.4], [er + th + 3.2, er + th - 0.2, er + th], 4));
+    s.push(soft([X0 - q * 15.5, 6, eyeZ + 17.5 + 1.6 * w + 2.4 * c], [4.5, 6.5, 8], 9, undefined, true), soft([X0, 0.2, eyeZ - 0.4], [er + th + 3.2, er + th - 0.2, er + th], 4));
     s.push(swell([[inX + q * 1, 11.5], [X0 - q * 2, 16.5], [X0 + q * 9, 15.5], [outX, 9.5]], [4, 5, 5, 4], 1.1 * (1 - 0.8 * Math.max(0, E.deep - 1)) * mix(1, 0.4, old), 7));
     // The fold: skin that hangs from the brow and stops a little above the edge of the lid; how much of the lid it leaves is what makes an eye deep, hooded or wide.
     const top = e.upper(0) + mix(5.4, 2.4, Math.min(1, hood)) - 1.4 * old, lo = -2.2 * f.frown + 2.4 * f.lift, r = 4.6; s.push(limb([front(inX + q * 1.5, ty(inX) + 5.4, -3.4), front(inX + q * 7.5, top + r - 1.2 + lo * 0.35, 0.55 - r), front(X0 - q * 1, top + r + 0.7 + lo * 0.3, 1.2 - r + 0.3 * hood), front(X0 + q * 8, top + r + 0.1 + lo * 0.25 - 1.2 * old, 1.3 - r + 0.5 * hood + 0.5 * old), front(outX + q * 2, ty(outX) + 3.4 - 1.8 * old, -r * 0.6)], [3, r * 0.92, r, r, r * 0.8], { k: 2.3 }));
@@ -156,7 +156,7 @@ export function faceOf(f: Face): Features {
   });
 
   // Ears, each a rim that rolls over, the ridge inside it, the hollow by the hole and the two little flaps, the lobe.
-  const earAt: V3 = [71 * mix(1, wide, 0.9), -9, 1], es = f.ears * mix(1, 0.95, w) * mix(1, 1.06, c) * mix(1, 1.1, old); two(q => {
+  const earAt: V3 = [71 * mix(1, wide, 0.9), -9, 1], es = f.ears * mix(1, 0.92, w) * mix(1, 0.98, c) * mix(1, 1.1, old); two(q => {
     const T = turned(-12, q * -(27 + 16 * f.earsOut), q * -4), P = (fw: number, u: number, o2: number): V3 => add3([q * earAt[0], earAt[1], earAt[2]], by(T, [q * o2 * es, u * es, fw * es])), B = (fw: number, u: number, o2: number, sz: V3, k: number, cut?: boolean) => soft(P(fw, u, o2), [sz[0] * es, sz[1] * es, sz[2] * es], k, T, cut), lobe = 1 + 0.35 * old;
     return [B(-11, 3, 0, [2, 28.5, 15.5], 5), B(-6, -26 * lobe ** 0.4, 0.4, [3, 8.4 * lobe, 7], 5),
       limb([P(-1, 0, 1.4), P(4.5, 10, 1.4), P(4.8, 21, 2), P(-2, 31, 3), P(-14, 32, 3.6), P(-24.5, 23, 3.8), P(-28, 7, 3.6), P(-24.5, -10, 2.8), P(-15.5, -22, 1.8), P(-8, -29, 1.4)], [1.6, 2.2, 2.6, 2.9, 3, 3, 2.8, 2.5, 2.3, 2.4].map(v => v * es), { k: 1.6 }),
@@ -169,16 +169,16 @@ export function faceOf(f: Face): Features {
   const knit = clamp(0.55 * old + 0.95 * f.frown + 0.6 * f.press - 0.2 * c, 0, 1.2); if (knit > 0.15) two(q => [crease([[q * 6.8, 13], [q * 5.4, 20], [q * 6.8, 31]], 1.2 + 0.4 * knit, 0.1 + 1.5 * knit, 2.4)]);
   const crow = clamp(1.05 * smooth(36, 70, f.age) + 0.55 * sm * smooth(16, 40, f.age) + 0.5 * f.squint, 0, 1.2); if (crow > 0.15) two(q => [[7.5, 2.6], [1, 0.2], [-6.5, -2.4]].map(([y1, y0]) => { const X0 = q * (eyeX + eh); return crease([[X0 + q * 2.4, y0], [X0 + q * 6.6, (y0 + y1) * 0.55], [X0 + q * 11, y1]], 0.9 + 0.3 * crow, 0.08 + 0.95 * crow, 1.8); }));
   if (old > 0.12) two(q => [crease([[q * (half + 2.6), my + lift - 3], [q * (half + 5.4), my - 13], [q * (half + 6.4), my - 24]], 1.4 + 0.5 * old, 0.1 + 1.5 * old, 3)]);
-  return { solids: s, eyes, face: f, X: Float64Array.of(eyeX, eh, er), mouth: { half, y: my, z: lz, open: gape, line: x => [x, upLine(x), arch(x)] }, lips: { upper, lower }, jaw, warp: shape, tip, earAt, browLine: (t, q) => { const lo = -3.4 * f.frown * (1 - t) ** 1.2 + 4.2 * f.lift + 3.4 * f.sad * (1 - t) - 1.4 * f.sad * t - 2.2 * old * t, a = mix(0, 1.6, w) + 1.2 * f.lift; return F(q * mix(8.5 + 1.2 * w - 1.6 * f.frown, 53, t), 21.5 + lo + (5.4 + a) * Math.sin(Math.PI * Math.min(1, t * 0.78 + 0.02)) - 5.5 * t ** 2.6 + 1.6 * w, 92); }, paintAt: { wing: [wx, wingY, wz], under: [0, under, tipZ - 15], cheek: F(42, -28, 74), chin: J(0, -103, 90) } };
+  return { solids: s, eyes, face: f, X: Float64Array.of(eyeX, eh, er), mouth: { half, y: my, z: lz, open: gape, line: x => [x, upLine(x), arch(x)] }, lips: { upper, lower }, jaw, warp: shape, tip, earAt, browLine: (t, q) => { const lo = -3.4 * f.frown * (1 - t) ** 1.2 + 4.2 * f.lift + 3.4 * f.sad * (1 - t) - 1.4 * f.sad * t - 2.2 * old * t, a = mix(0, 1.6, w) + 1.2 * f.lift; return F(q * mix(8.5 + 1.2 * w - 1.6 * f.frown, 53, t), 21.5 + lo + 1.8 * w * (1 - c) - 1.5 * c + (5.4 + a) * Math.sin(Math.PI * Math.min(1, t * 0.78 + 0.02)) - 5.5 * t ** 2.6 + 1.6 * w, 92); }, paintAt: { wing: [wx, wingY, wz], under: [0, under, tipZ - 15], cheek: F(42, -28, 74), chin: J(0, -103, 90) } };
 }
 
 /** How far down the neck a head's own skin goes; below it the body's takes over. */
 export const COLLAR = -178;
 /** The skin of a head in three finenesses: the face, the ears, and the rest, which hair or a hat mostly covers. */
 export function headSkin(all: readonly Solid[], F: Features, bald: boolean): Skin {
-  const volume = new Volume(all, [-108, COLLAR - 10, -120, 108, 130, 134], 4, 15), my = F.mouth.y, tip = F.tip[1], shade = [2.5, 6, 14], far = bald ? 2.6 : 3.4, chin = F.jaw([0, my - 56, 60])[1], x1 = 78, y0 = Math.min(chin, my - 54), y1 = 74, z0 = 17, e = F.earAt, box = [-x1, y0, z0, x1, y1, 140], ear = (q: number) => [Math.min(q * 63, q * 100), e[1] - 46, -44, Math.max(q * 63, q * 100), e[1] + 46, 17];
-  const face = skin(all, rule([-x1, -50, 2], [-50, -14, 1.15], [-14, 14, 0.95], [14, 50, 1.15], [50, x1, 2]), rule([y0, my - 24, 1.7], [my - 24, my - 11, 1.3], [my - 11, my + 11, 0.95], [my + 11, tip - 12, 1.15], [tip - 12, tip + 8, 0.95], [tip + 8, -17, 1.5], [-17, 13, 0.84], [13, 32, 1.6], [32, y1, 2.8]), rule([z0, 58, 2.1], [58, 128, 1.15]), { shade, volume });
-  const ears = [-1, 1].map(q => { const b = ear(q); return skin(all, rule([b[0], b[3], 1.4]), rule([b[1], b[4], 1.6]), rule([b[2], b[5], 1.6]), { shade: [2.5, 6], volume }); }), rest = skin(all, rule([-102, 102, far]), rule([COLLAR - 6, 127, far]), rule([-112, 126, far]), { shade, volume });
+  const volume = new Volume(all, [-108, COLLAR - 10, -120, 108, 130, 134], 4, 15), my = F.mouth.y, tip = F.tip[1], shade = [2.5, 6, 14], far = bald ? 3 : 4.4, chin = F.jaw([0, my - 56, 60])[1], x1 = 78, y0 = Math.min(chin, my - 54), y1 = 74, z0 = 17, e = F.earAt, box = [-x1, y0, z0, x1, y1, 140], ear = (q: number) => [Math.min(q * 63, q * 100), e[1] - 46, -44, Math.max(q * 63, q * 100), e[1] + 46, 17];
+  const face = skin(all, rule([-x1, -50, 2.7], [-50, -14, 1.4], [-14, 14, 1.2], [14, 50, 1.4], [50, x1, 2.7]), rule([y0, my - 24, 2.4], [my - 24, my - 11, 1.7], [my - 11, my + 11, 1.15], [my + 11, tip - 12, 1.5], [tip - 12, tip + 8, 1.2], [tip + 8, -17, 2], [-17, 13, 1], [13, 32, 2], [32, y1, 3.6]), rule([z0, 58, 2.8], [58, 128, 1.45]), { shade, volume });
+  const ears = [-1, 1].map(q => { const b = ear(q); return skin(all, rule([b[0], b[3], 1.8]), rule([b[1], b[4], 2]), rule([b[2], b[5], 2]), { shade: [2.5, 6], volume }); }), rest = skin(all, rule([-102, 102, far]), rule([COLLAR - 6, 127, far]), rule([-112, 126, far]), { shade, volume });
   const inside = (b: number[], m: number) => (x: number, y: number, z: number) => x > b[0] + m && y > b[1] + m && z > b[2] + m && x < b[3] - m && y < b[4] - m && z < b[5] - m, inFace = inside(box, far * 1.3), inEar = [-1, 1].map(q => inside(ear(q), far * 1.3)), face2 = inside(box, 2.2);
   return joined([{ skin: face }, ...ears.map(s => ({ skin: s, keep: (x: number, y: number, z: number) => !face2(x, y, z) })), { skin: rest, keep: (x, y, z) => !(inFace(x, y, z) || inEar[0](x, y, z) || inEar[1](x, y, z)) }]);
 }
