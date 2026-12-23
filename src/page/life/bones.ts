@@ -124,6 +124,8 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
     else if (front && pose === 'lie') { foot = new THREE.Vector3(x * 1.05, 0, root.z + (dz ? 0.1 * L : (fore + palm) * 0.9 - arm * 0.35)); ankle = new THREE.Vector3(x * 1.1, thick * 0.62, foot.z - bone * 0.98); }
     else {
       const from = P.free && front ? new THREE.Vector3(x * 0.8, root.y + (q.y ?? 0) * H, root.z + (q.z ?? 0) * H) : new THREE.Vector3(x, (q.y ?? 0) * H, (pose === 'sit' && front ? root.z - 0.1 * L : front ? trunk(S0.z + dz, S0.y).z + (F0.z - S0.z) : hip.z + (G0.z - P0.z)) + (q.z ?? 0) * H);
+      // Toes that hang down as it pushes off do not go into the ground, however thick they are.
+      if (q.tip && !P.free && pose !== 'side') from.y = Math.max(from.y, 1.18 * thick * Math.sin(deg(Math.min(90, q.tip))));
       foot = from; const lean = stand + deg(q.lean ?? 0) + (lift ? deg(front ? -58 : -30) : 0); if (lift) { foot.y += lift; foot.z += lift * 0.5; } ankle = new THREE.Vector3(x + (root.x - x) * 0.3, foot.y + Math.sin(lean) * bone, foot.z + Math.cos(lean) * bone);
     }
     const fold = !front && haunch ? 0.84 : 1, bend = between(root, ankle, (front ? arm : thigh) * fold, (front ? fore : shin) * fold, front); if (front && pose === 'lie') bend.y = Math.max(bend.y, thick * 0.8);   // knees that turn outwards are nearer than their bones are long

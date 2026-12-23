@@ -66,9 +66,11 @@ export function legsUnder(b: Bench, o: { /** Where they stand. */ line: V2[]; /*
       for (const s of [-1, 1]) { b.beam(Q, [s * (w / 2), foot - 0.06, run], [s * (w / 2), up - 0.12, 0], 0.05, 0.24, { r: 0.006 }); b.beam(Q, [s * (w / 2 + 0.03), foot + 0.92, run - 0.02], [s * (w / 2 + 0.03), up + 0.9, 0.02], 0.05, 0.07, { r: 0.01, over: 0.06 }); for (const t of [0.04, 0.5, 0.97]) b.box(Q, s * (w / 2 + 0.03), foot + H * (1 - t) + 0.42, run * t, 0.07, 1.0, 0.07, { r: 0.008, grain: 1 }); }
       for (let i = 0; i < m; i++) { const t = (i + 0.5) / m; b.box({ ...Q, vary: 0.2 }, 0, foot + (H * i) / m + (i ? 0 : 0.03), run * (1 - t) + run / m / 2, w - 0.05, 0.045, run / m + 0.03, { r: 0.006, grain: 0 }); } return;
     }
-    const g = o.ground(l.x, l.z), H = up - g, out = Math.min(1.4, H * 0.16), m = Math.round(H / 0.29); for (const s of [-1, 1]) b.beam(Q, [s * 0.22, g - 0.05, out], [s * 0.22, up + 0.75, -0.02], 0.045, 0.075, { r: 0.006 }); for (let i = 1; i < m; i++) { const k = i / m; b.tube(Q, [[-0.22, g + H * k, out * (1 - k)], [0.22, g + H * k, out * (1 - k)]], 0.018, { sides: 7 }); }
+    climb(b, Q, up, () => o.ground(l.x, l.z));
   });
 }
+/** A ladder leaning against an edge `up` high: made about the foot of the edge, one climbs it from +z. */
+export function climb(b: Bench, Q: Paint, up: number, ground: (x: number, z: number) => number): void { const g = ground(0, 0.4), H = up - g, out = Math.min(1.4, H * 0.16), m = Math.round(H / 0.29); for (const s of [-1, 1]) b.beam(Q, [s * 0.22, g - 0.05, out], [s * 0.22, up + 0.75, -0.02], 0.045, 0.075, { r: 0.006 }); for (let i = 1; i < m; i++) { const k = i / m; b.tube(Q, [[-0.22, g + H * k, out * (1 - k)], [0.22, g + H * k, out * (1 - k)]], 0.018, { sides: 7 }); } }
 /** Under a roof of glass things are grown: a path down the middle, slatted staging on both sides with pots on it and boxes under it, and what is taller standing behind. */
 export interface Inside { /** What its path is laid with. */ path?: Paint; /** How wide that is. */ wide?: number; /** Beds of earth at either side, so high, in place of gravel. */ beds?: { high: number; edge: Paint } | null; /** Benches along the walls with pots on them. */ staging?: boolean; /** Only these, on a floor that is there. */ only?: boolean; /** How high the beds are that they stand in. */ up?: number }
 export function growing(b: Bench, W: number, D: number, y: number, h: number, o: Inside = {}): void {
