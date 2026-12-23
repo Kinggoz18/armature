@@ -1,0 +1,99 @@
+// A described build (src/host/described.ts): how a program and edits are read out of a reply, a build, a change and a carrying on with a
+// scripted stand-in model, and what the kit's bodies, photograph and moving camera do. No test calls a real model.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { applyEdits, programIn } from '../src/host/described.ts';
+import { createHost, type Host } from '../src/host/tools.ts';
+import { makeClient, parseModel } from '../src/host/models.ts';
+import { drive } from '../src/host/driver.ts';
+import { exportRevision } from '../src/host/export.ts';
+import { chromium } from 'playwright';
+import { book, PAGES } from '../src/shared/describe.ts';
+
+test('a program is taken out of a reply however it is wrapped, and edits are found by their words when the spaces differ', () => {
+  const p = "import * as THREE from 'three';\nexport default async function (arm) {\n  await arm.sdk.solve();\n}";
+  assert.equal(programIn('Here it is.\n```js\n' + p + '\n```\nDone.'), p); assert.equal(programIn('```javascript\n' + p), p, 'a reply that was cut off before its last fence'); assert.equal(programIn(p), p); assert.equal(programIn('I would rather not.'), null);
+  assert.equal(programIn('```edit\nexport default async function (arm) {\n=====\nexport default function (arm) {\n```'), null, 'an edit is no program');
+  const code = 'const a = 1;\n  thing({ height: 2,\n    wide: 3 });\nconst b = 2;\n  await solve();';
+  assert.deepEqual(applyEdits(code, '```edit\nconst a = 1;\n=====\nconst a = 5;\n```\n```edit\nconst b = 2;\n=====\n```'), { code: 'const a = 5;\n  thing({ height: 2,\n    wide: 3 });\n\n  await solve();', done: 2, lost: [] });
+  const e = applyEdits(code, '```edit\nthing({ height: 2,\nwide: 3 });\n=====\n  thing({ height: 4 });\n```\n```edit\nnot there\n=====\nx\n```'); assert.match(e.code, /const a = 1;\n {2}thing\(\{ height: 4 \}\);\nconst b = 2;/); assert.deepEqual([e.done, e.lost], [1, ['not there']]);
+  assert.deepEqual(applyEdits('a: 1,\nb: 2,\na: 1,', '```edit\na: 1,\n=====\na: 3,\n```').lost, ['a: 1,'], 'what stands in two places is not guessed at');
+  assert.match(applyEdits(code, '```edit\n=====\n  extra();\n```').code, /const b = 2;\n {2}extra\(\);\n {2}await solve\(\);/, 'with nothing to replace, it goes in before the end');
+});
+
+test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 60_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: thing/); });
+
+let host: Host, work: string;
+before(() => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-described-')); host = createHost({ workDir: work, files: true }); });
+after(async () => { await host.stop(); rmSync(work, { recursive: true, force: true }); });
+type Body = { messages: { role: string; content: unknown }[]; tools?: unknown[] };
+const said = (b: Body) => b.messages.map(m => (typeof m.content === 'string' ? m.content : (m.content as { type: string; text?: string }[] ?? []).map(p => p.text ?? `<${p.type}>`).join('\n'))).join('\n');
+/** A stand-in behind an OpenAI-style endpoint; it judges pictures as `better` says and answers everything else in the order given. */
+function scripted(replies: string[], better: (n: number) => 1 | 2) {
+  const asked: string[] = [], judged: string[] = []; let k = 0;
+  const fetcher = (async (_u: unknown, init?: RequestInit) => {
+    const b = JSON.parse(String(init!.body)) as Body, t = said(b); assert.ok(!b.tools?.length, 'a described build has no tools'); let a: string;
+    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
+    return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: a }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }), { status: 200, headers: { 'content-type': 'application/json' } });
+  }) as typeof fetch;
+  return { asked, judged, client: makeClient(parseModel('openai:m@http://127.0.0.1:9/v1'), { fetch: fetcher }) };
+}
+const scene = (colour: string, extra = '') => `import * as THREE from 'three';
+export default async function (arm) {
+  const { part, geo, mat, look, photo, solve } = arm.sdk;
+  look.outdoor({ ground: { kind: 'grass' } });
+  const cube = part('cube', geo.box(0.5, 0.5, 0.5, { radius: 0.02 }), mat.surface('plaster', { color: '${colour}' }), { at: [0, 0.25, 0] });${extra}
+  photo({ of: cube, fill: 0.5 });
+  await solve();
+}`;
+const js = (code: string) => '```js\n' + code + '\n```', edit = (from: string, to: string) => '```edit\n' + from + '\n=====\n' + to + '\n```', order = { brief: 'a red cube on the grass', tier: 'T2' as const, finishLook: true, seedRequest: true };
+
+test('a build: a program that does not run is mended, a look that is judged better twice is kept, one that is not is taken back', async () => {
+  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333').replace('photo({', 'fotograf({')), edit('  fotograf({ of: cube, fill: 0.5 });', '  photo({ of: cube, fill: 0.5 });'), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), edit("{ color: '#cc2222' }", "{ color: '#111111' }")], n => ([2, 1, 2, 2] as const)[n - 1] ?? 1);
+  const r = await drive({ host, client: m.client, ...order, session: 'build', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));
+  assert.match(m.asked[0], /ARMATURE: you write one ES module/); assert.match(m.asked[0], /THE REQUEST: a red cube on the grass/); assert.match(m.asked[1], /It does not run\.[\s\S]*fotograf/);
+  // The first look won both ways round (2 when it is second, 1 when it is first); the second look won only once.
+  const s = (await host.harness()).session('build'), now = s.program(s.standing()!); assert.match(now, /#cc2222/); assert.doesNotMatch(now, /#111111/); assert.equal(m.judged.length, 4);
+  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 8);
+});
+
+test('a change is made to the scene that stands, and to nothing else in it; "continue" looks at it again', async () => {
+  const m = scripted([edit("{ color: '#cc2222' }", "{ color: '#2244cc' }"), 'DONE'], () => 1), h = await host.harness(), s = h.session('build'), was = s.program(s.standing()!);
+  const r = await drive({ host, client: m.client, ...order, session: 'build', change: 'make it blue' }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes);
+  assert.equal(s.program(s.standing()!), was.replace('#cc2222', '#2244cc')); assert.match(m.asked[0], /A scene stands\. It was asked for so: a red cube on the grass/); assert.match(m.asked[0], /NOW THEY ASK: make it blue/);
+  // Lines that are not in the program are asked for again, and a change that never comes leaves the scene as it was.
+  const bad = scripted(Array(6).fill(edit('nothing like it', 'x')), () => 1), kept = s.standing(); const b = await drive({ host, client: bad.client, ...order, session: 'build', change: 'make it green' });
+  assert.equal(b.stop, 'gave-up'); assert.equal(s.standing(), kept); assert.match(bad.asked[1], /These lines are not in the program as you wrote them, or stand in more than one place: "nothing like it"/);
+  const again = scripted(['DONE', 'DONE'], () => 1); await drive({ host, client: again.client, ...order, session: 'build', change: 'continue' }); assert.match(again.asked[0], /A scene stands, not finished/); assert.equal(s.standing(), kept);
+});
+
+test('a model that cannot see mends what the checks say and is shown no picture', async () => {
+  const m = scripted([js(scene('#aa3333').replace('[0, 0.25, 0]', '[0, 1.25, 0]')), edit('[0, 1.25, 0]', '[0, 0.25, 0]')], () => 1), r = await drive({ host, client: m.client, ...order, tier: 'T1', session: 'blind' });
+  assert.ok(r.passes, r.failing.join(' ')); assert.equal(m.judged.length, 0); assert.ok(m.asked.every(t => !/<image/.test(t))); assert.match(m.asked[1], /FAIL supported: cube/);
+});
+
+test('a body stands on what is under it whichever was made first, is one thing to the checks, and has its places', async () => {
+  const h = await host.harness(), s = h.session('body'); s.assist = true; const dog = "const dog = body('dog', { height: 0.5, at: [0, 0, 0], facing: 50, coat: 'hair' });", crate = "part('crate', geo.box(1.2, 0.4, 1.2, { radius: 0.02 }), mat.surface('planks'), { at: [0, 0.2, 0] });";
+  for (const [first, then] of [[dog, crate], [crate, dog]]) {
+    const r = await s.run(`export default async function (arm) {\n const { body, part, geo, mat, look, photo, solve } = arm.sdk;\n look.outdoor({ ground: { kind: 'grass' } });\n ${first}\n ${then}\n photo({ of: dog });\n await solve();\n if (Math.abs(dog.places['fore-foot-left'][1] - 0.4) > 0.05) throw new Error('the foot is at ' + dog.places['fore-foot-left'][1]);\n}`);
+    assert.deepEqual(r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []);
+  }
+});
+
+test('what walks further than it is long is gone along with, at every moment the same way round', async () => {
+  const h = await host.harness(), s = h.session('walk'); s.assist = true;
+  const r = await s.run("export default async function (arm) {\n const { body, look, photo, solve } = arm.sdk;\n look.outdoor({ ground: { kind: 'grass' } });\n const dog = body('dog', { height: 0.5, coat: 'hair', move: { kind: 'trot', along: [[-4, 0], [4, 0]] } });\n photo({ of: dog });\n await solve();\n}");
+  assert.deepEqual(r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const p = await s.ensurePage(), at = async (t: number): Promise<[number, number]> => { await p.call('renderAt', t); const f = await p.call('facts', ['hero']), body = f.objects.find((o: { id: string }) => o.id === 'dog-body')!; return [f.views[0].position[0], body.centre[0]]; };
+  const [c0, d0] = await at(0), [c1, d1] = await at(2); assert.ok(d1 - d0 > 1, `it went ${d1 - d0} m`); assert.ok(Math.abs(c1 - c0 - (d1 - d0)) < 0.12, `the camera went ${c1 - c0} m, the dog ${d1 - d0}`);
+  // The page that is handed over does the same with no harness behind it, and carries the part of the kit that makes bodies.
+  const e = await exportRevision(s, { formats: ['html'] }), b = await chromium.launch({ headless: true, executablePath: h.launched.choice.executablePath, channel: h.launched.choice.channel });
+  try {
+    const page = await (await b.newContext({ viewport: { width: 384, height: 256 }, offline: true })).newPage(), errors: string[] = []; page.on('pageerror', x => errors.push(String(x))); await page.goto('file://' + path.join(e.dir, 'scene.html'));
+    await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean; armatureError?: string }).armatureReady || (window as unknown as { armatureError?: string }).armatureError, null, { timeout: 60000 });
+    const got = await page.evaluate(() => { const w = window as unknown as { armatureError?: string; armature: { renderAt(t: number): void; scene: { getObjectByName(n: string): { position: { x: number } } } } }; if (w.armatureError) return { error: w.armatureError, went: 0 }; const x = () => w.armature.scene.getObjectByName('dog').position.x; w.armature.renderAt(0); const a = x(); w.armature.renderAt(2); return { error: '', went: x() - a }; });
+    assert.deepEqual(errors, []); assert.equal(got.error, ''); assert.ok(Math.abs(got.went - (d1 - d0)) < 0.12, `in the page it went ${got.went} m`);
+  } finally { await b.close(); }
+});

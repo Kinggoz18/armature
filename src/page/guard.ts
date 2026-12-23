@@ -63,9 +63,11 @@ const isSpace = (v: unknown, name?: string): v is Record<string, unknown> => !!v
 const clean = (s: string) => s.replace(/[^\x20-\x7e]/g, '?').slice(0, 40);
 const close = (a: string, b: string) => { a = a.toLowerCase(); b = b.toLowerCase(); return a.includes(b) || b.includes(a) || (a.length > 3 && b.startsWith(a.slice(0, 4))); };
 
+/** The kit's calls in the order they matter to somebody who has just named one that is not there: what describes a thing, what makes a part, what shows it. */
+const FIRST = ['body', 'human', 'bird', 'fish', 'insect', 'land', 'water', 'tree', 'trees', 'plant', 'rock', 'building', 'street', 'room', 'furniture', 'vehicle', 'boat', 'object', 'part', 'assembly', 'attach', 'geo', 'mat', 'shapes', 'scatter', 'rel', 'look', 'photo', 'shot', 'picture', 'light', 'solve', 'animate', 'timeline'], LAST = ['param', 'objective', 'figurePoses'];
 /** What an object offers, as text: each member, with how it is called where that is recorded. */
 function offers(owner: string, target: object): string {
-  const names = Object.keys(target).filter(k => !k.startsWith('_'));
+  const all = Object.keys(target).filter(k => !k.startsWith('_') && k !== 'settleDown'), names = owner ? all : [...FIRST.filter(k => all.includes(k)), ...all.filter(k => !FIRST.includes(k) && !LAST.includes(k)), ...LAST.filter(k => all.includes(k))];
   const lines = names.filter(n => typeof (target as Record<string, unknown>)[n] === 'function' || isSpace((target as Record<string, unknown>)[n])).slice(0, 40);
   // The kit itself is listed by name; a namespace is listed with how each member is called.
   if (!owner) return lines.join(', ');

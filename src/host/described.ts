@@ -44,11 +44,12 @@ const squeeze = (s: string) => s.replace(/\s+/g, ' ').trim();
 export function applyEdits(program: string, reply: string): { code: string; done: number; lost: string[] } {
   let code = program, done = 0; const lost: string[] = [];
   for (const m of reply.matchAll(/```edit[ \t]*\r?\n([\s\S]*?)\r?\n?```/g)) {
-    const cut = /\r?\n?={4,}[ \t]*(?:\r?\n|$)/.exec(m[1]); if (!cut) { lost.push(m[1].split('\n')[0].slice(0, 80)); continue; } const from = m[1].slice(0, cut.index), to = m[1].slice(cut.index + cut[0].length);
+    const cut = /\r?\n?={4,}[ \t]*(?:\r?\n|$)/.exec(m[1]); if (!cut) { lost.push(m[1].split('\n')[0].slice(0, 80)); continue; } const from = m[1].slice(0, cut.index); let to = m[1].slice(cut.index + cut[0].length);
     if (!from.trim()) { const end = code.search(/\n[ \t]*(await\s+solve\(\)|photo\()/); if (end > 0 && to.trim()) { code = `${code.slice(0, end)}\n${to}${code.slice(end)}`; done++; } continue; }
-    let at = code.indexOf(from), long = from.length;
-    if (at < 0) { const want = squeeze(from), lines = code.split('\n'), starts: number[] = []; let o = 0; for (const l of lines) { starts.push(o); o += l.length + 1; } const n = from.trim().split('\n').length; for (let i = 0; i < lines.length && at < 0; i++) for (const k of [n, n + 1, n - 1, n + 2]) { if (k < 1) continue; const have = lines.slice(i, i + k).join('\n'); if (squeeze(have) === want || (want.length > 24 && squeeze(have).includes(want))) { at = starts[i]; long = have.length; break; } } }
-    if (at < 0) { lost.push(from.trim().split('\n')[0].slice(0, 80)); continue; } code = code.slice(0, at) + to + code.slice(at + long); done++;
+    // Word for word; or else by its words and signs with whatever spaces stand between them here. What stands in two places is asked for again.
+    let at = code.indexOf(from), long = from.length, many = at >= 0 && code.indexOf(from, at + 1) >= 0;
+    if (at < 0) { const signs = from.match(/[\w$.#-]+|[^\s\w$.#-]/g) ?? [], like = new RegExp(signs.map(s => s.replace(/[.*+?^${}()|[\]\\/-]/g, '\\$&')).join('\\s*'), 'g'), found = signs.length ? [...code.matchAll(like)] : []; if (found.length) { at = found[0].index; long = found[0][0].length; many = found.length > 1; to = to.trimStart(); } }
+    if (at < 0 || many) { lost.push(from.trim().split('\n')[0].slice(0, 80)); continue; } code = code.slice(0, at) + to + code.slice(at + long); done++;
   }
   return { code, done, lost };
 }
@@ -105,7 +106,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     for (let k = 0; k < 4 && !changed; k++) {
       const said = await reply(k ? 'mend' : 'change', system, talk); if (said === null) return ended('gave-up'); talk.push({ role: 'assistant', text: said, calls: [] });
       const base = k ? s.program(s.revisions().at(-1) ?? rev) : code, whole = programIn(said), e = whole ? null : applyEdits(base, said), next = whole ?? (e!.done && !e!.lost.length ? e!.code : null);
-      if (!next) { talk.push({ role: 'user', parts: [text(e?.lost.length ? `These lines are not in the program as you wrote them: ${e.lost.map(l => `"${l}"`).join(', ')}. Copy them exactly from the program above, or send the whole program in one \`\`\`js block.` : `There is no edit and no program in that. ${EDITS}`)] }); continue; }
+      if (!next) { talk.push({ role: 'user', parts: [text(e?.lost.length ? `These lines are not in the program as you wrote them, or stand in more than one place: ${e.lost.map(l => `"${l}"`).join(', ')}. Copy them exactly from the program above, with the line before them, or send the whole program in one \`\`\`js block.` : `There is no edit and no program in that. ${EDITS}`)] }); continue; }
       const r = await run(next); if (r.ran) changed = r.st; else talk.push({ role: 'user', parts: [text(`It does not run now.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
     if (!changed) { await s.revert(rev); return ended('gave-up'); } now = changed;
