@@ -4,7 +4,7 @@
 // close top and shorts are part of the skin itself, and whoever is given nothing to wear gets a shirt, trousers and shoes.
 import * as THREE from 'three';
 import { mended, nearest } from '../mend.ts';
-import { add3, dot3, back, ball, by, clamp, field, inverse, joined, len3, lerp3, lighten, limb, mix, placed, rule, skin, smooth, unit3, sub3, Volume, type Box, type Skin, type Solid, type Turn, type V3 } from './field.ts';
+import { add3, dot3, back, cross3, ball, by, clamp, field, inverse, joined, len3, lerp3, lighten, limb, mix, placed, rule, skin, smooth, unit3, sub3, Volume, type Box, type Skin, type Solid, type Turn, type V3 } from './field.ts';
 import { atRest, bonesOf, fatOf, restsAt, sizesOf, usualHeight, wayOf, STANCES, type ArmPose, type Bones, type Leg, type Lay, type LegPose, type PoseSpec, type Size } from './bones.ts';
 import { armFlesh, legFlesh, trunk } from './flesh.ts';
 import { faceOf, headSkin, COLLAR, HEAD, JOINT, type Face } from './head.ts';
@@ -29,6 +29,7 @@ import { carrier, clip, Cover } from './cloth.ts';
 import { fabric } from './fabric.ts';
 import { baseLayer } from './wear.ts';
 import { bubbles, hadAs, type Tells } from './handy.ts';
+import { underfoot, type Underfoot } from './underfoot.ts';
 import { covers, garmentOf, garmentWords, isGarment, stuffWord, wear, type Garment, type Piece, type Room, type WearSpec, type Worn } from './clothes.ts';
 import { apronStrings, backpack, bag, belt, braces, glasses, hatOf, HATS, kerchief, scarf, tie, type Dressed, type Hat } from './extras.ts';
 import { asked, held, named, type Say } from './words.ts';
@@ -263,6 +264,10 @@ export function human(name: string, given: HumanSpec, kit: Lent): Made {
   // ----- places
   const C = b.chest, on3 = (j: { at: V3; turn: Turn }, v: V3): V3 => add3(j.at, by(j.turn, v)), H3 = (v: V3): V3 => add3(origin, by(T, [v[0] * f, v[1] * f, v[2] * f])), places: Record<string, V3> = { 'head-top': H3([0, 116, -20]), head: H3([0, 20, 0]), eyes: H3([0, 0, 88]), nose: H3(F.tip), mouth: H3([0, F.mouth.y, F.mouth.z]), chin: H3([0, -112, 78]), 'ear-right': H3([-78, -6, -2]), 'ear-left': H3([78, -6, -2]), neck: b.neck.at, chest: on3(C, [0, 0.055 * h, size.chestD + 0.012 * h]), back: on3(C, [0, 0.055 * h, -size.chestD - 0.012 * h]), waist: on3(b.waist, [0, 0, size.waistD + size.belly + 0.01 * h]), hips: b.pelvis.at };
   b.arms.forEach((a, i) => { const s = i ? 'left' : 'right'; places[`${s}-hand`] = add3(a.wrist, by(a.hand, hands[i].hold.at)); places[`${s}-wrist`] = a.wrist; places[`${s}-elbow`] = a.elbow; places[`${s}-shoulder`] = a.shoulder; }); b.legs.forEach((l, i) => { const s = i ? 'left' : 'right'; places[`${s}-foot`] = [l.ankle[0], Math.max(0, l.ankle[1] - size.ankle), l.ankle[2]]; places[`${s}-knee`] = add3(l.knee, by(l.thigh, [0, 0, size.rKnee])); }); if (b.seat !== null) places.seat = [b.pelvis.at[0], b.seat, b.pelvis.at[2]]; places.lap = [(b.legs[0].knee[0] + b.legs[1].knee[0]) / 2, (b.legs[0].knee[1] + b.pelvis.at[1]) / 2 + size.rThigh, (b.legs[0].knee[2] + b.pelvis.at[2]) / 2];
+  // Skis, blades or wheels under the boots.
+  if (/^(skis|skates|rollers)$/.test(String(g.feet ?? ''))) pieces.push(...underfoot(g.feet as Underfoot, b.legs, size, u, g.feet === 'skis' ? '#d8b52e' : '#e8574c'));
+  // What the hands have in a feat is where that says, whatever its own nothing is; a ball in the air is where it flies.
+  for (const q of (Array.isArray(g.carries) ? g.carries : []) as { thing: THREE.Object3D; at: V3; y?: V3; z?: V3; centre?: boolean; air?: boolean }[]) { const y = unit3(q.y ?? [0, 1, 0]), z0 = q.z ?? (Math.abs(y[2]) > 0.8 ? [0, 1, 0] as V3 : [0, 0, 1] as V3), z = unit3(add3(z0, y, -dot3(z0, y))), T3: Turn = [cross3(y, z), y, z]; let at = q.at.map(v => v * size.height) as V3; if (q.centre) { q.thing.updateMatrixWorld(true); const c = new THREE.Box3().setFromObject(q.thing).getCenter(new THREE.Vector3()).applyMatrix4(q.thing.matrixWorld.clone().invert()); at = add3(at, by(T3, [c.x / scale, c.y / scale, c.z / scale]), -1); } grips.push({ side: q.at[0] > 0 ? 'left' : 'right', thing: q.thing, at, turn: T3, ...(q.air ? { both: true } : {}) }); }
   // What lies in the lap goes where the thighs are.
   if (g.lap && typeof g.lap === 'object' && b.seat !== null) { const o = g.lap as THREE.Object3D, box = new THREE.Box3().setFromObject(o), low = new THREE.Vector3((box.min.x + box.max.x) / 2, box.min.y, (box.min.z + box.max.z) / 2).applyMatrix4(o.matrixWorld.clone().invert()), l = b.legs[0], at = add3(lerp3(l.hip, l.knee, 0.62), [0, 1, 0], size.rThigh + pad.legs - 0.004); grips.push({ side: 'left', thing: o, at: add3(at, [low.x / scale, low.y / scale, low.z / scale], -1), turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]] }); }
   // ----- the skeleton, over the pieces as they will be used
