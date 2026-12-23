@@ -234,7 +234,8 @@ test('a rig beside the outdoor light keeps the sun, a preset replaces it, an ove
   const s = h.session('both');
   const r = await s.run(scene(MADE, "look.outdoor(); light.rig('key-fill', { shadows: true });", "arm.notes.push('LIGHTS ' + ['look-sun', 'look-sky', 'rig-key'].map(n => !!arm.scene.getObjectByName(n)).join(' ') + ' ' + arm.scene.getObjectByName('look-sun').castShadow);"));
   assert.deepEqual(failing(r), []); assert.ok(r.notes.includes('LIGHTS true true true true'), r.notes.join(' | '));
-  const p = await h.session('preset-after').run(scene(MADE, "look.outdoor(); look.preset('studio-soft');", "arm.notes.push('AFTER ' + [!!arm.scene.getObjectByName('look-sun'), !!arm.scene.fog, !!arm.scene.background.isTexture, !!arm.scene.environment].join(' '));"));
+  const p = await h.session('preset-after').run(scene(MADE, "look.outdoor(); look.preset('studio-soft');", "arm.notes.push('AFTER ' + [!!arm.scene.getObjectByName('look-sun'), !!arm.scene.fog, !!arm.scene.background.isTexture, arm.scene.environment === sky].join(' '));").replace("look.preset(", "const sky = arm.scene.environment; look.preset("));
+  // The sky's light is gone; a studio preset has a room of its own to be mirrored in its place.
   assert.ok(p.notes.includes('AFTER false false false false'), p.notes.join(' | '));
   // A file that declares a picture of 30,000 pixels a side is never handed to the page.
   const big = h.session('big-ref'); mkdirSync(path.join(big.dir, 'references'), { recursive: true });

@@ -17,7 +17,7 @@ let n = 0;
 async function inPage(body: string, seed = 1): Promise<{ out: Out; error?: string; said: string[] }> {
   const url = `/programs/things-${++n}.js`; h.server.put(url, `import * as THREE from 'three';
 export default async function (arm) {
-  const { thing, vehicle, boat, body, look } = arm.sdk, out = {}, box = o => { o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o, true); return { min: b.min.toArray(), max: b.max.toArray(), size: b.getSize(new THREE.Vector3()).toArray() }; };
+  const { thing, vehicle, boat, aircraft, body, look } = arm.sdk, out = {}, box = o => { o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o, true); return { min: b.min.toArray(), max: b.max.toArray(), size: b.getSize(new THREE.Vector3()).toArray() }; };
   const count = o => { let k = 0; o.traverse(m => { if (m.isMesh) k += m.geometry.index ? m.geometry.index.count / 3 : m.geometry.attributes.position.count / 3; }); return k; };
   const sum = o => { let s = 0; o.traverse(m => { if (m.isMesh) for (const x of m.geometry.attributes.position.array) s = (s * 31 + Math.round(x * 1e5)) % 1e9; }); return s; };
   const sound = o => { let bad = 0; o.traverse(m => { if (m.isMesh) for (const k of ['position', 'normal', 'skin']) for (const x of m.geometry.attributes[k]?.array ?? []) if (!Number.isFinite(x)) bad++; }); return bad; };
@@ -29,9 +29,9 @@ export default async function (arm) {
 }
 const near = (a: number, b: number, tol: number, what: string) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} is not within ${tol} of ${b}`);
 
-test('with a name and nothing else, a thing, a vehicle and a boat are each built whole and stand on the ground', async () => {
-  const { out, error } = await inPage(`for (const [k, f] of Object.entries({ thing, vehicle, boat })) { const o = f(k); out[k] = { ...box(o), tris: count(o), bad: sound(o) }; }`);
-  assert.equal(error, undefined); for (const k of ['thing', 'vehicle', 'boat']) { near(out[k].min[1], 0, 0.004, `${k} stands on the ground`); assert.equal(out[k].bad, 0, `${k} has a number that is none`); assert.ok(out[k].tris > 500 && out[k].tris < 260000, `${k}: ${out[k].tris} triangles`); }
+test('with a name and nothing else, a thing, a vehicle, a boat and an aircraft are each built whole and stand on the ground', async () => {
+  const { out, error } = await inPage(`for (const [k, f] of Object.entries({ thing, vehicle, boat, aircraft })) { const o = f(k); out[k] = { ...box(o), tris: count(o), bad: sound(o) }; }`);
+  assert.equal(error, undefined); for (const k of ['thing', 'vehicle', 'boat', 'aircraft']) { near(out[k].min[1], 0, 0.004, `${k} stands on the ground`); assert.equal(out[k].bad, 0, `${k} has a number that is none`); assert.ok(out[k].tris > 500 && out[k].tris < 260000, `${k}: ${out[k].tris} triangles`); }
   near(out.vehicle.size[2], 4.2, 0.35, 'the length of a vehicle that was given none');
 });
 

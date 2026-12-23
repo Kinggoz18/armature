@@ -1,4 +1,4 @@
-VEHICLES: vehicle(id, {...}) makes whatever goes on wheels, finished to its lamps, seats and tyres, as one assembly (body() makes animals, never this). Your measures and members make it a car, a lorry, a tractor, a bicycle or something new. Metres; but places ALONG it are shares, 0 its front and 1 its back, and the heights in its side line are shares of the whole height.
+VEHICLES: vehicle(id, {...}) makes whatever goes on wheels, finished to its lamps and seats, as one assembly (body() makes animals). Your measures and members make it a car, a lorry, a tractor, a bicycle or something new. Metres; but places ALONG it are shares, 0 its front and 1 its back, and the heights in its side line are shares of the whole height.
   const { vehicle, look, shot, solve } = arm.sdk;
   const v = vehicle('saloon', {
     length: 4.3, width: 1.7, height: 1.45, clearance: 0.2, facing: 0,    // shoot it from: { side: 40, height: 12 }, fill: 0.9

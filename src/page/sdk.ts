@@ -23,7 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
-import { boat, thing, vehicle, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
+import { aircraft, boat, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -501,6 +501,8 @@ export class Kit {
   vehicle = (id: string, spec: VehicleSpec = {}) => this.standing(id, vehicle(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }));
   /** Whatever floats, from its hull, its houses and its rig (things/boat.ts): afloat where there is water, on chocks where there is none. */
   boat = (id: string, spec: BoatSpec = {}) => { let water = spec?.afloat === true; this.arm.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && m.userData?.armatureSurface?.kind === 'water') water = true; }); return this.standing(id, boat(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }, water), water); };
+  /** Whatever flies on wings (things/aircraft.ts): on its wheels or floats, or with `flying`, so many metres up. */
+  aircraft = (id: string, spec: AircraftSpec = {}) => { const made = this.standing(id, aircraft(String(id), spec, { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), !!spec?.flying); if (spec?.flying) this.arm.allow.floating(made, 'it flies'); return made; };
   /** What a maker hands over, as ordinary parts of one assembly; what turns by itself is a group about its own pivot, in `moves`. */
   private standing(id: string, b: Built, afloat = false): THREE.Group & { places: Record<string, [number, number, number]>; moves: Record<string, THREE.Group> } {
     // Its height given as where its middle is, as part() has it, left everything hanging in the air: it stands, unless something is there to hold it up.
