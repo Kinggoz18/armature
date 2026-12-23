@@ -110,7 +110,9 @@ test('a change is made to the scene that stands, and to nothing else in it; "con
   assert.equal(s.program(s.standing()!), was.replace('#cc2222', '#2244cc')); assert.match(m.asked[0], /A scene stands\. It was asked for so: a red cube on the grass/); assert.match(m.asked[0], /NOW THEY ASK: make it blue/);
   // Lines that are not in the program are asked for again, and a change that never comes leaves the scene as it was.
   const bad = scripted(Array(6).fill(edit('nothing like it', 'x')), () => 1), kept = s.standing(); const b = await drive({ host, client: bad.client, ...order, session: 'build', change: 'make it green' });
-  assert.equal(b.stop, 'gave-up'); assert.equal(s.standing(), kept); assert.match(bad.asked[1], /These lines are not in the program as you wrote them, or stand in more than one place: "nothing like it"/);
+  assert.equal(b.stop, 'gave-up'); assert.equal(s.standing(), kept); assert.match(bad.asked[1], /Nothing in the program goes by "nothing like it"\. Its calls are: look\.outdoor, cube, photo\./);
+  // Said by name, as it is asked for: the member changes where it stands.
+  const named = scripted([js("change('photo', { fill: 0.62 });"), 'DONE'], () => 1); await drive({ host, client: named.client, ...order, session: 'build', change: 'a little larger' }); assert.match(named.asked[0], /change\('sofa', \{ color/); assert.match(s.program(s.standing()!), /photo\(\{ of: cube, fill: 0\.62/); await s.revert(kept!);
   const again = scripted(['DONE', 'DONE'], () => 1); await drive({ host, client: again.client, ...order, session: 'build', change: 'continue' }); assert.match(again.asked[0], /A scene stands, not finished/); assert.equal(s.standing(), kept);
 });
 
