@@ -54,7 +54,7 @@ export function applyEdits(program: string, reply: string): { code: string; done
   return { code, done, lost };
 }
 
-interface Standing { code: string; rev: number; png: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[] }
+interface Standing { code: string; rev: number; png: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
 /** Of what was measured in a picture, what somebody would object to. */
 const amiss = (seen: string[]): string[] => seen.filter(l => /NOT IN THE PICTURE|SMALL|cut off|hidden|^light:/.test(l));
 
@@ -72,11 +72,12 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   /** The picture that would be handed over, in its own shape. */
   const shoot = async (wide = 1000): Promise<string | null> => { try { const p = await s.ensurePage(), h = Math.round(60 / shape), r = await p.call('referenceFrame', refs.length ? readFileSync(refs.at(-1)!).toString('base64') : WHITE, 60, Math.max(8, h), wide); return r.png.replace(/^data:image\/png;base64,/, ''); } catch { return null; } };
   const measured = async (): Promise<string[]> => { try { return (await (await s.ensurePage()).call('pictured', shape)).lines; } catch { return []; } };
+  const changed = (notes: string[]): string[] => notes.filter(n => /^put right: /.test(n)).map(n => n.slice(11, 250)).slice(0, 7);
   const run = async (code: string): Promise<{ ran: boolean; st: Standing; said: string }> => {
     const r = await (c.around ?? (<T>(w: () => Promise<T>) => w()))(() => s.run(code, { seed: c.seed ?? 1 })), failing = r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`), put = r.notes.filter(n => n.startsWith('put right')).slice(0, 6), own = s.program(r.revision);
     c.log({ event: 'tool', name: 'arm_run', isError: !r.facts, text: r.digest.slice(0, 6000), images: 0, revision: r.revision }); c.passed?.();
     const slow = !r.facts && failing.some(f => /timed out after/.test(f));   // no fault of the program's words: it asks for more than can be measured in the time
-    return { ran: !!r.facts, st: { code: own, rev: r.revision, png: r.facts && c.sees ? await shoot() : null, failing, seen: r.facts ? await measured() : [] }, said: slow ? 'It is right as it is written, but there is too much of it to be made and measured in the time there is. Take what is heaviest and ask for less of it (fewer copies, a smaller amount, less far), and leave everything else exactly as it is.' : [...failing.map(f => `FAIL ${f}`), ...put].join('\n') };
+    return { ran: !!r.facts, st: { code: own, rev: r.revision, png: r.facts && c.sees ? await shoot() : null, failing, seen: r.facts ? await measured() : [], put: changed(r.notes) }, said: slow ? 'It is right as it is written, but there is too much of it to be made and measured in the time there is. Take what is heaviest and ask for less of it (fewer copies, a smaller amount, less far), and leave everything else exactly as it is.' : [...failing.map(f => `FAIL ${f}`), ...put].join('\n') };
   };
 
   /** One version from nothing: the program, and its mending until it runs. */
@@ -123,7 +124,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   let now: Standing, talk: Message[];
   await read(c.change || c.stands ? (s.standing() ? s.program(s.standing()!) : '') : '');
   if (c.change) {
-    const rev = s.standing(); if (!rev) return ended('gave-up'); const code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, seen: await measured(), failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`) };
+    const rev = s.standing(); if (!rev) return ended('gave-up'); const code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, seen: await measured(), put: [], failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`) };
     talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}${unseen}\n\nDo that, all of it, and leave everything else exactly as it is. ${EDITS}`)] }];
     let changed: Standing | null = null;
     for (let k = 0; k < 4 && !changed; k++) {
@@ -135,7 +136,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     }
     if (!changed) { await s.revert(rev); return ended('gave-up'); } now = changed;
   } else if (c.stands && s.standing()) {
-    const rev = s.standing()!, code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, seen: await measured(), failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`) };
+    const rev = s.standing()!, code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, seen: await measured(), put: [], failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`) };
     talk = [{ role: 'user', parts: [text(`A scene stands, not finished. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\``), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : [])] }, { role: 'assistant', text: 'I know it now.', calls: [] }];
   } else {
     // ---------- first versions, and the best of them ----------
@@ -149,6 +150,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   // ---------- looks ----------
   let lost = 0;
   const where = () => (now.seen.length ? `\n\nMeasured in the picture:\n${now.seen.map(l => `- ${l}`).join('\n')}` : '');
+  const other = () => (now.put.length ? `\n\nWhat the kit did not know, or took otherwise than you wrote it (is it what you meant? if not, say it in the words of the pages):\n${now.put.map(l => `- ${l}`).join('\n')}` : '');
   const wrong = () => (now.failing.length ? `\n\nThe harness measured this:\n${now.failing.slice(0, 5).map(f => `FAIL ${f}`).join('\n')}` : '');
   for (let k = 1; k <= c.looks + 2 && !over(); k++) {
     // Beyond the looks that were asked for only what the checks say is mended: a build does not end on a scene that fails them.
@@ -156,7 +158,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks });
     const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\n${EDITS}`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${EDITS}`
-      : `They asked for: ${c.brief}\n\nLook at the picture as they will. Is everything they named in it, plain to see, and in the right place? What looks wrong in shape, size or colour? What is bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${wrong()}\n\n${EDITS}`;
+      : `They asked for: ${c.brief}\n\nLook at the picture as they will. Is everything they named in it, plain to see, and in the right place? What looks wrong in shape, size or colour? What is bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${other()}${wrong()}\n\n${EDITS}`;
     const message: Message = { role: 'user', parts: [...(now.png && !only ? [text('This is the picture it makes:'), picture(now.png)] : []), text(ask)] }, said = await reply(only ? 'mend' : 'look', system, [...talk, message]); if (said === null) break;
     if (/^\W*DONE\W*$/i.test(said.trim())) { if (!now.failing.length) break; continue; }
     const whole = programIn(said), e = whole ? null : applyEdits(now.code, said), code = whole ?? (e!.done ? e!.code : null), page = turned(said, code); if (page) { talk = [...talk, message, { role: 'assistant', text: said, calls: [] }, { role: 'user', parts: [text(`The page on ${page} is in your instructions now.`)] }, { role: 'assistant', text: 'Good.', calls: [] }]; continue; } talk = [...talk, message, { role: 'assistant', text: said, calls: [] }];

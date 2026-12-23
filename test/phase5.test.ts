@@ -321,7 +321,7 @@ test('a real failure, 2026-12-20: a caption in `description` beside the program 
 });
 
 test('a real failure, 2026-12-20 (second run): the SDK reference is given up front, and a code run whose programs never run is moved to describing the scene as data', async () => {
-  const wrong = (n: number) => `export default async function (arm) { const { part, shapes, mat } = arm.sdk; part.mesh('m${n}', shapes.cylinder({ radius: ${n} }), mat.basic(0x888888)); }`;
+  const wrong = (n: number) => `export default async function (arm) { const { part, shapes, mat, rel } = arm.sdk; part.mesh('m${n}', shapes.cylinder({ radius: ${n} }), mat.pbr({})); rel.to('m${n}', 'floor'); }`;
   // Eight programs that do not run (nothing has ever run), then (asked for a description, with no tools) the scene as JSON.
   const small = scripted((b, n) => (b.tools ? { calls: [{ name: 'arm_run', args: { code: wrong(n) } }] } : { content: JSON.stringify(DESK) }));
   const events: Record<string, unknown>[] = [];
@@ -336,7 +336,7 @@ test('a real failure, 2026-12-20 (second run): the SDK reference is given up fro
   const system = String(small.bodies[0].messages[0].content);
   assert.match(system, /The SDK reference follows: use only what it lists, called exactly as shown\./); assert.match(system, /part\(id, shape, material\?, \{ at: \[x, y, z\]/); assert.match(system, /mat\.pbr|mat\.preset/); assert.doesNotMatch(system, /Read arm_docs \(topic sdk first\)/);
   const told = String(small.bodies[1].messages.at(-1)!.content);
-  assert.match(told, /part\.mesh does not exist\. Use part\(id, shape, material\)/); assert.match(told, /ALSO WRONG in this program[\s\S]*mat\.basic does not exist\. Use mat\.pbr\(\{ color \}\)/);
+  assert.match(told, /part\.mesh does not exist\. Use part\(id, shape, material\)/); assert.match(told, /ALSO WRONG in this program[\s\S]*rel\.to does not exist\. Use attach\(child, anchor\)/);
   // Without the option (the evaluation, the command line) a run stays in the mode it was given.
   const stays = scripted((b, n) => (b.tools ? (n <= 7 ? { calls: [{ name: 'arm_run', args: { code: wrong(n) } }] } : { content: 'I give up.' }) : { content: JSON.stringify(DESK) }));
   const r2 = await drive({ host, client: local(stays.fetcher), brief: 'a desk', tier: 'T1', session: 'stays', budget: { maxTurns: 9 } });
@@ -537,7 +537,7 @@ test('with a reference picture, a model that says it is done is shown both pictu
   // A model that sees: it is done at once, is shown both pictures, changes the light, and is taken at its word when the next round is no nearer.
   // The scene stands already: a new one, for a model that sees, is built in rounds of its own (guided.test.ts).
   give('cmp'); await hh.session('cmp').run('export default function () {}');
-  const m = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: better('night') } }] } : n === 3 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "time: 'night'", replace: "time: 'day'" }] } }] } : n === 5 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "fill: 0.4", replace: "fill: 0.41" }] } }] } : { content: 'Done.' }));
+  const m = scripted((_b, n) => (n === 1 ? { calls: [{ name: 'arm_run', args: { code: better('night') } }] } : n === 3 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "time: 'night'", replace: "time: 'dusk'" }] } }] } : n === 5 ? { calls: [{ name: 'arm_run', args: { edits: [{ find: "fill: 0.4", replace: "fill: 0.41" }] } }] } : { content: 'Done.' }));
   const events: Record<string, unknown>[] = [];
   const r = await drive({ host, client: local(m.fetcher), brief: 'this picture, in 3D', tier: 'T2', session: 'cmp', finishLook: true, flow: 'rounds', user: { answers: {} }, onLog: e => events.push(e) });
   assert.equal(r.passes, true); assert.equal(r.revisions, 4);
