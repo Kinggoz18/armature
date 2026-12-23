@@ -46,7 +46,7 @@ function standOn(m: Maker, f: Frame, axles: Axle[], Z: (u: number) => number, st
 /** What shows below a body: a dark floor, the axles, springs, an exhaust. */
 function under(m: Maker, f: Frame, shells: Shell[], Z: (u: number) => number): void {
   if (!shells.length) return; const dark = m.stuff('matt #111112', 'matt'), iron = m.stuff('worn iron', 'iron'), steel = m.stuff('steel', 'steel'), z0 = Math.max(...shells.map(s => s.z0)) - 0.12, z1 = Math.min(...shells.map(s => s.z1)) + 0.12, R = f.axles.map(a => a.k.d / 2);
-  m.lay(moved(block(f.W * 0.4, 0.09, (z0 - z1) * 0.94, 0.02), at(0, f.low - 0.012, (z0 + z1) / 2)), dark);
+  m.lay(moved(block(f.W * 0.4, 0.07, (z0 - z1) * 0.8, 0.02), at(0, f.low + 0.004, (z0 + z1) / 2)), dark);
   f.axles.forEach((a, i) => { const y = R[i], z = Z(a.u), x = f.W / 2 - a.k.w; m.lay(rod([-x, y, z], [x, y, z], Math.min(0.045, y * 0.13), 12), iron); if (!a.steer) m.lay(moved(turn(soft([[0, -0.12], [0.09, -0.1], [0.12, 0], [0.09, 0.1], [0, 0.12]], 0.05), 24), at(0, y, z)), iron); for (const s of [1, -1]) { const l: V3[] = [[s * x * 0.72, y + 0.05, z + y * 1.3], [s * x * 0.72, y - 0.05, z], [s * x * 0.72, y + 0.05, z - y * 1.3]]; m.lay(tube(way(l, 14), 1, { section: [[-0.025, -0.018], [0.025, -0.018], [0.025, 0.018], [-0.025, 0.018]] }), iron); } });
   const ex = -f.W * 0.27; m.lay(tube(way([[ex, f.low + 0.02, mix(z0, z1, 0.45)], [ex, f.low, mix(z0, z1, 0.8)], [ex, f.low + 0.01, z1 - 0.06]], 20), 0.021, { sides: 12, ends: 'open' }), steel); m.lay(moved(turn(soft([[0.02, 0], [0.065, 0.02], [0.065, 0.42], [0.02, 0.44]], 0.02), 20), OUT.clone().setPosition(ex, f.low + 0.015, mix(z0, z1, 0.72))), iron);
 }
