@@ -69,3 +69,12 @@ test('a fish with nothing said swims whole; a shark, an eel and a ray come of th
   assert.equal(error, undefined); assert.ok(out.sound.every(Boolean), `${out.sound}`); assert.ok(out.tris > 5000 && out.tris < 60000); assert.ok(Math.abs(out.box.max[0] - out.box.min[0] - 0.3) < 0.03, 'as long as it was said to be'); assert.ok(out.nose[0] > out.tail[0] + 0.25, 'its nose to the right');
   assert.ok(Math.abs(out.lies.min[1] - 0.42) < 0.003 && out.lies.max[1] < 0.58, `lies from ${out.lies.min[1]} to ${out.lies.max[1]}`); assert.ok(out.many[0] && out.many[1] < 150000, `${out.many[1]} triangles in a school`); assert.ok(out.other.some((n: string) => n.endsWith('-fins')), `${out.other}`);
 });
+
+test('an insect with nothing said stands on its six feet; a beetle, a butterfly and a spider come of the same words', async () => {
+  const { out, error } = await inPage(`const { insect } = arm.sdk, a = insect('plain'); out.sound = [sound(a)]; out.box = box(a); out.tris = triangles(a); out.feet = Object.keys(a.places).filter(k => k.startsWith('foot')).map(k => a.places[k][1]);
+    const more = [{ wings: 'shell', jaws: 'antlers', horn: 0.3 }, { wings: { kind: 'scaled', shape: 'tailed', hold: 'raised' }, antennae: 'club', pattern: [{ kind: 'veins', color: '#000000' }, { kind: 'eyes', color: '#3344aa', at: [0.6, 0.7] }] }, { legs: { pairs: 4, length: 1.8 }, abdomen: 'round', jaws: 'fangs', fur: 0.05 }, { pose: 'flying', wings: 'clear', abdomen: 'waisted', at: [4, 1, 0] }];
+    more.forEach((g, i) => { const b = insect('i' + i, { length: 0.03, at: [1 + i, i === 3 ? 1 : 0, 0], ...g }); out.sound.push(sound(b)); if (i === 2) out.eight = Object.keys(b.places).filter(k => k.startsWith('foot')).length; if (i === 3) out.flies = box(b).min[1]; });
+    const stone = part('stone', geo.sphere(0.05), mat.pbr({ color: 0x888880 }), { at: [6, 0.05, 0], fixed: true }), c = insect('climber', { length: 0.02, on: stone, facing: 0 }); out.on = Object.keys(c.places).filter(k => k.startsWith('foot')).map(k => Math.hypot(c.places[k][0] - 6, c.places[k][1] - 0.05, c.places[k][2]));`);
+  assert.equal(error, undefined); assert.ok(out.sound.every(Boolean), `${out.sound}`); assert.ok(out.tris < 150000); assert.equal(out.feet.length, 6); assert.ok(out.feet.every((y: number) => Math.abs(y) < 0.002), `${out.feet}`); assert.equal(out.eight, 8); assert.ok(out.flies > 0.95);
+  assert.ok(out.on.every((d: number) => Math.abs(d - 0.05) < 0.003), `its feet are on the round stone: ${out.on}`);
+});

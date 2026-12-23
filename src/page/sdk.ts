@@ -23,7 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
-import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, buildFish, buildSchool, makeSea, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
+import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, buildFish, buildSchool, makeSea, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -514,6 +514,12 @@ export class Kit {
     if (lies) { const there = footing(this.arm.scene, this.under(g.on, said), said, 0.3, m => isBackdropMesh(m)); at.y = (there.y ?? at.y) - Math.min(...made.pieces.map(p => p.geometry.boundingBox!.min.y)); }
     const place = new THREE.Matrix4().makeRotationY(deg(typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : 70)).setPosition(at), parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number]; if (!lies) this.arm.allow.floating(group, 'it swims'); return Object.assign(group, { places });
+  };
+  /** Insects, spiders and what is built like them (wings/insect.ts). `on` or `at` is what it stands on; its feet come down where that really is. */
+  insect = (id: string, spec: InsectSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    void this.geo; const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), put = this.under(g.on, said), z = sizeInsect(String(id), g), there = z.aloft ? null : footing(this.arm.scene, put, said, Math.max(z.scale, 0.02), m => isBackdropMesh(m)), on = there?.thing && (put || (there.y !== null && Math.abs(there.y - (said?.[1] ?? 0)) > 1e-4)) ? there.thing : null, perch = on ? groundUnder(on, said && there!.y !== null ? [said[0], there!.y, said[2] ?? 0] : said, z.scale) : null, at = perch ? perch.at : new THREE.Vector3(said?.[0] ?? 0, there?.y ?? said?.[1] ?? 0, said?.[2] ?? 0);
+    const place = new THREE.Matrix4().makeRotationY(deg(typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : 40)).setPosition(at), made = z.build(perch ? m => perch.to(place.clone().multiply(m)) : null, this.arm.seed), parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
+    for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number]; if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && !made.aloft) this.arm.allow.overlap(group, o, 'its feet hold it'); return Object.assign(group, { places });
   };
   /** A small model writes body() for a fish now and then: what only one of the calls takes says which was meant. */
   private meant(call: 'body' | 'bird' | 'fish', spec: unknown): ((id: string, spec: never) => THREE.Group & { places: Record<string, [number, number, number]> }) | null {
