@@ -1,0 +1,75 @@
+// What a program says of an animal, before anything is built of it: names and words as this kit has them, lengths as shares of the height
+// however they were given, and coats in colours that hair has. Whoever writes it knows sizes from reference books, in metres, and writes them
+// so wherever a length is asked for: a squirrel whose tail is "0.18 long and 0.08 thick" is one with a bush of a tail, not one with a thread.
+import * as THREE from 'three';
+import { brief, mended } from '../mend.ts';
+import { members } from '../wings/words.ts';
+import type { Measures } from './facts.ts';
+
+type Bag = Record<string, unknown>;
+const bag = (x: unknown): x is Bag => !!x && typeof x === 'object' && !Array.isArray(x) && !(x as { isObject3D?: boolean }).isObject3D;
+/** Said to be none: no horns are no horns, and not horns of a length that has four letters. */
+export const none = (x: unknown): boolean => x === false || x === null || x === 0 || (typeof x === 'string' && /^(none|no|nothing|absent|without|n\/a|false)$/i.test(x.trim())) || (bag(x) && ['kind', 'shape', 'length', 'curve'].some(k => k in x && (x[k] === 0 || x[k] === null || (typeof x[k] === 'string' && /^none$/i.test((x[k] as string).trim())))));
+
+const MEMBERS = ['on', 'real', 'height', 'pose', 'at', 'facing', 'hold', 'torso', 'trunk', 'neck', 'legs', 'head', 'ears', 'eyes', 'nose', 'tail', 'horns', 'tusks', 'mane', 'beard', 'coat', 'color', 'colour', 'paint', 'pattern', 'shade', 'whiskers', 'mouth', 'armour', 'armor', 'move', 'wings', 'material', 'holding', 'air', 'ground', 'seed'] as const;
+const LIKE: Record<string, string> = { position: 'at', pos: 'at', direction: 'facing', heading: 'facing', posture: 'pose', action: 'pose', doing: 'pose', motion: 'move', animation: 'move', colors: 'paint', colours: 'paint', markings: 'pattern', marks: 'pattern', patterns: 'pattern', stripes: 'pattern', spots: 'pattern', body: 'torso', chest: 'torso', eye: 'eyes', ear: 'ears', leg: 'legs', feet: 'legs.feet', foot: 'legs.feet', paws: 'legs.feet', hooves: 'legs.feet', horn: 'horns', antlers: 'horns', antler: 'horns', tusk: 'tusks', snout: 'head.snout', muzzle: 'head.muzzle', fur: 'coat', hair: 'coat', wool: 'coat', skin: 'coat', scales: 'coat', wing: 'wings', holds: 'hold', carries: 'hold', whisker: 'whiskers', goatee: 'beard', weight: 'real.weight', mass: 'real.weight', length: 'real.body', size: 'height', shell: 'armour', spines: 'armour', quills: 'armour', plates: 'armour', species: '', name: '', type: '', kind: '', age: '', sex: '', look: 'head.look', turn: 'head.turn' };
+/** What an animal does with its head and its voice, whatever the rest of it does. */
+export type Act = 'howl' | 'roar' | 'yawn' | 'call' | 'sleep' | null;
+const ACTS: [RegExp, Act][] = [[/^howl/, 'howl'], [/^(roar|snarl|growl|scream|hiss)/, 'roar'], [/^yawn/, 'yawn'], [/^(call|bark|moo|bleat|bray|neigh|whinny|bellow|bugl|trumpet|sing|cry|pant|smil|laugh)/, 'call'], [/^(sleep|asleep|doz|nap|slumber|snooz)/, 'sleep']];
+export interface Heard { given: Bag; act: Act; shut: boolean; curled: boolean; folded: boolean }
+
+/** Names, nothings and words. */
+export function heard(where: string, spec: unknown): Heard {
+  const own = bag(spec) ? { ...spec } : {}; if (own.antlers !== undefined && own.horns === undefined && !none(own.antlers)) own.horns = { curve: 'branched', ...(bag(own.antlers) ? own.antlers : typeof own.antlers === 'number' ? { length: own.antlers } : {}) }; delete own.antlers;
+  for (const [k, kind] of [['shell', 'shell'], ['spines', 'spines'], ['quills', 'quills'], ['prickles', 'quills'], ['plates', 'plates']]) if (own[k] !== undefined && own.armour === undefined && !none(own[k])) { own.armour = { kind, ...(bag(own[k]) ? own[k] as Bag : {}) }; delete own[k]; }
+  const g = members(where, own as Bag, MEMBERS, LIKE) as Bag; for (const k of ['horns', 'tusks', 'mane', 'beard', 'wings', 'armour', 'armor', 'pattern', 'hold', 'whiskers', 'move']) if (g[k] !== undefined && none(g[k])) { if (k === 'whiskers') g[k] = false; else delete g[k]; } for (const k of ['tail', 'ears']) if (g[k] !== undefined && none(g[k])) g[k] = 'none';
+  // A word or a number alone stands for what it most plainly means.
+  const alone = (k: string, s: string, n: string) => { const v = g[k]; if (typeof v === 'string' && v !== 'none') g[k] = { [s]: v }; else if (typeof v === 'number') g[k] = { [n]: v }; else if (v === true) g[k] = {}; }; alone('horns', 'curve', 'length'); alone('tusks', 'color', 'length'); alone('mane', 'kind', 'length'); alone('beard', 'color', 'length'); alone('wings', 'hold', 'span'); alone('tail', 'shape', 'length'); alone('ears', 'shape', 'length'); if (typeof g.legs === 'string') g.legs = { feet: g.legs }; if (typeof g.nose === 'number') g.nose = { length: g.nose }; if (typeof g.nose === 'string') { const n = g.nose.toLowerCase(); g.nose = /dis[ck]|pig|plate|flat|round/.test(n) ? 'disc' : /trunk|probos|hang/.test(n) ? {} : /leather|black|wet|button|dark/.test(n) ? 'leather' : 'skin'; }
+  if (bag(g.armour) && typeof g.armour.kind === 'string' && /quill|prickl|needle|bristl|hedgehog|porcupine|all over/i.test(g.armour.kind)) g.armour = { ...g.armour, kind: 'quills' }; else if (typeof g.armour === 'string' && /quill|prickl|needle/i.test(g.armour)) g.armour = { kind: 'quills' };
+  // What it does: one word for the body, and one for the head and the voice.
+  let act: Act = null, shut = false, curled = false, folded = false; const said = bag(g.pose) ? String(g.pose.name ?? '') : typeof g.pose === 'string' ? g.pose : '', extra = bag(g.pose) ? [g.pose.act, g.pose.doing, g.pose.head, g.pose.state].filter(x => typeof x === 'string').join(' ') : ''; if (said || extra) {
+    const words = `${said} ${extra}`.toLowerCase().replace(/[_]+/g, ' ').split(/[\s,;+&/-]+|\band\b|\bwhile\b|\bwith\b/).filter(Boolean); let rest: string[] = [];
+    for (const q of words) { const hit = ACTS.find(([re]) => re.test(q)); if (hit) act = hit[1]; else if (/^curl|^coil|^ball/.test(q)) curled = true; else if (/^kneel|^knelt|^folded/.test(q)) folded = true; else rest.push(q); }
+    if (act || curled || folded) { rest = rest.filter(q => !/^(up|its|on|in|a|the|head|mouth|open|at|moon|down)$/.test(q)); const name = rest.join('-') || (curled ? 'lie' : folded ? 'lie' : act === 'sleep' ? 'sleep' : 'stand'); g.pose = bag(g.pose) ? { ...g.pose, name } : name; }
+  }
+  if (g.eyes !== undefined) { const e = g.eyes; if (typeof e === 'string') { if (/clos|shut|sleep/i.test(e)) { shut = true; delete g.eyes; } else g.eyes = { color: e }; } else if (bag(e)) shut = e.closed === true || e.shut === true || e.open === false || e.open === 0 || /clos|shut/i.test(String(e.state ?? e.lids ?? '')) || /clos|shut/i.test(String(e.pupil ?? '')); }
+  if (typeof g.mouth === 'string') { const m = g.mouth.toLowerCase(); g.mouth = /yawn|roar|wide|scream|gap/.test(m) ? 'wide' : /open|howl|pant|smil|bark|call|tongue|grin|laugh|bleat|moo/.test(m) ? 'open' : /clos|shut|none|relax|calm/.test(m) ? 'closed' : g.mouth; if (!act && /howl/.test(m)) act = 'howl'; if (!act && /yawn/.test(m)) act = 'yawn'; if (!act && /roar|snarl/.test(m)) act = 'roar'; }
+  if (act === 'sleep' || act === 'yawn') shut = true; return { given: g, act, shut, curled, folded };
+}
+
+/** Where somebody looks, said in a word: degrees to the side and up from where the body faces. */
+export function gazeOf(look: unknown): { turn?: number; nod?: number; viewer?: boolean } | null {
+  if (typeof look !== 'string') return null; const s = look.toLowerCase(), out: { turn?: number; nod?: number; viewer?: boolean } = {}; if (/view|camera|us\b|you\b|front of|toward/.test(s)) return { viewer: true }; if (/down|ground|floor|feet|paw/.test(s)) out.nod = -34; if (/\bup|sky|moon|above|high/.test(s)) out.nod = 34; if (/left/.test(s)) out.turn = 48; if (/right/.test(s)) out.turn = -48; if (/back|behind|shoulder/.test(s)) out.turn = 108; if (/ahead|forward|front|straight/.test(s)) out.turn = 0; return Object.keys(out).length ? out : { viewer: true };
+}
+
+/** Lengths as shares of the height. Each is weighed both ways against what an animal of its size and weight has, and the whole description together: whoever writes one length in metres writes them all so. */
+export function inHeights(where: string, g: Bag, k: Measures | null, real: Bag | null): Bag {
+  if (!k || !k.head || !k.torso || !k.kg || !real) return g; const H = k.height, head = k.head.length * H, D = (k.torso.deep ?? 0.45) * H, tail = k.tail !== undefined ? k.tail * H : null, kg = k.kg, sub = (a: string): Bag => (bag(g[a]) ? g[a] as Bag : {});
+  const ear = String(sub('ears').shape ?? ''), earK = /fan/.test(ear) ? 0.95 : /long/.test(ear) ? 0.95 : /hang|flop|drop|lop/.test(ear) ? 0.62 : /round/.test(ear) ? 0.3 : /leaf/.test(ear) ? 0.48 : 0.45, horn = String(sub('horns').curve ?? ''), hornL = head * (/branch|antler|palm|broad/.test(horn) ? 2 : 1), shape = String(sub('tail').shape ?? ''), T = tail ?? 0.5 * H, coat = String(bag(g.coat) ? g.coat.kind ?? 'fur' : g.coat ?? 'fur');
+  // What each part measures, in metres, on an animal like this one, and how far off that can be before it says anything.
+  const usual: [string, string, number, number][] = [['ears', 'length', earK * head, 1], ['ears', 'wide', earK * head * (/fan|round/.test(ear) ? 1 : /leaf|hang/.test(ear) ? 0.5 : /long/.test(ear) ? 0.3 : 0.7), 1], ['horns', 'length', hornL, 0.7], ['horns', 'thick', hornL * (/branch/.test(horn) ? 0.08 : 0.17), 0.7], ['tail', 'length', T, 1], ['tail', 'thick', /brush/.test(shape) ? 0.34 * T : /thick/.test(shape) ? 0.5 * D : /stub/.test(shape) ? 0.12 * H : 0.055 * H, 1],
+    ['coat', 'length', /hair/.test(coat) ? 0.008 * kg ** 0.12 : /wool/.test(coat) ? 0.05 : Math.max(0.006, Math.min(0.11, 0.024 * kg ** 0.2)), 0.8], ['mane', 'length', /ruff/.test(String(sub('mane').kind)) ? 0.5 * head : /up/.test(String(sub('mane').kind)) ? 0.1 * H : 0.17 * H, 0.7], ['beard', 'length', 0.4 * head, 0.7], ['nose', 'length', 0.75 * H, 0.8], ['nose', 'thick', 0.13 * H, 0.8], ['tusks', 'length', 0.45 * head, 0.6], ['wings', 'span', 3.2 * H, 0.8], ['armour', 'size', 0.16 * H, 0.5]];
+  const list = usual.flatMap(([a, b, u, w]) => { const x = sub(a)[b]; if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) return []; const off = (m: number) => Math.min(1.8, Math.abs(Math.log(m / u))); let e = w * (off(x * H) - off(x)); if (a === 'tail' && b === 'length' && tail !== null && Math.abs(x / tail - 1) < 0.04 && Math.abs(H - 1) > 0.06) e = 2; return [{ a, b, x, u, e }]; }), all = list.reduce((s, q) => s + q.e, 0), out: Bag = { ...g }, told: string[] = [];
+  for (const q of list) {
+    const metres = q.e + 0.55 * Math.tanh(1.4 * (all - q.e)) > 0.04, m = metres ? q.x : q.x * H, reach = q.a === 'ears' ? 1.7 : q.a === 'coat' ? 2.6 : 3.4, kept = Math.max(q.u / reach, Math.min(reach * q.u, m)); out[q.a] = { ...(out[q.a] as Bag), [q.b]: kept / H }; if (metres && Math.abs(H - 1) > 0.12) told.push(`${q.a}.${q.b}`);
+    if (Math.abs(kept / m - 1) > 0.02) mended(`${where} ${q.a}.${q.b}: ${brief(q.x)} is ${brief(m)} m on it, where an animal of its size has about ${brief(q.u)} m; ${brief(kept)} m is used`);
+  }
+  if (told.length) mended(`${where}: ${told.join(', ')} taken as metres, as real is`);
+  // What the facts say themselves, in metres, stands above all.
+  const s = k.sizes ?? {}, put = (a: string, b: string, v?: number, if2 = true) => { if (v !== undefined && if2 && out[a] !== 'none') out[a] = { ...(bag(out[a]) ? out[a] as Bag : typeof out[a] === 'string' ? { kind: out[a] } : {}), [b]: v / H }; };
+  put('ears', 'length', s.ear); put('horns', 'length', s.horn); put('coat', 'length', s.hair); put('tail', 'thick', s.tailThick); put('nose', 'length', s.nose, bag(out.nose) || s.nose! > 0.3 * H); put('tusks', 'length', s.tusk); put('mane', 'length', s.mane, bag(out.mane)); put('wings', 'span', s.span, bag(out.wings)); put('beard', 'length', s.beard);
+  // A bush of a tail is as thick for its length as a fox's or a squirrel's, where nobody says.
+  if (/brush/.test(shape) && sub('tail').thick === undefined && s.tailThick === undefined) put('tail', 'thick', (kg < 1.5 ? 0.42 : 0.33) * T);
+  return out;
+}
+
+/** The colours hair has: rust and fox, never crimson; slate, never sky; a black with light in it and a white that is wool. What is plainly made up keeps its own. */
+export function natural(where: string, g: Bag, coat: string): Bag {
+  if (!/fur|hair|wool/.test(coat) || /monster|creature|alien|demon|imp\b|goblin|troll|toy|plush|puppet|cartoon|magic|fairy|spirit|ghost/i.test(where)) return g; const all = [g.color, g.colour, ...Object.values(bag(g.paint) ? g.paint : {})].filter(x => typeof x === 'string') as string[], hsl = (c: string) => { try { const q = { h: 0, s: 0, l: 0 }; new THREE.Color(c).getHSL(q, THREE.SRGBColorSpace); return q; } catch { return null; } };
+  if (typeof g.color !== 'string' && typeof g.colour !== 'string') return g; if (all.some(c => { const q = hsl(c), d = q ? q.h * 360 : 0; return q && q.s > 0.32 && q.l > 0.14 && q.l < 0.9 && ((d > 72 && d < 190) || (d > 255 && d < 335) || (d >= 190 && d <= 255 && q.s > 0.6 && q.l > 0.25 && q.l < 0.75)); })) return g;
+  const told: string[] = [], hair = (c: unknown, k: string): unknown => { if (typeof c !== 'string') return c; const q = hsl(c); if (!q) return c; let { h, s, l } = q; const d = h * 360, strong = s * (1 - Math.abs(2 * l - 1)); let why = '';
+    if (strong > 0.3 && l < 0.8 && (d < 13 || d > 335)) { why = 'rust'; h = 17 / 360; s = Math.min(0.62, s); l = Math.max(0.3, Math.min(0.46, l)); } else if (s > 0.72 && strong > 0.45 && d >= 13 && d <= 45 && l < 0.8) { s = 0.66; if (l > 0.55) l = 0.55 + (l - 0.55) * 0.5; why = s < q.s - 0.12 ? 'hair' : ''; } else if (d > 45 && d < 72 && strong > 0.3 && l < 0.8) { h = 40 / 360; s = Math.min(0.5, s); why = 'sand'; } else if (d >= 190 && d <= 255 && strong > 0.12) { h = 214 / 360; s = 0.1; why = 'slate'; }
+    if (l < 0.09) { l = 0.09; if (s < 0.05) { h = 24 / 360; s = 0.09; } } else if (l > 0.965) { l = 0.94; h = 40 / 360; s = 0.32; } if (why) told.push(`${k} ${c} is ${why}`); const o = new THREE.Color().setHSL(h, s, l, THREE.SRGBColorSpace); return `#${o.getHexString(THREE.SRGBColorSpace)}`; };
+  const skin = /nose|eyes|tongue|horn|hooves|claws|ear-insides|mouth|bridge/, out: Bag = { ...g, ...(g.color !== undefined ? { color: hair(g.color, 'color') } : { colour: hair(g.colour, 'colour') }), ...(bag(g.paint) ? { paint: Object.fromEntries(Object.entries(g.paint).map(([k, v]) => [k, skin.test(k) ? v : hair(v, k)])) } : {}) }, on = (p: unknown): unknown => (bag(p) ? { ...p, color: hair(p.color, 'pattern') } : p); if (g.pattern !== undefined) out.pattern = Array.isArray(g.pattern) ? g.pattern.map(on) : on(g.pattern);
+  for (const k of ['mane', 'beard']) if (bag(out[k])) out[k] = { ...(out[k] as Bag), color: hair((out[k] as Bag).color, k) }; if (told.length) mended(`${where}: no hair has such a colour, so ${told.slice(0, 3).join(', ')}${told.length > 3 ? ' and so on' : ''} (a creature that is made up keeps its colours: give one that no animal has)`); return out;
+}
