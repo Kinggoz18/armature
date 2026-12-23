@@ -12,6 +12,7 @@ import { poseCamera, type Frozen } from './sdk.ts';
 import { prepareGeo } from './geo/index.ts';
 import { cacheOff } from './cache.ts';
 import { at as placeAt, shift } from './replay.ts';
+import { thinAs } from './thin.ts';
 import { batchStatic } from './batch.ts';
 import { ungrade } from './grade.ts';
 import { Creases } from './creases.ts';
@@ -59,6 +60,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   // What the harness put right after the program had run.
   const moves = (frozen.moved ?? []).map(m => ({ o: placeAt(arm.scene, m.path), by: new THREE.Vector3(...m.by) })); for (const m of moves) if (m.o) shift(m.o, m.by);
   for (const p of frozen.unshadowed ?? []) { const o = placeAt(arm.scene, p); if (o) o.castShadow = false; }
+  if (frozen.thinned?.length) await thinAs(arm.scene, frozen.thinned);
   // The last word: every camera, light and tone setting as the harness left them.
   const placed = frozen.refit ? arm.cameras.get(frozen.refit.camera) : undefined; if (placed) { delete placed.camera.userData.picture; if (frozen.refit!.orbit) placed.orbit = frozen.refit!.orbit; }
   for (const [name, e] of arm.cameras) if (frozen.cameras[name]) poseCamera(e.camera, frozen.cameras[name]);

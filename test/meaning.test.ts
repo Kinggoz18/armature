@@ -1,0 +1,81 @@
+// What a description means where its words and its numbers say different things: sentences about the picture, names of things that are made later,
+// a scene that says nothing of its light, calls by another name. Each test runs a short program in the page and asserts what is measured there.
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { Harness } from '../src/host/harness.ts';
+import { meaning } from '../src/page/meant.ts';
+
+let h: Harness, work: string, n = 0;
+before(async () => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-meaning-')); h = await Harness.start({ workDir: work }); });
+after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true }); });
+type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+/** Runs a program as a described build does, and hands back what the harness said and what the program left in `out` once it was solved. */
+async function built(body: string, after: string): Promise<{ said: string; out: Out }> {
+  const s = h.session(`meaning-${++n}`); s.assist = true; s.described = true;
+  const r = await s.run(`import * as THREE from 'three';\nexport default async function (arm) {\n  const kit = arm.sdk, { body, human, bird, fish, land, thing, table, room, look, photo, solve } = kit, out = {}, box = id => { arm.scene.updateMatrixWorld(true); return new THREE.Box3().setFromObject(arm.scene.getObjectByName(id)); };\n  ${body}\n  await solve();\n  ${after}\n  globalThis.__out = out;\n}`);
+  assert.ok(r.facts, r.digest.slice(0, 1200)); const page = await s.ensurePage(); return { said: `${r.digest}\n${(await page.call('pictured', 1.2)).lines.join('\n')}`, out: (await page.page.evaluate(() => (globalThis as unknown as { __out?: Out }).__out)) ?? {} };
+}
+const CUP = "{ parts: [{ part: 'vessel', width: 0.08, height: 0.09, profile: [[0.8, 0], [1, 1]] }]", KITE = "{ parts: [{ part: 'case', size: [0.5, 0.6, 0.02] }]";
+
+test('a sentence about a picture is taken apart by the word that says how two things stand', () => {
+  const of = (s: string) => { const m = meaning(s); return m && [m.a, m.how, m.b]; };
+  assert.deepEqual(of('cup on table'), ['cup', 'on', 'table']); assert.deepEqual(of('the kite is held by a girl'), ['girl', 'holds', 'kite']); assert.deepEqual(of('girl holds the kite'), ['girl', 'holds', 'kite']); assert.deepEqual(of('boat floating in the water'), ['boat', 'in', 'water']);
+  assert.deepEqual(of('dog lying in front of the fire'), ['dog', 'front', 'fire']); assert.deepEqual(of('owl looks at the viewer'), ['owl', 'faces', 'viewer']); assert.equal(of('a bright morning'), null);
+  assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']);
+});
+
+test('what a picture is to show is held against where things are: a cup that is to be on the table is put there, and what cannot be is said', async () => {
+  const { said, out } = await built(`look.studio(); table('table', { width: 1.2, depth: 0.7, height: 0.74 }); thing('cup', ${CUP}, at: [0.9, 0, 0.6] }); thing('ball', ${CUP}, at: [-3, 0, 0] }); photo({ of: ['table', 'cup'], shows: ['cup on table', 'ball in front of table'] });`,
+    `const c = box('cup'), t = box('table'); out.cup = c.min.y; out.top = t.max.y; out.over = c.min.x > t.min.x - 0.02 && c.max.x < t.max.x + 0.02 && c.min.z > t.min.z - 0.02 && c.max.z < t.max.z + 0.02;`);
+  assert.ok(out.over && Math.abs(out.cup - out.top) < 0.02, `the cup stands at ${out.cup}, the table's top at ${out.top}`); assert.match(said, /NOT SO: "ball in front of table"/); assert.doesNotMatch(said, /NOT SO: "cup on table"/);
+});
+
+test('a call that names something made further down waits for it', async () => {
+  const { out } = await built(`look.studio(); human('girl', { sex: 'girl', age: 8, hold: { right: 'kite' } }); thing('cup', ${CUP}, on: 'bench top' }); thing('kite', ${KITE} }); table('bench', { width: 1.2, depth: 0.4, height: 0.5, at: [1.4, 0, 0] }); photo({ of: 'girl' });`,
+    `const k = box('kite'), g = box('girl'), c = box('cup'), b = box('bench'); out.held = k.min.y > 0.1 && k.distanceToPoint(new THREE.Vector3(...arm.scene.getObjectByName('girl').places['right-hand'])) < 0.08; out.on = Math.abs(c.min.y - b.max.y) < 0.02;`);
+  assert.ok(out.held, 'the kite is not in her hand'); assert.ok(out.on, 'the cup is not on the bench');
+});
+
+test('a scene that says nothing of its light is lit by what is in it', async () => {
+  const lights = `let k = 0; arm.scene.traverse(o => { k += o.isLight ? 1 : 0; }); out.lights = k + (arm.scene.environment ? 1 : 0);`;
+  const a = await built(`thing('cup', ${CUP} }); photo({ of: 'cup' });`, lights); assert.ok(a.out.lights > 0); assert.match(a.said, /nothing was said of the light: look\.studio\(\)/);
+  const b = await built(`body('dog', { length: 0.9, height: 0.6 }); photo({ of: 'dog' });`, lights); assert.ok(b.out.lights > 0); assert.match(b.said, /nothing was said of the light: look\.outdoor\(\)/);
+  const c = await built(`look.studio(); thing('cup', ${CUP} }); photo({ of: 'cup' });`, lights); assert.doesNotMatch(c.said, /nothing was said of the light/);
+});
+
+test('a describing call by another name is taken for the one it means; a name that means nothing is refused', async () => {
+  const { said, out } = await built(`look.studio(); const { people, animal } = kit; people('chef', { sex: 'male' }); animal('cat', { length: 0.45, height: 0.25, at: [1, 0, 0] }); photo({ of: 'chef' });`, `out.high = box('chef').max.y;`); assert.ok(out.high > 1.5); assert.match(said, /people: the call is human\(\)/); assert.match(said, /animal: the call is body\(\)/);
+  // The older call for somebody takes other words: in a described scene it is human() too.
+  const p = await built(`look.studio(); const { person } = kit; person('gondolier', { height: 1.8, wear: ['hat'] }); photo({ of: 'gondolier' });`, `out.high = box('gondolier').max.y;`); assert.ok(p.out.high > 1.7); assert.match(p.said, /person\(\): somebody is described by human\(\)/);
+  const s = h.session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
+});
+
+test('everything is drawn only as fine as the picture shows it', async () => {
+  // Two of the same thing, one before the lens and one forty metres off.
+  const { said, out } = await built(`look.studio(); const spec = { parts: [{ part: 'vessel', width: 0.6, height: 0.9, profile: [[0.7, 0], [1, 0.3], [0.8, 0.7], [0.5, 0.9], [0.6, 1]] }, { part: 'handle', style: 'loop', on: 'vessel right', size: 0.3 }] }; thing('near', { ...spec }); thing('far', { ...spec, at: [3, 0, -40] }); photo({ of: 'near', side: 0 });`,
+    `out.count = id => 0; const n = id => { let k = 0; arm.scene.getObjectByName(id).traverse(m => { if (m.isMesh) k += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return k; }; out.near = n('near'); out.far = n('far'); globalThis.__count = n; delete out.count;`);
+  assert.equal(out.near, out.far, 'made alike'); void said;
+  const s = h.session(`meaning-${n}`), page = await s.ensurePage(), now = await page.page.evaluate(() => { const c = (globalThis as unknown as { __count(id: string): number }).__count; return { near: c('near'), far: c('far') }; }); assert.ok(now.far < 0.5 * now.near, `far ${now.far}, near ${now.near} of ${out.near}`); assert.ok(now.far > 40, 'and it is still there');
+});
+
+test('ground that is wet, by the street, the day or what the picture is to show, mirrors; dry ground does not', async () => {
+  const count = `let k = 0; arm.scene.traverse(m => { if (m.isMesh && [m.material].flat().some(q => /wet/.test(q.customProgramCacheKey?.() ?? ''))) k++; }); out.wet = k;`, thing1 = `thing('box', { parts: [{ part: 'case', size: [1, 1, 1] }] });`;
+  const a = await built(`look.outdoor({ time: 'dusk', ground: 'paving', wet: true }); ${thing1} photo({ of: 'box' });`, count); assert.ok(a.out.wet > 0); assert.doesNotMatch(a.said, /it has no "wet"/);
+  const b = await built(`look.outdoor({ time: 'dusk', ground: 'paving' }); ${thing1} photo({ of: 'box', shows: ['wet paving reflects the box'] });`, count); assert.ok(b.out.wet > 0);
+  const c = await built(`look.outdoor({ time: 'dusk', ground: 'paving' }); ${thing1} photo({ of: 'box' });`, count); assert.equal(c.out.wet, 0);
+});
+
+test('on a land that falls away a thing stands on the land and not on the height it was given', async () => {
+  const { out } = await built(`look.outdoor(); land({ relief: 'rolling', cover: 'sand', water: { kind: 'sea', side: 'front', from: 9 } }); thing('crate', { at: [0.5, 1.4, 1], parts: [{ part: 'case', size: [0.6, 0.5, 0.5], material: 'oak' }] }); photo({ of: 'crate' });`, ``); void out;
+  const s = h.session(`meaning-${n}`), rec = s.record(s.revisions().at(-1)!); assert.deepEqual(rec.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const page = await s.ensurePage(), f = await page.call('facts', []), o = f.objects.filter((x: { id: string }) => x.id.startsWith('crate')); assert.ok(o.some((x: { restsOn: string[] }) => x.restsOn.some(q => /land/.test(q))), `it rests on ${o.map((x: { restsOn: string[] }) => x.restsOn.join('+')).join(', ')}`); assert.ok(Math.min(...o.map((x: { min: number[] }) => x.min[1])) < 0.6);
+});
+
+test('the side of a thing that is to be seen is said as a word, and goes by the way it faces', async () => {
+  const from = `out.angle = (() => { const c = arm.cameras.values().next().value.camera, b = box('van').getCenter(new THREE.Vector3()); return Math.round(Math.atan2(c.position.x - b.x, c.position.z - b.z) * 180 / Math.PI); })();`, van = (facing: number) => `look.studio(); const { vehicle } = kit; vehicle('van', { kind: 'van', facing: ${facing} });`, off = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  const a = await built(`${van(90)} photo({ of: 'van', side: 90, shows: ['van seen from its side'] });`, from); assert.ok(Math.min(off(a.out.angle, 0), off(a.out.angle, 180)) < 12, `turned by 90 it is seen from its side at ${a.out.angle}`);
+  const b = await built(`${van(-30)} photo({ of: 'van', side: 'front' });`, from); assert.ok(off(b.out.angle, -30) < 12, `its front is at -30, the viewer at ${b.out.angle}`);
+  const c = await built(`${van(0)} photo({ of: 'van', side: 'left' });`, from); assert.ok(off(c.out.angle, 90) < 12, `its left is at 90, the viewer at ${c.out.angle}`);
+});

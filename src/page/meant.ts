@@ -11,10 +11,10 @@ export interface Meant { said: string; a: string; how: How; b: string }
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
 export interface Around { /** Water at a place, and the nearest to one. */ water(x: number, z: number): { top: number } | null; shore(x: number, z: number): [number, number] | null; /** What somebody has in hand, paw or mouth. */ holds(o: THREE.Object3D): THREE.Object3D[]; eye: THREE.Vector3 | null }
 
-const VERB = '(?:(?:is|are|be|stands?|standing|sits?|sitting|lies|lie|lying|rests?|resting|hangs?|hanging|leans?|leaning|floats?|floating|swims?|swimming|turns?|turning|perche[sd]|perched|parked|set|placed|kneels?|kneeling|walks?|walking|runs?|running|lands?|landing)\\s+)*';
+const VERB = '(?:(?:is|are|be|stands?|standing|sits?|sitting|lies|lie|lying|rests?|resting|hangs?|hanging|leans?|leaning|floats?|floating|swims?|swimming|turns?|turning|perche[sd]|perched|parked|set|placed|kneels?|kneeling|walks?|walking|runs?|running|lands?|landing|wades?|wading|glides?|gliding|flies|flying|rises?|rising|grows?|growing|mounted|stacked)\\s+)*';
 const WAYS: [How, RegExp, boolean?][] = ([
-  ['holds', '(?:held|carried) (?:by|in the (?:hands?|paws?|mouth|beak|claws?) of)|in the (?:hands?|paws?|mouth|beak|claws?) of', true], ['holds', '(?:holds?|holding|carries|carrying|grips?|gripping|plays?|playing|has in (?:hand|its paws|its mouth|its beak|her hands?|his hands?))'],
-  ['front', 'in front of|before'], ['on', '(?:on top of|upon|onto|on)'], ['in', '(?:inside|into|within|in)'], ['behind', 'behind'], ['under', '(?:underneath|beneath|under|below)'], ['over', '(?:above|over)'], ['against', 'against'],
+  ['holds', '(?:held|carried) (?:by|in the (?:hands?|paws?|mouth|beak|claws?) of)|in the (?:hands?|paws?|mouth|beak|claws?) of', true], ['holds', '(?:holds?|holding|carries|carrying|lifts?|lifting|raises?|raising|grips?|gripping|plays?|playing|has in (?:hand|its paws|its mouth|its beak|her hands?|his hands?))'],
+  ['front', 'in front of|before'], ['beside', '(?:to the )?(?:right|left) of'], ['on', '(?:on top of|upon|onto|on|rides?|riding|astride)'], ['in', '(?:inside|into|within|in|through)'], ['behind', 'behind'], ['under', '(?:underneath|beneath|under|below)'], ['over', '(?:above|over)'], ['against', 'against'],
   ['beside', '(?:beside|next to|close to|alongside|near|by|at|around|round)'], ['faces', '(?:faces|facing|looks? at|looking at|looks? towards?|turned (?:to|towards?))']] as [How, string, boolean?][]).map(([h, r, back]) => [h, new RegExp(`\\s${VERB}${r}\\s`, 'i'), back]);
 
 /** One sentence taken apart, by the word that says how the two stand to each other. */
@@ -22,7 +22,8 @@ export function meaning(said: string): Meant | null {
   const s = ` ${said.trim().replace(/[.;!]+$/, '')} `, hits = WAYS.map(([how, r, back]) => ({ how, back, m: r.exec(s) })).filter(h => h.m).sort((x, y) => x.m!.index - y.m!.index || y.m![0].length - x.m![0].length), h = hits[0]; if (!h?.m) return null;
   const clean = (t: string) => t.trim().replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index)), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
 }
-export const WATER = /^(?:the\s+)?(?:\w+\s+)?(water|stream|river|race|pond|sea|lake|shallows|bay|brook|creek|canal|puddle|surf|waves?)$/i, GROUND = /^(?:the\s+)?(?:\w+\s+)?(ground|floor|grass|land|earth|snow|sand|road|street|path|lawn|meadow|field)$/i, VIEWER = /^(?:the\s+)?(viewer|camera|us|you|front)$/i;
+export const WATER = /^(?:the\s+)?(?:\w+\s+)?(water|stream|river|race|pond|sea|lake|shallows|bay|brook|creek|canal|puddle|surf|waves?)$/i, /** The land by any of its names, and wherever it lies: "short grass turf", "cliff top above the sea". */
+  GROUND = /^(?:the\s+)?(?:[\w-]+\s+){0,2}(ground|floor|grass|land|earth|snow|sand|road|street|path|lawn|meadow|field|turf|moor|heath|cliff|cliff-?top|hill|hill-?top|hillside|bank|shore|beach|ice|mud)(?:\s+(?:top|edge|side))?(?:\s+(?:above|over|by|near|beside|at|in|under|below|behind|with)\s.*)?$/i, VIEWER = /^(?:the\s+)?(viewer|camera|us|you|front)$/i;
 const n2 = (v: number): string => String(+v.toFixed(2)), size = (b: THREE.Box3) => b.getSize(new THREE.Vector3()), mid = (b: THREE.Box3) => b.getCenter(new THREE.Vector3());
 const box = (p: Named): THREE.Box3 => (p.at ? new THREE.Box3().setFromCenterAndSize(p.at, new THREE.Vector3(0.06, 0.06, 0.06)) : new THREE.Box3().setFromObject(p.o));
 const gap = (a: THREE.Box3, b: THREE.Box3): number => Math.hypot(Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x), Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y), Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z));
@@ -42,7 +43,7 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
     if (m.how === 'on' || m.how === 'in' || m.how === 'under') { const at = [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].map(([x, z]) => w.water(c.x + x * s.x, c.z + z * s.z)).find(q => q); if (at) return A.min.y < at.top + 0.12 + 0.1 * s.y ? null : { say: `it is ${n2(A.min.y - at.top)} m over the water` }; const n = w.shore(c.x, c.z); return { say: n ? `there is no water where it is; the nearest is at [${n2(n[0])}, ${n2(n[1])}] (x, z), ${n2(Math.hypot(n[0] - c.x, n[1] - c.z))} m away: put it there, or let the water run where it is` : 'there is no water in this scene: land with water: makes it' }; }
     const n = w.water(c.x, c.z) ? [c.x, c.z] : w.shore(c.x, c.z), far = n ? Math.hypot(n[0] - c.x, n[1] - c.z) : Infinity; return !n ? { say: 'there is no water in this scene: land with water: makes it' } : far < 0.7 * long + 4 ? null : { say: `the nearest water is ${n2(far)} m away, at [${n2(n[0])}, ${n2(n[1])}] (x, z)` };
   }
-  if (b === 'ground') return m.how === 'on' && A.min.y > 0.25 + 0.2 * s.y && !a.at ? { say: `its lowest point is ${n2(A.min.y)} m up` } : null;
+  if (b === 'ground') { const land = a.o.parent?.getObjectByName('land'), up = A.min.y - (land ? tops(land, c.x, c.z)[0] ?? 0 : 0); return m.how === 'on' && up > 0.25 + 0.2 * s.y && !a.at ? { say: `its lowest point is ${n2(up)} m up` } : null; }
   const C = mid(B!), S = size(B!);
   switch (m.how) {
     case 'holds': {
@@ -60,7 +61,7 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
     case 'beside': { const g = gap(A, B!), most = 0.4 + 0.6 * Math.max(long, S.x, S.y, S.z); return g < most ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'against': { const g = gap(A, B!); return g < 0.12 ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'front': case 'behind': { const e = w.eye, da = e ? Math.hypot(e.x - c.x, e.z - c.z) : -c.z, db = e ? Math.hypot(e.x - C.x, e.z - C.z) : -C.z; return (m.how === 'front' ? da < db : da > db) ? null : { say: `it is ${m.how === 'front' ? 'farther from' : 'nearer to'} the viewer than ${b.o.name}, at [${n2(c.x)}, ${n2(c.z)}] (x, z) with ${b.o.name} at [${n2(C.x)}, ${n2(C.z)}]` }; }
-    case 'under': case 'over': { const flat = gap(new THREE.Box3(new THREE.Vector3(A.min.x, 0, A.min.z), new THREE.Vector3(A.max.x, 0, A.max.z)), new THREE.Box3(new THREE.Vector3(B!.min.x, 0, B!.min.z), new THREE.Vector3(B!.max.x, 0, B!.max.z))), up = m.how === 'over' ? c.y > C.y : c.y < C.y; return flat < 0.3 && up ? null : { say: flat >= 0.3 ? `it is ${aside(c, B!)}` : `it is ${m.how === 'over' ? 'lower' : 'higher'} than ${b.o.name}` }; }
+    case 'under': case 'over': { const flat = gap(new THREE.Box3(new THREE.Vector3(A.min.x, 0, A.min.z), new THREE.Vector3(A.max.x, 0, A.max.z)), new THREE.Box3(new THREE.Vector3(B!.min.x, 0, B!.min.z), new THREE.Vector3(B!.max.x, 0, B!.max.z))), up = m.how === 'over' ? c.y > C.y : c.y < C.y, lift = m.how === 'over' && !b.at && long < 1.4 * Math.max(S.x, S.y, S.z) ? new THREE.Vector3(flat >= 0.05 ? C.x - c.x : 0, B!.max.y + Math.min(0.3, 0.05 + 0.35 * s.y) - A.min.y, flat >= 0.05 ? C.z - c.z : 0) : undefined; return flat < 0.3 && up ? null : { ...(lift ? { move: lift } : {}), say: flat >= 0.3 ? `it is ${aside(c, B!)}` : `it is ${m.how === 'over' ? 'lower' : 'higher'} than ${b.o.name}` }; }
   }
   return null;
 }

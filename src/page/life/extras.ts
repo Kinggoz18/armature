@@ -6,7 +6,7 @@ import type { Mass } from '../geo/form.ts';
 import type { Bones, V3 } from './bones.ts';
 import { chance } from './hair.ts';
 
-export const ARMOURS = ['scutes', 'plates', 'spines', 'shell', 'ridge'] as const;
+export const ARMOURS = ['scutes', 'plates', 'spines', 'shell', 'ridge', 'quills'] as const;
 export interface Armour { kind: (typeof ARMOURS)[number]; /** One of them, as a share of the height. */ size: number; color: string; /** Rows across, for scutes. */ rows: number; /** How far down the sides, 0 to 1. */ reach: number }
 export const WINGS = ['spread', 'raised', 'folded'] as const;
 export interface Wings { span: number; color: string; hold: (typeof WINGS)[number] }
@@ -53,6 +53,20 @@ export function armourOn(skin: THREE.BufferGeometry, line: Line, m: Armour, H: n
   return out.pos.length ? out.done() : null;
 }
 
+/** Quills all over the back and the sides: each a cone in the bands such hairs have, dark where it stands in the skin, pale, dark again before the tip. They lie the way the coat lies and stand up out of it, no two quite alike. */
+export function quillsOn(skin: THREE.BufferGeometry, bears: (p: THREE.Vector3, n: THREE.Vector3) => number, long: number, color: string, seed: number, most = 2600): THREE.BufferGeometry | null {
+  const P = skin.getAttribute('position'), N = skin.getAttribute('normal'), lie = skin.getAttribute('lie'), I = skin.index!, tris = I.count / 3, rnd = chance(seed + 91), v = [0, 1, 2].map(() => new THREE.Vector3()), sums = new Float64Array(tris), c = new THREE.Vector3(), n = new THREE.Vector3(), one = new THREE.Vector3(); let area = 0;
+  for (let t = 0; t < tris; t++) { v.forEach((q, k) => q.fromBufferAttribute(P, I.getX(3 * t + k))); c.copy(v[0]).add(v[1]).add(v[2]).divideScalar(3); n.copy(v[1]).sub(v[0]).cross(one.copy(v[2]).sub(v[0])); const a = n.length() / 2; if (a > 1e-14) area += a * Math.max(0, Math.min(1, bears(c, n.normalize()))); sums[t] = area; } if (area < 1e-10) return null;
+  const count = Math.min(most, Math.round((area / (long * 0.15) ** 2) * 1.1)), base = new THREE.Color(color), pale = base.clone().lerp(new THREE.Color('#efe3c8'), 0.5), dark = base.clone().multiplyScalar(0.26), pos: number[] = [], col: number[] = [], nor: number[] = [], idx: number[] = [], at = new THREE.Vector3(), way = new THREE.Vector3(), X = new THREE.Vector3(), Y = new THREE.Vector3(), rings: [number, number, THREE.Color][] = [[-0.06, 0.75, dark], [0.22, 1, pale], [0.6, 0.86, pale], [0.76, 0.62, dark], [0.9, 0.34, dark], [1, 0.03, pale]];
+  for (let i = 0; i < count; i++) {
+    const r = ((i + rnd(i)) / count) * area; let lo = 0, hi = tris - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (sums[m] < r) lo = m + 1; else hi = m; } let a = rnd(i + 7919), b = rnd(i + 15013); if (a + b > 1) { a = 1 - a; b = 1 - b; } const w = [1 - a - b, a, b]; at.set(0, 0, 0); n.set(0, 0, 0); way.set(0, 0, 0);
+    for (let k = 0; k < 3; k++) { const q = I.getX(3 * lo + k); at.addScaledVector(one.fromBufferAttribute(P, q), w[k]); n.addScaledVector(one.fromBufferAttribute(N, q), w[k]); if (lie) way.addScaledVector(one.fromBufferAttribute(lie, q), w[k]); } n.normalize(); if (!lie) way.set(0, 0, -1).addScaledVector(n, n.z);
+    way.normalize().multiplyScalar(0.62).addScaledVector(n, 0.62 + 0.3 * rnd(i + 5)).add(one.set(rnd(i + 11) - 0.5, rnd(i + 12) - 0.5, rnd(i + 13) - 0.5).multiplyScalar(0.62)).normalize(); X.crossVectors(way, Math.abs(way.y) > 0.9 ? one.set(1, 0, 0) : one.set(0, 1, 0)).normalize(); Y.crossVectors(way, X); const l = long * (0.72 + 0.5 * rnd(i + 3)), thick = long * 0.034, o = pos.length / 3, tone = 0.8 + 0.4 * rnd(i + 21);
+    for (const [f, q, k] of rings) for (let s = 0; s < 3; s++) { const g = (s / 3) * 6.2832, x = Math.cos(g), y = Math.sin(g); pos.push(...[0, 1, 2].map(e => at.getComponent(e) + way.getComponent(e) * l * f + (X.getComponent(e) * x + Y.getComponent(e) * y) * thick * q)); nor.push(...[0, 1, 2].map(e => (X.getComponent(e) * x + Y.getComponent(e) * y) * 0.8 + n.getComponent(e) * 0.6)); const d = tone * (f < 0.1 ? 0.6 : 1); col.push(k.r * d, k.g * d, k.b * d); }
+    for (let q = 0; q < rings.length - 1; q++) for (let s = 0; s < 3; s++) { const e = o + 3 * q + s, f = o + 3 * q + ((s + 1) % 3); idx.push(e, f, e + 3, f, f + 3, e + 3); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
+}
 /** Wings of skin: an arm, a hand of four long fingers, and a membrane that hangs between them and from the flank. */
 export function wingsOf(b: Bones, w: Wings, H: number, D: number, W: number, L: number): { bones: Mass[]; skin: THREE.BufferGeometry } {
   const bones: Mass[] = [], pos: number[] = [], col: number[] = [], index: number[] = [], c = new THREE.Color(w.color), half = (w.span * H) / 2, r = 0.028 * H + half * 0.012;

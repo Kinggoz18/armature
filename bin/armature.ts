@@ -19,6 +19,7 @@ const HELP = `armature <command>
       [--reference <picture.png>] [--tier T0|T1|T2|T3] [--critic <model>] [--max-turns N] [--max-minutes N] [--max-tokens N]
       [--deep]  a stronger build, off unless asked for: five first versions with the best built on, more than twice the rounds (${deepCost()})
       [--seed N] [--export] [--session id]
+  run --model <model> --session <id> --change <text or @file>     change a scene that stands: only what you say, the rest is kept
   export --session <id> [--allow-failing]          write scene.html, scene.mjs and scene.glb for a session
   export --session <id> --whole <file.armature>    write the whole scene, with its history, as one Armature file
   import <file or folder> [--title <title>]        bring in an Armature file, or a scene's folder; it appears in the app
@@ -35,7 +36,7 @@ const fail = (msg: string): never => { process.stderr.write(`armature: ${msg}\n`
 
 const [command, ...rest] = process.argv.slice(2);
 const { values: v, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
-  port: { type: 'string' }, shape: { type: 'string' }, model: { type: 'string' }, brief: { type: 'string' }, tier: { type: 'string' }, critic: { type: 'string' },
+  port: { type: 'string' }, shape: { type: 'string' }, model: { type: 'string' }, brief: { type: 'string' }, change: { type: 'string' }, tier: { type: 'string' }, critic: { type: 'string' },
   'key-env': { type: 'string' }, 'critic-key-env': { type: 'string' }, 'allow-hosted': { type: 'boolean' }, deep: { type: 'boolean' }, reference: { type: 'string' }, 'max-turns': { type: 'string' }, 'max-minutes': { type: 'string' }, 'max-tokens': { type: 'string' },
   seed: { type: 'string' }, export: { type: 'boolean' }, session: { type: 'string' }, 'allow-failing': { type: 'boolean' }, out: { type: 'string' }, 'context-tokens': { type: 'string' },
   whole: { type: 'string' }, title: { type: 'string' }, config: { type: 'string' }, 'no-window': { type: 'boolean' }, limit: { type: 'string' }, briefs: { type: 'string' }, roles: { type: 'string' }, conditions: { type: 'string' },
@@ -67,7 +68,11 @@ try {
   } else if (command === 'run') {
     const { makeClient, parseModel, modelLabel } = await import('../src/host/models.ts'), { createHost } = await import('../src/host/tools.ts'), { drive } = await import('../src/host/driver.ts');
     const spec = parseModel(v.model ?? fail('--model is required'), v['key-env']);
-    let brief = v.brief ?? fail('--brief is required: the request in words, or @file'); if (brief.startsWith('@')) brief = readFileSync(brief.slice(1), 'utf8').trim();
+    const words = (t: string) => (t.startsWith('@') ? readFileSync(t.slice(1), 'utf8').trim() : t.trim()), change = v.change === undefined ? undefined : words(v.change) || fail('--change says what is to be different, in words or as @file');
+    // A change starts from a scene that is there: its first request is kept beside it, and the app may have gone back to an earlier revision of it.
+    const sceneDir = path.join(process.env.ARMATURE_WORKDIR ?? path.join(ROOT, '.armature'), 'sessions', v.session ?? ''), kept = (file: string) => (v.session && existsSync(path.join(sceneDir, file)) ? JSON.parse(readFileSync(path.join(sceneDir, file), 'utf8')) as Record<string, unknown> : null);
+    if (change && (!v.session || !/^[a-z0-9-]{1,40}$/.test(v.session) || !existsSync(path.join(sceneDir, 'revisions')))) fail('--change needs --session with the id of a scene that is there');
+    const brief = v.brief !== undefined ? words(v.brief) : (change && String(kept('app.json')?.brief ?? kept('brief.json')?.request ?? '')) || fail('--brief is required: the request in words, or @file');
     const saved = existsSync(profileFile(modelLabel(spec))) ? JSON.parse(readFileSync(profileFile(modelLabel(spec)), 'utf8')) as { tier: string; context?: { tokens: number | null } } : null;
     const tier = v.tier ?? saved?.tier ?? fail(`no tier for ${modelLabel(spec)}: run "armature doctor --model ..." first, or pass --tier T0|T1|T2|T3`);
     if (!['T0', 'T1', 'T2', 'T3'].includes(tier)) fail('--tier is T0, T1, T2 or T3');
@@ -85,8 +90,10 @@ try {
     // A local model's context is small: keep the conversation inside what the doctor measured.
     const contextTokens = number('context-tokens') ?? (spec.api === 'openai' ? Math.max(4000, Math.round((saved?.context?.tokens ?? 14000) * 0.8)) : undefined);
     try {
-      const r = await drive({ host, client, brief, tier: tier as 'T0', session, images, seed: number('seed'), export: v.export, deep: v.deep, finishLook: true, seedRequest: true, artifacts: out, contextTokens, budget: { maxTurns: number('max-turns') ?? (v.deep ? 100 : undefined), maxMinutes: number('max-minutes'), maxTokens: number('max-tokens') }, onEvent: line => console.log(line) });
+      const at = change ? kept('app.json')?.current : undefined; if (typeof at === 'number') { const s = (await host.harness()).session(session); if (s.standing() !== at) await s.revert(at); }
+      const r = await drive({ host, client, brief, change, tier: tier as 'T0', session, images, seed: number('seed'), export: v.export, deep: v.deep, finishLook: true, seedRequest: true, artifacts: out, contextTokens, budget: { maxTurns: number('max-turns') ?? (v.deep ? 100 : undefined), maxMinutes: number('max-minutes'), maxTokens: number('max-tokens') }, onEvent: line => console.log(line) });
       console.log(`\n${r.passes ? 'COMPLETE: every gate passes' : `NOT COMPLETE (${r.stop}${r.error ? `: ${r.error}` : ''}): ${r.revision ? `best revision ${r.revision} fails ${r.failing.join(', ')}` : 'nothing ran'}`}\nsession ${r.session} · revision ${r.revision ?? '-'} of ${r.revisions} · ${r.usage.turns} turns · ${r.usage.toolCalls} tool calls (${r.usage.malformedCalls} malformed) · ${r.usage.looks} looks · ${r.usage.input} tokens in, ${r.usage.output} out · ${r.usage.minutes.toFixed(1)} min${r.exportDir ? `\nexport: ${r.exportDir}` : ''}`);
+      const app = change ? kept('app.json') : null; if (app && r.revision) writeFileSync(path.join(sceneDir, 'app.json'), JSON.stringify({ ...app, current: r.revision, updated: new Date().toISOString() }));
       process.exitCode = r.passes ? 0 : 1;
     } finally { await host.stop(); }
   } else if (command === 'import') {

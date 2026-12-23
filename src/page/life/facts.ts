@@ -5,7 +5,11 @@
 import { brief, mended } from '../mend.ts';
 
 export interface Facts { /** Nose to the root of the tail, in metres. */ body?: number; /** At the shoulder. */ height?: number; tail?: number; /** In kilograms. */ weight?: number }
-export interface Measures { height: number; torso?: { length: number; deep?: number; wide?: number }; neck?: { length: number; thick?: number }; head?: { length: number }; legs?: { thick: number }; tail?: number }
+export interface Measures { height: number; torso?: { length: number; deep?: number; wide?: number; waist?: number }; neck?: { length: number; thick?: number; rise?: number }; head?: { length: number }; legs?: { thick: number }; tail?: number;
+  /** What it weighs, and that over its height, its height and its length: 25 a giraffe, 60 a deer or a wolf, 130 a cow, 190 a rhinoceros. */ kg?: number; stout?: number;
+  /** Its length was not said. */ guessed?: boolean;
+  /** What else the book says of its parts, in metres. */ sizes?: { ear?: number; horn?: number; hair?: number; tailThick?: number; foot?: number; nose?: number; tusk?: number; mane?: number; span?: number; beard?: number; frill?: number } }
+const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x)), lerp = (a: number, b: number, t: number): number => a + (b - a) * t, smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 /** A number however it was written: 0.6, '60 cm', [0.5, 0.7] for from and to. */
 const num = (x: unknown, grams = false): number | undefined => {
@@ -15,38 +19,50 @@ const num = (x: unknown, grams = false): number | undefined => {
 };
 
 /** Everything but the height is a share of the height, as the rest of a description is. `neck` and `head` are what the program said of them, where it did. */
-export function measured(where: string, given: unknown, feet: 'paws' | 'hooves' | 'cloven' | 'pads' | 'claws', said: { height?: unknown; neck?: unknown; head?: unknown; wide?: unknown; deep?: unknown; /** Its nose hangs, and was measured with the rest. */ nosed?: boolean; /** It stands on its hind legs, and its height is that of its head. */ upright?: boolean }): Measures | null {
+export function measured(where: string, given: unknown, feet: 'paws' | 'hooves' | 'cloven' | 'pads' | 'claws', said: { height?: unknown; neck?: unknown; head?: unknown; wide?: unknown; deep?: unknown; waist?: unknown; rise?: unknown; muzzle?: unknown; /** Its nose hangs, and was measured with the rest. */ nosed?: boolean; /** It stands on its hind legs, its trunk raised by so many degrees, and its height is that of its head. */ upright?: number; /** Low on legs that go out sideways, or under a shell: its weight says nothing of its height. */ low?: boolean }): Measures | null {
   if (!given || typeof given !== 'object') return null; const g = given as Record<string, unknown>, hoofed = feet === 'hooves' || feet === 'cloven';
   let long = num(g.body ?? g.length ?? g.headBody ?? g.bodyLength ?? g.headAndBody), tall = num(g.height ?? g.shoulder ?? g.shoulderHeight) ?? num(said.height), tail = num(g.tail ?? g.tailLength), kg = num(g.weight ?? g.mass ?? g.kg, true);
   // Centimetres, given as such: nothing that is a metre high and more is a hundred times as long as an elephant.
   if (long !== undefined && long > 25) { long /= 100; if (tall !== undefined && tall > 12) tall /= 100; if (tail !== undefined && tail > 8) tail /= 100; mended(`${where} real: taken as centimetres; it is in metres`); }
   if (tall === undefined && long !== undefined) tall = long * (hoofed ? 0.62 : 0.52); if (tall === undefined) return null; const H = tall, share = (v: number) => v / H, out: Measures = { height: H, ...(tail !== undefined ? { tail: share(tail) } : {}) };
-  if (long === undefined) return out;
+  { const f = (...n: string[]) => { for (const q of n) { const v = num(g[q]); if (v !== undefined) return v; } return undefined; }; out.sizes = { ear: f('ear', 'ears', 'earLength'), horn: f('horn', 'horns', 'antler', 'antlers', 'hornLength'), hair: f('hair', 'fur', 'coat', 'furLength'), tailThick: f('tailThick', 'tailThickness', 'tailWide', 'tailWidth'), foot: f('foot', 'feet', 'paw', 'hindFoot', 'hoof'), nose: f('trunk', 'nose', 'proboscis'), tusk: f('tusk', 'tusks'), mane: f('mane'), span: f('span', 'wingspan', 'wings'), beard: f('beard'), frill: f('frill') }; }
+  // Only the height is known: one built as most of its kind are, and what the program said of its parts stands.
+  if (long === undefined) { long = tall / (hoofed ? 0.62 : feet === 'pads' ? 0.6 : tall < 0.35 ? 0.5 : 0.62); out.guessed = true; }
+  // What is small and light runs close to the ground: a squirrel "15 cm high" was measured sitting up, ears and all.
+  if (!hoofed && feet !== 'pads' && kg !== undefined && kg < 1.6 && tall > 0.56 * long) { const was = tall; tall = 0.48 * long; mended(`${where} real.height: ${brief(was)} m is how high it is sitting up; at the shoulder one ${brief(long)} m long and of ${brief(kg)} kg has about ${brief(tall)} m`); return measured(where, { ...g, height: tall }, feet, said); }
   // Four facts of one animal have to fit one another. Asked for a cow, a small model said 1.4 m long, 0.95 m high and 650 kg: it had measured the trunk without the head and
   // the neck, and guessed the weight of a larger one, and what came of it was a barrel. Weight over height, height and length is between 29 (a giraffe) and 208 (a pig)
   // on hooves, 260 (a wombat, a dachshund) on paws, and for what lies along the ground it says nothing. Beyond that the length is taken for the trunk's, and the weight for that of
   // a middling animal of its size.
-  if (!said.nosed && !said.upright) {
+  if (!said.nosed && said.upright === undefined && !said.low) {
     const squat = tall / long, was = { long, kg }, tell: string[] = []; if (squat > 0.8) { long = Math.max(long * 1.3, tall / (hoofed ? 0.66 : 0.62)); tell.push(`${brief(was.long)} m is too short for the height`); }
-    const flat = squat < 0.27, most = flat ? Infinity : hoofed ? 235 : feet === 'pads' ? 225 : squat > 0.42 ? 260 : 300, usual = hoofed ? 135 : feet === 'pads' ? 140 : squat > 0.42 ? 115 : 185, of = () => kg! / (tall! * tall! * long!);
+    const flat = squat < 0.27, most = flat ? Infinity : hoofed ? 235 : feet === 'pads' ? 225 : squat > 0.42 ? 260 : 340, usual = hoofed ? 135 : feet === 'pads' ? 140 : squat > 0.42 ? 115 : 185, of = () => kg! / (tall! * tall! * long!);
     if (kg !== undefined && (of() > most || of() < 24)) { const heavy = of() > most; if (heavy && squat <= 0.8) long *= Math.min(1.42, of() / usual); if (of() > 1.3 * usual || !heavy) kg = usual * tall * tall * long; tell.push(`${brief(was.kg!)} kg is too ${heavy ? 'much' : 'little'} for it`); }
     if (tell.length) mended(`${where} real: these do not belong to one animal (${tell.join('; ')}); body is from the nose to the root of the tail, the head and the neck with it. Taken as ${brief(long)} m long, ${brief(tall)} m high${kg === undefined ? '' : `, ${brief(Math.round(kg * 10) / 10)} kg`}`);
   }
   if (said.nosed) long *= 0.72;
-  const own = (x: unknown): number | undefined => (typeof x === 'number' && Number.isFinite(x) && x > 0 ? x * H : undefined), 
-    // Small beasts are nearly all head and trunk; the heavier one of the same height is, the shorter its neck.
-    tiny = kg === undefined || hoofed ? 0 : Math.max(0, Math.min(1, (5 - kg) / 4.5)), stout = kg === undefined ? 0 : Math.max(0, Math.min(1, (kg / (H * H * long) - 60) / 80)), bulk = kg === undefined || hoofed ? 0 : Math.max(0, Math.min(1, (kg - 60) / 120)),
-    head = own(said.head) ?? (hoofed ? 0.19 : 0.2 + 0.045 * tiny) * long, neck = own(said.neck) ?? (hoofed ? 0.27 - 0.09 * stout : feet === 'pads' ? 0.12 : 0.2 - 0.085 * tiny - 0.04 * bulk) * long;
-  // The neck begins inside the shoulders, so a part of it lies in the trunk's length.
-  const trunk = Math.max(0.42 * long, Math.min(0.76 * long, long - 0.9 * head - (hoofed ? 0.6 : 0.8) * neck));
-  out.torso = { length: share(trunk) }; out.head = { length: share(head) }; out.neck = { length: share(neck) };
-  if (kg !== undefined) {
-    const small = Math.max(0, Math.min(1, (8 - kg) / 7)), part = 0.62 - 0.05 * small,
-      // Long legs go with a waist drawn up, short ones with a trunk that is as thick behind as before.
-      full = Math.max(0.62, Math.min(0.8, 0.8 - (0.18 * (H / long - 0.42)) / 0.2)) + 0.08 * Math.max(0, Math.min(1, (kg - 150) / 250)), area = (kg * 0.001 * part * 4) / (Math.PI * full * trunk), ratio = typeof said.wide === 'number' && typeof said.deep === 'number' && said.deep > 0 ? Math.max(0.35, Math.min(1.25, said.wide / said.deep)) : hoofed ? 0.66 : feet === 'pads' ? 0.78 : H / long > 0.56 ? 0.64 : 0.72;
-    const deep = Math.sqrt(area / ratio); out.torso.deep = Math.max(0.2, Math.min(0.82, share(deep))); out.torso.wide = share((deep * ratio * Math.min(1, out.torso.deep / share(deep))));
-    if (out.torso.deep) out.neck.thick = out.torso.deep * (hoofed ? 0.52 : feet === 'pads' ? 0.72 : 0.62);
-    const bone = ((kg * 1000) / 0.078) ** (1 / 2.73) / 2 / Math.PI / 1000; out.legs = { thick: share(bone * (hoofed ? 2.42 : feet === 'pads' ? 4.2 : 3.4)) };
-  }
+  if (kg === undefined) kg = (hoofed ? 115 : feet === 'pads' ? 130 : tall / long > 0.42 ? 80 : 170) * H * H * long;
+  // Four laws, held against nineteen animals from a squirrel to a rhinoceros; none is off by more than a fifth on more than one or two of them.
+  const heavy = hoofed || feet === 'pads', S = kg / (H * H * long), lean = clamp((95 - S) / 70), m = typeof said.muzzle === 'number' ? clamp(said.muzzle, 0.2, 0.8) : heavy ? 0.57 : 0.45; out.kg = kg; out.stout = S;
+  // A head grows with the cube root of the weight and hardly with anything else: a mouse is a quarter head, a cow a fifth, a giraffe a seventh. Long faces are longer, those of horses most.
+  /** `head` and `neck` out of the book stand, within what a neck can be. */
+  const usualHead = 0.0746 * kg ** 0.317 * (feet === 'hooves' ? 1.14 : heavy ? 1 : clamp(1 + 0.9 * (m - 0.42), 0.8, 1.12)) * (kg < 2.5 ? 1.1 : 1);
+  /** What the program said is taken where it is near what an animal of that size has, and brought there where it is not. */
+  const near = (what: string, x: unknown, usual: number, a: number, b: number, fact?: number): number => { if (fact !== undefined) return clamp(fact, 0.5 * usual, (what === 'neck.length' ? 6 : 2.2) * usual); if (typeof x !== 'number' || !Number.isFinite(x) || x <= 0) return usual; const off = (q: number) => Math.abs(Math.log(q / usual)), v = off(x) + 0.12 < off(x * H) ? x : x * H, k = clamp(v, a * usual, b * usual); if (Math.abs(k - v) > 0.02 * v) mended(`${where} ${what}: ${brief(x)} of the height is ${brief(v)} m, and one of its size and weight has about ${brief(usual)} m; ${brief(share(k))} is used`); return k; };
+  const head = near('head.length', said.head, clamp(usualHead, 0.13 * long, 0.36 * long), 0.75, 1.5, num(g.head ?? g.headLength ?? g.skull)), trunk = long * (heavy ? 0.69 - 0.33 * lean ** 1.3 : 0.65 - 0.1 * lean ** 1.3);
+  // What is left of the length is neck; what grazes has one that brings its mouth to the ground, unless it is as low as a pig.
+  const usualNeck = said.nosed ? 0.16 * H : Math.max(long - trunk - 0.92 * head, (heavy ? lerp(0.4, 0.16, smooth(110, 175, S)) : 0.17) * H), neck = near('neck.length', said.neck, usualNeck, 0.7, 1.5, num(g.neck ?? g.neckLength)) + 0.1 * trunk;
+  const small = clamp((8 - kg) / 7), part = 0.62 - 0.05 * small, full = lerp(0.68, 0.8, smooth(60, 150, S)), ratio = typeof said.wide === 'number' && typeof said.deep === 'number' && said.deep > 0 ? clamp(said.wide / said.deep, 0.35, 1.25) : heavy ? lerp(0.6, 0.88, smooth(60, 180, S)) : lerp(0.58, 0.86, smooth(60, 140, S));
+  const deep = Math.sqrt((kg * 0.001 * part * 4) / (Math.PI * full * trunk * ratio)), D = clamp(share(deep), 0.2, 0.84);
+  // The light and the fast are drawn up behind the ribs, the heavy carry their belly low. A program that says 0.8 has copied what stands on the page: what it says counts from there.
+  const waist0 = heavy ? lerp(0.74, 1.05, smooth(20, 130, S)) : Math.max(lerp(0.69, 1, smooth(50, 165, S)), 0.69 + 0.25 * smooth(100, 240, kg)), waist = clamp(waist0 + (typeof said.waist === 'number' ? 0.6 * (said.waist - 0.8) : 0), 0.5, 1.2);
+  // Deer and horses carry their heads high, cattle low, a pig or a rhinoceros below its back.
+  const rise0 = said.nosed ? 14 : heavy ? lerp(52, -4, smooth(55, 185, S)) + 8 * smooth(45, 28, S) : lerp(6, 30, smooth(0.4, 0.54, H / long)) - 20 * smooth(120, 280, kg), r = said.rise, rise = typeof r !== 'number' || !Number.isFinite(r) ? rise0 : r > 54 || r < 0 ? r : (r + rise0) / 2;
+  // What stands upright was measured to the top of its head: its legs are what the trunk, the neck and the head leave of that.
+  if (said.upright !== undefined) { const s1 = (a: number) => Math.sin((a * Math.PI) / 180), most = 0.84 * H, thick = Math.min(deep, most), legs = Math.max(0.24 * H, H - s1(said.upright) * 0.9 * trunk - Math.max(0, s1(rise)) * neck * 0.9 - 0.42 * head), tall2 = legs + 0.98 * thick * Math.cos((said.upright * Math.PI) / 180) + 0.3 * thick * s1(said.upright), k = H / tall2; if (Math.abs(k - 1) > 0.02) {
+    const bone2 = ((kg * 1000) / 0.078) ** (1 / 2.73) / 2 / Math.PI / 1000; return { ...out, height: tall2, ...(tail !== undefined ? { tail: tail / tall2 } : {}), torso: { length: trunk / tall2, deep: Math.min(0.84, deep / tall2), wide: (deep * ratio) / tall2, waist }, head: { length: head / tall2 }, neck: { length: neck / tall2, thick: Math.min(0.84, deep / tall2) * 0.5, rise }, legs: { thick: (bone2 * (hoofed ? 2.42 : 3.4)) / tall2 } }; } }
+  out.torso = { length: share(trunk), deep: D, wide: share(deep * ratio * Math.min(1, D / share(deep))), waist }; out.head = { length: share(head) };
+  out.neck = { length: share(neck), thick: D * (said.nosed ? 0.62 : heavy ? 0.42 - 0.12 * lean ** 2 + 0.46 * smooth(100, 180, S) : 0.52 + 0.16 * smooth(60, 240, kg) + 0.14 * smooth(90, 170, S)), rise };
+  const bone = ((kg * 1000) / 0.078) ** (1 / 2.73) / 2 / Math.PI / 1000; out.legs = { thick: share(bone * (hoofed ? 2.42 : feet === 'pads' ? lerp(2.3, 3.05, smooth(60, 130, S)) : 3.4)) };
   return out;
 }

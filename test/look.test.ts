@@ -306,7 +306,8 @@ export default async function (arm) {
   assert.match(await fails("figure('a', { size: 2 });"), /figure "a": unknown option "size"; use height, build, pose/);
   assert.match(await fails("figure('a', { height: 9 });"), /figure "a": height must be a number from 0\.5 to 2\.5/);
   assert.match(await fails("figure('a', { arms: { right: { bend: 400 } } });"), /figure "a": bend must be a number from 0 to 150/);
-  assert.match(await fails("arm.sdk.human('a');"), /geo\.form\(masses\)/); assert.match(await fails("arm.sdk.mannequin('a');"), /geo\.form\(masses\)|figure\(id, \{ height, pose \}\)/);
+  // human() describes somebody and needs no more than a name; a name that means nothing is answered with what there is.
+  assert.equal(await fails("arm.sdk.human('a');"), ''); assert.match(await fails("arm.sdk.mannequin('a');"), /geo\.form\(masses\)|figure\(id, \{ height, pose \}\)/);
   assert.match(DOCS.figure, /topic anatomy/); assert.match(DOCS.person, /topic anatomy/);
 });
 

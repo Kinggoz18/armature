@@ -233,7 +233,7 @@ export function staticWorld(R: Rapier, arm: Arm, statics: Body[], opts: { slidin
   // (round bodies drifted on flat floors, and a dense mesh crashed the solver).
   // Thin boxes (a rug, a mat: 2 cm or less) are exact cuboids instead: a table on a 1 cm rug mesh sank
   // 5.2 mm, on a cuboid 0.2 mm. Thicker ones stay meshes: a kettle slid 27 mm on a cuboid counter.
-  const ground = arm.stageOptions.ground !== false;
+  const ground = arm.onStage;
   for (const b of statics) {
     if (opts.sliding && ground && b.box.max.y <= 1e-3) continue;
     const thin = thinBox(R, b, opts.solidBoxes);
@@ -275,7 +275,7 @@ async function settleTest(arm: Arm, facts: Facts, bodies: Body[], byAsm: Map<str
     // rigid hull it would be a slab over everything between its copies, which is not what is there.
     if (members.some(m => SCATTER.has(m.mesh))) continue;
     // An animal in mid-stride or on its hind legs holds itself up. That it touches what bears it was measured above.
-    if (members.every(m => { const w = wholeOf(m.mesh); return !!w && LIVES.has(w); })) continue;
+    if (members.every(m => { const w = wholeOf(m.mesh); return !!w && (LIVES.has(w) || w.userData.armatureUpright === true); })) continue;
     const statics = staticsFor(fact, byId, members);
     const tris = statics.reduce((s, b) => s + b.tris, 0);
     if (tris > MAX_STATIC_TRIS) { notes.push(`supported: ${asm} was not settle-tested; its supports have ${tris} triangles (limit ${MAX_STATIC_TRIS}). Its gap to them was checked.`); continue; }
