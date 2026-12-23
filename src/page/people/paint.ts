@@ -47,7 +47,7 @@ export function paintHead(s: Skin, F: Features, t: Tone, grown: (p: V3, n: V3) =
     }
     if (brow > 0 && z > 55 && y > 8 && y < 48) { let d2 = 1e9, at = 0; for (let k = 0; k < 8; k++) { const a = arcs[k], b = arcs[k + 1], ux = b[0] - a[0], uy = b[1] - a[1], h = clamp(((ax - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1), q = (ax - a[0] - ux * h) ** 2 + (y - a[1] - uy * h) ** 2; if (q < d2) { d2 = q; at = k + h; } } c = blend(c, t.brow, brow * (1 - 0.5 * smooth(4, 8, at)) * (0.6 + 0.4 * smooth(0, 1.6, at)) * smooth(4.2 - 0.32 * at, 0.8, Math.sqrt(d2))); }
     // Lips, by how near a place is to the flesh of either.
-    if (Math.abs(y - m.y) < 26 && ax < m.half + 6 && z > 60) {
+    if (y - m.y < 26 && y - m.y > -Math.max(26, m.open + 8) && ax < m.half + 6 && z > Math.min(60, m.z - 40)) {
       const du = F.lips.upper.d(x, y, z), dl = F.lips.lower.d(x, y, z), far = smooth(m.half + 1.8, m.half - 1.6, ax), k = smooth(0.95, 0.22, Math.min(du + 0.05, dl)) * far * smooth(-0.9, 0.5, y - m.end(clamp(x, -m.half, m.half))), lower = dl < du ? 1 : 0; let l = times(lipMine, 0.9 + 0.18 * lower + 0.09 * fine(x * 0.9, y * 0.16, 3)); if (t.dark > 0.45 && lower && !t.makeup.lips) l = blend(l, times(t.warm, [1.35, 1.1, 1.15]), 0.4); c = blend(c, l, k * (t.makeup.lips ? 0.94 : mix(0.46, 0.76, Math.max(f.woman, f.child)) * mix(1, 0.8, old)));
       // Inside an open mouth.
       if (m.open > 0.6 && ax < m.half * 0.98 && z < m.line(x)[2] - 3.4) { const q = m.line(x), lo2 = m.low(x), slack = 1.2 * smooth(1, 0.7, ax / m.half); if (y < q[1] + slack && y > lo2 - slack) { c = blend(c, times(wet, 0.42), smooth(q[2] - 3.4, q[2] - 6, z)); open *= 0.75; } }

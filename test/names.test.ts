@@ -21,3 +21,8 @@ test('names used too early, never made or taken twice, and quotes left out, are 
 test('a program that is right is left as it is', async () => {
   const fine = `export default async function (arm) {\n  const { thing, photo, solve } = arm.sdk;\n  // the cup's place, and an apostrophe that is nobody's\n  const cup = thing('cup', { parts: [{ part: 'vessel' }] });\n  const at = cup.places.top; photo({ of: cup, side: at[0] });\n  await solve();\n}`; const r = await putRight(fine); assert.equal(r.code, fine); assert.deepEqual(r.said, []);
 });
+
+test('a call of the kit asked of arm itself is asked of the kit; what is arm\'s own is left', async () => {
+  const r = await putRight("export default async function (arm) {\n  const { thing } = arm.sdk; thing('a', { parts: [] }); arm.photo({ of: 'a' }); arm.allow.floating('a', 'x'); await arm.solve();\n}");
+  assert.match(r.code, /arm\.sdk\.photo\(/); assert.match(r.code, /await arm\.sdk\.solve\(\)/); assert.match(r.code, /arm\.allow\.floating/); assert.doesNotMatch(r.code, /sdk\.sdk/); assert.ok(r.said.some(s => /arm\.photo|arm\.solve/.test(s)), r.said.join('; '));
+});

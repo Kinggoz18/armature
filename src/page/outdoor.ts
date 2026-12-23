@@ -10,7 +10,7 @@ import { num, options } from './geo/check.ts';
 import type { Arm } from './arm.ts';
 import { COUNTRY, GROWN, SCATTER, STREWN } from './marks.ts';
 import { isBackdropMesh } from './sense.ts';
-import { drawSky } from './sky.ts';
+import { drawSky, type Shows, type SkyLook } from './sky.ts';
 import { NIGHT } from './output.ts';
 
 interface Time { zenith: string; horizon: string; mid?: string; ground: string; sun: number; sunPower: number; sky: number; elevation: number; haze: number; glow: string;
@@ -22,6 +22,8 @@ const TIMES: Record<string, Time> = {
   overcast: { zenith: '#aeb6bd', horizon: '#d7dbde', ground: '#77796f', sun: 0xffffff, sunPower: 0.7, sky: 1.6, elevation: 60, haze: 0xd4d8db, glow: 'rgba(255,255,255,' },
   dusk: { zenith: '#2f4a86', horizon: '#eeb088', mid: '#93a3bd', ground: '#4a4652', sun: 0xffb48c, sunPower: 1.9, sky: 1.25, elevation: 7, haze: 0xa88f9c, glow: 'rgba(255,190,140,', fill: '#8f9abf' },
   night: { zenith: '#0a1122', horizon: '#2a3a58', ground: '#181d28', sun: 0xc2d2ff, sunPower: 3.0, sky: 2.4, elevation: 40, haze: 0x1e2a40, glow: 'rgba(200,215,255,', fill: '#5a6f9c' },
+  /** Where there is no air: one hard white light, and next to none from anywhere else. */
+  space: { zenith: '#000000', horizon: '#000000', ground: '#000000', sun: 0xffffff, sunPower: 4.4, sky: 0.5, elevation: 32, haze: 0x000000, glow: 'rgba(255,255,255,', fill: '#39404c' },
 };
 /** What people call the weather. */
 export const WEATHERS = ['clear', 'fair', 'overcast', 'rain', 'storm', 'snow', 'fog'] as const; export type Weather = (typeof WEATHERS)[number];
@@ -31,12 +33,28 @@ export const weatherOf = (said: unknown): Weather | null => { const w = typeof s
 const stormy = (time: string): Time => { const t = TIMES[time], low = time === 'golden' || time === 'dusk' || time === 'morning'; return time === 'night' ? { ...t, zenith: '#080b12', horizon: '#1c2433', sunPower: 1.1, sky: 1.7 } : { ...t, zenith: low ? '#3c4148' : '#464c52', horizon: low ? '#d9c09a' : '#b6bbbc', mid: undefined, sun: low ? t.sun : 0xeef2f4, sunPower: low ? 2.7 : 0.8, sky: low ? 0.8 : 1.15, haze: low ? 0xb9a590 : 0x9aa1a5, glow: 'rgba(255,238,214,', fill: '#7f8a96' }; };
 /** The sky that is seen, as against the one that lights: the film curve takes a third of a colour's strength away, and a clear day came out grey. */
 const vivid = (hex: string): string => { const h = { h: 0, s: 0, l: 0 }, c = new THREE.Color(hex); c.getHSL(h, THREE.SRGBColorSpace); return `#${c.setHSL(h.h, Math.min(1, h.s * 1.45), h.l * 0.97, THREE.SRGBColorSpace).getHexString()}`; };
-const seen = (t: Time): Time => ({ ...t, ...(t === TIMES.night || t === TIMES.dusk || !Object.values(TIMES).includes(t) ? {} : { zenith: vivid(t.zenith), horizon: vivid(t.horizon) }) });
+const seen = (t: Time): Time => ({ ...t, ...(t === TIMES.night || t === TIMES.dusk || t === TIMES.space || !Object.values(TIMES).includes(t) ? {} : { zenith: vivid(t.zenith), horizon: vivid(t.horizon) }) });
 export const TIMES_OF_DAY = Object.keys(TIMES);
 export interface OutdoorOptions { time?: string; sun?: { azimuth?: number; elevation?: number }; clouds?: number; haze?: number; shadows?: boolean; /** clear, fair, overcast, rain, storm, snow or fog. */ weather?: string;
+  /** What is to be seen in it: 'aurora', 'milky way', 'rainbow', 'lightning', 'shooting stars', one or several, or { aurora: 0.8 }. */ sky?: unknown;
+  /** 'full', 'half', 'crescent', or { size, full, azimuth, elevation }. */ moon?: unknown;
+  /** Worlds that stand in it: 'saturn', { kind: 'gas', color, rings: true, across: 20, right: -10, up: 14 }, or several. */ planets?: unknown;
+  /** In space: clouds of glowing gas among the stars, in a colour. */ nebula?: string;
   /** Ground out to the horizon: a surface kind, or { kind, color, y }. Laid by the kit. */
   ground?: string | { kind: string; color?: THREE.ColorRepresentation; y?: number } }
-export interface Outdoor { time: string; /** What was said of the weather. */ weather?: Weather | null; /** The colours of its light where they are not those of the hour. */ tone?: Time; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[]; /** Under water instead: the colour it all goes out into, and how it is fitted to what is there. */ sea?: { tint: THREE.Color; /** How many metres one sees. */ clear: number; /** What is laid on the bed where the program lays nothing, and how high the surface is. */ bed: Bed | null; top: number | null; fit(centre: THREE.Vector3, size: number, eye: number): void };
+const SEEN_UP_THERE: [keyof Omit<Shows, 'moon' | 'auroraTint' | 'view' | 'nebula'>, RegExp, number][] = [['aurora', /aurora|borealis|australis|(?:northern|southern|polar) lights?/, 0.9], ['milky', /milky|galaxy|galactic|star(?:ry|s) band|starlit sky/, 0.9], ['rainbow', /rainbow/, 0.85], ['bolts', /lightning|thunder/, 1], ['meteors', /shooting|meteor|falling star|perseid/, 3]];
+/** What words say is to be seen in the sky, and of the moon; null when nothing is. */
+export function showsOf(sky: unknown, moon?: unknown): Shows | null {
+  const out: Shows = {}, read = (v: unknown): void => { if (typeof v === 'string') { const t = v.toLowerCase(); for (const [k, r, d] of SEEN_UP_THERE) if (r.test(t)) out[k] = d; const m = /\bmoon\b/.test(t) ? moonOf((t.match(/(?:[\w-]+\s+){0,3}moon\b(?:\s+[\w-]+){0,2}/g) ?? [t]).join(' ')) : null; if (m) out.moon = m; } else if (Array.isArray(v)) v.forEach(read); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v as object)) { const hit = SEEN_UP_THERE.find(([n, r]) => n === k || r.test(k.toLowerCase().replace(/_|-/g, ' '))); if (hit) { if (x === true) out[hit[0]] = hit[2]; else if (typeof x === 'number' && x > 0) out[hit[0]] = hit[0] === 'bolts' || hit[0] === 'meteors' ? Math.max(1, x) : Math.min(1, x); else if (x && typeof x === 'object' && hit[0] === 'aurora') { out.aurora = Math.min(1, Number((x as { amount?: unknown }).amount) || 0.9); const c = (x as { color?: unknown }).color; if (typeof c === 'string') out.auroraTint = [c, '#a35cff']; } } else if (/moon/i.test(k)) out.moon = moonOf(x) ?? out.moon; } };
+  read(sky); if (out.moon && typeof sky === 'string' && /\b(?:against|before|in front of|past|across|silhouetted|framed by|crossing)\b[^.]{0,30}\bmoon\b/i.test(sky)) out.moon = { ...out.moon, size: Math.max(6, out.moon.size ?? 0), behind: true };
+  if (moon !== undefined) out.moon = moonOf(moon) ?? out.moon; return Object.keys(out).length ? out : null;
+}
+function moonOf(v: unknown): Shows['moon'] | null {
+  if (typeof v === 'string') { const t = v.toLowerCase(); if (!/moon|full|half|crescent|new|huge|giant|big/.test(t) || /moonlit(?!.*moon\b)|moonlight(?!.*moon\b)/.test(t)) return null; const big = /huge|giant|enormous|supermoon/.test(t) ? 5 : /big|large|full/.test(t) ? 2.6 : 2; return { size: big, full: /crescent|sickle|thin/.test(t) ? 0.16 : /half|quarter/.test(t) ? 0.5 : 1 }; }
+  if (v && typeof v === 'object') { const q = v as Record<string, unknown>, n = (k: string, lo: number, hi: number): number | undefined => (typeof q[k] === 'number' && Number.isFinite(q[k]) ? Math.max(lo, Math.min(hi, q[k] as number)) : undefined), phase = typeof q.phase === 'string' ? moonOf(`${q.phase} moon`)?.full : n('phase', 0, 1); return { size: n('size', 0.3, 12) ?? 2, full: n('full', 0, 1) ?? phase ?? 1, ...(n('azimuth', -360, 360) === undefined ? {} : { azimuth: n('azimuth', -360, 360) }), ...(n('elevation', 1, 85) === undefined ? {} : { elevation: n('elevation', 1, 85) }) }; }
+  return null;
+}
+export interface Outdoor { /** What its sky was drawn from, and what else is seen in it. */ paints?: SkyLook; shows?: Shows | null; time: string; /** What was said of the weather. */ weather?: Weather | null; /** The colours of its light where they are not those of the hour. */ tone?: Time; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[]; /** Under water instead: the colour it all goes out into, and how it is fitted to what is there. */ sea?: { tint: THREE.Color; /** How many metres one sees. */ clear: number; /** What is laid on the bed where the program lays nothing, and how high the surface is. */ bed: Bed | null; top: number | null; fit(centre: THREE.Vector3, size: number, eye: number): void };
   /** A wide land fits the sun's shadow and the haze itself (nature/site.ts): called in place of the fit to a box. */ wide?: () => void }
 
 /** The sky that lights, as an equirectangular picture (the one that is seen is drawn in sky.ts): zenith to horizon above, ground colour below, a glow where the sun is, clouds. */
@@ -68,19 +86,19 @@ function sunDirection(azimuth: number, elevation: number): THREE.Vector3 {
 export const skyColours = (o: Outdoor): { zenith: THREE.Color; horizon: THREE.Color; light: THREE.Color; dir: THREE.Vector3 } => { const t = seen(o.tone ?? TIMES[o.time]); return { zenith: new THREE.Color(t.zenith), horizon: new THREE.Color(t.horizon), light: new THREE.Color(t.sun), dir: sunDirection(o.azimuth, o.elevation) }; };
 /** The haze ends in the colour the sky has at the horizon as it is shown, so ground that fades away leaves no line. */
 export function hazeToSky(o: Outdoor, level: number): void { if (o.sea) o.fog?.color.copy(o.sea.tint).multiplyScalar(level); else o.fog?.color.set(seen(o.tone ?? TIMES[o.time]).horizon).multiplyScalar(level); }
-const SAID_OF_TIME: Record<string, string> = { noon: 'day', midday: 'day', daytime: 'day', afternoon: 'day', sunny: 'day', clear: 'day', dawn: 'morning', sunrise: 'morning', sunset: 'golden', evening: 'golden', 'late afternoon': 'golden', 'golden hour': 'golden', 'golden-hour': 'golden', twilight: 'dusk', 'blue hour': 'dusk', midnight: 'night', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', foggy: 'overcast', rain: 'overcast', rainy: 'overcast', storm: 'overcast', stormy: 'overcast', winter: 'overcast' };
+const SAID_OF_TIME: Record<string, string> = { noon: 'day', midday: 'day', daytime: 'day', afternoon: 'day', sunny: 'day', clear: 'day', dawn: 'morning', sunrise: 'morning', sunset: 'golden', evening: 'golden', 'late afternoon': 'golden', 'golden hour': 'golden', 'golden-hour': 'golden', twilight: 'dusk', 'blue hour': 'dusk', midnight: 'night', 'outer space': 'space', orbit: 'space', cosmos: 'space', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', foggy: 'overcast', rain: 'overcast', rainy: 'overcast', storm: 'overcast', stormy: 'overcast', winter: 'overcast' };
 export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) => never): Outdoor {
-  opts = { ...options<OutdoorOptions>('look.outdoor', opts ?? {}, ['time', 'sun', 'clouds', 'haze', 'shadows', 'weather']) };
+  opts = { ...options<OutdoorOptions>('look.outdoor', opts ?? {}, ['time', 'sun', 'clouds', 'haze', 'shadows', 'weather', 'sky', 'moon', 'planets', 'nebula']) }; let shows = showsOf(opts.sky, opts.moon); if (typeof opts.nebula === 'string') shows = { ...shows, nebula: opts.nebula };
   // The weather may be said by itself or in place of the hour ("stormy", "a foggy morning").
   const weather = weatherOf(opts.weather) ?? (typeof opts.time === 'string' && !TIMES[opts.time] ? weatherOf(opts.time) : null), grey = weather !== null && weather !== 'clear' && weather !== 'fair'; if (typeof opts.time === 'string' && !TIMES[opts.time] && weather) { const hour = Object.keys(SAID_OF_TIME).concat(TIMES_OF_DAY).find(k => new RegExp(`\\b${k}\\b`, 'i').test(opts.time!) && weatherOf(k) === null); opts.time = hour ? SAID_OF_TIME[hour] ?? hour : 'overcast'; }
   let time = opts.time ?? (grey ? 'overcast' : 'day'); if (weather && weather !== 'storm' && grey && time !== 'night' && time !== 'dusk') time = 'overcast'; if (!TIMES[time]) { const like = (SAID_OF_TIME[String(time).toLowerCase().trim()] ?? nearest(String(time), TIMES_OF_DAY) ?? fail(`look.outdoor: unknown time "${String(time).slice(0, 40)}"; use one of ${TIMES_OF_DAY.join(', ')}`)) as typeof time; mended(`look.outdoor: there is no time "${String(time).slice(0, 40)}"; "${like}" is used (the times are ${TIMES_OF_DAY.join(', ')})`); time = like; }
   const t = weather === 'storm' ? stormy(time) : TIMES[time], within = (name: string, v: unknown, lo: number, hi: number, d: number): number => (typeof v !== 'number' || !Number.isFinite(v) ? d : num('look.outdoor', name, v, lo, hi));
   if (opts.sun !== undefined && (typeof opts.sun !== 'object' || opts.sun === null)) { mended('look.outdoor: sun is { azimuth, elevation } in degrees; what was given is left out'); delete opts.sun; }
   const azimuth = within('sun.azimuth', opts.sun?.azimuth, -360, 360, -40), elevation = within('sun.elevation', opts.sun?.elevation, 2, 90, weather === 'storm' && time === 'overcast' ? 34 : t.elevation);
-  const clouds = within('clouds', opts.clouds, 0, 1, weather === 'clear' ? 0.06 : weather === 'fair' ? 0.35 : grey || time === 'overcast' ? 1 : 0.4), haze = within('haze', opts.haze, 0, 1, weather === 'fog' ? 0.95 : weather === 'rain' || weather === 'snow' ? 0.6 : weather === 'storm' ? 0.35 : 0.3), shadows = opts.shadows !== false;
+  const clouds = time === 'space' ? 0 : within('clouds', opts.clouds, 0, 1, weather === 'clear' ? 0.06 : weather === 'fair' ? 0.35 : grey || time === 'overcast' ? 1 : 0.4), haze = time === 'space' ? 0 : within('haze', opts.haze, 0, 1, weather === 'fog' ? 0.95 : weather === 'rain' || weather === 'snow' ? 0.6 : weather === 'storm' ? 0.35 : 0.3), shadows = opts.shadows !== false;
   // The outdoor light has a mark of its own: a light.rig declared beside it replaces a preset's lights, not the sun.
   for (const o of [...arm.scene.children]) if (o.userData.armatureLook || o.userData.armatureOutdoor) arm.scene.remove(o);
-  const look = seen(t), sky = drawSky(arm.renderer, { zenith: look.zenith, horizon: look.horizon, ground: look.ground, ...(look.mid ? { mid: look.mid } : {}), sun: t.sun, to: sunDirection(azimuth, elevation), clouds, kind: weather === 'storm' && time !== 'night' ? 'storm' : time === 'night' ? 'night' : time === 'overcast' ? 'overcast' : time === 'day' ? 'day' : 'low', seed: arm.seed }), lit = paintSky(t.fill ? { ...t, horizon: t.fill } : t, time, azimuth, elevation, weather === 'storm' ? 0.2 : clouds, arm.seed);
+  const look = seen(t), paints: SkyLook = { zenith: look.zenith, horizon: look.horizon, ground: look.ground, ...(look.mid ? { mid: look.mid } : {}), sun: t.sun, to: sunDirection(azimuth, elevation), clouds, kind: weather === 'storm' && time !== 'night' ? 'storm' : time === 'space' ? 'space' : time === 'night' ? 'night' : time === 'overcast' ? 'overcast' : time === 'day' ? 'day' : 'low', seed: arm.seed, ...(shows ? { shows } : {}) }, sky = drawSky(arm.renderer, paints), lit = paintSky(t.fill ? { ...t, horizon: t.fill } : t, time, azimuth, elevation, weather === 'storm' ? 0.2 : clouds, arm.seed);
   arm.scene.background = sky; arm.scene.environment = lit; arm.scene.environmentIntensity = t.sky * 0.55;
   arm.renderer.toneMapping = THREE.AgXToneMapping;
   const mark = <T extends THREE.Object3D>(o: T, name: string): T => { o.userData.armatureOutdoor = true; o.name = name; arm.scene.add(o); return o; };
@@ -90,8 +108,15 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
   sun.userData.armatureSize = time === 'overcast' && weather !== 'storm' ? 12 : weather === 'storm' ? (time === 'overcast' ? 7 : 1.6) : 0.4 + 1.1 * clouds * clouds + 0.9 * haze;
   const fog = haze > 0 ? new THREE.Fog(t.haze, 1e5, 1e6) : null; arm.scene.fog = fog;
   NIGHT.value = time === 'night' ? 1 : time === 'dusk' ? 0.2 : 0;
-  const out: Outdoor = { time, azimuth, elevation, clouds, haze, shadows, sun, fog, sky, lit, active: true, lines: [], weather, ...(weather === 'storm' ? { tone: t } : {}) };
-  return out;
+  const out: Outdoor = { time, azimuth, elevation, clouds, haze, shadows, sun, fog, sky, lit, active: true, lines: [], weather, paints, shows: null, ...(weather === 'storm' ? { tone: t } : {}) };
+  if (shows) showInSky(arm, out, shows); return out;
+}
+/** The same sky with something to be seen in it, and the light that comes from there: green from northern lights, a flash from where the lightning is. */
+export function showInSky(arm: Arm, o: Outdoor, shows: Shows): void {
+  if (!o.paints || o.sea) return; o.shows = shows; const sky = drawSky(arm.renderer, { ...o.paints, shows }); if (arm.scene.background === o.sky || !arm.scene.background) arm.scene.background = sky; o.sky = sky;
+  for (const c of [...arm.scene.children]) if (c.userData.armatureSkyLight) arm.scene.remove(c); const mark = <T extends THREE.Object3D>(q: T, name: string): T => { q.userData.armatureOutdoor = true; q.userData.armatureSkyLight = true; q.name = name; arm.scene.add(q); return q; }, dark = o.time === 'night' || o.time === 'dusk';
+  if (shows.aurora && dark) mark(new THREE.HemisphereLight(new THREE.Color(shows.auroraTint?.[0] ?? '#58ff9c'), new THREE.Color('#12301f'), 0.22 * shows.aurora * o.sun.intensity), 'look-aurora');
+  if (shows.bolts) { const flash = mark(new THREE.DirectionalLight(0xd4dcff, (dark ? 1.1 : 0.7) * o.sun.intensity), 'look-lightning'); flash.position.set(6, 22, -30); mark(flash.target, 'look-lightning-target'); }
 }
 /** The box of what the scene holds, backdrops aside, with every transform up to date. Hidden things count: a level of
  * detail that is not showing now, or a part a claim switches on, must fall inside the shadow too. */
