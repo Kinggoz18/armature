@@ -7,7 +7,7 @@ import { COUNTRY, GROWN, LAID, STREWN, wholeOf } from './marks.ts';
 import { isBackdropMesh, shown } from './sense.ts';
 import { lensAt } from './picture.ts';
 
-export interface Seen { name: string; subject: boolean; /** Shares of the picture: how wide and how high it is, and where its middle is, from the left and from the top. */ wide: number; high: number; x: number; y: number; hidden: number; behind: string | null; cut: string[]; where: string | null }
+export interface Seen { name: string; subject: boolean; /** Shares of the picture: how wide and how high it is, and where its middle is, from the left and from the top. */ wide: number; high: number; x: number; y: number; hidden: number; behind: string | null; cut: string[]; where: string | null; /** From which side it is seen, where it has a front. */ side?: string }
 const pc = (v: number): string => `${Math.max(1, Math.round(100 * v))}%`;
 
 export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, number>, subject: THREE.Object3D[], shape: number, most = 8): { things: Seen[]; light: { middle: number; dark: number; bright: number; subject: number | null; round: number | null }; lines: string[] } {
@@ -31,6 +31,9 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
       const first = [...over].sort((a, b) => b[1] - a[1])[0], edge = (k: number, long: number): boolean => k > 0.02 * long;
       out.push({ name: t.name, subject: is(t), wide: (x1 - x0 + 1) / w, high: (y1 - y0 + 1) / h, x: (x0 + x1 + 1) / 2 / w, y: (y0 + y1 + 1) / 2 / h, hidden: 1 - vis / n, behind: first && first[1] > 0.04 * n ? first[0].name || null : null, cut: [...(edge(l, h) ? ['left'] : []), ...(edge(r, h) ? ['right'] : []), ...(edge(u, w) ? ['top'] : []), ...(edge(d, w) && !t.userData.armatureCropped ? ['bottom'] : [])], where: null });
     }
+    // From which side what has a front is seen: a car asked for as seen from its nose often stands with its tail to the viewer, and nothing about its numbers says so.
+    for (const o of out) { const t = [...things.keys()].find(q => q.name === o.name), f = t?.userData.armatureFacing as number | undefined; if (o.where || !t || typeof f !== 'number' || t.userData.armatureDescribed !== 'subject') continue; const c0 = box(t).getCenter(new THREE.Vector3()), s0 = box(t).getSize(new THREE.Vector3()); if (o.high < 0.12) continue; void s0; const to = Math.atan2(eye.x - c0.x, eye.z - c0.z) * 180 / Math.PI, off = ((to - f) % 360 + 540) % 360 - 180, a = Math.abs(off), left = off > 0;
+      o.side = a < 22 ? 'from the front' : a < 68 ? `from the front and its ${left ? 'left' : 'right'}` : a < 112 ? `from its ${left ? 'left' : 'right'} side` : a < 158 ? `from behind and its ${left ? 'left' : 'right'}` : 'from behind'; }
     // Hands held out with nothing in them: what somebody is said to do is done with something, and it often hangs beside them in the air.
     const hands: string[] = []; for (const t of [...things.keys()]) {
       const h = t.userData.armatureHands as { free: ('right' | 'left')[]; at: number[] } | undefined, places = (t as THREE.Object3D & { places?: Record<string, number[]> }).places; if (!h || !places || !out.some(o => o.name === t.name && !o.where)) continue; const own = new Set<THREE.Object3D>(things.get(t)!), tall = (places['head-top']?.[1] ?? 1.7) - h.at[1];
@@ -57,7 +60,7 @@ function told(things: Seen[], light: { middle: number; dark: number; bright: num
   const lines = things.map(t => {
     if (t.where) return `${t.name}: NOT IN THE PICTURE, it is ${t.where}`;
     const small = t.subject && Math.max(t.wide, t.high) < 0.4;
-    return `${t.name}${t.subject ? ' (what photo() is of)' : ''}: ${pc(t.wide)} of the picture's width, ${pc(t.high)} of its height, its middle ${pc(t.x)} across and ${pc(t.y)} down${small ? '; SMALL for what the picture is of' : ''}${t.cut.length ? `; cut off at the ${t.cut.join(' and ')}` : ''}${t.hidden > 0.12 ? `; ${pc(t.hidden)} of it hidden${t.behind ? ` behind ${t.behind}` : ''}` : ''}`;
+    return `${t.name}${t.subject ? ' (what photo() is of)' : ''}: ${pc(t.wide)} of the picture's width, ${pc(t.high)} of its height, its middle ${pc(t.x)} across and ${pc(t.y)} down${t.side ? `; seen ${t.side}${/behind/.test(t.side) ? ' (facing: 0 turns its front to the viewer, 35 shows front and side)' : ''}` : ''}${small ? '; SMALL for what the picture is of' : ''}${t.cut.length ? `; cut off at the ${t.cut.join(' and ')}` : ''}${t.hidden > 0.12 ? `; ${pc(t.hidden)} of it hidden${t.behind ? ` behind ${t.behind}` : ''}` : ''}`;
   });
   if (bare.inside ? bare.share > 0.72 : bare.share > 0.86 && !things.some(t => t.subject && Math.max(t.wide, t.high) > 0.5)) lines.push(`BARE: ${pc(bare.share)} of the picture is ${bare.inside ? 'walls, floor and ceiling' : 'ground and sky'} with nothing on it; it needs more of what belongs there, or a closer view`);
   const l: string[] = []; if (light.middle < 0.13) l.push('the picture is very dark'); else if (light.middle < 0.2) l.push('the picture is dark'); if (light.dark > 0.3) l.push(`${pc(light.dark)} of it is lost in black`); if (light.bright > 0.12) l.push(`${pc(light.bright)} of it is burnt out white`);

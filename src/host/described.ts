@@ -56,7 +56,7 @@ export function applyEdits(program: string, reply: string): { code: string; done
 
 interface Standing { code: string; rev: number; png: string | null; failing: string[]; /** What is where in its picture, measured (page/pictured.ts). */ seen: string[]; /** What the kit did not know or took otherwise than it was written. */ put: string[] }
 /** Of what was measured in a picture, what somebody would object to. */
-const amiss = (seen: string[]): string[] => seen.filter(l => /NOT IN THE PICTURE|SMALL|BARE|cut off|hidden|hand is empty|^light:/.test(l));
+const amiss = (seen: string[]): string[] => seen.filter(l => /NOT IN THE PICTURE|SMALL|BARE|cut off|hidden|hand is empty|seen from behind|^light:/.test(l));
 
 export async function described(c: DescribedContext): Promise<{ stop: Stop; usage: Usage; error?: string }> {
   const s = c.session, total = noUsage(), started = Date.now(), minutes = () => (Date.now() - started) / 60000; let error: string | undefined, pages: string[] = [], system = '';

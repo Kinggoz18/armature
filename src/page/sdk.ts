@@ -1060,6 +1060,8 @@ export class Kit {
     // 36 mm of film: the length of the lens over 2.8 is how wide it opens, over 2 for what lives.
     const film = (0.036 * c.projectionMatrix.elements[0]) / 2, open = film / (list.every(o => LIVES.has(o)) ? 2 : 2.8), blur = (z: number) => wide * Math.abs(1 / focus - 1 / Math.max(0.01, z)), most = 0.0024 / Math.max(1e-9, blur(mid + half), blur(mid - half)); return { room, about, lens: { aperture: Math.min(open, most), focus } };
   }
+  /** The room everything stands in, without the side that is open to the viewer. */
+  within(): THREE.Box3 | null { return this.placed?.walls()?.box ?? null; }
   photographed(): THREE.Object3D[] { return this.photoOf.length ? this.photoOf : this.described(); }
   photo = (name: string | PhotoOptions = 'hero', given: PhotoOptions = {}): THREE.PerspectiveCamera => {
     if (typeof name === 'object' && name) { given = name; name = 'hero'; } const w = `photo "${name}"`, o = { ...(given && typeof given === 'object' ? given : {}) } as PhotoOptions & Record<string, unknown>, main = this.arm.scene.children.length ? this.described() : [];
