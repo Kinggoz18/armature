@@ -1,36 +1,37 @@
-PLACES. Whatever has walls or a roof is one building() call, domes and chimneys too; so is each piece of furniture; never boxes. c: a colour. Leave out what is not there. After // other words.
+PLACES. Whatever has walls or a roof is one building() call, domes and chimneys too; never boxes. c: a colour. Leave out what is not there. After //: other words.
 
-INDOORS: room() first. It brings light, view and camera: no look, no photo, no own camera.
-  room({ size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high; viewer at +z, far wall at -z; morning golden dusk night; rain snow; hills sea forest street city
+INDOORS: room() first; it brings light, view and camera: no look, photo or camera.
+  room({ size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high; viewer at +z; morning golden dusk night; rain snow; hills sea forest street city
     floor: { made: 'boards', color: c },   // parquet tiles stone carpet mats; colors: [c, c] chequers
-    walls: { made: 'plaster', color: c, lower: { made, color } },   // paper panels boards brick stone tiles framed logs metal shoji; paper has pattern: stripes flowers leaves; lower: to the waist
+    walls: { made: 'plaster', color: c, lower: { made, color } },   // paper panels boards brick stone tiles framed logs metal shoji; paper: pattern: stripes flowers leaves; lower: to the waist
     ceiling: 'plaster', trim: c,   // beams boards coffers sloped
     windows: [{ wall: 'left', along: 0, width, height, sill, kind, curtains: c }],   // along -1 to 1; curtains 'drawn' 'none'
     door: { wall, along }, fireplace: { wall, made: 'stone' }, alcove: { wall, along, width, shelves } })   // fireplace brick marble wood, iron: a stove
-Each piece takes width, depth, height, made, color and against: a wall, with along; or at: [x, z] with facing: degrees or an id; or on: an id, 'sill', 'alcove'.
-  seat(id, { made: 'leather', back: { shape: 'square', height: 0.5 }, arms: 'rolled', tufted: true, cushions: [c], throw: c })   // velvet linen: round wing tub; wood: spindles ladder cross; back: 0 a stool, width: 2 a sofa; around: 'table', count
-  table(id, { shape: 'rect', made: 'wood', legs: 'turned', drawers, cloth: c, holds: [...] })   // round; planks painted marble glass; tapered square trestle
-  shelf(id, { doors: 0.3, drawers, holds: [...], top: [...] })   // doors: share closed; in a kitchen counter: 'marble', sink, hob, oven: true
+Each piece takes width, depth, height, made, color. With no place said it goes where people put it, chairs round the table. Or against: a wall, with along; at: [x, z], facing: degrees or an id; on: an id, 'sill', 'alcove'.
+  table(id, { shape: 'rect', made: 'wood', legs: 'turned', chairs: 6, cloth: c, holds: [...] })   // holds plates: laid for a meal; round; planks painted marble glass; tapered trestle
+  seat(id, { made: 'leather', back: { shape: 'square', height: 0.5 }, arms: 'rolled', tufted: true, cushions: [c] })   // velvet linen: round wing tub; wood: spindles ladder cross; back: 0 a stool, width: 2 a sofa
+  shelf(id, { doors: 0.3, drawers, holds: [...], top: [...] })   // doors: share closed. Kitchen: counter: 'marble', sink, hob; range, stove, cooker: oven: true, made: 'iron'
   basin(id, { width: 1.7, made: 'enamel', stand: 'feet' })   // bath; china copper stone; pedestal; seat: 'wood', a toilet
-  bed(id, { cover: c, pattern: 'quilted', pillows: 2, throw: c })
-  lamp(id, { kind: 'table', shade: c, lit: true })   // off by day unless lit; floor desk hanging chandelier wall candles string street
+  bed(id, { cover: c, pattern: 'quilted', throw: c })
+  lamp(id, { kind: 'table', shade: c, lit: true })   // off by day; floor desk hanging chandelier wall candles string street
   rug(id, { shape, pattern: 'medallion', colors: [c] })   // stripes diamonds check
-  hanging(id, { kind: 'picture', shows: 'sea', y })   // mirror clock scroll pans tools coats herbs
-  potted(id, { leaves: 'broad', pot: c })   // long feathered small palm cactus
+  hanging(id, { kind: 'picture', shows: 'sea', y })   // mirror clock scroll tools coats herbs; pans on the wall: 'pans'
+  potted(id, { leaves: 'broad', pot: c })   // palm cactus
   stairs(id, { made: 'wood', spiral: true })
   holds: books plates bowls cups teapot jars bottles pans baskets papers fruit bread flowers clock tools toys
 
 OUTDOORS, with look.outdoor and photo:
   building(id, { at: [x, z], facing: 0,   // at [x, y, z]: on a rise y high
     width: 8.5, depth: 6.5, storeys: 2, height: 2.8,
-    walls: { made: 'brick', color: c },   // stone blocks plaster boards battens logs shingles framed adobe concrete glass metal open; a list goes up
-    windows: { across: 3, sides: 2, size: [1, 1.5], shape: 'flat', kind: 'sash', panes: [2, 4], shutters: c, lit: 0.3 },   // low round pointed; casement plain steel leaded paper stained slit
-    door: { at: 0, made: 'panels', color: c, porch: 'hood' },   // at -1 to 1; boards glass paper barn portcullis; gable columns veranda
+    walls: { made: 'brick', color: c },   // stone blocks plaster boards battens logs shingles framed adobe concrete glass metal open
+    windows: { across: 3, sides: 2, size: [1, 1.5], shape: 'flat', kind: 'sash', panes: [2, 4], shutters: c, lit: 0.3 },   // round pointed; casement plain steel leaded paper stained slit
+    door: { at: 0, made: 'panels', color: c, porch: 'hood', open: 0.5 },   // at -1 to 1; boards glass paper barn portcullis; gable columns veranda
     roof: { kind: 'gable', made: 'slate', color: c, pitch: 42, gables: 'sides' },   // hip gambrel mansard shed flat battlements spire cone dome onion pagoda; tiles shingles straw metal copper; ends: stepped bell coping
     trim: c, age: 0.35, green: 0.35, ground: 'grass',   // green above 0.6: ivy; earth gravel paving snow
-    plan: 'round', corners: 'quoins', jetty, dormers, chimneys, balcony, clock, snow: 0.7, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })
+    plan: 'round', corners: 'quoins', dormers, chimneys, smoke, balcony, clock, bridge, snow: 0.7, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })
   street(id, { houses: 10, sides: 2, house: {...}, colors: [c], road: 'cobbles', width: 5,
-    rails: true, washing: 3, bunting: 4, trees: 4, parked: 2, end: {...} })   // no two alike; brings its camera. sides: 2 runs along z from the viewer, middle x = 0; width: 22 and end make a square; sides: 1, a row along x seen from the front
-What stands in it takes in: its id, along: -1 (near; in a row left) to 1, side: -1 (left; in a row the houses) to 1: vehicle('tram', { in: 'lane' })
+    rails: true, washing: 3, bunting: 4, trees: 4, parked: 2, end: {...} })   // no two alike; brings its camera. sides: 2 runs along z; width: 22 and end: a square; sides: 1, a row along x
+What stands in it takes in: its id, along and side, -1 to 1 (near to far, left to right): vehicle('tram', { in: 'lane' })
   fence(id, { points: [[x, z], ...], made: 'stone', height, gate: 0.5 })   // brick pickets boards rails iron hedge
   way(id, { points, made: 'cobbles', width: 2 })   // flags rails; arches: 2 a bridge
+moves: true on any of these (door, gate, shutters too): what can move does.

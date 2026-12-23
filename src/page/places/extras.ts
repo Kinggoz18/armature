@@ -1,40 +1,45 @@
 // What some buildings carry and others do not: a clock on a tower, sails that turn in the wind, the legs that hold a tank, a store or a hut up
 // off the ground. Any building may have them; none is of a kind because of them.
+import { ROUND, there, hand, spin } from './moves.ts';
 import * as THREE from 'three';
-import { mix, paint, rgb, type Bench, type Paint, type V2, type V3 } from './bench.ts';
+import { type Go, mix, paint, rgb, type Bench, type Paint, type V2, type V3 } from './bench.ts';
 import { drawn, own } from './skins.ts';
 import type { Paints } from './openings.ts';
 
 /** The face of a clock: figures in black on enamel, or in gold on black, its hands at some hour of the day; a ring of stone holds it. Made about its middle, facing +z. */
 export function clockFace(b: Bench, r: number, S: Paints, dark: boolean): void {
-  const at = Math.floor(b.rnd() * 12), past = Math.floor(b.rnd() * 60), skin = own(`clock-${dark}-${at}-${past}`, () => new THREE.MeshStandardMaterial({ roughness: 0.45, map: drawn(768, 768, (g, w) => {
+  const at = Math.floor(b.rnd() * 12), past = Math.floor(b.rnd() * 60), goes = b.pace, skin = own(`clock-${dark}-${goes ? 'bare' : `${at}-${past}`}`, () => new THREE.MeshStandardMaterial({ roughness: 0.45, map: drawn(768, 768, (g, w) => {
     const c = w / 2, ink = dark ? '#d9b45c' : '#17181a'; g.fillStyle = dark ? '#16191d' : '#f1ecdd'; g.fillRect(0, 0, w, w); g.translate(c, c); g.strokeStyle = ink; g.fillStyle = ink; for (const [q, l] of [[0.95, 6], [0.79, 3], [0.52, 2]]) { g.lineWidth = l; g.beginPath(); g.arc(0, 0, c * q, 0, 7); g.stroke(); } for (let i = 0; i < 60; i++) { g.save(); g.rotate((i / 60) * 2 * Math.PI); g.fillRect(-(i % 5 ? 2 : 5), -c * 0.94, i % 5 ? 4 : 10, c * (i % 5 ? 0.05 : 0.12)); g.restore(); }
     g.font = `600 ${Math.round(c * 0.21)}px Georgia, 'Times New Roman', serif`; g.textAlign = 'center'; g.textBaseline = 'middle'; ['XII', 'I', 'II', 'III', 'IIII', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI'].forEach((t, i) => { g.save(); g.rotate((i / 12) * 2 * Math.PI); g.translate(0, -c * 0.66); g.scale(0.8, 1); g.fillText(t, 0, 0); g.restore(); });
-    const hand = (a: number, l: number, t: number) => { g.save(); g.rotate(a); g.beginPath(); g.moveTo(-t, c * 0.14); g.lineTo(-t * 0.7, -c * l * 0.7); g.lineTo(-t * 1.7, -c * l * 0.76); g.lineTo(0, -c * l); g.lineTo(t * 1.7, -c * l * 0.76); g.lineTo(t * 0.7, -c * l * 0.7); g.lineTo(t, c * 0.14); g.fill(); g.restore(); }; hand(((at + past / 60) / 12) * 2 * Math.PI, 0.5, 12); hand((past / 60) * 2 * Math.PI, 0.8, 8); g.beginPath(); g.arc(0, 0, 22, 0, 7); g.fill();
+    const hand = (a: number, l: number, t: number) => { g.save(); g.rotate(a); g.beginPath(); g.moveTo(-t, c * 0.14); g.lineTo(-t * 0.7, -c * l * 0.7); g.lineTo(-t * 1.7, -c * l * 0.76); g.lineTo(0, -c * l); g.lineTo(t * 1.7, -c * l * 0.76); g.lineTo(t * 0.7, -c * l * 0.7); g.lineTo(t, c * 0.14); g.fill(); g.restore(); }; if (goes) return; hand(((at + past / 60) / 12) * 2 * Math.PI, 0.5, 12); hand((past / 60) * 2 * Math.PI, 0.8, 8); g.beginPath(); g.arc(0, 0, 22, 0, 7); g.fill();
   }) }));
   const n = 40, round = (q: number, z: number): V3[] => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 6.2832) * q, Math.sin((i / n) * 6.2832) * q, z]), p = round(r, 0.05), P: Paint = { skin, c: [1, 1, 1], vary: 0 }, bag = b.bag(skin), v = p.map(q => b.vert(P, bag, q[0], q[1], q[2], 0, 0, 1, 0.5 + q[0] / r / 2, 0.5 + q[1] / r / 2)); for (let i = 1; i + 1 < n; i++) bag.i.push(v[0], v[i], v[i + 1]);
+  // Hands that go are made, not painted.
+  if (goes) { const ink = paint(dark ? 'brass' : 'iron', dark ? '#d9b45c' : '#1b1c1e', { vary: 0 }), one = (name: string, turned: number, l: number, t: number, z: number, go: Go) => b.within({ z, roll: -turned * 360 }, () => b.apart(name, go, q => q.slab(ink, [[-t, -r * 0.14], [t, -r * 0.14], [t * 0.7, r * l * 0.7], [t * 1.7, r * l * 0.76], [0, r * l], [-t * 1.7, r * l * 0.76], [-t * 0.7, r * l * 0.7]], -0.006, 0.006, { back: true }))); one('hour-hand', (at + past / 60) / 12, 0.5, r * 0.032, 0.066, hand(720 / goes)); one('minute-hand', past / 60, 0.8, r * 0.021, 0.082, hand(60 / goes)); b.lathe(ink, [[r * 0.055, 0.05], [r * 0.055, 0.094], [0, 0.1]], { axis: [0, 0, 1], seg: 16 }); }
   b.sweep(S.stone, [[r * 0.22, 0], [r * 0.22, 0.05], [r * 0.14, 0.11], [r * 0.05, 0.1], [0, 0.05], [0, 0]], round(r, 0), { closed: true, up: [0, 0, 1], crease: 30 });
 }
 
 /** Sails on a shaft that leans back a little: long stocks through a hub, a lattice behind each, cloth spread on some of it. Made about the hub, facing +z. */
 export function sailsOn(b: Bench, o: { count: number; span: number; cloth: number; color: Paint; S: Paints }): void {
   const L = o.span / 2, W: Paint = { skin: 'painted', c: o.S.trim.c, vary: 0.05, grime: 0.12 }, lath: Paint = { skin: 'bare', c: mix(o.S.trim.c, rgb('#8b7a63'), 0.4), vary: 0.15 }, wide = L * 0.21, tilt = Array.from({ length: o.count }, (_, i) => (i / o.count) * 360 + 24);
-  b.within({ pitch: -7 }, () => {
+  b.within({ pitch: -7 }, () => b.apart('sails', b.pace ? spin([0, 0, 1], Math.max(1, Math.round(2 * b.pace))) : null, b => {
     b.lathe(o.S.iron, [[0.1, -1.6], [0.17, -0.3], [0.3, -0.24], [0.3, 0.2], [0.22, 0.26], [0.13, 0.5], [0, 0.52]], { axis: [0, 0, 1], seg: 18 });
     for (const a of tilt) b.within({ roll: a }, () => b.within({ z: 0.02 }, () => {
       b.beam(W, [0, 0.12, 0], [0, L * 0.62, 0], 0.2, 0.2, { r: 0.02, up: [0, 0, 1] }); b.beam(W, [0, L * 0.4, 0.13], [0, L, 0.13], 0.12, 0.1, { r: 0.012, up: [0, 0, 1] });
       const y0 = L * 0.17, n = Math.max(6, Math.round((L - y0) / 0.42)); for (let i = 0; i <= n; i++) { const y = y0 + ((L - y0) * i) / n, turn = 0.24 * (1 - i / n) + 0.04; b.beam(lath, [-0.16, y, 0.06], [wide, y, 0.06 - wide * turn], 0.035, 0.03, { r: 0.004, up: [0, 0, 1] }); } for (const e of [0.34, 0.67, 1]) b.beam(lath, [wide * e, y0, 0.055 - wide * e * 0.28], [wide * e, L, 0.055 - wide * e * 0.04], 0.035, 0.03, { r: 0.004, up: [0, 0, 1] }); b.beam(lath, [-0.16, y0, 0.06], [-0.16, L, 0.06], 0.05, 0.03, { r: 0.004, up: [0, 0, 1] });
       if (o.cloth > 0.03) { const y1 = y0 + (L - y0) * o.cloth; b.grid({ ...o.color, skin: 'linen' }, 5, 14, (u, v) => { const y = y1 + (y0 - y1) * (1 - v) , t = (y - y0) / (L - y0), turn = 0.24 * (1 - t) + 0.04; return [0.03 + (wide - 0.05) * u, y, 0.15 - wide * u * turn + 0.06 * Math.sin(u * 3.1416) * (0.55 + 0.45 * Math.sin(v * 9 + a))]; }, { both: true }); }
     }));
-  });
+  }));
 }
 
 /** A wheel that water turns: two rims on spokes, boards between them that catch it, an axle into the wall. Made about its axle, which runs along z, in front of a wall at z = 0. */
 export function waterWheel(b: Bench, r: number, wide: number, S: Paints): void {
-  const W: Paint = { skin: 'bare', c: mix(S.timber.c, rgb('#5a4a38'), 0.6), vary: 0.16, grime: 0.25 }, wet: Paint = { ...W, c: mix(W.c, rgb('#2f3a2a'), 0.35), grime: 0.45 }, n = Math.max(12, Math.round((2 * Math.PI * r) / 0.62)), z0 = 0.32, spokes = r > 1.6 ? 8 : 6, depth = Math.min(0.5, r * 0.22), at = (a: number, q: number, z: number): V3 => [Math.cos(a) * q, Math.sin(a) * q, z];
+  const W: Paint = { skin: 'bare', c: mix(S.timber.c, rgb('#5a4a38'), 0.6), vary: 0.16, grime: 0.25 }, low = b.pace ? 2 : -0.3, wet: Paint = { ...W, c: mix(W.c, rgb('#2f3a2a'), b.pace ? 0.22 : 0.35), grime: b.pace ? 0.36 : 0.45 }, n = Math.max(12, Math.round((2 * Math.PI * r) / 0.62)), z0 = 0.32, spokes = r > 1.6 ? 8 : 6, depth = Math.min(0.5, r * 0.22), at = (a: number, q: number, z: number): V3 => [Math.cos(a) * q, Math.sin(a) * q, z];
+  b.apart('wheel', b.pace ? spin([0, 0, 1], Math.max(1, Math.round(1.4 * b.pace))) : null, b => {
   b.lathe(S.iron, [[0.09, -0.5], [0.09, z0 + wide + 0.25], [0.05, z0 + wide + 0.27], [0, z0 + wide + 0.27]], { axis: [0, 0, 1], seg: 14 }); b.lathe(W, [[0.24, z0 - 0.06], [0.24, z0 + wide + 0.06], [0.09, z0 + wide + 0.08]], { axis: [0, 0, 1], seg: 8 });
-  for (const z of [z0, z0 + wide]) { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, e = ((i + 1) / n) * 6.2832; b.beam(Math.sin(a) < -0.3 ? wet : W, at(a, r - depth / 2, z), at(e, r - depth / 2, z), 0.07, depth, { r: 0.006, up: at((a + e) / 2, 1, 0), over: 0.012 }); } for (let i = 0; i < spokes; i++) { const a = (i / spokes) * 6.2832 + 0.2; b.beam(W, at(a, 0.16, z), at(a, r - depth, z), 0.08, 0.12, { r: 0.008, up: [0, 0, 1] }); } }
-  for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 6.2832, p = at(a, r - depth * 0.55, z0 + wide / 2); b.within({ x: p[0], y: p[1], z: p[2], roll: (a * 180) / Math.PI + 14 }, () => b.box(Math.sin(a) < -0.3 ? wet : W, 0, 0, 0, depth * 1.05, 0.035, wide + 0.05, { r: 0.004, grain: 2 })); }
+  for (const z of [z0, z0 + wide]) { for (let i = 0; i < n; i++) { const a = (i / n) * 6.2832, e = ((i + 1) / n) * 6.2832; b.beam(Math.sin(a) < low ? wet : W, at(a, r - depth / 2, z), at(e, r - depth / 2, z), 0.07, depth, { r: 0.006, up: at((a + e) / 2, 1, 0), over: 0.012 }); } for (let i = 0; i < spokes; i++) { const a = (i / spokes) * 6.2832 + 0.2; b.beam(W, at(a, 0.16, z), at(a, r - depth, z), 0.08, 0.12, { r: 0.008, up: [0, 0, 1] }); } }
+  for (let i = 0; i < n; i++) { const a = ((i + 0.5) / n) * 6.2832, p = at(a, r - depth * 0.55, z0 + wide / 2); b.within({ x: p[0], y: p[1], z: p[2], roll: (a * 180) / Math.PI + 14 }, () => b.box(Math.sin(a) < low ? wet : W, 0, 0, 0, depth * 1.05, 0.035, wide + 0.05, { r: 0.004, grain: 2 })); }
+  });
 }
 
 /** Legs under a floor: posts that spread towards the ground, tied by rails and braces crosswise, on stones; a ladder to the door. `line` is the plan at the floor, anticlockwise. */
@@ -75,3 +80,15 @@ export function growing(b: Bench, W: number, D: number, y: number, h: number): v
 }
 /** Paint for a frame of steel. */
 export const steel = (c: string | null): Paint => paint('iron', c ?? '#3d4448', { vary: 0.04, grime: 0.12 });
+/** A bridge before a door that is let down on two chains and drawn up again: a deck of planks on beams, hung at the sill; stones for its far end to lie on. Made about the middle of the sill, at the height of the floor, going out along +z. */
+export function letDown(b: Bench, S: Paints, o: { w: number; h: number; long: number; up: number; /** 1: it lies down; 0: it stands before the door. */ open: number; moves: number }): void {
+  const W: Paint = { skin: 'bare', c: mix(S.timber.c, rgb('#6b5844'), 0.4), vary: 0.18, grime: 0.12 }, half = o.w / 2 + 0.22, L = o.long, z0 = 0.16, most = 86, tilt = (1 - o.open) * most, n = Math.max(4, Math.round(L / 0.23)), end = (deg: number, s: number): THREE.Vector3 => { const a = (deg * Math.PI) / 180, l = L - 0.3; return new THREE.Vector3(s * (half - 0.07), -0.02 + l * Math.sin(a) + 0.09 * Math.cos(a), z0 + l * Math.cos(a) - 0.09 * Math.sin(a)); }, hole = (s: number): THREE.Vector3 => new THREE.Vector3(s * (half - 0.07), Math.max(o.h + 0.75, L * 0.9), 0.02), go = o.moves ? (t: number) => (o.open > 0.5 ? tilt + (most - tilt) * there(t, o.moves * 0.8) : tilt * (1 - there(t, o.moves * 0.8))) : null;
+  b.box({ ...S.stone, grime: 0.3 }, 0, -o.up / 2 - 0.16, L + z0 + 0.32, 2 * half + 0.7, o.up + 0.22, 0.9, { r: 0.03, courses: true }); b.box({ ...S.stone, grime: 0.3 }, 0, -0.1, 0.06, 2 * half + 0.3, 0.16, 0.3, { r: 0.02 }); if (o.up > 0.22) b.box({ ...S.stone, grime: 0.3 }, 0, -o.up * 0.75 - 0.1, L + z0 + 1, 2 * half + 0.5, o.up * 0.5 + 0.2, 0.5, { r: 0.03 });
+  b.within({ y: -0.02, z: z0, pitch: -tilt }, () => b.apart('bridge', go ? { about: [1, 0, 0], turn: t => tilt - go(t), seconds: ROUND } : null, b => {
+    for (const x of [-half + 0.14, 0, half - 0.14]) b.box({ ...W, vary: 0.05 }, x, -0.1, L / 2, 0.16, 0.18, L, { r: 0.012, grain: 2 }); for (let i = 0; i < n; i++) b.box(W, b.any(-0.012, 0.012), 0.022, ((i + 0.5) / n) * L, 2 * half, 0.055, L / n - 0.012, { r: 0.007, grain: 0 }); for (const x of [-half + 0.08, half - 0.08]) b.box(S.iron, x, 0.055, L / 2, 0.07, 0.012, L - 0.1, { r: 0.002 }); b.tube(S.iron, [[-half - 0.06, -0.03, 0], [half + 0.06, -0.03, 0]], 0.035, { sides: 10 }); for (const s of [-1, 1]) b.lathe(S.iron, [[0.055, -0.03], [0.075, 0], [0.055, 0.03]], { at: [s * (half - 0.07), 0.07, L - 0.3], seg: 12 });
+  }));
+  for (const s of [-1, 1]) { const h = hole(s); b.box({ ...S.stone, vary: 0.06 }, h.x, h.y, 0.0, 0.42, 0.42, 0.14, { r: 0.02 }); b.box(paint('plain', '#0e0c0b', { vary: 0 }), h.x, h.y, 0.068, 0.17, 0.2, 0.012, { r: 0 }); }
+  // The chains run out of the wall as it goes down, link after link, and in again.
+  const was = tilt, shift: Go | null = go ? { seconds: ROUND, shift: (p, t, to) => { const s = Math.sign(p.x), H = hole(s), A = end(was, s), B = end(go(t), s), l0 = A.distanceTo(H), l1 = B.distanceTo(H), u0 = H.clone().sub(A).divideScalar(l0), u1 = H.clone().sub(B).divideScalar(Math.max(1e-6, l1)), d = u0.dot(p.clone().sub(A)), off = p.clone().sub(A).addScaledVector(u0, -d); if (d > l1 + 0.1) off.multiplyScalar(0.2); to.copy(B).addScaledVector(u1, Math.min(d, l1 + 0.12)).add(off).sub(p); } } : null;
+  b.apart('chain', shift, b => { for (const s of [-1, 1]) { const A = end(tilt, s), H = hole(s), l = A.distanceTo(H), longest = Math.max(l, end(0, s).distanceTo(H)), u = H.clone().sub(A).divideScalar(l), far = shift ? longest : l, m = Math.max(3, Math.round(far / 0.105)), Q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), u); for (let i = 0; i < m; i++) { const c = A.clone().addScaledVector(u, ((i + 0.5) / m) * far); b.within(new THREE.Matrix4().compose(c, Q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), i % 2 ? 1.571 : 0)), new THREE.Vector3(1, 1, 1)), () => b.tube(S.iron, Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * 6.2832; return [Math.cos(a) * 0.032, Math.sin(a) * 0.066, 0] as V3; }), 0.0105, { sides: 5, closed: true, steps: 10 })); } } });
+}

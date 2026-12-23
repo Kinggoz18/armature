@@ -1,5 +1,6 @@
 // Soft things: cushions, stuffed backs with their buttons, rolled arms, mattresses, quilts, curtains and cloths that hang. Each is a surface
 // worked out from its measures: where it is stuffed it swells, where it is stitched it is drawn in, where somebody has sat it is worn.
+import { hangs } from './moves.ts';
 import * as THREE from 'three';
 import { dim, type Bench, type Paint, type RGB, type V2, type V3 } from './bench.ts';
 
@@ -36,9 +37,9 @@ export function arm(b: Bench, P: Paint, side: number, w: number, y0: number, y1:
 }
 /** A cloth hanging from a line, in folds that open towards its foot: a curtain, a bed's hangings. x runs along it, y is up, it hangs about z = 0. */
 export function hanging(b: Bench, P: Paint, o: { x0: number; x1: number; top: number; foot: number; folds: number; deep: number; /** Tied back at a height, towards one of its ends. */ tie?: { y: number; to: number; w: number }; pool?: number; tone?: number }): void {
-  const n = Math.max(24, o.folds * 10), m = 26, W = o.x1 - o.x0, H = o.top - o.foot, ph = b.rnd() * 6; b.grid(P, n, m, (u, v0) => {
+  const n = Math.max(24, o.folds * 10), m = 26, W = o.x1 - o.x0, H = o.top - o.foot, ph = b.rnd() * 6; b.apart('curtain', b.pace ? hangs(o.top, Math.max(0.6, H), [0, 0, 1], (o.tie ? 0.03 : 0.085) * Math.min(2, b.pace) * Math.min(1, H / 1.6), ph) : null, q => q.grid(P, n, m, (u, v0) => {
     const v = 1 - v0, y = o.top - H * v; let x0 = o.x0, w = W, d = o.deep * (0.55 + 0.45 * Math.min(1, v * 2.4)); if (o.tie) { const t = (o.top - o.tie.y) / H, k = v < t ? Math.sin((Math.PI / 2) * (v / t) ** 1.7) : 1 - 0.55 * Math.min(1, (v - t) / (1 - t) * 1.6) ** 0.8; w = W + (o.tie.w - W) * k; x0 = o.x0 + (o.tie.to - (o.tie.w * (o.tie.to - o.x0)) / (W || 1) - o.x0) * k; d *= 1 - 0.3 * k; }
-    const a = u * o.folds * Math.PI * 2 + ph + 0.5 * Math.sin(v * 3 + u * 5), c = Math.cos(a), z = d * (Math.sin(a) + 0.22 * Math.sin(2.1 * a + v * 2)) * (0.9 + 0.2 * Math.sin(u * 17)), pool = o.pool && v > 0.965 ? (v - 0.965) / 0.035 : 0; return [x0 + w * u + d * 0.35 * c * 0.5, y + (pool ? 0.012 * pool : 0), z * (1 + pool * 0.5) + pool * (o.pool ?? 0)]; }, { both: true, uv: (u, v) => [u * W * 1.9, v * H], tone: (u, v) => { const a = u * o.folds * Math.PI * 2 + ph + 0.5 * Math.sin((1 - v) * 3 + u * 5); return (o.tone ?? 1) * (0.78 + 0.22 * Math.sin(a)); } });
+    const a = u * o.folds * Math.PI * 2 + ph + 0.5 * Math.sin(v * 3 + u * 5), c = Math.cos(a), z = d * (Math.sin(a) + 0.22 * Math.sin(2.1 * a + v * 2)) * (0.9 + 0.2 * Math.sin(u * 17)), pool = o.pool && v > 0.965 ? (v - 0.965) / 0.035 : 0; return [x0 + w * u + d * 0.35 * c * 0.5, y + (pool ? 0.012 * pool : 0), z * (1 + pool * 0.5) + pool * (o.pool ?? 0)]; }, { both: true, uv: (u, v) => [u * W * 1.9, v * H], tone: (u, v) => { const a = u * o.folds * Math.PI * 2 + ph + 0.5 * Math.sin((1 - v) * 3 + u * 5); return (o.tone ?? 1) * (0.78 + 0.22 * Math.sin(a)); } }));
 }
 /** The side of a chair that keeps the draught off: a stuffed board `t` thick standing at x = 0, from its back edge at z = 0 forward by `reach` at each height. */
 export function wing(b: Bench, P: Paint, side: number, t: number, y0: number, y1: number, reach: (v: number) => number, lean: (v: number) => number): void {
