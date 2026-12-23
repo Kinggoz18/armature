@@ -481,6 +481,12 @@ export class Kit {
       if (move === null) continue; const goes = typeof move === 'object' || (move !== 'idle' && move !== true && had.call !== 'human'), { pose: _pose, ...rest } = had.spec; void _pose; try { const next = this.anew(o, had.id, { ...(goes ? rest : had.spec), move }), shot = this.shots[0]; if (shot && Array.isArray(next.userData.armatureWay) && !followed && this.photoOf.some(x => x === next || (this.standsFor.get(x) ?? x) === next)) { followed = true; next.userData.armatureFollowed = true; this.motion.follow(shot.camera, next); } mended(`${had.call} "${had.id}": it is to move and nothing was said of how; it is set going (move: ${JSON.stringify(move).replace(/"/g, "'")})`); } catch { /* it stays as it was */ }
     }
   }
+  /** Two who dance, shake hands or hug are seen from beside: from before or behind, one hides the other. */
+  private pairSeen(): void {
+    const q = this.shots[0] as unknown as { from?: { side?: number }; solved?: unknown } | undefined; if (!q || q.solved || this.brought) return; const both = this.photoOf.map(o => this.standsFor.get(o) ?? o).map(o => o.userData.armaturePair as THREE.Object3D[] | undefined).find(l => Array.isArray(l) && l.length === 2 && l.every(o => (this.standsFor.get(o) ?? o).parent)); if (!both || (q as { paired?: boolean }).paired) return; (q as { paired?: boolean }).paired = true;
+    const [a, b] = both.map(o => new THREE.Box3().setFromObject(this.standsFor.get(o) ?? o).getCenter(new THREE.Vector3())), way = b.clone().sub(a).setY(0); if (way.length() < 0.12) return; const norm = (v: number): number => ((v % 360) + 540) % 360 - 180, along = THREE.MathUtils.radToDeg(Math.atan2(way.x, way.z)), side = Number(q.from?.side) || 0, best = [along + 90, along - 90].map(norm).sort((x, y) => Math.abs(norm(x - side)) - Math.abs(norm(y - side)))[0]; if (Math.abs(norm(best - side)) < 38) return;
+    q.from = { ...q.from, side: Math.round(best) }; mended(`photo: ${both.map(o => o.name).join(' and ')} stood one before the other; they are seen from beside (side: ${Math.round(best)})`);
+  }
   /** "Laughing as they walk down the aisle", and the picture shows two backs: where a sentence tells of a face, the viewer is on that side of them, or they come towards where the picture is taken from. */
   private facesSeen(): void {
     const text = this.said.join(' . '); if (!/\b(?:laugh\w*|smil\w*|grin\w*|cry|cries|crying|weep\w*|tears|frown\w*|scowl\w*|wink\w*|sings?|singing|shout\w*|yawn\w*|blush\w*|faces?|expressions?|gasp\w*|surprised?|pout\w*|pleased|proud\w*)\b/i.test(text) || /\b(?:from behind|back view|from the back|turned away|away from us|their backs?|her back|his back)\b/i.test(text)) return;
@@ -589,7 +595,7 @@ export class Kit {
   private readonly burning = new Set<THREE.Object3D>();
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
-    if (this.said.length) { this.asTold(); this.facesSeen(); } this.byLine(); this.toPlace(); this.onSomebody(); this.airborne();
+    if (this.said.length) { this.asTold(); this.facesSeen(); this.pairSeen(); } this.byLine(); this.toPlace(); this.onSomebody(); this.airborne();
     this.takeOff(); this.leansOn(); this.lieDown(); this.outOf();
     for (const m of this.toBeSo) if (!['holds', 'at', 'faces'].includes(m.how)) m.a = this.meantBy(m.a, m.b);
     // An animal that was to hold something, said in the picture's sentences only: it is given it, if it is small enough to be held.
