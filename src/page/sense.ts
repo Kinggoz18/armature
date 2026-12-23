@@ -280,7 +280,8 @@ export function groundBodies(all: Body[], arm: Arm): Set<Body> {
   // Flat as well: a 30 m wall is not the ground, however wide its footprint.
   // Inside a named group only something as flat as a floor: a pair of shoes was taken for the ground its wearer stood on.
   const grouped = (b: Body) => { for (let o = b.mesh.parent; o; o = o.parent) if (o !== arm.scene && ((o as THREE.Group).isGroup || arm.assemblies.has(o.name))) return true; return false; };
-  const flat = (b: Body) => b.box.max.y - b.box.min.y < (grouped(b) ? 0.12 : 0.5) * Math.min(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z);
+  // Nor what is strewn at the foot of a house: grass and stones all round it are wide and low, and are the house's.
+  const flat = (b: Body) => !b.mesh.userData.armatureUpon && b.box.max.y - b.box.min.y < (grouped(b) ? 0.12 : 0.5) * Math.min(b.box.max.x - b.box.min.x, b.box.max.z - b.box.min.z);
   // Land made as such is ground, wherever it lies and however hilly it is.
   const land = live.filter(b => isLand(b.mesh));
   if (land.length) {
