@@ -111,3 +111,13 @@ export class Heap {
     const g = new THREE.BufferGeometry(); if (this.S.length && this.any) { const s = this.S.slice(0, 4 * this.n); if (Heap.wind === 'some') g.setAttribute('sway', new THREE.BufferAttribute(s, 4)); else SWAY.set(g, s); } g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, 3 * this.n), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N.slice(0, 3 * this.n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.U.slice(0, 2 * this.n), 2)); g.setAttribute('color', new THREE.BufferAttribute(this.C.slice(0, 3 * this.n), 3)); g.setIndex(new THREE.BufferAttribute(this.I.slice(0, this.m), 1)); return g;
   }
 }
+/** What programs call the members of these descriptions besides their own names: taken for what they mean, where the member itself was not given. */
+const AKA: Record<'land' | 'trees' | 'plants' | 'rocks', string> = {
+  land: 'terrain:relief shape:relief ground:cover surface:cover covers:cover road:path track:path background:far distance:far horizon:far rocks:rock rockColor:rock precipitation:falling weather:falling',
+  trees: 'leafColor:color leavesColor:color foliageColor:color foliage:color leaves:leaf trunkColor:barkColor trunkWidth:trunk trunkThickness:trunk spread:width crownWidth:width spacing:each every:each position:at blossoms:blossom blossomColor:blossom flowerColor:blossom fruits:fruit shape:crown canopy:crown snowy:snow number:count',
+  plants: 'flowerColor:flower petalColor:flower bloom:flower leafColor:color stemColor:color foliage:color kind:form type:form spacing:each every:each position:at fruits:fruit rowSpacing:rows spread:width number:count pot:in',
+  rocks: 'kind:shape type:shape form:shape spacing:each every:each position:at mossy:moss snowy:snow number:count sharpness:sharp',
+};
+export function renamed<T>(what: keyof typeof AKA, given: T): T {
+  if (!given || typeof given !== 'object' || Array.isArray(given)) return given; const o = { ...given } as Record<string, unknown>; for (const pair of AKA[what].split(' ')) { const [from, to] = pair.split(':'); if (o[from] === undefined) continue; if (o[to] === undefined) o[to] = o[from]; delete o[from]; } return o as T;
+}

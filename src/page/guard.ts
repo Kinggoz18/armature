@@ -44,7 +44,7 @@ export const USAGE: Record<string, string> = {
   scatter: "scatter(id, [{ shape, material, lift }], { count, within: [xMin, zMin, xMax, zMax] }): copies standing clear of the other parts, one mesh per layer",
   land: "land({ relief: 'rolling', cover: ['grass', 'stones'], path, water: { kind: 'river', side: 'left' }, far: 'hills' }): the ground out to the horizon; .at(x, z) is its height",
   trees: "trees(id, { leaf: 'broad', crown: 'round', height: [9, 13], where: 'behind', from: 12, to: 90 }), or at: [x, z] for one",
-  plants: "plants(id, { form: 'flower', head: 'daisy', height: 0.4, where: 'near' }); form: flower tuft reed fern bush mushroom cactus rosette pads vine kelp eelgrass wrack duckweed",
+  plants: "plants(id, { form: 'flower', head: 'daisy', height: 0.4, where: 'near' }); form: flower tuft reed fern bush mushroom cactus rosette pads vine cane stalk bigleaf head runner heath hedge kelp eelgrass wrack duckweed; in: the pot it grows in",
   flower: "flower(id, { form: 'rays', height: 0.3, size: 0.06, petals: { count: 21, color: '#f4f2ea' }, disc: { size: 0.3, color: '#e0aa22' } }): one seen from close by; form is rays rings cup star trumpet bell spike umbel or ball; count makes a bed, in: vase a bunch",
   branch: "branch(id, { from: [x, y, z], to: [x, y, z], thick: 0.12, leaf: 'broad', twigs: 0.5, moss: 0.3 }): what stands on it takes on: branch; lying: true is a log, stump: true a stump",
   rocks: "rocks(id, { shape: 'boulder', size: [0.3, 2], where: 'around' }), or at: [x, z] for one",
@@ -124,6 +124,12 @@ function guardSpace(owner: string, space: Record<string, unknown>): unknown {
 }
 /** A name the kit does not have, taken out of it in a program's first line with the others and perhaps never used: the answer comes when it is. */
 const absent = (e: Error): unknown => { const say = (): never => { throw e; }; return new Proxy(function () { /* nothing */ }, { get: (t, p, r) => (typeof p !== 'string' || PASS.has(p) ? Reflect.get(t, p, r) : say()), set: say, apply: say, construct: say, has: () => false }); };
+/** Names that say as well which kind the call is to make: mushrooms('ring', ...) is plants('ring', { form: 'mushroom', ... }). */
+const KINDS: Record<string, [string, Record<string, string>]> = Object.fromEntries(([
+  ['plants', { form: 'mushroom' }, 'mushroom mushrooms toadstool toadstools fungus fungi'], ['plants', { form: 'fern' }, 'fern ferns bracken'], ['plants', { form: 'reed' }, 'reed reeds rushes bulrushes cattails'], ['plants', { form: 'cactus' }, 'cactus cacti'], ['plants', { form: 'vine' }, 'vine vines ivy creeper creepers climber'], ['plants', { form: 'tuft' }, 'tuft tufts tussock tussocks'], ['plants', { form: 'cane' }, 'bamboo canes'], ['plants', { form: 'pads' }, 'lilypad lilypads waterlily waterlilies'], ['plants', { form: 'heath' }, 'heather'], ['plants', { form: 'bush' }, 'shrub shrubs scrub'],
+  ['trees', { leaf: 'palm' }, 'palm palms palmtree palmtrees'], ['trees', { leaf: 'needle' }, 'pine pines fir firs spruce spruces conifer conifers'], ['trees', {}, 'oak oaks birch birches willow willows maple maples orchard'], ['smoke', { kind: 'mist' }, 'mist fog haze'],
+  ['flower', { form: 'rose' }, 'rose roses'], ['flower', { form: 'tulip' }, 'tulip tulips'], ['flower', { form: 'daisy' }, 'daisy daisies'], ['flower', { form: 'sunflower' }, 'sunflower sunflowers'], ['flower', { form: 'poppy' }, 'poppy poppies'], ['flower', { form: 'lily' }, 'lily lilies'], ['flower', { form: 'orchid' }, 'orchid orchids'],
+] as [string, Record<string, string>, string][]).flatMap(([call, own, names]) => names.split(' ').map(n => [n, [call, own] as [string, Record<string, string>]])));
 /** A describing call by another name for what it makes: people('chef', ...) means human('chef', ...). */
 const MEANS: Record<string, string> = Object.fromEntries(Object.entries({ human: 'people person man woman child humans figureOf character', body: 'animal animals creature creatures beast mammal bodies pet', bird: 'birds', fish: 'fishes shark whale', insect: 'insects bug butterfly spider', land: 'terrain ground landscape field earth', trees: 'tree forest wood woods', plants: 'plant grass bushes bush crops', rocks: 'rock stone stones boulder boulders cliff', flower: 'flowers bouquet', building: 'house buildings tower church castle hut', room: 'interior', seat: 'chair sofa stool bench armchair', table: 'desk counter', shelf: 'cupboard cabinet bookcase bookshelf shelves dresser', rug: 'carpet', potted: 'pot plantPot houseplant', vehicle: 'car truck lorry train bus bike bicycle vehicles', boat: 'ship boats', aircraft: 'plane airplane aeroplane', thing: 'object objects things prop props item', way: 'road path bridge', fence: 'railing wall hedge', smoke: 'steam mist fog vapour vapor' }).flatMap(([k, l]) => l.split(' ').map(n => [n.toLowerCase(), k])));
 /** The kit as a program sees it. */
@@ -132,7 +138,8 @@ export function guardKit<T extends object>(kit: T): T {
     get(t, prop) {
       // The kit's own methods are bound to it, so the kit itself is always the receiver.
       if (typeof prop !== 'string' || PASS.has(prop)) return Reflect.get(t, prop, t);
-      if (!(prop in t)) { const m = MEANS[prop.toLowerCase()], f = m ? Reflect.get(t, m, t) : null; if (typeof f !== 'function') return absent(unknown('', prop, t)); const meant = guardFunction(m, f as (...a: unknown[]) => unknown) as (...a: unknown[]) => unknown; return (...a: unknown[]) => { mended(`${clean(prop)}: the call is ${m}(), which is used`); return meant(...a); }; }
+      if (!(prop in t)) { const kind = KINDS[prop.toLowerCase()], call = kind ? Reflect.get(t, kind[0], t) : null; if (typeof call === 'function') { const meant = guardFunction(kind[0], call as (...a: unknown[]) => unknown) as (...a: unknown[]) => unknown; return (id: unknown, spec: unknown, ...rest: unknown[]) => { const own = Object.entries(kind[1]).map(([k, v]) => `${k}: '${v}'`).join(', '); mended(`${clean(prop)}: the call is ${kind[0]}(id, {${own ? ` ${own}, ` : ' '}... }), which is used`); return meant(typeof id === 'string' ? id : prop.toLowerCase(), { ...kind[1], ...((typeof id === 'string' ? spec : id ?? spec) as object | undefined ?? {}) }, ...rest); }; }
+        const m = MEANS[prop.toLowerCase()], f = m ? Reflect.get(t, m, t) : null; if (typeof f !== 'function') return absent(unknown('', prop, t)); const meant = guardFunction(m, f as (...a: unknown[]) => unknown) as (...a: unknown[]) => unknown; return (...a: unknown[]) => { mended(`${clean(prop)}: the call is ${m}(), which is used`); return meant(...a); }; }
       const v = Reflect.get(t, prop, t);
       if (typeof v === 'function') return guardFunction(prop, v as (...a: unknown[]) => unknown);
       return isSpace(v, prop) ? guardSpace(prop, v) : v;
@@ -165,7 +172,7 @@ export function wrongNames(source: string, kit: object): string[] {
   for (const m of text.matchAll(/(?:const|let|var)\s*\{([^}]{0,600})\}\s*=\s*arm\.sdk\b/g)) for (const raw of m[1].split(',')) {
     const name = raw.split(':')[0].trim(); if (!/^[A-Za-z_$][\w$]*$/.test(name)) continue;
     taken.add(raw.includes(':') ? raw.split(':')[1].trim() : name);
-    if (!(name in kit) && !(MEANS[name.toLowerCase()] in kit)) out.set(name, unknown('', name, kit).message.split(' arm.sdk has')[0]);
+    if (!(name in kit) && !(MEANS[name.toLowerCase()] in kit) && !(KINDS[name.toLowerCase()]?.[0] in kit)) out.set(name, unknown('', name, kit).message.split(' arm.sdk has')[0]);
   }
   // Identifiers are capped in length, so a long run of name characters cannot be rescanned from every position.
   // A name declared again (a parameter, a loop variable, a const) is the program's own from there on: it is left alone.

@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Harness } from '../src/host/harness.ts';
 import { openRunPage } from '../src/host/page.ts';
+import { bookOfNature as book } from './support/nature-book.ts';
 
 let h: Harness, work: string, n = 0;
 before(async () => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-nature-')); h = await Harness.start({ workDir: work }); });
@@ -16,7 +17,7 @@ type Out = Record<string, any>; // eslint-disable-line @typescript-eslint/no-exp
 async function inPage(body: string, later = '', seed = 1): Promise<{ out: Out; notes: string[]; error?: string }> {
   const url = `/programs/nature-${++n}.js`; h.server.put(url, `import * as THREE from 'three';
 export default async function (arm) {
-  const { land, trees, plants, rocks, branch, flower, part, geo, mat, look, shot, photo, solve } = arm.sdk, out = {}; globalThis.__out = out; globalThis.__notes = arm.notes;
+  const { land, trees, plants, rocks, branch, flower, seat, table, vehicle, street, fence, human, smoke, thing, part, geo, mat, look, shot, photo, solve } = arm.sdk, out = {}; globalThis.__out = out; globalThis.__notes = arm.notes;
   const mesh = id => arm.scene.getObjectByName(id), count = id => { const m = mesh(id); return m ? m.geometry.index.count / 3 : 0; };
   const box = id => { const b = new THREE.Box3().setFromObject(mesh(id)); return [...b.min.toArray(), ...b.max.toArray()]; };
   const sum = id => { const p = mesh(id).geometry.getAttribute('position').array; let s = 0; for (let i = 0; i < p.length; i += 7) s = (s * 31 + Math.round(p[i] * 1e4)) | 0; return s; };
@@ -112,4 +113,25 @@ test('with wind everything that grows and all water moves and is back where it w
   const later = `const kit = arm.usedKit(), sway = m => !!mesh(m)?.geometry.getAttribute('sway'); out.blades = sway('land-blades'); out.leaves = sway('oak-leaves'); out.moves = kit.motion.motions.map(m => m.name + ' ' + m.duration + ' ' + m.loop); const at = t => { kit.motion.renderAt(t); let s = 0; arm.scene.traverse(o => { const v = o.material?.armatureMoment; if (typeof v === 'number') s += v; }); return s; }; out.t = [at(0), at(3), at(12), at(15)]; out.snow = count('land-snow'); kit.motion.renderAt(0); const shader = { vertexShader: '#include <common>\\n#include <begin_vertex>\\n#include <project_vertex>', fragmentShader: '#include <common>', uniforms: {} }; mesh('land-blades').material.onBeforeCompile(shader, arm.renderer); out.bends = shader.vertexShader.includes('transformed += gBlow('); out.power = shader.uniforms.bWind?.value.z ?? 0;`, place = (wind: string) => `land({ cover: 'grass', water: 'pond', falling: 'snow' }); trees('oak', { at: [4, -4], height: 6 }); look.outdoor({ ${wind} }); eye(0, 1.5, 7);`, a = await inPage(place('wind: 0.4'), later), b = await inPage(place(''), later);
   assert.equal(a.error, undefined); assert.equal(b.error, undefined); assert.ok(a.out.bends && Math.abs(a.out.power - 0.4) < 1e-6, `what draws the grass bends it, by the wind that was said: ${a.out.bends}, ${a.out.power}`); assert.ok(!b.out.bends); assert.ok(a.out.blades && a.out.leaves, 'grass and a tree made before the light was set both give'); assert.deepEqual(a.out.moves, ['wind 12 repeat']); assert.notEqual(a.out.t[0], a.out.t[1]); assert.ok(Math.abs(a.out.t[0] - a.out.t[2]) < 1e-9 && Math.abs(a.out.t[1] - a.out.t[3]) < 1e-9, `it comes round: ${a.out.t}`);
   assert.ok(!b.out.blades && !b.out.leaves && b.out.moves.length === 0, 'still air, still picture'); assert.ok(a.out.snow > 500 && b.out.snow > 500, 'snow hangs in the air of either');
+});
+
+test('level land stays level under what stands on it: nothing given a height lifts it, no far view sinks it, and who sits comes down with the seat', async () => {
+  const { out, error } = await inPage(`look.outdoor(); const g = land({ relief: 'level', cover: 'sand', water: { kind: 'sea', side: 'behind', from: 60 }, path: { kind: 'asphalt', wide: 2.5, along: [[0, -5], [0, 25]] } }); vehicle('van', { at: [0, 0, 0], length: 5, width: 1.9, height: 2.2 });
+seat('bench', { at: [-4, 0.42, 0], width: 1.5, made: 'wood' }); human('sitter', { pose: 'sit', at: [-4, 0.42, 0], on: 'bench' }); rocks('stone', { at: [0.3, 0.4], size: 1.2 }); photo({ of: 'van', fill: 0.4, height: 1.2 }); out.at = g.at;`,
+    `const H = arm.sdk.land().at, van = box('van'), bench = box('bench'), who = box('sitter'), stone = box('stone'); out.round = [[4, 4], [-3, 3], [3, -4], [0, 6], [-6, 1]].map(q => H(...q)); out.under = H(0, 0); out.van = van; out.bench = bench[1] - H(-4, 0); out.who = who[1] - H(-4, 0.3); out.stone = stone; delete out.at;`);
+  assert.equal(error, undefined); for (const y of [...out.round, out.under]) assert.ok(Math.abs(y) < 0.3, `the land is level about the van: ${out.round.map((v: number) => v.toFixed(2))}`);
+  assert.ok(Math.max(...out.round) - Math.min(...out.round, out.under) < 0.35 && Math.abs(out.under - out.round[0]) < 0.3, 'and the van stands on no heap'); assert.ok(Math.abs(out.bench) < 0.05, `the bench stands on the land: ${out.bench}`); assert.ok(Math.abs(out.who) < 0.14, `and so do the feet of who sits on it: ${out.who}`);
+  assert.ok(out.stone[0] > out.van[3] - 0.05 || out.stone[3] < out.van[0] + 0.05 || out.stone[2] > out.van[5] - 0.05 || out.stone[5] < out.van[2] + 0.05, 'the rock lies beside the van and not in it');
+});
+
+test('under a street the land stays below the road whatever stands there, and puddles in it are the street\'s own', async () => {
+  const { out, notes, error } = await inPage(`look.outdoor(); street('lane', { houses: 4, sides: 2, road: 'cobbles', width: 7 }); land({ cover: 'earth', water: { kind: 'puddles' } }); vehicle('van', { at: [0, 0, 2], length: 5, width: 1.9, height: 2.2 }); photo({ of: 'van', fill: 0.5 });`,
+    `const ray = new THREE.Raycaster(), road = []; arm.scene.traverse(o => { if (o.isMesh && /road/.test(o.name) && !/fade/.test(o.name)) road.push(o); }); const top = (o, x, z) => { ray.set(new THREE.Vector3(x, 20, z), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObjects(o, true)[0]; return h ? h.point.y : null; }; out.gaps = [[0, 2], [0.6, 3.4], [0, -6], [1.5, 8]].map(q => [top(road, ...q), top([mesh('land')], ...q)]).filter(q => q[0] !== null && q[1] !== null).map(q => q[0] - q[1]); out.water = !!mesh('land-water');`);
+  assert.equal(error, undefined); assert.ok(out.gaps.length >= 2, 'the road and the land under it are found'); for (const g of out.gaps) assert.ok(g > 0.04, `the land lies under the road: ${out.gaps.map((v: number) => v.toFixed(3))}`); assert.equal(out.water, false, 'no water of the land lies over the street'); assert.ok(notes.some(n => /puddles where a street/.test(n)));
+});
+
+for (let k = 0; k < 3; k++) test(`what the book on nature has of single plants grows as it is written and stands on the ground (${k + 1} of 3)`, async () => {
+  const list = book().filter(r => !/^LANDS/.test(r.group) && !/rows:|fence\(|where:'(around|behind|sides|shore|water)'/.test(r.code)).filter((_, i) => i % 3 === k); let x = 0; const calls = list.map(({ code }, i) => { x += 9; const at = `[${x},0]`; return code.replace(/thing\('pot',\{/, `thing('pot-${i}',{at:[${x},0,0],`).replace("in:'pot'", `in:'pot-${i}'`).replace(/(trees|plants|flower)\('[^']+',\{/, (_m, c) => `${c}('it-${i}',{`).replace(/at:\[\[.*?\]\]|at:\[[^\]]*\]/, m => (/in:'pot/.test(code) || /thing/.test(code) ? m : `at:${at}`)).replace(new RegExp(`('it-${i}',\\{)(?!.*(?:at:\\[|in:))`), `$1at:${at},`); });
+  const { out, error } = await inPage(`land({ relief: 'level', cover: 'lawn', clear: 400 }); look.outdoor();\n${calls.join(';\n')};\nphoto({ of: 'it-0' });`, `out.it = Array.from({ length: ${list.length} }, (_, i) => { const m = mesh('it-' + i); if (!m) return null; let t = 0; m.traverse(o => { if (o.isMesh) t += (o.geometry.index ?? o.geometry.getAttribute('position')).count / 3; }); return { b: box('it-' + i), t }; });`);
+  assert.equal(error, undefined); list.forEach(({ name, code }, i) => { const q = out.it[i]; assert.ok(q, `${name} is there`); assert.ok(q.t > 100 && q.t < 150_000, `${name}: ${q.t} triangles`); assert.ok(q.b[1] < (/in:'pot'/.test(code) ? 0.25 : 0.06) && q.b[1] > -0.6, `${name} stands on the ground: ${q.b[1]}`); });
 });
