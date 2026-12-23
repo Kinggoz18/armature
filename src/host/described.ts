@@ -31,6 +31,8 @@ export interface DescribedContext {
 }
 /** First versions made and looks at the best of them. A model that sees what is better in its own picture makes one version and looks at it: two looks took Sonnet 4.6 from 3.9 to 4.7 of 10. One
  * that does not gains nothing by looking (Haiku 4.5: 3.5 before, 3.6 after) and more by choosing: it makes three versions, keeps the best, and mends what was measured in it. One that sees nothing makes one, and mends what was measured. */
+/** Out of forty (likeness, what is there, soundness, the picture), as whoever builds gives it to a picture they are told nothing of: they are hard on themselves, and a blind judge agrees with their order. */
+const GOOD = 24;
 export const effort = (deep: boolean, keen: boolean, sees = true): { drafts: number; looks: number } => (!sees ? { drafts: 1, looks: deep ? 4 : 2 } : keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 2 } : { drafts: 3, looks: 1 });
 const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: string): Part => ({ type: 'image', png });
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
@@ -212,7 +214,9 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     // ---------- first versions, and the best of them ----------
     const first = await draft(opened(1), null); if (!first && (c.drafts < 2 || error || over())) return ended('gave-up'); let best = first;
     // The others are asked for all at once, when the first has left the instructions in the provider's cache, and tried one after another.
-    const others = Array.from({ length: Math.max(0, c.drafts - 1) }, (_, k) => opened(k + 2)), said = over() ? [] : await Promise.all(others.map(t => reply('first', system, t)));
+    // What is good at once needs no rival: where a first version was given this much, none of those made after it was the better, and each costs as much as it did. A deep build looks further all the same.
+    const alone = !!first && c.drafts > 1 && c.drafts <= 3 && !first.st.failing.length && !first.st.seen.some(l => /NOT IN THE PICTURE|NOT TO BE SEEN/.test(l)) && ((await heard(first.st)).marks ?? 0) >= GOOD; if (alone) c.log({ event: 'enough', revision: first!.st.rev });
+    const others = Array.from({ length: alone ? 0 : Math.max(0, c.drafts - 1) }, (_, k) => opened(k + 2)), said = over() ? [] : await Promise.all(others.map(t => reply('first', system, t)));
     for (const [k, t] of others.entries()) { if (over()) break; if (!said[k]) continue; c.log({ event: 'part', name: 'whole', round: 0, draft: k + 2 }); const d = await draft(t, said[k]); if (d && (!best || await better(best.st, d.st))) best = d; }
     if (!best) return ended('gave-up'); now = best.st; talk = best.talk;
   }
@@ -226,7 +230,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     // Beyond the looks that were asked for only what the checks say is mended: a build does not end on a scene that fails them.
     const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if ((!c.sees || (!c.keen && !c.change)) && !trouble(now)) break;
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks });
-    const blind = !c.keen && !c.change, word = only || blind || !c.sees || !now.png || c.change ? null : await heard(now); if (over()) break; const faults = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null; if (word && !faults && !now.failing.length && !amiss(now.seen).length) break;
+    const blind = !c.keen && !c.change, word = only || blind || !c.sees || !now.png || c.change ? null : await heard(now); if (over()) break; const faults = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null; if (word && !faults && !now.failing.length && !amiss(now.seen).length) break; if (word && c.looks <= 2 && (word.marks ?? 0) >= GOOD + 2 && !now.failing.length) break;   // looks at what was given this much made it no better
     const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\nThe program as it stands:\n\`\`\`js\n${now.code}\n\`\`\`\n\nReply with nothing but edits, one \`\`\`edit block each: the lines as they stand in it, copied exactly, then a line =====, then what takes their place. Do not write the program out again.`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${EDITS}`
       : faults ? `They asked for: ${c.brief}\n\nWhoever asked has looked at the picture, without knowing how it is made, and says:\n${faults}${where()}${other()}${wrong()}\n\nPut these right, the first ones first, in the words of the pages: change proportions, markings, parts, poses, places, light; make what is missing; let what is to happen be seen to happen. A fault that is none, or that no word of the pages can mend, is left. Everything else stays exactly as it is. ${EDITS}`
