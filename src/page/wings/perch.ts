@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { surfaceOf } from '../geo/sheet.ts';
 import type { Ground } from './bird.ts';
+import { SOFT } from '../marks.ts';
 
 export interface Perch { /** Where it is held, in the scene. */ at: THREE.Vector3; /** Which way it runs there, level, or null for what runs no way in particular. */ along: THREE.Vector3 | null; /** It, to somebody who is one long and stands with `toScene`. */ to(toScene: THREE.Matrix4): Ground; mesh: THREE.Object3D }
 const isWater = (o: THREE.Object3D): boolean => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; return !Array.isArray(m) && m?.userData?.armatureSurface?.kind === 'water'; };
@@ -10,7 +11,7 @@ const isWater = (o: THREE.Object3D): boolean => { const m = (o as THREE.Mesh).ma
 export function footing(scene: THREE.Object3D, on: THREE.Object3D | null, at: readonly number[] | null, long: number, skip: (o: THREE.Mesh) => boolean, wet = false): { thing: THREE.Object3D | null; y: number | null; water: number | null } {
   scene.updateMatrixWorld(true); const first = on ? groundUnder(on, at, long)?.at ?? null : null, p = first ?? new THREE.Vector3(at?.[0] ?? 0, at?.[1] ?? 0, at?.[2] ?? 0), up = wet ? Math.max(1.2, long) : first ? 0.4 * long : Math.max(0.15, 0.7 * long), down = Math.max(0.35, 1.5 * long), ray = new THREE.Raycaster(new THREE.Vector3(p.x, p.y + up, p.z), new THREE.Vector3(0, -1, 0), 0, up + down); let water: number | null = null;
   const mine = (o: THREE.Object3D | null): boolean => { for (let q = o; q; q = q.parent) if (q === on) return true; return false; }, dry = on && !isWater(on) ? on : null;
-  for (const h of ray.intersectObjects(scene.children, true)) { const m = h.object as THREE.Mesh; if (!m.isMesh || !m.visible || (m as unknown as THREE.InstancedMesh).isInstancedMesh) continue; if (isWater(m)) { water ??= h.point.y; continue; } if (dry && h.point.y < p.y + 0.001) break; if (skip(m)) return { thing: null, y: h.point.y, water }; return { thing: mine(m) ? on : m, y: h.point.y, water }; }
+  for (const h of ray.intersectObjects(scene.children, true)) { const m = h.object as THREE.Mesh; if (!m.isMesh || !m.visible || SOFT.has(m) || (m as unknown as THREE.InstancedMesh).isInstancedMesh) continue; if (isWater(m)) { water ??= h.point.y; continue; } if (dry && h.point.y < p.y + 0.001) break; if (skip(m)) return { thing: null, y: h.point.y, water }; return { thing: mine(m) ? on : m, y: h.point.y, water }; }
   return { thing: dry, y: dry ? p.y : null, water };
 }
 /** How far up something has to go so that all of it is clear of what is under it: `ground` as it is where the thing stands now. */
@@ -19,7 +20,7 @@ export function liftOver(ground: Ground, shapes: THREE.BufferGeometry[], gap: nu
 }
 /** The place on top of a thing nearest to where the bird is wanted; the middle of it when that was not said. */
 export function groundUnder(on: THREE.Object3D, wanted: readonly number[] | null, long: number): Perch | null {
-  const list: THREE.Mesh[] = []; on.updateWorldMatrix(true, true); on.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.geometry?.getAttribute('position') && !(m as THREE.InstancedMesh).isInstancedMesh) list.push(m); }); if (!list.length) return null;
+  const list: THREE.Mesh[] = []; on.updateWorldMatrix(true, true); on.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !SOFT.has(m) && m.geometry?.getAttribute('position') && !(m as THREE.InstancedMesh).isInstancedMesh) list.push(m); }); if (!list.length) return null;
   const s = surfaceOf('bird', list), box = new THREE.Box3().setFromBufferAttribute(s.g.getAttribute('position') as THREE.BufferAttribute), c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()), down = new THREE.Vector3(0, -1, 0), top = box.max.y + 1;
   let over = 1; const hit = (x: number, z: number) => { const h = s.bvh.raycastFirst(new THREE.Ray(new THREE.Vector3(x, top, z), down), THREE.DoubleSide); if (!h) return null; const n = s.normal(h.faceIndex!); if (n.y < 0) n.negate(); return { p: h.point.clone(), n }; };
   const want = wanted ? new THREE.Vector3(wanted[0], wanted[1] ?? c.y, wanted[2] ?? c.z) : c; let best = hit(want.x, want.z);

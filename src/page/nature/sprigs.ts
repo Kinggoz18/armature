@@ -19,8 +19,8 @@ export function tube(h: Heap, p: V3[], r: number[], sides: number, colour: (t: n
     const a = p[Math.max(0, i - 1)], b = p[Math.min(n - 1, i + 1)]; tx = b[0] - a[0]; ty = b[1] - a[1]; tz = b[2] - a[2]; l = Math.hypot(tx, ty, tz) || 1e-9; tx /= l; ty /= l; tz /= l; const d = sx * tx + sy * ty + sz * tz; sx -= d * tx; sy -= d * ty; sz -= d * tz; l = Math.hypot(sx, sy, sz) || 1e-9; sx /= l; sy /= l; sz /= l; const ux = ty * sz - tz * sy, uy = tz * sx - tx * sz, uz = tx * sy - ty * sx, t = i / (n - 1); if (i) run += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1], p[i][2] - p[i - 1][2]);
     for (let k = 0; k <= sides; k++) { const q = (k / sides) * TAU, c = Math.cos(q), s = Math.sin(q), nx = sx * c + ux * s, ny = sy * c + uy * s, nz = sz * c + uz * s, R = r[i] * (o.bump ? o.bump(q, t) : 1), col = colour(t, q, p[i][1]); h.at(p[i][0] + nx * R, p[i][1] + ny * R, p[i][2] + nz * R, nx, ny, nz, (k / sides) * (o.round ?? 1), run / (o.lay ?? 1), col[0], col[1], col[2]); }
   }
-  const w = sides + 1; for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = first + i * w + k; h.quad(a, a + w, a + w + 1, a + 1); }
-  if (o.ends) { const e = first + (n - 1) * w, c = colour(1, 0, p[n - 1][1]), m = h.at(p[n - 1][0], p[n - 1][1], p[n - 1][2], tx, ty, tz, 0.5, 0.5, c[0], c[1], c[2]); for (let k = 0; k < sides; k++) h.tri(e + k, m, e + k + 1); }
+  const w = sides + 1; for (let i = 0; i < n - 1; i++) for (let k = 0; k < sides; k++) { const a = first + i * w + k; h.quad(a, a + 1, a + w + 1, a + w); }
+  if (o.ends) { const e = first + (n - 1) * w, c = colour(1, 0, p[n - 1][1]), m = h.at(p[n - 1][0], p[n - 1][1], p[n - 1][2], tx, ty, tz, 0.5, 0.5, c[0], c[1], c[2]); for (let k = 0; k < sides; k++) h.tri(e + k, e + k + 1, m); }
 }
 /** A leaf with a form of its own, for what is seen from close by: folded along its rib and bent over. `way` is where its tip goes, `up` which side is its face. */
 export function leafOf(h: Heap, kind: LeafShape, at: V3, way: V3, up: V3, long: number, wide: number, o: { fold?: number; bend?: number; steps?: number; dark: RGB; light: RGB; soft?: number; wave?: number }): void {
