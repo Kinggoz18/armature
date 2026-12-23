@@ -132,7 +132,7 @@ look.outdoor({ ground: { kind: 'water' } }); const wet = boat('wet', { length: 6
 
 test('water that was asked for with the light is there for a boat without a land, and is in the land when one comes after it', async () => {
   const { out, error } = await inPage(`look.outdoor({ ground: { kind: 'water' } }); const b = boat('b', { length: 6, draft: 0.5, rudder: false }); out.open = b.places.waterline; out.discs = arm.scene.children.filter(o => o.name === 'land').length;
-land({ relief: 'level' }); b.updateMatrixWorld(true); out.after = box(b); out.left = arm.scene.children.filter(o => o.name === 'land' && o.geometry && o.geometry.type === 'CylinderGeometry').length; out.moved = b.position.y;`);
+arm.sdk.land({ relief: 'level' }); b.updateMatrixWorld(true); out.after = box(b); out.left = arm.scene.children.filter(o => o.name === 'land' && o.geometry && o.geometry.type === 'CylinderGeometry').length; out.moved = b.position.y;`);
   assert.equal(error, undefined); near(out.open[1], 0, 0.06, 'it floats on open water'); assert.equal(out.discs, 1); assert.equal(out.left, 0, 'the open water is gone when there is a land'); assert.ok(out.after.min[1] < 0, 'and the boat lies in the water of the land');
 });
 
