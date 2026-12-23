@@ -175,7 +175,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   await read(c.change || c.stands ? (s.standing() ? s.program(s.standing()!) : '') : '');
   if (c.change) {
     const rev = s.standing(); if (!rev) return ended('gave-up'); const code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, seen: await measured(), put: [], failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${plainly(g.message ?? '').slice(0, 420)}`) };
-    talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}${unseen}\n\nDo that, all of it, and leave everything else exactly as it is. ${EDITS}`)] }];
+    talk = [{ role: 'user', parts: [text(`A scene stands. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\`${now.png ? '\n\nIts picture:' : ''}`), ...(now.png ? [picture(now.png)] : []), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : []), text(`NOW THEY ASK: ${c.change}${unseen}\n\nDo that, all of it, with what it brings along (winter bares the trees and changes grass, water and light; night lights every lamp and window; a bigger thing needs more room), and leave everything else exactly as it is. ${EDITS}`)] }];
     let changed: Standing | null = null;
     for (let k = 0; k < 4 && !changed; k++) {
       const said = await reply(k ? 'mend' : 'change', system, talk); if (said === null) return ended('gave-up'); talk.push({ role: 'assistant', text: said, calls: [] });

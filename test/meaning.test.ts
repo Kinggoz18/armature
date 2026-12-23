@@ -69,3 +69,10 @@ test('on a land that falls away a thing stands on the land and not on the height
   const { out } = await built(`look.outdoor(); land({ relief: 'rolling', cover: 'sand', water: { kind: 'sea', side: 'front', from: 9 } }); thing('crate', { at: [0.5, 1.4, 1], parts: [{ part: 'case', size: [0.6, 0.5, 0.5], material: 'oak' }] }); photo({ of: 'crate' });`, ``); void out;
   const s = h.session(`meaning-${n}`), rec = s.record(s.revisions().at(-1)!); assert.deepEqual(rec.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const page = await s.ensurePage(), f = await page.call('facts', []), o = f.objects.filter((x: { id: string }) => x.id.startsWith('crate')); assert.ok(o.some((x: { restsOn: string[] }) => x.restsOn.some(q => /land/.test(q))), `it rests on ${o.map((x: { restsOn: string[] }) => x.restsOn.join('+')).join(', ')}`); assert.ok(Math.min(...o.map((x: { min: number[] }) => x.min[1])) < 0.6);
 });
+
+test('the side of a thing that is to be seen is said as a word, and goes by the way it faces', async () => {
+  const from = `out.angle = (() => { const c = arm.cameras.values().next().value.camera, b = box('van').getCenter(new THREE.Vector3()); return Math.round(Math.atan2(c.position.x - b.x, c.position.z - b.z) * 180 / Math.PI); })();`, van = (facing: number) => `look.studio(); const { vehicle } = kit; vehicle('van', { kind: 'van', facing: ${facing} });`, off = (a: number, b: number) => Math.abs((((a - b) % 360) + 540) % 360 - 180);
+  const a = await built(`${van(90)} photo({ of: 'van', side: 90, shows: ['van seen from its side'] });`, from); assert.ok(Math.min(off(a.out.angle, 0), off(a.out.angle, 180)) < 12, `turned by 90 it is seen from its side at ${a.out.angle}`);
+  const b = await built(`${van(-30)} photo({ of: 'van', side: 'front' });`, from); assert.ok(off(b.out.angle, -30) < 12, `its front is at -30, the viewer at ${b.out.angle}`);
+  const c = await built(`${van(0)} photo({ of: 'van', side: 'left' });`, from); assert.ok(off(c.out.angle, 90) < 12, `its left is at 90, the viewer at ${c.out.angle}`);
+});
