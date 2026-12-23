@@ -48,9 +48,11 @@ export function asPoint(p: unknown, dims = 3): number[] | null {
 export function itself<T>(x: T): T { const q = x as unknown as { isObject3D?: boolean; group?: { isObject3D?: boolean }; mesh?: { isObject3D?: boolean } } | null; return q && typeof q === 'object' && !q.isObject3D ? ((q.group?.isObject3D ? q.group : q.mesh?.isObject3D ? q.mesh : x) as T) : x; }
 
 /** Colours given as numbers (0xffd700) made into the words every describing call reads, wherever they stand in what it was given. No size, distance or count of a
- * described thing is a whole number of thousands of metres, so a number that large is a colour; a seed is left alone. */
+ * described thing is a whole number of thousands of metres, so a number that large is a colour; a seed is left alone. So is a weight, and all that a reference book says of a
+ * thing: an elephant of 5200 kg had the legs of one of 1450, because 5200 is also the number of a dark green. */
 export function hued<T>(x: T, key = ''): T {
-  if (typeof x === 'number') return (Number.isInteger(x) && x >= 0x1000 && x <= 0xffffff && !/seed|count|houses|from|to|height|size/i.test(key) ? `#${x.toString(16).padStart(6, '0')}` : x) as T;
+  if (key === 'real') return x;
+  if (typeof x === 'number') return (Number.isInteger(x) && x >= 0x1000 && x <= 0xffffff && !/seed|count|houses|from|to|height|size|weight|mass|^kg$/i.test(key) ? `#${x.toString(16).padStart(6, '0')}` : x) as T;
   if (Array.isArray(x)) return x.map(v => hued(v, key)) as T;
   const own = itself(x); if (own !== x) return own;
   if (x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, hued(v, k)])) as T;
