@@ -318,7 +318,7 @@ function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching
     else if (ground.has(a) || laid(a)) { gap = 0; support = 'ground'; }
     else if (a.finite) {
       // Objects resting on it (a mug on a table) are neither its support nor something it leans on.
-      for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a) || bears(p, a, all)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
+      for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a) || bears(p, a, all) || floors(p, a)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
       // Gap: the nearest surface among objects below it (including the stage ground at y = 0).
       // Pieces of one thing the kit made are not what holds it up, and how far apart they are is no gap.
       const mine = wholes.get(a), cands = all.filter(b => b !== a && b.finite && !b.backdrop && !(mine && wholes.get(b) === mine) && b.box.min.y <= a.box.min.y + CONTACT &&
@@ -348,6 +348,13 @@ const rooted = (a: Body, b: Body) => laid(a) || laid(b) || isWater(a.mesh) || is
 const opOf = (b: Body) => provenance(b.mesh.geometry)?.op;
 /** Land holds up what is rooted in it, however steep; a wall holds the frames and panes set in its openings, and carries the roof laid on it. */
 const holds = (p: Body, a: Body): boolean => (isLand(p.mesh) && !isLand(a.mesh)) || (isWater(p.mesh) && !isLand(a.mesh) && !isWater(a.mesh)) || (opOf(p) === 'wall' && ['frames', 'panes', 'roof'].includes(opOf(a) ?? '')) || (opOf(p) === 'frames' && opOf(a) === 'panes');
+/** A floor and the walls round it are often one part, whose box says nothing: what touches it stands on it where it has a level surface just under its foot. */
+const floors = (p: Body, a: Body): boolean => {
+  if (p.box.max.y < a.box.min.y + 0.02 || p.box.min.y > a.box.min.y + 0.01 || a.box.min.x < p.box.min.x - 0.01 || a.box.max.x > p.box.max.x + 0.01 || a.box.min.z < p.box.min.z - 0.01 || a.box.max.z > p.box.max.z + 0.01) return false;
+  const inv = new THREE.Matrix4().copy(p.matrix).invert(), c = a.box.getCenter(new THREE.Vector3()), s = a.box.getSize(new THREE.Vector3()), up = 0.03; let n = 0;
+  for (const [x, z] of [[0, 0], [0.4, 0.4], [-0.4, 0.4], [0.4, -0.4], [-0.4, -0.4]]) { const ray = new THREE.Ray(new THREE.Vector3(c.x + x * s.x, a.box.min.y + up, c.z + z * s.z), new THREE.Vector3(0, -1, 0)).applyMatrix4(inv), h = p.bvh.raycastFirst(ray, THREE.DoubleSide); if (!h) continue; const y = h.point.applyMatrix4(p.matrix).y; if (Math.abs(a.box.min.y - y) < CONTACT + 0.0005 && Math.abs(h.face?.normal.clone().transformDirection(p.matrix).y ?? 0) > 0.8) n++; }
+  return n > 1;
+};
 /** What an animal's feet are on, though they stand at different heights: a rock with its hind feet lower than its top. */
 const bears = (p: Body, a: Body, all: Body[]): boolean => {
   const w = wholeOf(a.mesh); if (!w || !LIVES.has(w) || wholeOf(p.mesh) === w) return false; const box = new THREE.Box3(); for (const b of all) if (wholeOf(b.mesh) === w && !SOFT.has(b.mesh)) box.union(b.box);

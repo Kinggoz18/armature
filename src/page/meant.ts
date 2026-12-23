@@ -30,8 +30,8 @@ const gap = (a: THREE.Box3, b: THREE.Box3): number => Math.hypot(Math.max(0, a.m
 const aside = (a: THREE.Vector3, b: THREE.Box3): string => { const l: string[] = []; if (a.x < b.min.x) l.push(`${n2(b.min.x - a.x)} m left of it`); if (a.x > b.max.x) l.push(`${n2(a.x - b.max.x)} m right of it`); if (a.z > b.max.z) l.push(`${n2(a.z - b.max.z)} m in front of it`); if (a.z < b.min.z) l.push(`${n2(b.min.z - a.z)} m behind it`); return l.join(' and ') || 'over the same ground'; };
 /** The surfaces of a thing under a place, from the top down. */
 const tops = (o: THREE.Object3D, x: number, z: number): number[] => { const b = new THREE.Box3().setFromObject(o), r = new THREE.Raycaster(new THREE.Vector3(x, b.max.y + 1, z), new THREE.Vector3(0, -1, 0)); return r.intersectObject(o, true).filter(h => (h.object as THREE.Mesh).isMesh && h.face && h.face.normal.clone().transformDirection(h.object.matrixWorld).y > 0.5).map(h => h.point.y); };
-/** Where somebody touches what bears them: feet, a seat, paws. */
-const bears = (o: THREE.Object3D): THREE.Vector3[] => Object.entries((o as { places?: Record<string, number[]> }).places ?? {}).filter(([k]) => /foot|toe|seat|rump|hips?$|pelvis|knee|paw|hoof|claw/.test(k)).map(([, p]) => new THREE.Vector3(...(p as [number, number, number])));
+/** Where somebody touches what bears them, and how near that is to it: feet are on it, the hips of who sits are a hand over it. */
+const bears = (o: THREE.Object3D): [THREE.Vector3, number][] => Object.entries((o as { places?: Record<string, number[]> }).places ?? {}).filter(([k]) => /foot|toe|seat|rump|hips?$|pelvis|knee|paw|hoof|claw/.test(k)).map(([k, p]) => [new THREE.Vector3(...(p as [number, number, number])), /seat|rump|hip|pelvis/.test(k) ? 0.26 : 0.09]);
 
 /** What is not so of a sentence, or null when it is; with `move` the way to put it right by moving the first of the two. */
 export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'viewer', w: Around): { say: string; move?: THREE.Vector3 } | null {
@@ -50,7 +50,7 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
       const reach = Object.entries((a.o as { places?: Record<string, number[]> }).places ?? {}).filter(([k]) => /hand|mouth|beak|paw|foot|claw/.test(k)).map(([, p]) => new THREE.Vector3(...(p as [number, number, number]))), d = Math.min(...reach.map(p => B!.distanceToPoint(p))); return d < 0.05 ? null : { say: `it is held by nobody${Number.isFinite(d) ? `, ${n2(d)} m from the nearest hand` : ''}: hold: in the call that makes ${a.o.name}, with ${b.o.name} made before it, puts it there` };
     }
     case 'on': {
-      const seat = LIVES.has(a.o) ? bears(a.o) : [], near = new THREE.Box3().copy(B!).expandByScalar(0.06); if (seat.some(p => near.containsPoint(p) && tops(b.o, p.x, p.z).some(y => Math.abs(y - p.y) < 0.28))) return null;
+      const seat = LIVES.has(a.o) ? bears(a.o) : [], near = new THREE.Box3().copy(B!).expandByScalar(0.06); if (seat.some(([p, by]) => near.containsPoint(p) && tops(b.o, p.x, p.z).some(y => Math.abs(y - p.y) < by))) return null;
       const over = c.x > B!.min.x - 0.02 && c.x < B!.max.x + 0.02 && c.z > B!.min.z - 0.02 && c.z < B!.max.z + 0.02, list = over ? tops(b.o, c.x, c.z) : [], bear = b.at ? list.sort((p, q) => Math.abs(p - b.at!.y) - Math.abs(q - b.at!.y))[0] : list[0]; if (list.some(y => Math.abs(A.min.y - y) < Math.max(0.03, 0.07 * s.y))) return null; if (a.at) return over || gap(A, B!) < 0.1 ? null : { say: `it is ${aside(c, B!)}` };
       // Put on top of it, as near as may be to where it is.
       const fit = (v: number, half: number, lo: number, hi: number) => (hi - lo < 2 * half ? (lo + hi) / 2 : Math.max(lo + half, Math.min(hi - half, v))), x = fit(c.x, s.x / 2, B!.min.x, B!.max.x), z = fit(c.z, s.z / 2, B!.min.z, B!.max.z), top = b.at ? tops(b.o, x, z).sort((p, q) => Math.abs(p - b.at!.y) - Math.abs(q - b.at!.y))[0] : tops(b.o, x, z)[0];
