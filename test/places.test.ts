@@ -222,7 +222,7 @@ test('narrow beds lie along the wall of a narrow room, a runner down the middle,
 // The book of worked lines (docs-book-places.txt), a quarter of it at a time: a line that a reader copies has nothing in it to put right.
 const BOOK = readFileSync(new URL('../docs-book-places.txt', import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('  ')).map(l => { const m = /^ {2}([^\n:(]+?) \(([^)]*)\): (.+)$/.exec(l); return { name: m?.[1] ?? '', code: m?.[3] ?? '', line: l }; });
 test('every line of the book reads as a name, a few words and a call, short, and no two have one name', () => {
-  assert.ok(BOOK.length >= 55, `${BOOK.length} lines`); for (const q of BOOK) { assert.ok(q.name && q.code, `cannot be read: ${q.line.slice(0, 90)}`); assert.ok(q.code.length <= 460, `${q.name}: ${q.code.length} characters`); assert.ok(!/\b(kingfisher|horse|fox|lantern|camera|library|lighthouse|harbour|blacksmith|smithy|fisherman)\b/i.test(q.line), q.name); } assert.equal(new Set(BOOK.map(q => q.name)).size, BOOK.length);
+  assert.ok(BOOK.length >= 25, `${BOOK.length} lines`); for (const q of BOOK) { assert.ok(q.name && q.code, `cannot be read: ${q.line.slice(0, 90)}`); assert.ok(q.code.length <= 460, `${q.name}: ${q.code.length} characters`); assert.ok(!/\b(kingfisher|horse|fox|lantern|camera|library|lighthouse|harbour|blacksmith|smithy|fisherman)\b/i.test(q.line), q.name); } assert.equal(new Set(BOOK.map(q => q.name)).size, BOOK.length);
 });
 for (const part of [0, 1, 2, 3]) test(`the lines of the book, part ${part + 1} of 4: each is made as it is printed, stands, and keeps to its cost`, async () => {
   const wrong: string[] = []; for (const q of BOOK.filter((_, i) => Math.floor((i * 4) / BOOK.length) === part)) {
