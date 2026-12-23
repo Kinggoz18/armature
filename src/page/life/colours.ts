@@ -17,6 +17,7 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 /** A colour as a coat wears it. Hairs shade one another, so a coat gives back less light than a board painted its colour; and the browns and reds of hair lean to
  * orange and never to pink, which is what a red-brown off a colour chart turned into where the sun fell on it. */
 const pelt = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation), h = { h: 0, s: 0, l: 0 }; k.getHSL(h, THREE.SRGBColorSpace); const a = h.h * 360; if (a > 3 && a < 33 && h.s > 0.18) k.setHSL((a + (33 - a) * 0.62) / 360, Math.min(1, h.s * 1.04), h.l, THREE.SRGBColorSpace); const most = Math.max(k.r, k.g, k.b), d = 0.64 + 0.36 * most ** 2, y = 0.2126 * k.r + 0.7152 * k.g + 0.0722 * k.b, grey = 0.14 * (1 - most ** 2); return [k.r, k.g, k.b].map(v => (v + (y - v) * grey) * d) as V3; };
+export const peltOf = pelt;
 const lin = (c: string | number): V3 => { const k = new THREE.Color(c as THREE.ColorRepresentation); return [k.r, k.g, k.b]; };
 /** How much a point of the skin belongs to each place, 0 to 1. */
 export type Belongs = (p: THREE.Vector3, n: THREE.Vector3) => Partial<Record<Place, number>> & { /** Along the body, round it and out along a limb, in metres: what a pattern runs by. */ along: number; round: number; under: number };
@@ -49,20 +50,20 @@ export function onHead(m: Measures, tip: number, snout: number, earTop: number):
   // The line of the lips: from under the cheek to the end of the muzzle. What is below it is chin.
   const lip = (t: number) => -0.34 * (1 - t) + (tip - 0.2 * snout) * t;
   return (p, n) => {
-    const t = (p.z - 0.32 * m.skull) / Math.max(1e-6, m.nose - 0.32 * m.skull), x = Math.abs(p.x) / m.wx, y = p.y / m.hy, ear = p.z < 0.12 * m.skull ? smooth(0.92, 1.12, y + 0.35 * Math.max(0, x - 0.55)) : 0, face = 1 - ear, ex = Math.hypot((x - 0.62) / 0.42, (y - 0.12) / 0.36, (p.z / m.skull - 0.3) / 0.24);
+    const t = (p.z - 0.32 * m.skull) / Math.max(1e-6, m.nose - 0.32 * m.skull), x = Math.abs(p.x) / m.wx, y = p.y / m.hy, ear = p.z < 0.12 * m.skull ? smooth(0.92, 1.12, y + 0.35 * Math.max(0, x - 0.55)) : 0, face = 1 - ear, ex = Math.hypot((x - 0.6) / 0.42, (y - 0.14) / 0.36, (p.z / m.skull - 0.44) / 0.24);
     // What a face is known by from afar: a band across both eyes, one along the side of the head through the eye, a line from each eye down to the mouth, a spot over each, a stripe down the middle.
-    const z = p.z / m.skull, flank = smooth(0.12, 0.38, Math.abs(n.x));
+    const z = p.z / m.skull - 0.14, flank = smooth(0.12, 0.38, Math.abs(n.x));
     return {
       mask: face * smooth(0.56, 0.36, Math.abs(y - 0.02 + 0.3 * Math.max(0, x - 0.6))) * smooth(-0.45, -0.12, z) * smooth(0.46, 0.24, t + 0.25 * Math.max(0, 0.5 - x)), tears: face * flank * smooth(0.2, 0.1, Math.abs(y + 0.01 + 0.62 * t)) * smooth(-0.14, 0, t) * smooth(0.74, 0.56, t), 'eye-line': face * flank * smooth(0.36, 0.2, Math.abs(y - 0.1 + 0.42 * Math.max(0, t))) * smooth(1, 0.86, t), brows: face * smooth(1, 0.55, Math.hypot((x - 0.44) / 0.27, (y - 0.56) / 0.26, (z - 0.26) / 0.34)), blaze: face * smooth(0.36, 0.16, x) * smooth(-0.05, 0.35, n.y + 0.5 * Math.max(0, n.z)) * smooth(-0.35, 0, z),
       face, ears: ear, 'ear-tips': ear * smooth(0.55, 0.8, (p.y - m.hy) / Math.max(1e-6, earTop - m.hy)), 'ear-insides': ear * smooth(0.12, 0.5, n.z) * smooth(0.06, 0.16, (p.y - 0.62 * m.hy) / Math.max(1e-6, earTop - 0.6 * m.hy)), crown: face * smooth(0.45, 0.8, n.y) * smooth(0.2, -0.1, p.z / m.skull), forehead: face * smooth(0.25, 0.7, n.y) * smooth(-0.05, 0.2, p.z / m.skull) * smooth(0.12, -0.05, t), bridge: face * smooth(0.35, 0.75, n.y) * smooth(-0.1, 0.1, t),
       // The top of the nose between the eyes keeps the colour of the face: what is light on a muzzle is its sides and its end.
-      muzzle: face * smooth(0.12, 0.42, t) * (1 - 0.95 * smooth(0.25, 0.6, n.y) * smooth(0.86, 0.6, t)), chin: face * smooth(0.02, -0.12, y - lip(Math.min(1, Math.max(0, t)))) * smooth(0, 0.3, t), cheeks: face * smooth(0.42, 0.72, x) * smooth(0.12, -0.2, y) * smooth(0.5, 0.15, t), eyes: face * smooth(1, 0.55, ex), throat: face * smooth(-0.45, -0.75, y) * smooth(0.1, -0.2, t), along: p.z, round: p.y, under: face * smooth(0.1, 0.7, -n.y),
+      nose: face * smooth(0.7, 0.8, t), muzzle: face * smooth(0.12, 0.42, t) * (1 - 0.95 * smooth(0.25, 0.6, n.y) * smooth(0.86, 0.6, t)), chin: face * smooth(0.02, -0.12, y - lip(Math.min(1, Math.max(0, t)))) * smooth(0, 0.3, t), cheeks: face * smooth(0.42, 0.72, x) * smooth(0.12, -0.2, y) * smooth(0.5, 0.15, t), eyes: face * smooth(1, 0.55, ex), throat: face * smooth(-0.45, -0.75, y) * smooth(0.1, -0.2, t), along: p.z, round: p.y, under: face * smooth(0.1, 0.7, -n.y),
     };
   };
 }
 
 /** The colour of the skin at every vertex, over the shading the form already has. */
-export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours, H: number, seed: number, /** 1 where a vertex keeps the colour it has, as the inside of an ear does. */ keep?: Float32Array): void {
+export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours, H: number, seed: number, /** 1 where a vertex keeps the colour it has, as the inside of an ear does. */ keep?: Float32Array, /** Where this piece is on the whole: a patch runs on from the neck to the head. */ whole?: THREE.Matrix4, /** Triangles after which its markings are fine enough. */ most = 11_000): void {
   // The skin was thinned where it is flat, and a flank is flat: a patch painted on what is left ran out along triangles as long as a hand.
   const old = { P: g.getAttribute('position').array, N: g.getAttribute('normal').array, K: g.getAttribute('color').array }, pos = Array.from(old.P), nor = Array.from(old.N), was = Array.from(old.K), held = keep ? Array.from(keep) : null; let idx = Array.from(g.index!.array); const col: number[] = [], lit: number[] = [];
   const of = c.hairy ? pelt : lin, base = of(c.base), jag = fbm(seed + 31, 3), warp = fbm(seed + 77, 2), tone = fbm(seed + 5, 3), p = new THREE.Vector3(), n = new THREE.Vector3(), order = Object.entries(c.paint).filter(([, v]) => v !== undefined).map(([k, v]) => [k as Place, of(v!)] as const);
@@ -76,13 +77,13 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
     // The broad colours, then the pattern over them, then the small places, which a pattern leaves alone.
     for (const [k, v] of order) { const t = depth(k) ? 0 : w[k] ?? 0; if (t > 0) mix(v, smooth(0.28, 0.62, t)); }
     for (const s of c.patterns) {
-      const on = s.on?.length ? Math.max(...s.on.map(k => w[k] ?? 0)) : 1 - 0.9 * w.under; if (on < 0.02) continue; const k = 1 / (s.scale * H), wv = warp(p.x * k * 0.7, p.y * k * 0.7, p.z * k * 0.7); let t = 0;
+      const on = s.on?.length ? Math.max(...s.on.map(k => w[k] ?? 0)) : 1 - 0.9 * w.under; if (on < 0.02) continue; const k = 1 / (s.scale * H); if (whole && s.kind !== 'stripes' && s.kind !== 'bands') p.applyMatrix4(whole); const wv = warp(p.x * k * 0.7, p.y * k * 0.7, p.z * k * 0.7); let t = 0;
       if (s.kind === 'stripes' || s.kind === 'bands') { const u = w.along * k + wv * (s.kind === 'bands' ? 0.12 : 0.75) + (s.kind === 'stripes' ? 0.18 * Math.sin(p.y * k * 2.1) : 0), v = Math.abs((((u % 1) + 1) % 1) - 0.5) * 2, half = s.amount * (0.75 + 0.5 * warp(p.x * k * 2 + 9, p.y * k * 2, p.z * k * 2)); t = 1 - smooth(half - 0.12, half + 0.12, v); }
       else if (s.kind === 'spots' || s.kind === 'rosettes') { const [d] = nearest(p.x * k + wv * 0.25, p.y * k, p.z * k), r = 0.26 + 0.34 * s.amount; t = s.kind === 'spots' ? 1 - smooth(r - 0.08, r + 0.05, d) : (1 - smooth(r, r + 0.09, d)) * smooth(r * 0.42, r * 0.6, d) * smooth(-0.42, -0.18, warp(p.x * k * 3, p.y * k * 3 + 5, p.z * k * 3)) + 0.32 * (1 - smooth(r * 0.42, r * 0.6, d)); }
       else if (s.kind === 'patches') { const v = warp(p.x * k * 0.9 + 3, p.y * k * 0.9, p.z * k * 0.9); t = smooth(-0.03, 0.03, v - (0.5 - s.amount) * 0.9); }
       else if (s.kind === 'net') { const [a, b] = nearest(p.x * k + wv * 0.15, p.y * k, p.z * k); t = 1 - smooth(0.1 + 0.25 * s.amount - 0.05, 0.1 + 0.25 * s.amount + 0.03, b - a); }
       else t = smooth(0.1, 0.5, warp(p.x * k * 2, p.y * k * 2, p.z * k * 2) + s.amount - 0.5) * 0.7;
-      mix(of(s.color), t * smooth(0.15, 0.6, on));
+      p.set(px, py, pz); mix(of(s.color), t * smooth(0.15, 0.6, on));
     }
     for (const [k, v] of order) { const t = depth(k) ? w[k] ?? 0 : 0; if (t > 0) mix(v, smooth(0.28, 0.62, t)); }
     const light = 1 + c.shade * ((c.hairy && !c.paint.belly ? 0.52 : 0.3) * w.under - (c.hairy ? 0.27 : 0.22) * smooth(0.3, 0.95, n.y)) + 0.13 * tone(p.x * 9 / H, p.y * 9 / H, p.z * 9 / H); lit.push(light); return out;
@@ -90,7 +91,7 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
   const count = pos.length / 3; for (let i = 0; i < count; i++) col.push(...colourAt(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]));
   // Every edge whose ends, or whose middle and ends, have different colours is halved, until it is as short as a lock of hair is broad.
   const marks = c.patterns.length || order.some(([, v]) => v.some((q, k) => Math.abs(q ** 0.5 - base[k] ** 0.5) > 0.06)), fine = H / 210, far = Math.min(Infinity, ...c.patterns.map(q => Math.max(0.42 * q.scale * H, 2 * fine))), root = (v: number) => Math.sqrt(Math.max(0, v));
-  if (marks) for (let pass = 0; pass < 7 && idx.length < 3 * 22_000; pass++) {
+  if (marks) for (let pass = 0; pass < 7 && idx.length < 3 * most; pass++) {
     const mids = new Map<number, number>(), many = 1 << 21, out: number[] = [], differ = (a: number, b: number) => Math.max(Math.abs(root(col[3 * a]) - root(col[3 * b])), Math.abs(root(col[3 * a + 1]) - root(col[3 * b + 1])), Math.abs(root(col[3 * a + 2]) - root(col[3 * b + 2]))); let halved = 0;
     const mid = (a: number, b: number): number => { const k = a < b ? a * many + b : b * many + a, had = mids.get(k); if (had !== undefined) return had; const l = Math.hypot(pos[3 * a] - pos[3 * b], pos[3 * a + 1] - pos[3 * b + 1], pos[3 * a + 2] - pos[3 * b + 2]), d = l > fine ? differ(a, b) : 0; let i = -1; if (l > fine && (d > 0.13 || l > far)) { i = pos.length / 3; for (let q = 0; q < 3; q++) { pos.push((pos[3 * a + q] + pos[3 * b + q]) / 2); was.push((was[3 * a + q] + was[3 * b + q]) / 2); } const x = nor[3 * a] + nor[3 * b], y = nor[3 * a + 1] + nor[3 * b + 1], z = nor[3 * a + 2] + nor[3 * b + 2], m = Math.hypot(x, y, z) || 1; nor.push(x / m, y / m, z / m); if (held) held.push((held[a] + held[b]) / 2); col.push(...colourAt(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], x / m, y / m, z / m)); halved++; } mids.set(k, i); return i; };
     for (let t = 0; t < idx.length; t += 3) { const v = [idx[t], idx[t + 1], idx[t + 2]], m = [mid(v[0], v[1]), mid(v[1], v[2]), mid(v[2], v[0])], n0 = m.filter(q => q >= 0).length; if (!n0) out.push(...v); else if (n0 === 3) out.push(v[0], m[0], m[2], m[0], v[1], m[1], m[2], m[1], v[2], m[0], m[1], m[2]); else if (n0 === 1) { const k = m.findIndex(q => q >= 0), a = v[k], b = v[(k + 1) % 3], e = v[(k + 2) % 3]; out.push(a, m[k], e, m[k], b, e); } else { const k = m.findIndex(q => q < 0), a = v[k], b = v[(k + 1) % 3], e = v[(k + 2) % 3], be = m[(k + 1) % 3], ea = m[(k + 2) % 3]; out.push(a, b, be, a, be, ea, ea, be, e); } }

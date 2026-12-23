@@ -15,7 +15,7 @@ export interface Build {
   trunk: { length: number; deep: number; wide: number; /** The depth at the waist as a share of the chest's. */ waist: number; /** How much higher (or lower) the rump is than the shoulder. */ rump: number; hump: number; /** Where along the trunk: 0.24 over the shoulders, 0 in the middle; and how many. */ humpAt: number; humps: number; belly: number; /** Degrees nose up, for what carries its front off the ground. */ pitch: number };
   neck: { length: number; thick: number; /** Degrees above level. */ rise: number; /** Its chin lies on what is under it, this high above the ground, as it sleeps. */ rest?: number };
   /** How far it sits back on folded hind legs with a round back, as a rabbit or a mouse does whenever it stands still: 0 to 1. */ hunch?: number;
-  legs: { thick: number; feet: Feet; /** Legs that come out sideways, as a lizard's do: 0 to 1. */ sprawl: number; /** Pairs: 2 on nearly everything. */ pairs: number; /** The forelegs' length beside what reaches the ground: small arms are 0.3. */ fore: number; /** Folded under the breast when it lies, which hooves are by themselves. */ fold?: boolean };
+  legs: { thick: number; feet: Feet; /** Legs that come out sideways, as a lizard's do: 0 to 1. */ sprawl: number; /** Pairs: 2 on nearly everything. */ pairs: number; /** The forelegs' length beside what reaches the ground: small arms are 0.3. */ fore: number; /** How long the hind feet are, where a book gives it: a hare's are half its height. */ foot?: number; /** Folded under the breast when it lies, which hooves are by themselves. */ fold?: boolean };
 }
 /** One leg from the body down: shoulder or hip, elbow or knee, wrist or hock, the ball of the foot, and where it touches the ground. */
 export interface Leg { side: 1 | -1; fore: boolean; /** Its thickness beside the others'. */ k: number; /** Off the ground: hands, not feet. */ free: boolean; /** Along the trunk from the usual place, for a pair in the middle. */ dz: number; root: THREE.Vector3; bend: THREE.Vector3; ankle: THREE.Vector3; ball: THREE.Vector3; foot: THREE.Vector3; /** Degrees its toes hang down, off the ground. */ tip?: number }
@@ -55,6 +55,8 @@ export const POSTURES: Record<Pose, Posture> = {
   swim: { fore: [{ z: 0.14, y: 0.16, lean: 16, tip: 30 }, { z: -0.06, y: 0.06, lean: -34, tip: 60 }], hind: [{ z: -0.1, y: 0.12, lean: -30, tip: 60 }, { z: 0.1, y: 0.05, lean: 4, tip: 30 }], hip: 1.0, pitch: 7, neck: 6 },
 };
 
+/** What has hooves bounds: up in front with its forelegs tucked under it, off hind legs that have just pushed. Only paws reach out for where they will come down. */
+const BOUND: Posture = { fore: [{ z: 0.22, y: 0.36, lean: -74, tip: 66 }, { z: 0.3, y: 0.27, lean: -48, tip: 54 }], hind: [{ z: -0.36, y: -0.02, lean: -42, tip: 58 }, { z: -0.26, y: -0.07, lean: -30, tip: 46 }], hip: 1.0, pitch: 19, neck: -4 };
 /** The joint between two bones, in the upright plane they lie in; `back`: it points behind the way from root to end (an elbow), or before it (a knee). */
 function between(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, back: boolean): THREE.Vector3 {
   const dz = end.z - root.z, dy = end.y - root.y, d = Math.max(1e-6, Math.hypot(dz, dy)); if (d > (a + b) * 0.995) { const k = d / ((a + b) * 0.995); a *= k; b *= k; } else if (d < Math.abs(a - b) * 1.02) { const k = (Math.abs(a - b) * 1.02) / d; void k; }
@@ -63,7 +65,7 @@ function between(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, 
 }
 
 export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number }, bow = 0, moving?: Posture, /** Half the width of what is held between the forepaws, or how far apart they are with nothing in them. */ grasp: number | null = null, /** Which side is down of one that lies on its flank: 1 its left. */ under: 1 | -1 = 1): Bones {
-  const H = b.height, L = b.trunk.length * H, D = b.trunk.deep * H, W = b.trunk.wide * H, P = moving ?? POSTURES[pose], paws = b.legs.feet === 'paws' || b.legs.feet === 'claws', padded = b.legs.feet === 'pads', thick = b.legs.thick * H;
+  const H = b.height, L = b.trunk.length * H, D = b.trunk.deep * H, W = b.trunk.wide * H, P = moving ?? (pose === 'leap' && (b.legs.feet === 'hooves' || b.legs.feet === 'cloven') ? BOUND : POSTURES[pose]), paws = b.legs.feet === 'paws' || b.legs.feet === 'claws', padded = b.legs.feet === 'pads', thick = b.legs.thick * H;
   const low = Math.max(H * 0.16, H - 0.98 * D), top = H * (1 + b.trunk.rump);
   // As it stands: measured on dogs, cats, cattle, horses and elephants alike, for their own depth of chest.
   const wrist = low * (paws ? 0.34 : padded ? 0.44 : 0.5), hock = low * (paws ? 0.52 : padded ? 0.42 : 0.63), ball = Math.min(low * 0.2, thick * (paws ? 0.5 : padded ? 0.7 : 1.25));
@@ -77,6 +79,8 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
   if (pose === 'lie') { hipY = 0.4 * D; pitch = Math.asin(Math.max(-0.95, Math.min(0.95, (0.42 * D - hipY) / reach))) - tilt; }
   // What is small stands low: the hind feet flat on the ground, the knees up beside the belly, the back round.
   const hunch = pose === 'stand' || pose === 'graze' ? b.hunch ?? 0 : 0; if (hunch > 0) { const low0 = Math.max(0.46 * D, P0.y - 0.44 * low), front = S0.y - 0.36 * low * hunch - (pose === 'graze' ? 0.2 * low : 0); hipY = hipY + (low0 - hipY) * hunch; pitch = Math.asin(Math.max(-0.95, Math.min(0.95, (front - hipY) / reach))) - tilt; }
+  // A neck that cannot reach the ground brings it there by the legs: they are put wide apart, and the breast comes down between them.
+  let splay = 0; if (pose === 'graze' && !hunch) { const N0 = b.neck.length * H, lack = S0.y + 0.2 * D - 0.2 * H - 0.97 * N0; if (lack > 0) { splay = Math.min(1, lack / (0.4 * H)); pitch -= Math.asin(Math.min(0.6, Math.min(lack, 0.42 * H) / reach)); } }
   const hip = new THREE.Vector3(0, hipY, P0.z), ahead = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)), up = new THREE.Vector3(0, Math.cos(pitch), -Math.sin(pitch)), round = ((P.round ?? 0) + 0.13 * hunch + 0.13 * bent) * H, cloven = !paws;
   const trunk = (z: number, y: number, x = 0): THREE.Vector3 => { const t = Math.max(0, Math.min(1, (z - P0.z) / a0)); return hip.clone().addScaledVector(ahead, z - P0.z).addScaledVector(up, y - P0.y + round * Math.sin(Math.PI * t)).setX(x); };
   const spreadF = 0.34 * W, spreadH = 0.34 * W, legs: Leg[] = [];
@@ -102,7 +106,7 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
       const bend = between(root, ankle, front ? arm : thigh, front ? fore : shin, front), down = foot.clone().sub(ankle), n = down.length(); bend.x = side * (front ? 0.52 : 0.6) * W; bend.y = Math.min(bend.y, H - 0.3 * D); legs.push({ side, fore: front, k: 1, free: false, dz, root, bend, ankle, foot, ball: ankle.clone().addScaledVector(down, Math.max(0.3, 1 - ball / Math.max(n, 1e-6))), tip: front ? 24 : 34 }); continue;
     }
     if (!front && haunch) { // The whole foot is on the ground. Sitting, the knee stands up beside the belly, so the heel is ahead of the hip; lying, the thigh is flat along the flank.
-      const heel = hip.z + (pose === 'sit' ? 0.2 : pose === 'sit-up' ? 0.06 : hunch > 0.5 ? 0.02 : -0.02) * H; ankle = new THREE.Vector3(x * 1.4, Math.max(thick * 0.55, 0.05 * H), heel); foot = new THREE.Vector3(x * 1.5, 0, heel + bone * 0.97); }
+      const heel = hip.z + (pose === 'sit' ? 0.2 : pose === 'sit-up' ? 0.06 : hunch > 0.5 ? 0.02 : -0.02) * H; ankle = new THREE.Vector3(x * 1.4, Math.max(thick * 0.55, 0.05 * H), heel); foot = new THREE.Vector3(x * 1.5, 0, heel + (b.legs.foot ? b.legs.foot * 0.72 * H : bone * 0.97)); }
     // What has hooves or round feet lies with its forelegs folded under the breast: down on the knees, the feet turned back beside the elbows.
     else if (front && pose === 'lie' && (cloven || b.legs.fold)) { ankle = new THREE.Vector3(x * 1.2, thick * 0.62, root.z + 0.62 * fore - 0.12 * arm); foot = new THREE.Vector3(x * 1.32, thick * 0.5, ankle.z - 0.86 * bone); }
     else if (front && pose === 'lie') { foot = new THREE.Vector3(x * 1.05, 0, root.z + (dz ? 0.1 * L : (fore + palm) * 0.9 - arm * 0.35)); ankle = new THREE.Vector3(x * 1.1, thick * 0.62, foot.z - bone * 0.98); }
@@ -112,6 +116,7 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
     }
     const fold = !front && haunch ? 0.84 : 1, bend = between(root, ankle, (front ? arm : thigh) * fold, (front ? fore : shin) * fold, front); if (front && pose === 'lie') bend.y = Math.max(bend.y, thick * 0.8);   // knees that turn outwards are nearer than their bones are long
     if (haunch) { if (!front) bend.x = side * (0.42 * W + thick * 0.2); } else bend.x = side * (front ? 0.36 * W : 0.38 * W);
+    if (splay > 0 && front && !dz) { const w = side * splay * 0.2 * H, z = (i ? -0.1 : 0.12) * splay * H; foot.x += w; foot.z += z; ankle.x += 0.86 * w; ankle.z += 0.8 * z; ankle.y -= 0.03 * splay * H; const e = between(root, ankle, arm, fore, true); bend.set(root.x + (ankle.x - root.x) * 0.5, e.y, e.z); }
     if (b.legs.sprawl > 0) { const s = b.legs.sprawl; bend.x += side * s * 0.45 * H; ankle.x += side * s * 0.5 * H; foot.x += side * s * 0.55 * H; bend.y = Math.max(bend.y, root.y * (0.4 + 0.5 * s)); }
     // Laid on its flank, the legs come down on one another.
     if (pose === 'side') { const x = under * (side === under ? 0.5 * W - 0.55 * thick : 0.5 * W - 1.75 * thick); for (const [v, k] of [[bend, 0.55], [ankle, 0.9], [foot, 1]] as const) v.x += (x - v.x) * k; }

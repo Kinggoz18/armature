@@ -4,6 +4,7 @@
 // loses its shader.)
 import * as THREE from 'three';
 import { seeded } from '../geo/noise.ts';
+import { curls } from './wool.ts';
 
 const NOISE = `varying vec3 vFurP; varying vec3 vFurT; uniform float furSize;
 float furH(vec3 p) { p = fract(p * 0.3183099 + vec3(0.11, 0.17, 0.13)); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
@@ -41,7 +42,7 @@ function tufts(): THREE.DataTexture {
 }
 /** Hairs, drawn as flat strokes: lit as the skin they stand on whichever of their sides is seen (turned round with the side that shows, every other hair along
  * the edge of an animal was black), and let through by light from behind, which gives fur its bright rim. */
-export function fleece(close: boolean, /** Its strips have tufts drawn on them. */ drawn = false): THREE.MeshPhysicalMaterial {
+export function fleece(close: boolean, /** Its strips have tufts drawn on them; or it is wool, in curls. */ drawn: boolean | 'curls' = false): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: close ? 0.7 : 0.88, side: THREE.DoubleSide, ...(close ? { sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0) } : {}) });
   m.onBeforeCompile = s => {
     s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize( vNormal ); nonPerturbedNormal = normal;')
@@ -50,7 +51,7 @@ export function fleece(close: boolean, /** Its strips have tufts drawn on them. 
  { vec3 furV = normalize( vViewPosition ); float furIn = pow( clamp( dot( -furV, directionalLights[ 0 ].direction ), 0.0, 1.0 ), 4.0 ), furEdge = 1.0 - abs( dot( normal, furV ) ); reflectedLight.directDiffuse += directionalLights[ 0 ].color * diffuseColor.rgb * ( ${close ? '0.1' : '0.3'} * furIn * furEdge * furEdge ); }
  #endif`);
   };
-  if (drawn) { m.map = tufts(); m.alphaTest = 0.34; m.color.setScalar(1.22); }
+  if (drawn) { m.map = drawn === 'curls' ? curls() : tufts(); m.alphaTest = drawn === 'curls' ? 0.5 : 0.34; m.color.setScalar(drawn === 'curls' ? 1.28 : 1.22); }
   m.customProgramCacheKey = () => `armature-fleece-${close}-${drawn}`; m.userData.armatureLiving = `fleece ${close} ${drawn}`; return m;
 }
 
@@ -75,7 +76,7 @@ float hideFold(vec3 p, float wide, float sharp) { float near = length(fwidth(p))
 ${scaled ? ` float up = clamp(vFurO.y, 0.0, 1.0); fold = hideEdge(hw * vec3(1.0, 1.15, 0.8), mix(0.017, 0.026, up)); tint = mix(0.8, 1.16, furN(hq * 11.0)) * mix(0.92, 1.1, furN(hq * 47.0)); diffuseColor.rgb *= (1.0 - 0.5 * fold) * tint;`
   : folded ? ` float side = 1.0 - abs(vFurO.y), ring = hideFold(hw * vec3(0.55, 2.6, 0.55), 0.13, 0.11), hang = hideFold(hw * vec3(1.5, 0.5, 1.5) + 3.7, 0.12, 0.1), net = hideEdge(hw * vec3(1.0, 1.5, 1.0), 0.03), fine = hideEdge(hw + 5.0, 0.012);
  fold = clamp(0.5 * ring * side + 0.3 * hang * side + 0.26 * net + 0.12 * fine, 0.0, 1.0); tint = mix(0.8, 1.18, furN(hq * 5.0)) * mix(0.9, 1.1, furN(hq * 23.0)); diffuseColor.rgb *= (1.0 - 0.42 * fold) * tint;`
-  : ` float crease = hideFold(hw * vec3(0.9, 1.7, 0.9), 0.16, 0.05), pore = furN(hq * 210.0) * (1.0 - smoothstep(0.3, 0.9, length(fwidth(hq)) * 210.0)); fold = clamp(0.4 * crease + 0.22 * pore, 0.0, 1.0); float flush = furN(hq * 3.6) * 0.65 + furN(hq * 9.0) * 0.35; diffuseColor.rgb *= mix(vec3(0.9, 0.84, 0.83), vec3(1.07, 1.1, 1.1), smoothstep(0.25, 0.75, flush)) * (1.0 - 0.24 * fold);`}`)
+  : ` float crease = 0.6 * furN(hq * 26.0) * furN(hq * 11.0 + 4.0), pore = furN(hq * 210.0) * (1.0 - smoothstep(0.3, 0.9, length(fwidth(hq)) * 210.0)); fold = clamp(0.4 * crease + 0.22 * pore, 0.0, 1.0); float flush = furN(hq * 3.6) * 0.65 + furN(hq * 9.0) * 0.35; diffuseColor.rgb *= mix(vec3(0.9, 0.84, 0.83), vec3(1.07, 1.1, 1.1), smoothstep(0.25, 0.75, flush)) * (1.0 - 0.24 * fold);`}`)
       .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor + 0.2 * fold, 0.2, 1.0);')
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n { vec3 dx = dFdx(-vViewPosition), dy = dFdy(-vViewPosition), r1 = cross(dy, normal), r2 = cross(normal, dx); float det = dot(dx, r1) * faceDirection, h = -furSize * ${scaled ? 0.0018 : folded ? 0.0034 : 0.0011}; vec3 g = sign(det) * (dFdx(fold) * h * r1 + dFdy(fold) * h * r2); normal = normalize(abs(det) * normal - g); }`);
   };
