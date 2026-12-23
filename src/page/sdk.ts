@@ -23,6 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint, hued, itself } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import type { Develop } from './darkroom.ts';
+import { vapour, type SmokeSpec } from './vapour.ts';
 import { beast, carry, fleece, sleek, hide, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec } from './nature/index.ts';
 import { makePlaces, type Places } from './places/index.ts';
@@ -265,7 +266,22 @@ export class Kit {
     this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
     // Whatever describes a thing takes its colours as numbers too.
-    const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => f(...a.map(x => hued(x))); }
+    const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing', 'smoke']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => { const l = a.map(x => hued(x)); if (['thing', 'body', 'human', 'vehicle'].includes(n)) l[1] = this.upon(n, String(l[0]), l[1]); return f(...l); }; }
+  }
+
+  /** What stands on each thing already, as the ground it takes: the next one is put beside it when nobody says where. */
+  private readonly taken = new Map<THREE.Object3D, THREE.Box2[]>();
+  /** `on: 'counter'` with `at: [right, nearer]` from the middle of it, or with none: where that is in the scene, and how high its top is there. Small models reckon
+   * the height of a table's top wrong more often than right; here it is measured. */
+  private upon(call: string, id: string, spec: unknown): unknown {
+    const g = spec && typeof spec === 'object' ? spec as Record<string, unknown> : null, on = g?.on; if (!g || on === undefined || on === null) return spec; const o = typeof on === 'string' ? this.arm.scene.getObjectByName(normalId(on)) ?? null : (on as THREE.Object3D).isObject3D ? on as THREE.Object3D : null, rest = { ...g }; if (call === 'thing' || call === 'vehicle' || call === 'human') delete rest.on;
+    if (!o) { if (call !== 'body' && typeof on === 'string' && !/^(ground|floor|land|road|street|grass|water)$/i.test(on)) mended(`${call} "${id}" on: there is no "${on.slice(0, 30)}" yet (make it before what stands on it); at is used as it is`); return call === 'body' ? spec : rest; }
+    o.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(o); if (box.isEmpty()) return spec; const mid = box.getCenter(new THREE.Vector3()), at = asPoint(g.at), high = Number(at?.[1]) > 0.04 && (at?.length ?? 0) > 2, world = high && at![0] >= box.min.x && at![0] <= box.max.x && (at![2] ?? 0) >= box.min.z && (at![2] ?? 0) <= box.max.z;
+    if (call === 'body' && !(Array.isArray(g.at) && g.at.length === 2) && g.at !== undefined) return spec;
+    const two = Array.isArray(g.at) && g.at.length === 2 ? [Number(g.at[0]) || 0, Number(g.at[1]) || 0] : at ? [at[0], at[2] ?? 0] : [0, 0], half = 0.06; let x = world ? two[0] : mid.x + two[0], z = world ? two[1] : mid.z + two[1]; x = Math.max(box.min.x + 0.01, Math.min(box.max.x - 0.01, x)); z = Math.max(box.min.z + 0.01, Math.min(box.max.z - 0.01, z));
+    const mine = this.taken.get(o) ?? this.taken.set(o, []).get(o)!; if (!at && mine.length) { const wide = 0.14; for (let k = 1; k < 24 && mine.some(b => b.containsPoint(new THREE.Vector2(x, z))); k++) x = mid.x + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * wide; x = Math.max(box.min.x + half, Math.min(box.max.x - half, x)); }
+    const ray = new THREE.Raycaster(), tops: number[] = []; for (const [a, b] of [[0, 0], [0.03, 0], [-0.03, 0], [0, 0.03], [0, -0.03]]) { ray.set(new THREE.Vector3(x + a, box.max.y + 1, z + b), new THREE.Vector3(0, -1, 0)); const h = ray.intersectObject(o, true).filter(q => (q.object as THREE.Mesh).isMesh && q.face && q.face.normal.clone().transformDirection(q.object.matrixWorld).y > 0.5).map(q => q.point.y); if (h.length) tops.push(world ? h.reduce((p, c) => (Math.abs(c - at![1]) < Math.abs(p - at![1]) ? c : p)) : h[0]); }
+    const y = tops.length ? Math.max(...tops) : box.max.y; mine.push(new THREE.Box2(new THREE.Vector2(x - half, z - half), new THREE.Vector2(x + half, z + half))); return { ...rest, at: [x, y, z] };
   }
 
   private geoInstance: Geo | null = null;
@@ -616,6 +632,12 @@ export class Kit {
   plants = (id: string, spec: PlantsSpec = {}): Grown => { this.grown.add('plants'); if (/pad|lil|lotus/i.test(String(spec?.form ?? ''))) this.arm.allow.floating(normalId(id), 'its leaves lie on the water'); return this.nature.plants(id, spec); };
   /** A branch to stand on, a log, a stump (nature/bough.ts): part of the setting, not what a picture is of unless it is asked for; a branch grows from out of the picture and needs nothing under it. */
   branch = (id: string, spec: BranchSpec = {}): Branch => { const b = this.nature.branch(id, spec); WHOLE.add(b); b.userData.armatureDescribed = 'setting'; for (const o of b.hangs) this.arm.allow.floating(o, 'it grows from a tree at its end'); return b; };
+  /** Steam, smoke, mist, dust or breath (vapour.ts): seen through, and nothing to the checks. It rises from a place, or `from` what it comes out of. */
+  smoke = (id: string, spec: SmokeSpec & { from?: unknown } = {}): THREE.Mesh => {
+    const where = `smoke "${String(id).slice(0, 40)}"`, g = spec && typeof spec === 'object' ? { ...spec } : {}, out = typeof g.from === 'string' ? this.arm.scene.getObjectByName(normalId(g.from)) ?? null : (g.from as THREE.Object3D | undefined)?.isObject3D ? g.from as THREE.Object3D : null; if (g.from !== undefined && !out && !asPoint(g.from)) mended(`${where} from: there is no "${String(g.from).slice(0, 30)}" yet; at is used`);
+    let at = asPoint(g.at) ?? asPoint(g.from) ?? null; if (out && !at) { const p = (out as THREE.Object3D & { places?: Record<string, number[]> }).places ?? {}, k = ['chimney', 'funnel', 'smokestack', 'spout', 'mouth', 'exhaust'].find(q => p[q]) ?? Object.keys(p).find(q => /chimney|funnel|stack|spout/.test(q)); if (k) at = [...p[k]]; else { out.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(out), c = b.getCenter(new THREE.Vector3()); at = [c.x, b.max.y, c.z]; } }
+    const made = vapour(where, { ...g, at: at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0] }, this.arm.seed); made.mesh.name = this.takeId(normalId(id)); this.arm.scene.add(made.mesh); this.arm.backdrop(made.mesh); made.mesh.userData.armatureAir = true; if (g.moves === true) this.motion.animate(`${normalId(id)}-drifts`, t => { made.at(t); }, { duration: Math.min(600, made.round), loop: 'repeat', objects: [made.mesh] }); return made.mesh;
+  };
   /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */
   private placed: Places | null = null;
   private get places(): Places { return (this.placed ??= makePlaces({ part: (id, g, m, o) => this.part(id, g, m, o), assembly: (id, parts) => this.assembly(id, parts), scene: this.arm.scene, seed: this.arm.seed, floating: (id, why) => { this.arm.allow.floating(id, why); }, overlap: (a, b, why) => { this.arm.allow.overlap(a, b, why); }, detached: (id, why) => { this.arm.allow.detached(id, why); }, decal: m => { const on = this.arm.scene.getObjectByName('land'); if (on) this.arm.decal(m, on); }, note: t => { this.arm.notes.push(t); }, heightOn, lands: () => { const l: THREE.Mesh[] = []; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !HORIZON.has(m) && (m.name === 'land' || provenance(m.geometry)?.op === 'terrain')) l.push(m); }); return l; }, time: () => this.outdoor?.time ?? null, renderer: this.arm.renderer, camera: (name, c) => { this.arm.camera(name, c); }, cameras: this.arm.cameras, backdrop: m => { this.arm.backdrop(m); }, outside: (id, why) => { this.arm.allow.outside(id, why); },

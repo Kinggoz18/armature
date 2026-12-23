@@ -986,7 +986,7 @@ ${jacket}
 ${a.slice(at("  put('man-trousers'"), at('  // 3. ARMS AND HANDS'))}${head}Half a figure: arm.allow.floating(man, 'cut by the picture'); leave the shoes out, give the joints below the edge where they would be. ${a.slice(at('MAKING IT SOMEBODY ELSE'), at('A JACKET over a shirt')).replace(/  Frame the person, not the ground[^\n]*\n/, '')}`;
 })();
 // The describing calls: what they are for and which page is for what, then each page by itself, as the driver's own builds read them.
-DOCS.describe = `${FRAME.replace('CALLS', [...Object.values(PAGES).flatMap(p => p.calls), 'look', 'photo', 'solve'].join(', '))}\n\nTHE PAGES, one topic each; read those of what is in your scene:\n${Object.entries(PAGES).map(([n, p]) => `- describe-${n}: ${p.about} (${p.calls.join(', ')})`).join('\n')}\n- describe-moves: how what is described moves\n\n${LIGHT}`;
+DOCS.describe = `${FRAME.replace('CALLS', [...Object.values(PAGES).flatMap(p => p.calls), 'look', 'smoke', 'photo', 'solve'].join(', '))}\n\nTHE PAGES, one topic each; read those of what is in your scene:\n${Object.entries(PAGES).map(([n, p]) => `- describe-${n}: ${p.about} (${p.calls.join(', ')})`).join('\n')}\n- describe-moves: how what is described moves\n\n${LIGHT}`;
 for (const [n, p] of Object.entries(PAGES)) DOCS[`describe-${n}`] = p.text;
 DOCS['describe-moves'] = MOVES_TOO;
 export const DOC_TOPICS = Object.keys(DOCS);
