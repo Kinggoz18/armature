@@ -47,13 +47,25 @@ export function happenings(brief: string, plan: string): string[] {
   const goes = /\bHAPPENING\b[^A-Za-z0-9]*([\s\S]*?)(?=\n\s*[*#]*\s*(?:THINGS|LIGHT|VIEW|CLOSE UP|MEASURES|KNOWN BY|BASE|CAMERA)\b|\n\s*```|\n\s*---|$)/.exec(plan)?.[1] ?? '';
   return [...cut(brief).slice(0, 4), ...cut(goes).slice(0, 6)];
 }
+/** What is asked for next, as sentences about the scene as it is to be: of a globe, "put it on a wooden desk, with a pile of old books beside it" is "the globe on a wooden desk" and "a pile of old books beside the globe". `of` is the name of what the picture is of. */
+export function wanted(change: string, of: string | null): string[] {
+  const who = of ? `the ${of.replace(/[-_\d]+/g, ' ').trim().split(' ').pop()}` : null, out: string[] = [];
+  for (const s of change.split(/(?<=[.!?;])\s+|,?\s+(?:and|then)\s+(?=(?:put|place|set|add|give|make|turn|move|let|take|hang|stand|lay|remove|replace|paint|show)\b)/i)) {
+    let l = s.trim().replace(/[.!?;,]+$/, '').replace(/^(?:(?:please|now|then|and|also|can you|could you)\s+)+/i, ''); if (!/^(?:put|place|set|stand|lay|add|hang|sit|seat|have|give|let|show|replace)\b/i.test(l)) continue;
+    l = l.replace(/^replace\s+.*?\bwith\s+/i, '').replace(/^give\s+(?:her|him|it|them)\s+/i, who ? `${who} holds ` : 'someone holds ').replace(/^(?:put|place|set|stand|lay|add|hang|sit|seat|have|let|show)\s+/i, ''); const by = 'on|onto|in|into|inside|under|beside|behind|before|of|to|with|near|by|at|around|round|over|above|from|for|against'; if (who) l = l.replace(new RegExp(`\\b(${by})\\s+(?:it|him|them|her(?=\\s*(?:[,.]|$)))(?=\\W|$)`, 'gi'), `$1 ${who}`).replace(new RegExp(`^(?:it|him|her|them)\\s+(?=(?:${by}|next)\\b)`, 'i'), `${who} `);
+    for (const q of l.split(/,\s*(?:with\s+|and\s+)?|\s+with\s+(?=(?:an?|the|some|two|three)\b)|\s+and\s+(?=(?:an?|the|some|two|three)\s)/i)) { const n = q.trim().split(/\s+/).length; if (n >= 3 && n <= 18 && !/^(?:night|day|winter|summer|it|they|he|she|there)\b/i.test(q.trim())) out.push(q.trim()); }
+  }
+  return out.slice(0, 5);
+}
 /** A program with those sentences as the story of its picture, where it does not say them itself: a small model has them right in its plan and leaves them out of the program, and what is said there is held against the scene (src/page/meant.ts). */
-export function telling(code: string, says: string[]): string {
+export function telling(code: string, says: string[], more = false): string {
   const call = /\bphoto\(\s*\{/.exec(code); if (!call || !says.length) return code; const words = (s: string): Set<string> => new Set(s.toLowerCase().match(/[a-z]{3,}/g)?.filter(w => !/^(the|and|with|her|his|its|their|from|into|onto|for|are|has)$/.test(w)) ?? []);
   /** Where a bracket closes that opens at `i`, past strings and comments. */
   const closes = (i: number): number => { let deep = 0; for (let k = i; k < code.length; k++) { const c = code[k]; if (c === '/' && code[k + 1] === '/') { k = code.indexOf('\n', k); if (k < 0) return -1; } else if (c === '"' || c === "'" || c === '`') { for (k++; k < code.length && code[k] !== c; k++) if (code[k] === '\\') k++; } else if ('{[('.includes(c)) deep++; else if ('}])'.includes(c) && !--deep) return k; } return -1; };
-  const from = call.index + call[0].length - 1, to = closes(from); if (to < 0) return code; const inside = code.slice(from, to); if (/\bstory\s*:/.test(inside)) return code;
+  const from = call.index + call[0].length - 1, to = closes(from); if (to < 0) return code; const inside = code.slice(from, to); const told = /\bstory\s*:\s*\[/.exec(inside); if (/\bstory\s*:/.test(inside) && !(more && told)) return code;
   const had = [...inside.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(q => q[2]), out: string[] = []; for (const s of says) { const w = words(s); if (!w.size || [...had, ...out].some(h => { const q = words(h); return [...w].filter(x => q.has(x)).length >= 0.75 * w.size; })) continue; out.push(s); }
+  // What is asked for after the first request goes before what was told already.
+  if (out.length && told) { const at = from + told.index + told[0].length; return `${code.slice(0, at)}${out.map(s => `'${s.replace(/\\/g, '').replace(/'/g, "\\'")}'`).join(', ')}, ${code.slice(at)}`; }
   return out.length ? `${code.slice(0, to).replace(/[\s,]+$/, '')}, story: [${out.map(s => `'${s.replace(/\\/g, '').replace(/'/g, "\\'")}'`).join(', ')}] ${code.slice(to)}` : code;
 }
 export const FAULTS = `Name what is wrong with it, at most six faults, the one that costs the picture most first, one short line each. Go through these in turn: (1) what you asked for that is not there or not happening (who does what with what); (2) the features by which anybody knows such a thing, that are missing or wrong in shape or marking; (3) proportion: which part is too large, small, long, short, thick or thin beside the others, and by about how much; (4) what is broken, floats, goes through something else or is held by nobody; (5) what is plain where a close look at the real one shows detail; (6) what is turned away, cut off, too small, too dark or bare. For each say where in the picture it is and what should be there instead. No praise, and nothing you are not sure to see.
@@ -204,7 +216,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       const base = k ? s.program(s.revisions().at(-1) ?? rev) : code, whole = programIn(said), e = whole ? null : applyEdits(base, said), next = whole ?? (e!.done && !e!.lost.length ? e!.code : null), page = turned(said, next);
       if (page) { talk.push({ role: 'user', parts: [text(`${newly()}${EDITS}`)] }); continue; }
       if (!next) { talk.push({ role: 'user', parts: [text(e?.lost.length ? `These lines are not in the program as you wrote them, or stand in more than one place: ${e.lost.map(l => `"${l}"`).join(', ')}. Copy them exactly from the program above, with the line before them, or send the whole program in one \`\`\`js block.` : `There is no edit and no program in that. ${EDITS}`)] }); continue; }
-      const r = await run(next); if (r.ran) changed = r.st; else talk.push({ role: 'user', parts: [text(`${newly()}It does not run now.\n${r.said}\n\nPut that right. ${EDITS}`)] });
+      const main = /\bphoto\(\s*\{[\s\S]*?\bof\s*:\s*\[?\s*['"`]?([A-Za-z][\w-]*)/.exec(next)?.[1] ?? null, r = await run(telling(next, wanted(c.change, main), true)); if (r.ran) changed = r.st; else talk.push({ role: 'user', parts: [text(`${newly()}It does not run now.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
     if (!changed) { await s.revert(rev); return ended('gave-up'); } now = changed;
   } else if (c.stands && s.standing()) {

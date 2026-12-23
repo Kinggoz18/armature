@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { happenings, telling } from '../src/host/described.ts';
+import { happenings, telling, wanted } from '../src/host/described.ts';
 import { falseOf, meaning, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
@@ -26,6 +26,13 @@ test('they become the story of the picture, where the program does not say them 
   const has = "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water'], side: 20, });"; assert.equal(telling(has, ['The girl waves to her brother', 'The dog sleeps in the bow']), "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water'], side: 20, story: ['The dog sleeps in the bow'] });");
   const told = "photo({ of: boat, story: ['The dog sleeps in the bow'] });"; assert.equal(telling(told, ['The girl waves']), told); assert.equal(telling(has, []), has); assert.equal(telling(has, ['girl waves to her brother']), has);
   for (const c of ['await solve();', 'photo({ of: boat', "photo('of a boat')"]) assert.equal(telling(c, ['The dog sleeps in the bow']), c);
+});
+
+test('what is asked for next is told as the scene is to be, before what was told already', () => {
+  assert.deepEqual(wanted('Put it on a wooden desk, with a pile of old books beside it.', 'antique-globe'), ['the globe on a wooden desk', 'a pile of old books beside the globe']);
+  assert.deepEqual(wanted('Make it brown and white, and put a red ball in front of it.', 'dog'), ['a red ball in front of the dog']); assert.deepEqual(wanted('Take the fire engine away.', 'garage'), []);
+  assert.deepEqual(wanted('Give her a red umbrella, it has started to rain.', 'woman'), ['the woman holds a red umbrella']); assert.deepEqual(wanted('Add her calf, standing close beside her.', 'cow'), ['standing close beside the cow']);
+  assert.equal(telling("photo({ of: dog, story: ['The dog waits by the door'] });", ['a red ball in front of the dog'], true), "photo({ of: dog, story: ['a red ball in front of the dog', 'The dog waits by the door'] });");
 });
 
 test('a sentence says of whom it speaks: clause by clause, by one word, and what follows is said of them', () => {
