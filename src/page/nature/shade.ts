@@ -157,4 +157,9 @@ export function barkMaterial(kind: Bark, o: { moss?: number; snow?: number }, ai
 export function plainMaterial(o: THREE.MeshStandardMaterialParameters, air: Air, key = 'armature-plain', more?: (s: THREE.WebGLProgramParametersWithUniforms) => void): THREE.MeshStandardMaterial {
   const m = own(new THREE.MeshStandardMaterial(o), key); m.onBeforeCompile = s => { Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS).replace('#include <fog_fragment>', AIR); more?.(s); }; return m;
 }
+/** A mushroom's flesh: a moist cap, a dry stem and gills, and light that comes a little way through what is thin. */
+export const capMaterial = (air: Air): THREE.MeshStandardMaterial => plainMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.8, side: THREE.DoubleSide, envMapIntensity: 0.6 }, air, 'armature-cap', s => {
+  s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vOwn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = uv.x; vOwn = position;');
+  s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShine; varying vec3 vOwn;\n${HASH}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.85, 0.5 + 0.2 * gN( vOwn.xz * 90.0 ), vShine );').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.05;');
+});
 export { AIR, AIR_PARS, HASH, TILING };
