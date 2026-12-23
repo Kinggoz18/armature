@@ -28,7 +28,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint, hued, itself } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import type { Develop } from './darkroom.ts';
-import { vapour, type SmokeSpec } from './vapour.ts';
+import { isVapour, vapour, type SmokeSpec } from './vapour.ts';
 import { spray, sprayed } from './spray.ts';
 import { asFinned, boneless, legless, postOf, warmBlooded, beast, carry, fleece, sleek, hide, jelly, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec, type Flower, type FlowerSpec } from './nature/index.ts';
@@ -981,6 +981,14 @@ export class Kit {
   }
   /** A room that the picture tells of and the program does not make: "in the kitchen", "in his office". */
   private roomSaid(): void {
+    // "A recording studio with a big mixing desk": what is asked for is a room, and things by themselves before a plain ground are none.
+    if (!this.placed && !this.outdoor && !this.rigs.length && this.arm.hands && this.describes() && !this.natureInstance?.landed && !['land', 'trees', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'rocks', 'branch'].some(k => this.kinds.has(k))) {
+      const m = /^\s*(?:an?|the|her|his|my|our)\s+(?:[\w'\u2019-]+\s+){0,5}?(kitchen|office|living room|bedroom|bathroom|study|(?:recording |dance |ballet |art |tv |yoga |pottery )?studio|workshop|classroom|laboratory|lab|caf[e\u00e9]|restaurant|bar|pub|gym|church|chapel|museum|theatre|theater|garage|nursery|bakery|hall|attic|cellar|basement|library|sauna|ward|surgery|control room|dressing room|dining room|tea ?room|waiting room|throne room|shop|salon|barber ?shop)\b(?!\s+(?:light|lamp|table|door|window|chair|sign|sink|counter|stool|clock|bell|key|flat|building|in the (?:rain|snow)))/i.exec(this.said[0] ?? '');
+      if (m && !/\b(?:model|toy|miniature|doll'?s? ?house|drawing|picture) of\b/i.test(this.said[0])) {
+        const told = this.arm.scene.children.filter(o => o.userData.armatureDescribed), box = new THREE.Box3(); for (const o of told) box.expandByObject(o); const s = box.isEmpty() ? new THREE.Vector3(3, 2, 2) : box.getSize(new THREE.Vector3()), what = m[1].toLowerCase().replace(/\u00e9/g, 'e').replace(/\s+/g, '-');
+        if (Math.max(s.x, s.z) > 1.1 && s.y < 5) { if (this.lit) { removeStudio(this.arm, this.lit); this.lit = null; } this.exposures.length = 0; const adjectives = m[0].replace(/^\s*(?:an?|the|her|his|my|our)\s+/i, '').toLowerCase().replace(/[^a-z ]+/g, ' ').trim().replace(/\s+/g, '-'); this.room(this.ids.has(adjectives) ? `${what}-room` : adjectives.slice(0, 40), { width: +Math.max(4.2, s.x + 2.2).toFixed(1), depth: +Math.max(4, s.z + 2.6).toFixed(1) } as never); mended(`"${m[0].trim()}" is a room, and the program made only what stands in it: it is made round it (room('${what}', { ... }) says it your own way)`); return; }
+      }
+    }
     if (this.placed || this.outdoor || this.lit || this.rigs.length || !this.arm.hands || !this.describes() || this.natureInstance?.landed || ['land', 'trees', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'rocks', 'branch'].some(k => this.kinds.has(k)) || !this.arm.scene.children.some(o => o.userData.armatureHands)) return;
     const m = /\bin(?:side)? (?:a|an|the|his|her|their|my|our)(?: [a-z-]+){0,2}? (kitchen|office|living room|bedroom|bathroom|study|studio|workshop|classroom|hospital|surgery|shop|caf[eé]|restaurant|bar|pub|gym|church|museum|theatre|theater|laboratory|garage|nursery|bakery|hall|attic|cellar)\b/i.exec(this.said.join(' . ')); if (!m) return; const what = m[1].toLowerCase().replace(/é/g, 'e'); this.room(what.replace(/\s+/g, '-'), {} as never); mended(`nothing was said of the place in the calls, and "${m[0]}" in what the picture tells: it is in one (room('${what}', { ... }) says it your own way)`);
   }
@@ -1283,7 +1291,7 @@ export class Kit {
       if (g.moves === true || (g.moves === undefined && !!of?.userData.armatureGoes)) this.motion.animate(`${main.name}-goes`, t => { s.at(t); }, { duration: s.round, loop: 'repeat', objects: s.objects }); return main;
     }
     // What is so light that the air carries it is pieces, each on its own way. Over a wide land it is the land's own weather, near the viewer and far off.
-    const light = fluttered(g.kind) ?? (sprayed(g.kind) || (typeof g.kind === 'string' && VAPOURS.test(g.kind)) ? null : fluttered(id)); if (light) {
+    const light = fluttered(g.kind) ?? (sprayed(g.kind) || isVapour(g.kind) || (typeof g.kind === 'string' && VAPOURS.test(g.kind)) ? null : fluttered(id)); if (light) {
       const over = g as SmokeSpec & { size?: number; color?: unknown }, wide = typeof g.width === 'number' ? g.width : 0; if ((light === 'petals' || light === 'leaves') && wide >= 5 && this.outdoor && this.natureInstance?.falls({ kind: light, ...(typeof g.thick === 'number' ? { amount: g.thick } : {}), ...(over.color === undefined ? {} : { color: over.color as string }) })) { const none = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); none.name = normalId(id); none.visible = false; return none; }
       const f = flutter(where, light, { ...over, color: over.color as string | string[] | undefined, at: at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0] }, this.arm.seed); f.mesh.name = this.takeId(normalId(id)); this.arm.scene.add(f.mesh); this.arm.backdrop(f.mesh); f.mesh.userData.armatureAir = true; f.mesh.userData.armatureAt = f.mesh.userData.armatureFrom = at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0];
       if (g.moves === true || (g.moves === undefined && !!out?.userData.armatureGoes)) this.motion.animate(`${normalId(id)}-floats`, t => { f.at(t); }, { duration: f.round, loop: 'repeat', objects: [f.mesh] }); return f.mesh;

@@ -28,6 +28,8 @@ const WAYS: Record<Vapour, Way> = {
   dust: { color: '#b89c74', thick: 0.4, width: 3, height: 1.1, root: 1, torn: 0.55, thins: 0, bank: true, rise: 0.12 },
 };
 const ALSO: Record<string, Vapour> = { vapour: 'steam', vapor: 'steam', fume: 'smoke', fumes: 'smoke', exhaust: 'smoke', fog: 'mist', haze: 'mist', cloud: 'steam', spray: 'mist', sand: 'dust', flour: 'dust', tornado: 'whirl', twister: 'whirl', funnel: 'whirl', whirlwind: 'whirl', waterspout: 'whirl', vortex: 'whirl', swirl: 'whirl', helix: 'whirl', spiral: 'whirl' };
+/** Whether a word is a body of air by one of its names. */
+export const isVapour = (kind: unknown): boolean => { const k = typeof kind === 'string' ? kind.toLowerCase().trim() : ''; return (VAPOURS as readonly string[]).includes(k) || k in ALSO; };
 export const SHEETS = 30; const SIDE = 40;
 
 let grain: THREE.Data3DTexture | null = null;
