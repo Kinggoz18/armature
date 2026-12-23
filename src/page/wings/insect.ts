@@ -67,17 +67,17 @@ function hairs(g: THREE.BufferGeometry, n: number, long: number, wide: number, l
 /** The outline of a wing as a fan about its root: from the front edge (u = 0) round the tip to the hind edge (u = 1), out from the body and forward, one long. */
 type Rim = (u: number) => [number, number];
 const rimOf = (pts: [number, number, number][]): Rim => { const line = new THREE.CatmullRomCurve3(pts.map(p => new THREE.Vector3(p[1], p[2], 0)), false, 'centripetal'), n = pts.length - 1, at = curve(pts.map((p, i) => [p[0], i / n] as [number, number])), T = Array.from({ length: 257 }, (_, i) => { const p = line.getPoint(clamp(at(i / 256))); return [p.x, p.y] as [number, number]; }); return u => { const x = clamp(u) * 256, i = Math.min(255, x | 0), f = x - i; return [T[i][0] + (T[i + 1][0] - T[i][0]) * f, T[i][1] + (T[i + 1][1] - T[i][1]) * f]; }; };
-const FORE: Record<(typeof WINGS)[number], Rim> = {
+export const FORE: Record<(typeof WINGS)[number], Rim> = {
   rounded: rimOf([[0, 0.72, 0.5], [0.12, 0.92, 0.5], [0.26, 1, 0.34], [0.46, 0.94, 0.06], [0.66, 0.8, -0.2], [0.82, 0.58, -0.34], [1, 0.26, -0.3]]), pointed: rimOf([[0, 0.7, 0.5], [0.14, 0.96, 0.58], [0.24, 1.0, 0.5], [0.42, 0.84, 0.2], [0.64, 0.72, -0.1], [0.82, 0.54, -0.26], [1, 0.24, -0.26]]),
   tailed: rimOf([[0, 0.7, 0.52], [0.13, 0.94, 0.58], [0.24, 1.0, 0.46], [0.44, 0.88, 0.14], [0.66, 0.76, -0.14], [0.82, 0.54, -0.28], [1, 0.24, -0.26]]), narrow: rimOf([[0, 0.5, 0.1], [0.2, 0.86, 0.12], [0.34, 1.0, 0.05], [0.5, 0.94, -0.06], [0.7, 0.66, -0.12], [0.86, 0.36, -0.13], [1, 0.12, -0.08]]), broad: rimOf([[0, 0.66, 0.56], [0.14, 0.9, 0.66], [0.28, 1, 0.5], [0.46, 0.98, 0.16], [0.66, 0.84, -0.2], [0.84, 0.56, -0.38], [1, 0.22, -0.34]]),
 };
-const HIND: Record<(typeof WINGS)[number], Rim> = {
+export const HIND: Record<(typeof WINGS)[number], Rim> = {
   rounded: rimOf([[0, 0.5, 0.2], [0.16, 0.74, 0.08], [0.34, 0.82, -0.2], [0.54, 0.72, -0.52], [0.74, 0.46, -0.72], [0.9, 0.2, -0.66], [1, 0.06, -0.46]]), pointed: rimOf([[0, 0.5, 0.2], [0.16, 0.76, 0.1], [0.34, 0.84, -0.16], [0.54, 0.74, -0.48], [0.74, 0.44, -0.7], [0.9, 0.18, -0.62], [1, 0.05, -0.44]]),
   tailed: rimOf([[0, 0.48, 0.2], [0.14, 0.7, 0.08], [0.3, 0.76, -0.2], [0.46, 0.68, -0.5], [0.58, 0.57, -0.7], [0.625, 0.52, -0.86], [0.655, 0.5, -1.08], [0.675, 0.455, -1.12], [0.695, 0.44, -1.05], [0.72, 0.43, -0.78], [0.86, 0.2, -0.72], [1, 0.05, -0.46]]), narrow: rimOf([[0, 0.44, 0.1], [0.18, 0.8, 0.1], [0.34, 0.94, 0], [0.52, 0.82, -0.16], [0.7, 0.54, -0.26], [0.86, 0.26, -0.26], [1, 0.08, -0.14]]), broad: rimOf([[0, 0.5, 0.24], [0.16, 0.8, 0.12], [0.34, 0.92, -0.2], [0.54, 0.8, -0.6], [0.74, 0.5, -0.82], [0.9, 0.2, -0.74], [1, 0.06, -0.5]]),
 };
 const VEINS = [0.03, 0.13, 0.23, 0.34, 0.46, 0.58, 0.7, 0.83, 0.95];
 /** A wing's picture in its own fan: the veins run out along it, and what is marked follows them, as it does on a real one. */
-function paintWing(o: { rim: Rim; base: RGB; vein: RGB; edge: RGB | null; tip: RGB | null; root: RGB | null; marks: { kind: Mark; color: RGB; size: number; amount: number; at: unknown; ring: RGB | null }[]; clear: number; scaled: boolean; seed: number }, N = 384): THREE.DataTexture {
+export function paintWing(o: { rim: Rim; base: RGB; vein: RGB; edge: RGB | null; tip: RGB | null; root: RGB | null; marks: { kind: Mark; color: RGB; size: number; amount: number; at: unknown; ring: RGB | null }[]; clear: number; scaled: boolean; seed: number }, N = 384): THREE.DataTexture {
   const d = new Uint8Array(N * N * 4), w1 = fbm(o.seed + 1, 3), w2 = fbm(o.seed + 2, 2); for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const u = (i + 0.5) / N, v = (j + 0.5) / N, [ex, ey] = o.rim(u), x = ex * v, y = ey * v, n = w1(x * 7, y * 7, 1), m = w2(x * 3, y * 3, 5); let c = o.base, a = 1 - o.clear; if (o.root) c = mixed(c, o.root, smooth(0.42, 0.12, v + 0.08 * n)); if (o.tip) c = mixed(c, o.tip, smooth(0.5, 0.72, x + 0.35 * y + 0.06 * n));
     // Which vein is nearest, how far off across it, and which field lies between two.

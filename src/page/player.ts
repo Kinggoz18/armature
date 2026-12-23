@@ -10,6 +10,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { Arm } from './arm.ts';
 import { poseCamera, type Frozen } from './sdk.ts';
 import { prepareGeo } from './geo/index.ts';
+import { describing } from './describing.ts';
 import { cacheOff } from './cache.ts';
 import { at as placeAt, shift } from './replay.ts';
 import { thinAs } from './thin.ts';
@@ -49,8 +50,8 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   try {
     // No harness is behind an export: nothing is read from its cache, and the solid kernel starts only if the program used it.
     cacheOff(); await prepareGeo(!!frozen.solids);
-    arm.sdk.frozen = frozen; arm.reference = frozen.reference ?? null;
-    await program(arm);
+    arm.sdk.frozen = frozen; arm.reference = frozen.reference ?? null; arm.goes = frozen.goes ?? null; arm.described = !!frozen.described; if (frozen.shape && Number.isFinite(frozen.shape)) arm.shape = frozen.shape;
+    await program(arm.described ? describing(arm) : arm);
   } finally { Math.random = realRandom; }
   arm.scene.updateMatrixWorld(true);
   const kit = arm.usedKit()!;
@@ -162,7 +163,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
         if (still > 2) { taking ??= room!.begin(arm.scene, p, size.x, size.y, { samples: LOOKS, ...kit.developing(p) }); taking.look(); }
       } finally { renderer.setRenderTarget(null); if (plain) { arm.scene.background = plain; delete arm.scene.userData.armaturePlain; } }
       const much = taking ? THREE.MathUtils.smoothstep(taking.done(), 3, 20) : 0, shutter = renderer.toneMappingExposure, shows = much ? taking!.light(frameOf.texture, much) : frameOf; dark = much; if (much) { if ([4, 9, 16, 26, LOOKS].includes(taking!.done())) open = taking!.gain(); renderer.toneMappingExposure = shutter * open ** much; }
-      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer, !plain); try { light.render(renderer, frameOf, shows, 0, false); } finally { renderer.toneMappingExposure = shutter; }
+      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer, !plain, arm.scene.userData.armatureSweep ? canvas.width / Math.max(1, canvas.height) : 0); try { light.render(renderer, frameOf, shows, 0, false); } finally { renderer.toneMappingExposure = shutter; }
     } else { renderer.setClearColor(0x000000, 1); renderer.render(arm.scene, seen); }
     if (creases) { creases.draw(arm.scene, seen as THREE.PerspectiveCamera, null, size.x, size.y, frozen.creases! * (1 - 0.65 * dark)); }
   };

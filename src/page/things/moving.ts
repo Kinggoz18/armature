@@ -7,11 +7,13 @@ import type { Maker } from './maker.ts';
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), isObj = (x: unknown): x is Spec => !!x && typeof x === 'object' && !Array.isArray(x);
 /** Under which name a part moves, and what was asked of it. */
-export interface Asked { group: string; asked: Spec }
+export interface Asked { group: string; asked: Spec; /** It goes along with what was asked to: a rope with the seat that hangs on it. Every copy of it does. */ led?: boolean }
 /** One part that moves: where it was set, out of the face along +Z and up it along +Y; nothing for what stands free. */
-export interface Going { group: string; name: string; id: string; kind: string; seat: THREE.Matrix4 | null; asked: Spec; hinge?: string }
+export interface Going { group: string; name: string; id: string; kind: string; seat: THREE.Matrix4 | null; asked: Spec; led?: boolean; hinge?: string; /** How deep a drawer is. */ deep?: number }
 /** Parts that turn by themselves whatever is said: each knows its own axle. */
 export const TURNS = new Set(['wheel', 'crank', 'gear', 'disc', 'blades', 'roller', 'tonearm', 'dial']);
+/** What hangs on ropes, and what it hangs on: the one never swings without the other. */
+const SEATS = /seat|swing|tyre|tire|cradle|hammock|bench|trapeze|basket|cage|perch|bed\b|tub|platform|board|plank/, ROPES = /rope|chain|cord|cable|strap|line|hanger|string/;
 const OPENS = /lid|door|hatch|flap|gate|shutter|cover|bonnet|hood|tailgate|ramp|bridge/, HANGS = /pendulum|bob|bell|sign|lamp|swing|cradle|clapper|weight|bucket/, FOOTED = /lever|arm|rod|stick|mast|handle|pole|metronome|joystick|pointer/;
 
 /** What was said to move, by the parts it means. "door" is the door and its "door-knob" with it, and not a second door; what has no part of that name is the part whose name has it in it. */
@@ -21,6 +23,9 @@ export function askedOf(move: unknown, ids: string[]): Map<string, Asked> {
     const name = name0.toLowerCase().trim().replace(/[^a-z0-9-]+/g, '-'), asked: Spec = num(a) ? { rpm: a } : isObj(a) ? a : a === true ? { rpm: 20 } : {}; if (name.length < 2) continue;
     const with1 = ids.filter(i => i === name || (i.startsWith(`${name}-`) && !/^\d+$/.test(i.slice(name.length + 1))));
     if (with1.length) { for (const i of with1) if (!out.has(i)) out.set(i, { group: name, asked }); } else { const i = ids.find(x => x.replace(/-?\d+$/, '') === name) ?? ids.find(x => x.includes(name) || name.includes(x)); if (i && !out.has(i)) out.set(i, { group: i, asked }); }
+    // What is said to go with it, or hangs it up, is of its group.
+    const lead = [...out].find(([, x]) => x.asked === asked), said = asked.with ?? asked.together, words = (Array.isArray(said) ? said : [said]).filter((w): w is string => typeof w === 'string').map(w => w.toLowerCase().trim().replace(/[^a-z0-9-]+/g, '-').replace(/s$/, '')); if (!lead) continue;
+    for (const i of ids) if (!out.has(i) && (words.length ? words.some(w => i === w || i.replace(/s?(-?\d+)?$/, '') === w || i.split('-').some(x => x.replace(/s$/, '') === w)) : said !== false && num(asked.swing) && SEATS.test(name) && !ROPES.test(name) && ROPES.test(i))) out.set(i, { group: lead[1].group, asked, led: true });
   }
   return out;
 }
@@ -36,7 +41,7 @@ function looked(P: number[], seat: THREE.Matrix4 | null, rest: THREE.Vector3): {
 export function joints(m: Maker, all: Going[]): void {
   const rest = new THREE.Box3(), p = new THREE.Vector3(); for (const [id, b] of m.bodies) if (!m.goes.has(id)) for (let i = 0; i < b.P.length; i += 3) rest.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2])); const mid = rest.isEmpty() ? new THREE.Vector3() : rest.getCenter(new THREE.Vector3());
   for (const group of new Set(all.map(x => x.group))) {
-    const l = all.filter(x => x.group === group), GRIP = /knob|handle|latch|grip/, lead = l.find(x => !GRIP.test(`${x.kind} ${x.id.slice(group.length)}`)) ?? l[0], P = (l.length > 1 ? l.filter(x => x === lead || !GRIP.test(x.kind)) : l).flatMap(x => m.bodies.get(x.name)?.P ?? []); const a = lead.asked; if (!P.length) { if (lead.seat) { m.pivots.set(group, new THREE.Vector3().setFromMatrixPosition(lead.seat)); m.axes.set(group, new THREE.Vector3().setFromMatrixColumn(lead.seat, 2).normalize()); } continue; }
+    const l = all.filter(x => x.group === group), GRIP = /knob|handle|latch|grip/, lead = l.find(x => !x.led && !GRIP.test(`${x.kind} ${x.id.slice(group.length)}`)) ?? l.find(x => !x.led) ?? l[0], P = (l.length > 1 ? l.filter(x => x === lead || !GRIP.test(x.kind)) : l).flatMap(x => m.bodies.get(x.name)?.P ?? []); const a = lead.asked; if (!P.length) { if (lead.seat) { m.pivots.set(group, new THREE.Vector3().setFromMatrixPosition(lead.seat)); m.axes.set(group, new THREE.Vector3().setFromMatrixColumn(lead.seat, 2).normalize()); } continue; }
     const { F, box, own } = looked(P, lead.seat, mid), X = new THREE.Vector3().setFromMatrixColumn(F, 0).normalize(), Y = new THREE.Vector3().setFromMatrixColumn(F, 1).normalize(), N = new THREE.Vector3().setFromMatrixColumn(F, 2).normalize(), c = box.getCenter(new THREE.Vector3()), size = own.getSize(new THREE.Vector3()), centre = own.getCenter(new THREE.Vector3()), put = (at: THREE.Vector3, axis: THREE.Vector3): void => { m.pivots.set(group, at); m.axes.set(group, axis.clone().normalize()); };
     const opens = num(a.open) || (OPENS.test(lead.id) && !num(a.rpm) && !num(a.turns) && !num(a.swing) && !Array.isArray(a.by));
     if (opens) {
@@ -46,6 +51,9 @@ export function joints(m: Maker, all: Going[]): void {
       put(at.applyMatrix4(F), away.clone().cross(N)); continue;
     }
     if (num(a.swing)) {
+      // Hung on ropes, it swings about the line between their upper ends; on one alone, to and fro across the view.
+      const hung = l.filter(x => x.led).map(x => m.bodies.get(x.name)).filter((b): b is NonNullable<typeof b> => !!b?.P.length).map(b => { let top = -Infinity; for (let i = 1; i < b.P.length; i += 3) top = Math.max(top, b.P[i]); const q = new THREE.Box3(), e = Math.max(0.002, 0.01 * size.y); for (let i = 0; i < b.P.length; i += 3) if (b.P[i + 1] > top - e) q.expandByPoint(p.set(b.P[i], b.P[i + 1], b.P[i + 2])); return q.getCenter(new THREE.Vector3()).setY(top); }).filter(q => q.y > own.min.y + 0.5 * size.y);
+      if (hung.length) { const top = hung.reduce((s, q) => s.add(q), V(0, 0, 0)).divideScalar(hung.length); let far = V(0, 0, 0); for (const q of hung) for (const r of hung) { const d = q.clone().sub(r).setY(0); if (d.lengthSq() > far.lengthSq()) far = d; } put(top, far.length() > 0.12 * size.y || far.length() > 0.5 * Math.max(size.x, size.z) ? (far.x < 0 || (far.x === 0 && far.z < 0) ? far.negate() : far) : V(0, 0, 1)); continue; }
       const hangs = HANGS.test(lead.id), foot = lead.seat && !hangs ? new THREE.Vector3().setFromMatrixPosition(lead.seat) : null, thin = size.x < 0.5 * size.z ? V(1, 0, 0) : V(0, 0, 1), beam = Math.max(size.x, size.z) > 2.2 * size.y && !hangs; if (beam) { put(foot && Math.hypot(foot.x - centre.x, foot.z - centre.z) < 0.6 * Math.max(size.x, size.z) ? foot : centre, thin); continue; } if (foot) { put(foot, ['needle', 'knob', 'pointer'].includes(lead.kind) ? N : X); continue; }
       // The end that is joined: the upper one of what hangs, the lower one of what stands, else whichever has something beside it; a beam lies on its middle.
       const long = size.y > 1.2 * Math.max(size.x, size.z), tip = (up: boolean): THREE.Vector3 => { const y = up ? own.max.y : own.min.y, e = Math.max(1e-6, size.y * 0.04), q = new THREE.Box3(); for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i + 1] - y) <= e) q.expandByPoint(p.set(P[i], P[i + 1], P[i + 2])); return q.getCenter(new THREE.Vector3()).setY(y); }, near = (q: THREE.Vector3): number => { let d = Infinity; for (const [id, b] of m.bodies) { if (!b.P.length || m.goes.get(id) === group) continue; const h = m.tree(b).closestPointToPoint(q); if (h) d = Math.min(d, h.distance); } return d; };

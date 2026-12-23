@@ -103,6 +103,8 @@ export class Heap {
     for (let i = 0; i < h.n; i++) { const k = 3 * i, px = h.P[k] * size, py = h.P[k + 1] * tall, pz = h.P[k + 2] * size, nx = h.N[k], nz = h.N[k + 2], X = c * px + s * pz + lx * py, Z = -s * px + c * pz + lz * py; this.at(x + X, y + py, z + Z, c * nx + s * nz, h.N[k + 1], -s * nx + c * nz, grain ?? h.U[2 * i], grain ?? h.U[2 * i + 1], h.C[k] * tint[0], h.C[k + 1] * tint[1], h.C[k + 2] * tint[2]); if (this.S.length) { const q = 4 * (this.n - 1), e = 4 * i; if (h.S.length) { this.S[q] = h.S[e] * tall; this.S[q + 1] = h.S[e + 1] * tall; this.S[q + 2] = h.S[e + 2]; this.S[q + 3] = h.S[e + 3]; } else this.S[q] = py; } }
     for (let i = 0; i < h.m; i += 3) this.tri(h.I[i] + o, h.I[i + 1] + o, h.I[i + 2] + o);
   }
+  /** All that is in it drawn in towards the upright, by as much as is said for each height. */
+  squeeze(by: (y: number) => number): void { for (let i = 0; i < this.n; i++) { const k = by(this.P[3 * i + 1]); this.P[3 * i] *= k; this.P[3 * i + 2] *= k; } }
   /** How far it reaches: across from the upright, and up. */
   reach(): { r: number; top: number; low: number } { let r = 0, top = -Infinity, low = Infinity; for (let i = 0; i < this.n; i++) { r = Math.max(r, Math.hypot(this.P[3 * i], this.P[3 * i + 2])); top = Math.max(top, this.P[3 * i + 1]); low = Math.min(low, this.P[3 * i + 1]); } return { r, top, low }; }
   /** How it gives in the wind from here on; nothing said, it stands still. */

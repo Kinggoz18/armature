@@ -57,7 +57,7 @@ export default async function (arm) {
 const js = (code: string) => '```js\n' + code + '\n```', edit = (from: string, to: string) => '```edit\n' + from + '\n=====\n' + to + '\n```', order = { brief: 'a red cube on the grass', tier: 'T2' as const, finishLook: true, seedRequest: true };
 
 test('a build: a program that does not run is mended, a look that is given more is kept, one that is given less is taken back', async () => {
-  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333').replace('photo({', 'fotograf({')), edit('  fotograf({ of: cube, fill: 0.5 });', '  photo({ of: cube, fill: 0.5 });'), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), edit("{ color: '#cc2222' }", "{ color: '#111111' }")], () => 1, undefined, n => [5, 6, 3][n - 1] ?? 5);
+  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333').replace('photo({', 'fotograf({')), edit('  fotograf({ of: cube, fill: 0.5 });', '  photo({ of: cube, fill: 0.5 });'), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), edit("{ color: '#cc2222' }", "{ color: '#111111' }")], () => 1, undefined, n => [3, 4, 2][n - 1] ?? 5);
   const r = await drive({ host, client: m.client, ...order, session: 'build', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));
   assert.match(m.asked[0], /ARMATURE: you write one ES module/); assert.match(m.asked[0], /THE REQUEST: a red cube on the grass/); assert.match(m.asked[1], /It does not run\.[\s\S]*fotograf/);
   // Whoever asked saw each version by itself, once: the first look was given more than what it changed, the second less.
