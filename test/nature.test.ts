@@ -38,7 +38,7 @@ test('a land, a wood, plants and rocks build with nothing said about them', asyn
 
 test('odd words and numbers are put right, and nothing throws', async () => {
   const { out, error } = await inPage(`land({ relief: 'canyon', cover: ['turf', 'dirt'], colour: 'red', water: { kind: 'brook', wide: 'lots' }, far: 'peaks' }); trees('a', { leaf: 'conifer', height: [900, 3], crown: 'pyramidal', where: 'background' }); plants('b', { form: 'spike', height: -2, petals: 1e9, look: 1 }); rocks('c', { shape: 'basalt', size: 'big', at: [2, 1] }); plants('d', { form: 'vine' }); look.outdoor(); eye(0, 1.6, 9);`,
-    `out.a = count('a-wood') + count('a-far'); out.b = count('b-plants'); out.c = box('c');`);
+    `out.a = count('a-wood') + count('a-far'); out.b = count('b-plants') + count('b-far'); out.c = box('c');`);
   assert.equal(error, undefined); assert.ok(out.a > 0 && out.b > 0, `they were made all the same: ${out.a}, ${out.b}`); assert.ok(out.c.every(Number.isFinite));
 });
 
