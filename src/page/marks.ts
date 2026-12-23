@@ -4,3 +4,8 @@ import type * as THREE from 'three';
 export const HORIZON = new WeakSet<THREE.Object3D>(), WATER = new WeakSet<THREE.Object3D>(), SCATTER = new WeakSet<THREE.Object3D>();
 /** A sheet that lies on the land and follows it (a street, a path, a field): it is land (assist.ts finds them). */
 export const LAID = new WeakSet<THREE.Object3D>();
+/** What the kit grew on its own land by the thousand (blades, fallen leaves, pebbles, far trees): whether one of them lies in one plane with the land or with
+ * another is not asked face by face; flicker still shows in the pictures drawn for it. */
+export const GROWN = new WeakSet<THREE.Object3D>();
+/** Land described to the kit (nature/site.ts), and how high it lies at a place: a picture may be of it alone. */
+export const COUNTRY = new WeakMap<THREE.Object3D, (x: number, z: number) => number>();

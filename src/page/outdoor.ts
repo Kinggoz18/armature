@@ -25,7 +25,8 @@ export const TIMES_OF_DAY = Object.keys(TIMES);
 export interface OutdoorOptions { time?: string; sun?: { azimuth?: number; elevation?: number }; clouds?: number; haze?: number; shadows?: boolean;
   /** Ground out to the horizon: a surface kind, or { kind, color, y }. Laid by the kit. */
   ground?: string | { kind: string; color?: THREE.ColorRepresentation; y?: number } }
-export interface Outdoor { time: string; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[] }
+export interface Outdoor { time: string; azimuth: number; elevation: number; clouds: number; haze: number; shadows: boolean; sun: THREE.DirectionalLight; fog: THREE.Fog | null; sky: THREE.Texture; lit: THREE.Texture; active: boolean; lines: string[];
+  /** A wide land fits the sun's shadow and the haze itself (nature/site.ts): called in place of the fit to a box. */ wide?: () => void }
 
 /** The sky as an equirectangular picture: zenith to horizon above, ground colour below, a glow where the sun is, clouds. */
 function paintSky(t: Time, time: string, azimuth: number, elevation: number, clouds: number, seed: number, heaps = false): THREE.CanvasTexture {
@@ -132,6 +133,7 @@ export function castShadows(arm: Arm, light: THREE.DirectionalLight, box: THREE.
 function fit(arm: Arm, o: Outdoor, t: Time, box: THREE.Box3): void {
   const centre = box.getCenter(new THREE.Vector3()), r = Math.max(0.5, box.getSize(new THREE.Vector3()).length() / 2), dir = sunDirection(o.azimuth, o.elevation);
   o.sun.target.position.copy(centre); o.sun.position.copy(centre).addScaledVector(dir, r * 2.5); o.sun.target.updateMatrixWorld(); o.sun.updateMatrixWorld();
+  if (o.wide) { o.wide(); return; }
   if (o.shadows) castShadows(arm, o.sun, box);
   // Haze: nothing within the scene's own width is touched; a far backdrop fades towards the sky's horizon colour.
   // The fog object was made with the sky and is only resized here: a measuring pass sets scene.fog aside while it

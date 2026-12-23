@@ -97,13 +97,14 @@ export class Passes {
   // pass sees the posed mesh.
   private idMaterial(baseId: number, src: THREE.Material | THREE.Material[]): THREE.ShaderMaterial {
     const m = Array.isArray(src) ? src[0] : src;
-    const key = `${baseId}:${m.side}:${m.polygonOffset}:${m.polygonOffsetFactor}:${m.polygonOffsetUnits}:${m.depthTest}:${m.depthWrite}`;
+    const own = m as THREE.MeshStandardMaterial, cut = own.map && own.alphaTest > 0 ? own.map : null;
+    const key = `${baseId}:${cut ? `${cut.id}/${own.alphaTest}` : ''}:${m.side}:${m.polygonOffset}:${m.polygonOffsetFactor}:${m.polygonOffsetUnits}:${m.depthTest}:${m.depthWrite}`;
     let mat = this.idMaterials.get(key);
     if (!mat) {
       mat = new THREE.ShaderMaterial({
-        uniforms: { baseId: { value: baseId } },
-        vertexShader: '#include <common>\n#include <skinning_pars_vertex>\n#include <morphtarget_pars_vertex>\nvarying float vInst;\nvoid main(){\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <morphtarget_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\n#ifdef USE_INSTANCING\n vInst = float(gl_InstanceID);\n#else\n vInst = 0.0;\n#endif\n}',
-        fragmentShader: 'uniform float baseId; varying float vInst; void main(){ float id = baseId + floor(vInst + 0.5); gl_FragColor = vec4(floor(id / 65536.0), mod(floor(id / 256.0), 256.0), mod(id, 256.0), 255.0) / 255.0; }',
+        uniforms: { baseId: { value: baseId }, ...(cut ? { cut: { value: cut }, cutAt: { value: own.alphaTest } } : {}) }, defines: cut ? { CUT: '' } : {},
+        vertexShader: '#include <common>\n#include <skinning_pars_vertex>\n#include <morphtarget_pars_vertex>\nvarying float vInst; varying vec2 vCut;\nvoid main(){ vCut = uv;\n#include <skinbase_vertex>\n#include <begin_vertex>\n#include <morphtarget_vertex>\n#include <skinning_vertex>\n#include <project_vertex>\n#ifdef USE_INSTANCING\n vInst = float(gl_InstanceID);\n#else\n vInst = 0.0;\n#endif\n}',
+        fragmentShader: 'uniform float baseId; varying float vInst; varying vec2 vCut;\n#ifdef CUT\nuniform sampler2D cut; uniform float cutAt;\n#endif\nvoid main(){\n#ifdef CUT\n if (texture2D(cut, vCut).a < cutAt) discard;\n#endif\n float id = baseId + floor(vInst + 0.5); gl_FragColor = vec4(floor(id / 65536.0), mod(floor(id / 256.0), 256.0), mod(id, 256.0), 255.0) / 255.0; }',
         blending: THREE.NoBlending, side: m.side,
         polygonOffset: m.polygonOffset, polygonOffsetFactor: m.polygonOffsetFactor, polygonOffsetUnits: m.polygonOffsetUnits,
         depthTest: m.depthTest, depthWrite: m.depthWrite,

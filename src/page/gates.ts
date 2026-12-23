@@ -7,7 +7,8 @@ import { MeshBVH } from 'three-mesh-bvh';
 import type { Arm, OrbitRange } from './arm.ts';
 import { PROFILES } from './arm.ts';
 import type { Passes } from './passes.ts';
-import { type Body, type Facts, type Unwrapped, CONTACT, normaliseId, measure, offLevel } from './sense.ts';
+import { type Body, type Facts, type Unwrapped, CONTACT, normaliseId, measure, offLevel, isLand } from './sense.ts';
+import { COUNTRY, GROWN } from './marks.ts';
 import type { MotionSystem } from './motion.ts';
 import { supportedGate, connectedGate } from './support.ts';
 import { liveRelations } from './solve.ts';
@@ -55,7 +56,8 @@ function frameGate({ facts, arm }: Ctx): GateResult {
   // Declared shots and exposure must hold as the scene stands.
   const kit = arm.usedKit(); if (kit) items.push(...kit.levelThreeProblems());
   // The ground does not count as the subject: a floor can fill the frame with nothing on it in view.
-  const ground = new Set(facts.objects.filter(o => o.support === 'ground' || o.support === 'backdrop').map(o => o.id));
+  const ground = new Set(facts.objects.filter(o => o.support === 'ground' || o.support === 'backdrop').map(o => o.id)); let country = false; arm.scene.traverse(o => { if (COUNTRY.has(o)) country = true; });
+  if (country && facts.objects.every(o => ground.has(o.id))) ground.clear();   // a picture of a described land, with nothing put on it
   for (const v of facts.views) {
     const share = v.objects.filter(o => !ground.has(o.id)).reduce((s, o) => s + o.frameShare, 0);
     const missing = v.objects.filter(o => !ground.has(o.id) && o.inFrame < 0.5).map(o => o.id);
@@ -189,6 +191,7 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
   const candidates: Candidate[] = [];
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
+    const grown = (x: Body, y: Body) => GROWN.has(x.mesh) && (GROWN.has(y.mesh) || isLand(y.mesh)); if (grown(a, b) || grown(b, a)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
     const maxGap = Math.min(sceneGap, gapIn(region.intersect(b.box.clone().expandByScalar(sceneGap)))); if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
     const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];

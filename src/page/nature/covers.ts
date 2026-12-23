@@ -1,0 +1,23 @@
+// What covers the ground: by name, the tile it is seen as from above, its colours, and what grows or lies on it one by one where the eye is near.
+import { colours, held, named, known, mixed, times, type RGB } from './tools.ts';
+import type { Skin } from './shade.ts';
+import type { Tile } from './tiles.ts';
+
+export const COVERS = ['grass', 'meadow', 'lawn', 'moss', 'heath', 'leaves', 'needles', 'earth', 'mud', 'sand', 'snow', 'gravel', 'stones', 'rock'] as const;
+export type CoverKind = (typeof COVERS)[number];
+export interface CoverSpec { kind?: CoverKind; color?: string | string[]; height?: number; amount?: number; flowers?: string | string[]; dry?: number }
+export interface Cover { kind: CoverKind; skin: Skin; /** Its two colours, as they are seen from afar. */ tints: [RGB, RGB]; height: number; amount: number; flowers: RGB[]; dry: number }
+export const COVER_LIKE: Record<string, CoverKind> = { turf: 'lawn', pasture: 'grass', field: 'grass', steppe: 'grass', savanna: 'grass', prairie: 'meadow', wildflowers: 'meadow', flowers: 'meadow', dirt: 'earth', soil: 'earth', ground: 'earth', clay: 'earth', dust: 'earth', beach: 'sand', desert: 'sand', ice: 'snow', frost: 'snow', pebbles: 'gravel', shingle: 'gravel', scree: 'stones', rocks: 'stones', cobbles: 'stones', 'leaf-litter': 'leaves', 'fallen-leaves': 'leaves', litter: 'leaves', 'pine-needles': 'needles', 'forest-floor': 'needles', heather: 'heath', moor: 'heath', tundra: 'heath', swamp: 'mud', bog: 'mud', wet: 'mud', lava: 'rock', stone: 'rock', paved: 'stones', asphalt: 'gravel', tarmac: 'gravel', path: 'earth' };
+/** tile, its two colours, how high what stands on it is, relief, how wide a tile is laid, how dark it is under what grows. */
+const USUAL: Record<CoverKind, { tile: Tile; tints: [string, string]; height: number; relief: number; scale?: number; under?: number; lumps: [number, number] }> = {
+  grass: { tile: 'turf', tints: ['#66763a', '#8d8c4a'], height: 0.17, relief: 1, under: 0.62, lumps: [0.06, 1.6] }, meadow: { tile: 'turf', tints: ['#6e7c3e', '#9a9455'], height: 0.36, relief: 1.1, under: 0.5, lumps: [0.07, 1.8] }, lawn: { tile: 'turf', tints: ['#5c7a37', '#738b42'], height: 0.055, relief: 0.8, scale: 0.75, under: 0.8, lumps: [0.02, 2.4] },
+  moss: { tile: 'moss', tints: ['#5c6c30', '#82843e'], height: 0.03, relief: 1.3, lumps: [0.09, 0.8] }, heath: { tile: 'soil', tints: ['#5a4c3a', '#6c6440'], height: 0.26, relief: 1, under: 0.7, lumps: [0.1, 1.2] }, leaves: { tile: 'leaves', tints: ['#94703f', '#855a35'], height: 0.05, relief: 1.2, lumps: [0.06, 1.1] },
+  needles: { tile: 'needles', tints: ['#75573e', '#5f4a36'], height: 0.03, relief: 1, lumps: [0.07, 1.2] }, earth: { tile: 'soil', tints: ['#75604a', '#87715a'], height: 0.03, relief: 1.1, lumps: [0.06, 0.9] }, mud: { tile: 'mud', tints: ['#5a4634', '#6a543f'], height: 0.03, relief: 1, lumps: [0.05, 0.7] }, sand: { tile: 'sand', tints: ['#d6b885', '#c79f69'], height: 0.02, relief: 0.8, lumps: [0.05, 1.7] },
+  snow: { tile: 'snow', tints: ['#e9eff6', '#dde7f2'], height: 0.02, relief: 1.1, lumps: [0.08, 2.1] }, gravel: { tile: 'stones', tints: ['#968f83', '#857b6d'], height: 0.03, relief: 0.9, scale: 0.5, lumps: [0.035, 1.1] }, stones: { tile: 'stones', tints: ['#8f897e', '#7c756a'], height: 0.08, relief: 1.2, scale: 1.25, lumps: [0.07, 1] }, rock: { tile: 'rock', tints: ['#8a847a', '#736b61'], height: 0.05, relief: 1, lumps: [0.12, 1.4] },
+};
+export const lumpsOf = (k: CoverKind): [number, number] => USUAL[k].lumps;
+export function coverOf(where: string, given: CoverKind | CoverSpec | undefined, d: CoverKind): Cover {
+  const o: CoverSpec = typeof given === 'string' ? { kind: given } : given && typeof given === 'object' ? given : {}; known(where, o, ['kind', 'color', 'colour', 'height', 'amount', 'flowers', 'dry']);
+  const kind = named(`${where}.kind`, o.kind, COVERS, d, COVER_LIKE), u = USUAL[kind], c = colours(o.color ?? (o as { colour?: string }).colour, u.tints), dry = held(`${where}.dry`, o.dry, 0, 1, 0), straw: RGB = [0.52, 0.39, 0.17], one = dry ? mixed(c[0], straw, dry * 0.85) : c[0], two = c.length > 1 ? c[1] : mixed(times(one, 1.16), [one[0] * 1.25, one[1] * 1.08, one[2] * 0.9], 0.6), tints: [RGB, RGB] = [one, dry ? mixed(two, straw, dry * 0.7) : two];
+  return { kind, tints, height: held(`${where}.height`, o.height, 0.005, 3, u.height), amount: held(`${where}.amount`, o.amount, 0, 1, 0.5), dry, flowers: o.flowers === undefined ? (kind === 'meadow' ? colours(undefined, ['#f4f2ea', '#f2c832', '#c24a78']) : []) : (o.flowers as unknown) === false ? [] : colours(o.flowers, ['#f4f2ea']), skin: { tile: u.tile, tint: tints[0], other: tints[1], relief: u.relief, ...(u.scale ? { scale: u.scale } : {}), ...(u.under ? { under: u.under } : {}) } };
+}
