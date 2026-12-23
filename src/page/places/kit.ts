@@ -2,7 +2,7 @@
 // ordinary parts with the places on it that other things can be put.
 import { type Paints } from './openings.ts';
 import { waterWheel } from './extras.ts';
-import { litter } from './things.ts';
+import { alone, certain, litter } from './things.ts';
 import * as THREE from 'three';
 import { rgb, type Paint, type Mover, Bench, type V3 } from './bench.ts';
 import { skinOf } from './skins.ts';
@@ -276,6 +276,8 @@ export function makePlaces(kit: Host) {
     /** Where something made elsewhere in the kit goes that is put into a street; null when it has nothing to do with one. */
     sited: (p: Asked, given: unknown): Sited | null => (plan.room ? indoors(p, plain(given)) : (town.guess(), town.streets.length) ? town.sited(p, plain(given)) : null),
     instead, hills,
+    /** One small thing of those that lie on tables, by itself where it is made, for a hand to take; null when the words name none. */
+    small: (id: string, words: string, given: Say = {}): Placed | null => { const kind = certain(words); if (!kind) return null; const b = new Bench(seedOf(`thing "${id}"`, given, id)), c = given.color ?? given.colour; alone(b, kind, typeof c === 'string' && /^#|^[a-z]+$/i.test(c) ? [rgb(c)] : null); return stand(id, b, [0, 0, 0], 0, {}, 'it is held in a hand'); },
     /** Whether a name is that of a street. */ isStreet: (name: string): boolean => !!town.streets.length && !kit.scene.getObjectByName(name) && !!town.meant(name),
     /** What the picture of the room was asked to be of. */ about: (of: THREE.Object3D[]): void => { asked = of; },
     /** The rails of the street a tram is put into, laid if there are none yet. */
