@@ -27,7 +27,7 @@ import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type 
 import { makePlaces, type Places } from './places/index.ts';
 import { human, type HumanSpec } from './people/index.ts';
 import { aircraft, boat, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
-import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, buildFish, buildSchool, makeSea, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
+import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -612,14 +612,17 @@ export class Kit {
     const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), put = this.under(g.on, said), z = sizeBird(String(id), g), there = z.on === 'air' ? null : footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m), z.on === 'water' || z.read.pose === 'wading');
     // On what was said, or on what is really there: a thing laid on it, a floor a little higher, the bed of the water it wades in.
     const wet = there?.water ?? null, legs = z.read.shape.legs.length * z.scale, deep = wet !== null && there!.y !== null && there!.y < wet - 0.8 * legs, on = z.on === 'water' || deep || !(put || (there?.y != null && Math.abs(there.y - (said?.[1] ?? 0)) > 0.001)) ? null : there?.thing ?? null, perch = on ? groundUnder(on, said && there!.y !== null ? [said[0], there!.y, said[2] ?? 0] : said, z.scale) : null, at = perch ? perch.at : new THREE.Vector3(said?.[0] ?? 0, said?.[1] ?? 0, said?.[2] ?? 0);
+    const land = z.read.pose === 'landing' && put ? (t => groundUnder(t.thing ?? put, said && t.y !== null ? [said[0], t.y, said[2] ?? 0] : said, z.scale))(footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m))) : null; if (land) at.copy(land.at).setY(land.at.y + z.scale);
     if (on) holdOn(z); if (!perch && wet !== null) at.y = z.on === 'water' ? wet : wet - (z.read.pose === 'wading' || z.read.pose === 'one-leg' ? 0.34 : 0.12) * legs; else if (!perch && there?.y != null && z.on !== 'water') at.y = there.y;
     // Across what it holds, on the side that is seen, unless it was told which way to look.
     const across = perch?.along ? THREE.MathUtils.radToDeg(Math.atan2(perch.along.z, -perch.along.x)) : 30, facing = typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : perch?.along ? (Math.cos(deg(across)) < 0 ? across + 180 : across) + 40 : 30, place = new THREE.Matrix4().makeRotationY(deg(facing)).setPosition(at); aimHead(z, facing, at);
     const made = buildBird(String(id), z, perch ? m => perch.to(place.clone().multiply(m)) : null, this.arm.seed);
-    // One that comes down on something has its feet a hand's breadth over it, not its middle in it.
-    if (z.read.pose === 'landing' && put) { const top = footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m)), low = Math.min(...['foot-left', 'foot-right'].map(k => made.places[k]?.[1] ?? 0)); if (top.y !== null) place.setPosition(at.x, top.y + 0.14 * z.scale - low, at.z); }
+    // One that comes down on something has its feet over the place, and claws and tail clear of it.
+    if (land) { const f = ['foot-left', 'foot-right'].map(k => made.places[k] ?? [0, 0, 0]), m = new THREE.Vector3((f[0][0] + f[1][0]) / 2, 0, (f[0][2] + f[1][2]) / 2).applyMatrix4(place).sub(at), gap = 0.1 * z.scale, hang = Math.min(...made.pieces.filter(p => p.name === 'legs' || p.name === 'claws').map(p => { p.geometry.computeBoundingBox(); return p.geometry.boundingBox!.min.y; }), 0); place.setPosition(at.x - m.x, land.at.y, at.z - m.z); at.y = land.at.y + Math.max(gap - hang, Math.min(liftOver(land.to(place), made.pieces.map(p => p.geometry), gap), 1.2 * z.scale - hang)); place.setPosition(at.x - m.x, at.y, at.z - m.z); }
     const parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number];
+    // Its skin lies close under its feathers, here and there in one plane with one of them: it is drawn a hair behind.
+    { const by = (k: string) => parts[made.pieces.findIndex(p => p.name === k)] as THREE.Mesh | undefined, coat = by('feathers') ?? by('sheen'); for (const s of [by('skin'), by('wing-skin')]) if (s && coat) { Object.assign(s.material as THREE.Material, { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 }); s.userData.armatureDecalOn = coat; this.arm.decals.add(s); } }
     if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); this.whole(group, facing, true, /feather|down|plume/, places); return Object.assign(group, { places });
   };
   /** Anything that swims, from its measures, its fins and the colours of its places (wings/fish.ts). `at` is its middle; one that lies is put down

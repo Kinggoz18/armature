@@ -113,7 +113,9 @@ export function clearTouches(arm: Arm, facts: Facts, bodies: Body[], known: Set<
   // The deepest of the overlaps two groups have, as one move of the smaller of them.
   const pairs = new Map<string, { a: string; b: string; depth: number; dir: string }>();
   for (const p of facts.penetrations) { const A = by.get(p.a), B = by.get(p.b); if (!A || !B || A.assembly === B.assembly || !p.depth || !way[p.direction ?? ''] || allowed('no-overlap', [p.a, A.assembly], [p.b, B.assembly])) continue; const k = `${A.assembly}|${B.assembly}|${p.direction}`, had = pairs.get(k); if (!had || p.depth > had.depth) pairs.set(k, { a: A.assembly, b: B.assembly, depth: p.depth, dir: p.direction! }); }
-  if (facts.stage.ground) for (const [name, list] of groups) { const low = boxOf(list).min.y; if (low < -0.0005 && !list.some(b => floor.has(b.id) || HORIZON.has(b.mesh) || SCATTER.has(b.mesh)) && !allowed('in-bounds', [name])) pairs.set(`${name}|ground`, { a: name, b: 'the ground', depth: -low, dir: '+Y' }); }
+  // Land laid out to the horizon lies a hair under 0: what stands right on it is not sunk, and a beetle lifted off it by that hair would hang in the air.
+  const land = Math.min(0, ...bodies.filter(b => HORIZON.has(b.mesh) && b.box.max.y > -0.006).map(b => b.box.max.y));
+  if (facts.stage.ground) for (const [name, list] of groups) { const low = boxOf(list).min.y; if (low < land - 0.0005 && !list.some(b => floor.has(b.id) || HORIZON.has(b.mesh) || SCATTER.has(b.mesh)) && !allowed('in-bounds', [name])) pairs.set(`${name}|ground`, { a: name, b: 'the ground', depth: land - low, dir: '+Y' }); }
   for (const p of [...pairs.values()].sort((x, y) => y.depth - x.depth)) {
     const A = groups.get(p.a)!, B = groups.get(p.b), first = !B || !free(B) || (free(A) && bulk(boxOf(A)) <= bulk(boxOf(B))), list = first ? A : B!, name = first ? p.a : p.b, step = new THREE.Vector3(...way[p.dir]).multiplyScalar((first ? 1 : -1) * (p.depth + 0.0002));
     if (gone.has(p.a) || gone.has(p.b) || !free(list) || p.depth > slip(boxOf(list)) || moved.length > 30) continue; gone.add(name);
