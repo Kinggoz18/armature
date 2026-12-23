@@ -87,16 +87,43 @@ export function apart(code: string): { code: string; renamed: string[] } {
   const renamed: string[] = [];
   for (let n = 0; n < 60; n++) {
     const seen = new Set<string>(), twice = made(code).find(d => (seen.has(d.name) ? true : (seen.add(d.name), false))); if (!twice) break;
-    const tk = tokens(code), taken = new Set(tk.map(t => t.s)); let k = 2; while (taken.has(`${twice.name}${k}`)) k++; const to = `${twice.name}${k}`; let out = '', last = 0; const stack: string[] = [];
+    const tk = tokens(code), taken = new Set(tk.map(t => t.s)); let k = 2; while (taken.has(`${twice.name}${k}`)) k++; const to = `${twice.name}${k}`, drawn = /^(?:const|let|var) \{/.test(twice.text); let out = '', last = 0; const stack: string[] = [];   // drawn: taken out of an object, { look } = arm.sdk, where the new name goes behind the old one
     tk.forEach((t, i) => {
       if (OPEN[t.s]) stack.push(t.s); else if (/^[)\]}]$/.test(t.s)) stack.pop();
       if (t.t !== 'id' || t.s !== twice.name || t.at < twice.word) return; const before = tk[i - 1]?.s, after = tk[i + 1]?.s; if (before === '.' || before === '?.') return;
       const inObject = stack.at(-1) === '{' && (before === '{' || before === ','); if (inObject && after === ':') return;
-      out += code.slice(last, t.at) + (inObject && (after === ',' || after === '}') && t.at !== twice.word ? `${t.s}: ${to}` : to); last = t.end;
+      out += code.slice(last, t.at) + (inObject && (after === ',' || after === '}') && (t.at !== twice.word || drawn) ? `${t.s}: ${to}` : to); last = t.end;
     });
     code = out + code.slice(last); renamed.push(`${twice.name} -> ${to}`);
   }
   return { code, renamed };
+}
+
+/** What a program names before it makes it: "hold: { left: violin }", with const violin = thing('violin', ...) further down. A describing call waits for what it knows by name, so the
+ * earlier uses are given the name it is made under. */
+export function forward(code: string): { code: string; early: string[] } {
+  const early: string[] = [];
+  for (const d of made(code)) {
+    const id = new RegExp(`^(?:const|let|var) ${d.name.replace(/\$/g, '\\$')}\\s*=\\s*(?:await\\s+)?(?:[\\w$]+\\.)*[\\w$]+\\(\\s*(['"])([^'"\\n]{1,60})\\1`).exec(d.text)?.[2]; if (!id) continue; const tk = tokens(code); let out = '', last = 0, n = 0;
+    for (const [i, t] of tk.entries()) { if (t.at >= d.at) break; if (t.t !== 'id' || t.s !== d.name) continue; const before = tk[i - 1]?.s, after = tk[i + 1]?.s; if (before === '.' || before === '?.' || after === '.' || after === '(' || after === '=' || after === '=>' || (after === ':' && before !== '?') || /^(const|let|var|function|class)$/.test(before ?? '')) continue; const short = (before === '{' || before === ',') && (after === ',' || after === '}') && open(tk, i) === '{'; out += code.slice(last, t.at) + (short ? `${t.s}: '${id}'` : `'${id}'`); last = t.end; n++; }
+    if (n) { code = out + code.slice(last); early.push(d.name); }
+  }
+  return { code, early };
+}
+/** The bracket a word stands in. */
+const open = (tk: Token[], i: number): string | undefined => { let d = 0; for (let k = i - 1; k >= 0; k--) { if (/^[)\]}]$/.test(tk[k].s)) d++; else if (OPEN[tk[k].s]) { if (!d) return tk[k].s; d--; } } return undefined; };
+/** A name nobody makes, given where a thing is asked for ("of: [mill, wheel]"): it is said as a word, by which the thing, or a part of one, is looked for. */
+function worded(code: string, missing: string[]): { code: string; words: string[] } {
+  const words: string[] = []; for (const n of missing) {
+    const tk = tokens(code), uses = tk.map((t, i) => [t, i] as const).filter(([t, i]) => t.t === 'id' && t.s === n && tk[i - 1]?.s !== '.' && tk[i - 1]?.s !== '?.' && !(tk[i + 1]?.s === ':' && tk[i - 1]?.s !== '?')); if (!uses.length || uses.some(([, i]) => !/^[[,:(]$/.test(tk[i - 1]?.s ?? '') || !/^[\],})]$/.test(tk[i + 1]?.s ?? '') || (tk[i - 1]?.s === ',' && open(tk, i) === '{'))) continue;
+    let out = '', last = 0; for (const [t] of uses) { out += `${code.slice(last, t.at)}'${n.replace(/([a-z\d])([A-Z])/g, '$1-$2').toLowerCase()}'`; last = t.end; } code = out + code.slice(last); words.push(n);
+  } return { code, words };
+}
+/** Quotes left out: a key with a hyphen in it (wing-bar: '#fff'), and a word that is closed and was never opened (material: amber', parts: [...]). */
+export function quoted(code: string): { code: string; quotes: number } {
+  let quotes = 0; const lines = code.split('\n').map(l => { const plain = l.replace(/\\./g, '__'); if (/[`"]/.test(plain) || /^\s*(\/\/|\*)/.test(plain) || (plain.replace(/\/\/.*$/, '').match(/'/g) ?? []).length % 2 === 0) return l; const m = /([:[(,]\s*)([A-Za-z#][\w #-]{0,40})'(\s*[,})\]])/.exec(l); if (!m || (l.slice(0, m.index).match(/'/g) ?? []).length % 2) return l; quotes++; return `${l.slice(0, m.index)}${m[1]}'${m[2]}'${m[3]}${l.slice(m.index + m[0].length)}`; }); code = lines.join('\n');
+  const tk = tokens(code), put: [number, number][] = []; for (let i = 1; i < tk.length; i++) { if (tk[i].t !== 'id' || !/^[{,]$/.test(tk[i - 1].s)) continue; let j = i; while (tk[j + 1]?.s === '-' && tk[j + 2] && tk[j + 2].t !== 'op' && tk[j + 2].t !== 'str' && tk[j + 1].at === tk[j].end && tk[j + 2].at === tk[j + 1].end) j += 2; if (j > i && tk[j + 1]?.s === ':' && open(tk, i) === '{') put.push([tk[i].at, tk[j].end]); }
+  for (const [a, b] of put.reverse()) { code = `${code.slice(0, a)}'${code.slice(a, b)}'${code.slice(b)}`; quotes++; } return { code, quotes };
 }
 
 /** Signs a typesetter would use and a program cannot: a long minus, curly quotes, a space that does not break. Outside strings and comments
@@ -113,9 +140,12 @@ export function tidy(code: string): { code: string; signs: number } {
 }
 /** A program as it was meant, as far as its text alone can tell, and what was changed in it, in words. */
 export async function putRight(code: string): Promise<{ code: string; said: string[] }> {
-  const said: string[] = [], a = tidy(code), b = apart(a.code), c = await fetchMissing(b.code).catch(() => ({ code: b.code, fetched: [] as string[], missing: [] as string[] }));
+  const said: string[] = [], a = tidy(code), q = quoted(a.code), b = apart(q.code), f = forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), w = worded(c.code, c.missing);
+  if (q.quotes) said.push(`${q.quotes} quote${q.quotes > 1 ? 's' : ''} left out in the program ${q.quotes > 1 ? 'are' : 'is'} put in`);
+  if (f.early.length) said.push(`${f.early.slice(0, 5).join(', ')}: used before ${f.early.length > 1 ? 'they are' : 'it is'} made; the call waits for ${f.early.length > 1 ? 'them' : 'it'}`);
+  if (w.words.length) said.push(`${w.words.slice(0, 5).join(', ')}: never made in the program; looked for by ${w.words.length > 1 ? 'these names' : 'that name'}`);
   if (a.signs) said.push(`${a.signs} typographic sign${a.signs > 1 ? 's' : ''} (a long minus, curly quotes) in the program ${a.signs > 1 ? 'are' : 'is'} written plainly`);
   if (b.renamed.length) said.push(`${b.renamed.slice(0, 5).join(', ')}: declared twice; the later one has a name of its own`);
   if (c.fetched.length) said.push(`${[...new Set(c.fetched)].slice(0, 8).join(', ')}: used but not taken from arm.sdk or imported; now ${c.fetched.length > 1 ? 'they are' : 'it is'}`);
-  return { code: c.code, said };
+  return { code: w.code, said };
 }

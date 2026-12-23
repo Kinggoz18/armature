@@ -25,8 +25,8 @@ test('a program is taken out of a reply however it is wrapped, and edits are fou
 });
 
 test('what has been built before is offered by name, and the nearest are handed over with their code', async () => {
-  const m = scripted([js(scene('#aa3333'))], () => 1, 'PAGES: nature, things\nBUILT LIKE: telescope, music stand (a post on feet), a thing nobody knows'), r = await drive({ host, client: m.client, ...order, session: 'kin' }); assert.ok(r.passes, r.failing.join(' '));
-  assert.match(m.planned[0], /Instruments: violin with its bow, guitar/); assert.match(m.asked[0], /BUILT BEFORE, to start from[\s\S]*thing\('telescope'[\s\S]*thing\('music-stand'/); assert.doesNotMatch(m.asked[0], /thing\('easel'/);
+  const m = scripted([js(scene('#aa3333'))], () => 1, 'PAGES: nature, things\nLOOK UP: telescope, music stand (a post on feet), a thing nobody knows'), r = await drive({ host, client: m.client, ...order, session: 'kin' }); assert.ok(r.passes, r.failing.join(' '));
+  assert.match(m.planned[0], /Instruments: violin with its bow, guitar/); assert.match(m.asked[0], /FROM THE REFERENCE BOOK[\s\S]*thing\('telescope'[\s\S]*thing\('music-stand'/); assert.doesNotMatch(m.asked[0], /thing\('easel'/);
 });
 test('four marks are read off a reply however it is laid out, and none off one without them', () => { assert.equal(marksOf('LIKENESS: 6\nTHERE - 4\n**SOUND:** 8/10\nPICTURE: 5.5'), 12 + 6 + 8 + 5.5); assert.equal(marksOf('LIKENESS: 6\nTHERE: 4'), null); });
 test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 80_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: subject/); });
@@ -37,7 +37,7 @@ after(async () => { await host.stop(); rmSync(work, { recursive: true, force: tr
 type Body = { messages: { role: string; content: unknown }[]; tools?: unknown[] };
 const said = (b: Body) => b.messages.map(m => (typeof m.content === 'string' ? m.content : (m.content as { type: string; text?: string }[] ?? []).map(p => p.text ?? `<${p.type}>`).join('\n'))).join('\n');
 /** A stand-in behind an OpenAI-style endpoint; it judges two pictures as `better` says and gives one the mark `marks` says, asks for the pages `needs` names, and answers everything else in the order given. */
-function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'PAGES: nature\nBUILT LIKE: none', marks: (n: number) => number = () => 5) {
+function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'PAGES: nature\nLOOK UP: none', marks: (n: number) => number = () => 5) {
   const asked: string[] = [], judged: string[] = [], planned: string[] = [], eyed: string[] = []; let k = 0;
   const fetcher = (async (_u: unknown, init?: RequestInit) => {
     const b = JSON.parse(String(init!.body)) as Body, t = said(b); assert.ok(!b.tools?.length, 'a described build has no tools'); let a: string;

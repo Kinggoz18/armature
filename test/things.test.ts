@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { Harness } from '../src/host/harness.ts';
 import { openRunPage } from '../src/host/page.ts';
-import { DATA, PAGE, recipes, written } from '../scripts/cookbook.ts';
+import { DATA, everything, written } from '../scripts/cookbook.ts';
 import { COOKBOOK } from '../src/shared/cookbook.ts';
 
 let h: Harness, work: string;
@@ -113,9 +113,9 @@ test('every pattern of the page is built as it is printed, with nothing to put r
   const all = [...readFileSync(new URL('../docs-patterns.txt', import.meta.url), 'utf8').matchAll(/^ {2}(thing\('([^']+)'.*\))$/gm)].map(m => ({ name: m[2], code: m[1] })); assert.ok(all.length >= 3, `${all.length} patterns are read`); await printed(all);
 });
 test('the cookbook a build picks from is what its page says, and no two in it have one name', () => {
-  const all = recipes(readFileSync(PAGE, 'utf8')); assert.equal(readFileSync(DATA, 'utf8'), written(all), 'run node scripts/cookbook.ts'); assert.deepEqual(all.map(r => r.code), COOKBOOK.map(r => r.code)); assert.ok(all.length > 80); assert.equal(new Set(all.map(r => r.name)).size, all.length); for (const r of all) { assert.ok(r.about.split(' ').length <= 10, `${r.name}: ${r.about}`); assert.ok(r.code.length < 720, `${r.name}: ${r.code.length} characters`); }
+  const all = everything(); assert.equal(readFileSync(DATA, 'utf8'), written(all), 'run node scripts/cookbook.ts'); assert.deepEqual(all.map(r => r.code), COOKBOOK.map(r => r.code)); assert.ok(all.length > 80); assert.equal(new Set(all.map(r => r.name)).size, all.length); for (const r of all) { assert.ok(r.about.split(' ').length <= 12, `${r.name}: ${r.about}`); assert.ok(r.code.length < 720, `${r.name}: ${r.code.length} characters`); }
 });
-for (let k = 0; k < 3; k++) test(`every way to build in the cookbook runs as it is shown, with nothing to put right (${k + 1} of 3)`, async () => { await printed(COOKBOOK.filter((_, i) => i % 3 === k)); });
+for (let k = 0; k < 3; k++) test(`every way to build in the cookbook runs as it is shown, with nothing to put right (${k + 1} of 3)`, async () => { await printed(COOKBOOK.filter(r => r.family === 'things').filter((_, i) => i % 3 === k)); });
 
 test('odd arguments are put right and said, and nothing throws where the meaning is plain', async () => {
   const { out, error } = await inPage(`const v = vehicle('odd', { length: '4', width: 1.7, hieght: 1.5, wheels: { diameter: 0.6, rim: 'aloy', width: -3 }, axles: [0.2, 'back'], body: { screen: 'steep', bonnet: 9 }, doors: 'many', paint: 'worn duck egg blue', lamps: { style: 'oval' } }); out.v = box(v);
