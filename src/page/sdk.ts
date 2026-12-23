@@ -27,7 +27,7 @@ import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type 
 import { makePlaces, type Places } from './places/index.ts';
 import { human, type HumanSpec } from './people/index.ts';
 import { aircraft, boat, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
-import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
+import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, padsOf, coralsOf, type Bed, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions } from './wings/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -549,10 +549,12 @@ export class Kit {
     return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), forget: m => { this.ids.delete(m.name); this.fixed.delete(m); m.removeFromParent(); }, camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
       subject: () => { const s = this.shots.find(q => q.subject); return s ? subjectOf(this.arm, s) : []; }, outdoor: () => { if (!this.outdoor) { mended('land: no light was asked for; look.outdoor() is used'); this.look.outdoor(); } return this.outdoor!; }, note: t => { this.arm.notes.push(t); } }));
   }
-  land = (spec: LandSpec = {}): Land => this.nature.land(spec);
+  land = (spec: LandSpec = {}): Land => { this.grown.add('land'); return this.nature.land(spec); };
+  /** What of a place the program has made itself: a water lays its own bed only where there is none. */
+  private readonly grown = new Set<string>();
   trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
-  rocks = (id: string, spec: RocksSpec = {}): Grown => this.nature.rocks(id, spec);
-  plants = (id: string, spec: PlantsSpec = {}): Grown => this.nature.plants(id, spec);
+  rocks = (id: string, spec: RocksSpec = {}): Grown => { this.grown.add('rocks'); return this.nature.rocks(id, spec); };
+  plants = (id: string, spec: PlantsSpec = {}): Grown => { this.grown.add('plants'); return this.nature.plants(id, spec); };
   /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */
   private placed: Places | null = null;
   private get places(): Places { return (this.placed ??= makePlaces({ part: (id, g, m, o) => this.part(id, g, m, o), assembly: (id, parts) => this.assembly(id, parts), scene: this.arm.scene, seed: this.arm.seed, floating: (id, why) => { this.arm.allow.floating(id, why); }, overlap: (a, b, why) => { this.arm.allow.overlap(a, b, why); }, detached: (id, why) => { this.arm.allow.detached(id, why); }, decal: m => { const on = this.arm.scene.getObjectByName('land'); if (on) this.arm.decal(m, on); }, note: t => { this.arm.notes.push(t); }, heightOn, lands: () => { const l: THREE.Mesh[] = []; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !HORIZON.has(m) && (m.name === 'land' || provenance(m.geometry)?.op === 'terrain')) l.push(m); }); return l; }, time: () => this.outdoor?.time ?? null, renderer: this.arm.renderer, camera: (name, c) => { this.arm.camera(name, c); }, cameras: this.arm.cameras, backdrop: m => { this.arm.backdrop(m); }, outside: (id, why) => { this.arm.allow.outside(id, why); },
@@ -609,7 +611,7 @@ export class Kit {
   bird = (id: string, spec: BirdSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
     void this.geo;   // an export carries what this is built with only where geo was reached for
     { const other = this.meant('bird', spec); if (other) return other(id, spec as never); }
-    const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), put = this.under(g.on, said), z = sizeBird(String(id), g), there = z.on === 'air' ? null : footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m), z.on === 'water' || z.read.pose === 'wading');
+    const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), put = this.under(g.on, said), z = sizeBird(String(id), g), found = z.on === 'air' ? null : footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m), z.on === 'water' || z.read.pose === 'wading'), lake = put || z.on === 'air' || found?.water != null ? null : this.natureInstance?.waterAt(said?.[0] ?? 0, said?.[2] ?? 0) ?? null, there = lake ? { thing: null, y: lake.bed, water: lake.top } : found;
     // On what was said, or on what is really there: a thing laid on it, a floor a little higher, the bed of the water it wades in.
     const wet = there?.water ?? null, legs = z.read.shape.legs.length * z.scale, deep = wet !== null && there!.y !== null && there!.y < wet - 0.8 * legs, on = z.on === 'water' || deep || !(put || (there?.y != null && Math.abs(there.y - (said?.[1] ?? 0)) > 0.001)) ? null : there?.thing ?? null, perch = on ? groundUnder(on, said && there!.y !== null ? [said[0], there!.y, said[2] ?? 0] : said, z.scale) : null, at = perch ? perch.at : new THREE.Vector3(said?.[0] ?? 0, said?.[1] ?? 0, said?.[2] ?? 0);
     const land = z.read.pose === 'landing' && put ? (t => groundUnder(t.thing ?? put, said && t.y !== null ? [said[0], t.y, said[2] ?? 0] : said, z.scale))(footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m))) : null; if (land) at.copy(land.at).setY(land.at.y + z.scale);
@@ -855,6 +857,14 @@ export class Kit {
   }
 
   /** Ground out to the horizon, for look.outdoor and look.underwater. */
+  private bedOf: Bed | null = null;
+  /** The bed of a water, its stones and what grows there, round what swims in it and as far off as that is big; leaves on the surface over it. */
+  private layBed(): void {
+    const b = this.bedOf, sea = this.outdoor?.sea; if (!b || !sea) return; this.bedOf = null; const box = new THREE.Box3(), one = new THREE.Box3(); for (const o of this.arm.scene.children) { if (o.userData.armatureOutdoor || o.userData.armatureLook || o.name === 'land' || isBackdropMesh(o as THREE.Mesh)) continue; one.setFromObject(o); if (!one.isEmpty()) box.union(one); } const r = box.isEmpty() ? 0.5 : Math.min(box.getSize(new THREE.Vector3()).length() / 2, 6), from = Math.max(0.25, 0.75 * r), to = Math.max(2.6 * from + 1.2, Math.min(sea.clear * 1.1, 9));
+    const own = new Set(this.grown), at = { where: 'around', from, to }; const ground = !own.has('land') && !this.arm.scene.getObjectByName('land') ? this.land(b.land as LandSpec) : null; const size = (b.rocks?.size as number[] | undefined) ?? [0.1, 0.4], fits = Math.min(1, Math.max(0.3, r * 2.2)); if (b.rocks && !own.has('rocks')) { this.rocks('bed-stones', { where: 'behind', from: from + size[1] * fits * 0.6, to, count: 9, ...b.rocks, size: size.map(v => v * fits) } as RocksSpec); this.rocks('bed-pebbles', { ...at, from: from * 0.6, count: 16, ...b.rocks, size: [size[0] * 0.35 * fits, size[0] * 0.9 * fits] } as RocksSpec); } if (!own.has('plants')) b.plants.forEach((p, i) => this.plants(`bed-plants-${i + 1}`, { ...at, ...p } as PlantsSpec));
+    if (b.corals && !own.has('plants')) { const m = this.part('corals', coralsOf(b.corals, r, Math.min(to * 0.8, 3 * r + 1.6), (x, z) => ground?.at(x, z) ?? 0, this.arm.seed), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.78 }), { fixed: true, finish: false }); GROWN.add(m); STREWN.add(m); this.arm.allow.overlap(m, 'land', 'they grow on the bed'); }
+    if (b.pads && sea.top !== null && !own.has('plants')) { const g = padsOf(sea.top, b.pads, r, this.arm.seed); for (const [k, q] of Object.entries(g)) { const m = this.part(`lily-${k}`, q.geometry, q.material, { fixed: true, finish: false }); this.arm.allow.floating(m, 'it lies on the water'); this.arm.allow.overlap(m, 'land', 'its stalks are rooted in the bed'); } }
+  }
   private layGround(ground: NonNullable<OutdoorOptions['ground']>): void {
     // Ground that runs to the horizon, so the scene has no edge: a disc a little below the scene's own ground, fading into the haze.
     const g = typeof ground === 'string' ? { kind: ground } : ground; only('look.outdoor ground', g as object, ['kind', 'color', 'y']); if ((g as { kind?: unknown }).kind === undefined) (g as { kind: string }).kind = 'earth';
@@ -887,8 +897,9 @@ export class Kit {
     },
     /** Light under water, in place of the light of day (wings/sea.ts); `floor` is laid as look.outdoor lays its ground. */
     underwater: (opts: SeaOptions = {}) => {
-      void this.geo; if (this.outdoor) removeOutdoor(this.arm, this.outdoor); const o = opts && typeof opts === 'object' ? opts : {}, f = o.floor === undefined || o.floor === true ? 'sand' : o.floor; this.outdoor = makeSea(this.arm, o);
-      if (f && f !== 'none') this.layGround(typeof f === 'string' ? { kind: f, ...(f === 'sand' ? { color: 0xb9ad88 } : {}) } : f as { kind: string }); fitOutdoor(this.arm, this.outdoor);
+      void this.geo; if (this.outdoor) removeOutdoor(this.arm, this.outdoor); const o = typeof opts === 'string' ? { water: opts } : opts && typeof opts === 'object' ? opts : {}, f = o.floor === undefined || o.floor === true ? null : o.floor; this.outdoor = makeSea(this.arm, o); const sea = this.outdoor.sea!, bare = f === null && o.water !== undefined && sea.bed === null;
+      // A bed that was named is laid as it was said; else the water brings its own, once it is known whether the program lays one.
+      this.bedOf = f === null && !bare ? sea.bed ?? { land: { relief: { kind: 'rolling', height: 0.16, size: 2.2 }, cover: ['sand', 'stones'] }, plants: [], pads: 0 } : null; if (f !== null && !(typeof f === 'string' && /^(none|no|off)$/i.test(f)) && f !== (false as unknown)) this.layGround(typeof f === 'string' ? { kind: f, ...(f === 'sand' ? { color: 0xb9ad88 } : {}) } : f as { kind: string }); fitOutdoor(this.arm, this.outdoor);
       if (this.arm.hands && !this.exposures.length) this.exposures.push({ shot: null, band: [0.34, 0.48], card: true });
     },
     /** The strength of the finished picture's colours and its contrast (1 and 1 leave it as it is). A guided build sets both by the reference. */
@@ -1103,7 +1114,7 @@ export class Kit {
     for (const b of this.arm.backdrops) if (typeof b === 'string') { const o = this.arm.scene.getObjectByName(normalId(b)); if (o) o.userData.armatureBackdrop = true; }
     // Colours a kit geometry carries show whoever made the mesh: a crowd of painted trees put in a plain InstancedMesh came out white.
     this.arm.scene.traverse(o => { const m = o as THREE.Mesh, g = m.geometry; if (m.isMesh && g?.userData?.painted && g.getAttribute('color') && !Array.isArray(m.material) && m.material && !m.material.vertexColors) m.material = withVertexColours(m.material, true, c => this.mat.surface(c.kind, c.opts)); });
-    if (this.natureInstance) { this.natureInstance.settle(); for (const s of this.shots) if (s.subject) s.subject = this.natureInstance.subjects(s.subject); }
+    this.layBed(); if (this.natureInstance) { this.natureInstance.settle(); for (const s of this.shots) if (s.subject) s.subject = this.natureInstance.subjects(s.subject); }
     this.placed?.settle();
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
     for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
