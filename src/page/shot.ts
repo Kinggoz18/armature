@@ -258,6 +258,8 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   sides.forEach((side, k) => {
     const f = (x: number[]) => { const u = unpack(x, side); return cost(u.az, u.rawAz, u.el, u.s, SEARCH_PX).total; };
     const n = Math.floor(budget / sides.length), seed = arm.seed * 977 + k * 31 + spec.name.length;
+    // A photograph that is taken as it was asked for, with next to nothing before its subject, is not looked for any further.
+    if (ph && search === 'cmaes') { const v = f(start); if (v < 0.07) { if (!best || v < best.f - 1e-12) best = { x: start, side, f: v }; return; } }
     // 'random' is the comparison search for the acceptance report: as many uniform samples.
     const r = search === 'random' ? (() => { const R = rng(seed); let bx = start, bf = f(start); for (let i = 1; i < n; i++) { const x = [R(), R(), R()], v = f(x); if (v < bf) { bf = v; bx = x; } } return { x: bx, best: bf }; })()
       : minimizeBox(f, start, { maxEvals: n, seed, sigma: 0.3 });
@@ -288,7 +290,9 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     const steep = objs.every(o => Array.isArray(o.userData.armatureSeen)) || box.max.y - box.min.y > 4 ? 0.03 : 0.009;
     // The part of a hull that is under water is not hidden by anything that stands before it.
     const under = (v: { occluders: Map<THREE.Object3D, number>; projected: number }): number => { let n = 0; for (const [o, c] of v.occluders) { const s = (o as THREE.Mesh).material as THREE.Material | undefined; if (!Array.isArray(s) && s?.userData?.armatureSurface?.kind === 'water') n += c; } return n / Math.max(1, v.projected); };
-    const worth = (az: number, el: number): number => { const q = cost(az, az, el, u.s, SEARCH_PX), wrong = q.c.inside !== null || q.c.distance < room || (ground && q.f.eye.y < room), away = faces === null ? 0 : Math.abs(((az - faces + 540) % 360) - 180); return 2.2 * Math.max(0, q.v.occlusion - under(q.v) - 0.04) + 1.8 * Math.max(0, barred(q.f) - 0.08) + (wrong ? 5 : 0) + 0.0035 * Math.abs(az - u.az) + steep * Math.max(0, el - u.el) + (away > 105 ? 0.3 : 0) + 1.1 * Math.max(0, 0.6 - seenWith(q.f)); };
+    // Of several things in one picture none may hide another: a kettle behind the back of its own stove is no picture of a kettle and a stove.
+    const each = objs.length > 1 && objs.length < 5 ? objs.map(o => meshesUnder([o])).filter(m => m.size) : [], shut = (): number => (each.length > 1 ? Math.max(...each.map(m => meter.view(cam, m, SEARCH_PX).occlusion)) : 0);
+    const worth = (az: number, el: number): number => { const q = cost(az, az, el, u.s, SEARCH_PX), wrong = q.c.inside !== null || q.c.distance < room || (ground && q.f.eye.y < room), away = faces === null ? 0 : Math.abs(((az - faces + 540) % 360) - 180); return 2.2 * Math.max(0, q.v.occlusion - under(q.v) - 0.04) + 1.8 * Math.max(0, barred(q.f) - 0.08) + 1.5 * Math.max(0, shut() - 0.22) + (wrong ? 5 : 0) + 0.0035 * Math.abs(az - u.az) + steep * Math.max(0, el - u.el) + (away > 105 ? 0.3 : 0) + 1.1 * Math.max(0, 0.6 - seenWith(q.f)); };
     const asked = worth(u.az, u.el); if (asked > 0.2) {
       let at = { az: u.az, el: u.el }, least = asked; for (const up of [0, 8, 18, 30]) for (const round of [0, 12, -12, 25, -25, 40, -40, 58, -58, 80, -80, 110, -110, 150, -150, 180]) { if (!up && !round) continue; if (0.0035 * Math.abs(round) + steep * up >= least) continue; const w = worth(u.az + round, u.el + up); if (w < least - 0.03) { least = w; at = { az: u.az + round, el: u.el + up }; } }
       if (at.az !== u.az || at.el !== u.el) { mended(`photo "${spec.name}": from side ${Math.round(u.az)} something stands before ${subjectLabel(objs)}, or what is round it lies behind the viewer; the camera has gone round to side ${Math.round(((at.az + 540) % 360) - 180)}${at.el > u.el ? `, ${Math.round(at.el)} degrees up` : ''}`); u.az = at.az; u.rawAz = at.az; u.el = at.el; }

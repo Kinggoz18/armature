@@ -376,9 +376,11 @@ export class Nature implements Stage {
   private meet(): void {
     // A stone, a tree or a log of the land's own is where the land is already.
     const own = new Set<THREE.Object3D>(this.stood.map(q => q.group)), rooted = (o: THREE.Object3D): boolean => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (own.has(p)) return true; let all = o.children.length > 0; for (const c of o.children) if (!own.has(c)) all = false; return all; };
+    const ray = new THREE.Raycaster(), borne = (b: THREE.Box3): boolean => this.stood.some(q => { const s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()); return !q.floats && [[0, 0], [0.25, 0], [-0.25, 0], [0, 0.25], [0, -0.25]].some(([x, z]) => { ray.set(new THREE.Vector3(c.x + x * s.x, b.min.y + 0.06, c.z + z * s.z), new THREE.Vector3(0, -1, 0)); ray.far = 0.16; return ray.intersectObject(q.group, true).length > 0; }); });
     const g = this.ground, low = new Map<THREE.Object3D, number>(); g.laid = null; g.pads.push(...this.hills); this.lay2(); const laid = g.laid as Ground['laid']; g.laid = null; for (const f of this.things.feet) low.set(f.of, Math.min(low.get(f.of) ?? Infinity, f.box.min.y)); for (const { of, box: b, tall } of this.things.feet) {
       if (this.hung.has(of) || rooted(of) || b.min.y > low.get(of)! + 0.08 + 0.03 * tall) continue;   // a shutter or a lamp of a house that stands on the ground itself
       const c = b.getCenter(new THREE.Vector3()), s = b.getSize(new THREE.Vector3()), y = g.height(c.x, c.z), slack = Math.min(0.4 + 0.25 * tall, 0.02 + 1.5 * Math.max(tall, s.x, s.z)); if (Math.max(s.x, s.z) >= 80 || b.min.y >= y + slack || b.min.y <= y - slack - 0.6) continue;
+      if (b.min.y > y + 0.05 && borne(b)) continue;   // what sits on a stump or a boulder stands on that, and the land stays where it is
       // What stands on a road, on paving or on a floor is borne by that: the land does not come up through it.
       const under = solids(of).some(m => LAID.has(m)) ? null : this.floor?.(c.x, c.z) ?? null; if (under !== null && b.min.y > under - 0.2 && !(tall < 0.06 && Math.min(s.x, s.z) > 1)) continue;
       // What reaches below the ground it was made for is sunk in it, and no pit is dug; what floats has no ground brought up to it.

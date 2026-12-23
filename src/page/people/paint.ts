@@ -3,13 +3,19 @@
 // little way into it, which is what tells skin from painted wood.
 import * as THREE from 'three';
 import { fbm } from '../geo/noise.ts';
+import { mended } from '../mend.ts';
+import { hueOf } from '../things/stuff.ts';
 import { clamp, hump, mix, smooth, type Mesh, type Skin, type Turn, type V3 } from './field.ts';
 import type { Bones } from './bones.ts';
 import type { Features } from './head.ts';
 
 export const TONES: Record<string, string> = { pale: '#f0d2c2', fair: '#eac2aa', light: '#e2b295', medium: '#d09d7a', olive: '#be9067', tan: '#aa7952', brown: '#83583f', dark: '#5e402f', deep: '#3e2a20' };
 export type RGB = [number, number, number];
-export const rgb = (c: THREE.ColorRepresentation): RGB => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+const KNOWN = new Map<string, RGB>();
+/** A colour as it was given: a number, a colour, or words for one, which for cloth are those of cloth: "red" is no signal red. */
+export const rgb = (c: THREE.ColorRepresentation): RGB => {
+  if (typeof c !== 'string') { const k = new THREE.Color(c); return [k.r, k.g, k.b]; } const had = KNOWN.get(c); if (had) return [...had]; let k = hueOf(c); if (!k) { mended(`nobody here knows a colour "${c.slice(0, 30)}"; a plain grey is taken`); k = new THREE.Color('#8d8a84'); } const v: RGB = [k.r, k.g, k.b]; KNOWN.set(c, v); return [...v];
+};
 export const blend = (a: RGB, b: RGB, t: number): RGB => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 export const times = (a: RGB, k: number | RGB): RGB => (typeof k === 'number' ? [a[0] * k, a[1] * k, a[2] * k] : [a[0] * k[0], a[1] * k[1], a[2] * k[2]]);
 export interface Tone { base: RGB; /** The same where blood shows through. */ warm: RGB; lip: RGB; /** 0 pale to 1 very dark. */ dark: number; hair: RGB; brow: RGB; stubble: number; freckles: number; spots: number; flush: number; makeup: { lips?: RGB; eyes?: RGB; cheeks?: RGB } }

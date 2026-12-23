@@ -59,6 +59,8 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
   // 3. Jumps: no object moves over 0.5 m in 1/30 s (15 m/s), and none turns or rescales in an
   //    instant, unless a cut is declared there. Fast turning is fine when it is continuous:
   //    a large step is bisected, and only one that stays large in a 1/7680 s window is a snap.
+  //    So is fast travel, for something as long as an aircraft or a train: what does not jump and goes no
+  //    further in a second than eight times its own length only flies or drives.
   const dt = 1 / 30, steps = Math.min(900, Math.ceil(D / dt));
   const cutAt = (t0: number, t1: number) => sys.motions.some(m => m.cuts.some(c => {
     if (m.loop === 'once' || !Number.isFinite(m.duration)) return c > t0 - 1e-9 && c <= t1 + 1e-9;
@@ -73,6 +75,8 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
     for (let k = 0; k < 8; k++) { const c = (a + b) / 2; sys.renderAt(c); const pc = poseOf(o); if (size(pa, pc) >= size(pc, pb)) { b = c; pb = pc; } else { a = c; pa = pc; } }
     return size(pa, pb) - unit > 0.5 * whole;
   };
+  // How long the whole is that something belongs to: a propeller goes as fast as its aircraft.
+  const lengths = new Map<THREE.Object3D, number>(), lengthOf = (o: THREE.Object3D): number => { const w = top(o); let l = lengths.get(w); if (l === undefined) { const s = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3()); lengths.set(w, l = Math.max(s.x, s.y, s.z)); } return l; };
   const tracked = [...named.values()].filter(o => moved.has(o.name) && ((o as THREE.Mesh).isMesh || o.children.length));
   let prev = new Map<THREE.Object3D, Pose>(); sys.renderAt(0); for (const o of tracked) prev.set(o, poseOf(o));
   outer: for (let s = 1; s <= steps; s++) {
@@ -80,7 +84,7 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
     const now = new Map<THREE.Object3D, Pose>(); for (const o of tracked) now.set(o, poseOf(o));
     if (!cutAt(t - dt, t)) for (const o of tracked) {
       const a = prev.get(o)!, b = now.get(o)!, d = b.p.distanceTo(a.p);
-      if (d > 0.5 + 1e-6) { items.push({ msg: `${o.name} jumps ${mm(d)} between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s (over 15 m/s). Make the motion continuous and slower, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
+      if (d > 0.5 + 1e-6 && !(d < (8 / 30) * lengthOf(o) && !snaps(o, t - dt, t, (p, q) => p.p.distanceTo(q.p), 0))) { items.push({ msg: `${o.name} jumps ${mm(d)} between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s (over 15 m/s). Make the motion continuous and slower, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
       if (turn(a, b) > 30 && snaps(o, t - dt, t, turn, 0)) { items.push({ msg: `${o.name} snaps ${turn(a, b).toFixed(0)} deg between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s. Turn it over time, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
       if (grow(a, b) > 1.5 && snaps(o, t - dt, t, grow, 1)) { items.push({ msg: `${o.name} changes size ${grow(a, b).toFixed(1)}x between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s. Scale it over time, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
     }

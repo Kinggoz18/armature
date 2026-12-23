@@ -21,6 +21,8 @@ export function tokenCounter(): (req: ChatRequest) => { input: number; cacheRead
 export interface Asked {
   /** True for a question by itself, answered in words; false for a step of the build, answered with a call. */
   question: boolean;
+  /** A step whose answer is a program, or changes to one, written out in the reply (described.ts): it can be sent as text, as code or as edits. */
+  writes: boolean;
   /** Whether this begins a conversation of its own. */
   begins: boolean;
   /** The instructions and tools, when they are not those of the last step. */
@@ -31,6 +33,8 @@ export interface Asked {
 }
 const said = (ms: Message[]) => ms.flatMap(m => (m.role === 'assistant' ? [] : m.parts));
 export function bridge(label: string, on: (a: Asked) => void): { client: ModelClient; answer(a: { text?: string; call?: { name: string; args: Record<string, unknown> } }): void; waiting(): boolean } {
+  // Several things may be asked at once (first versions of a scene): whoever answers is handed one after another.
+  let line: Promise<unknown> = Promise.resolve();
   let wait: ((t: Turn) => void) | null = null, told = '', n = 0, sending = { input: 0, cacheRead: 0, cacheWrite: 0 }; const cost = tokenCounter();
   return {
     waiting: () => !!wait,
@@ -41,10 +45,11 @@ export function bridge(label: string, on: (a: Asked) => void): { client: ModelCl
     },
     client: {
       spec: { api: 'openai', model: label, baseUrl: 'http://127.0.0.1:1' }, toolImages: true,
-      chat(req) {
-        sending = cost(req); n++; const question = !req.tools?.length && !req.json, last = req.messages.map(m => m.role).lastIndexOf('assistant');
-        return new Promise<Turn>(r => { wait = r; on({ question, begins: last < 0, json: !!req.json, full: { system: req.system, tools: req.tools ?? [] }, ...(!question && req.system !== told ? { system: (told = req.system), tools: req.tools ?? [] } : question ? { system: req.system } : {}), parts: said(req.messages.slice(last + 1)) }); });
-      },
+      chat(req) { const asked = line.then(() => ask(req)); line = asked.catch(() => undefined); return asked; },
     },
   };
+  function ask(req: ChatRequest): Promise<Turn> {
+    sending = cost(req); n++; const writes = !!req.writes, question = !req.tools?.length && !req.json && !writes, last = req.messages.map(m => m.role).lastIndexOf('assistant');
+    return new Promise<Turn>(r => { wait = r; on({ question, writes, begins: last < 0, json: !!req.json, full: { system: req.system, tools: req.tools ?? [] }, ...(!question && req.system !== told ? { system: (told = req.system), tools: req.tools ?? [] } : question ? { system: req.system } : {}), parts: said(req.messages.slice(last + 1)) }); });
+  }
 }

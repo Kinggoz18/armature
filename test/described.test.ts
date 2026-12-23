@@ -28,7 +28,7 @@ test('what has been built before is offered by name, and the nearest are handed 
   const m = scripted([js(scene('#aa3333'))], () => 1, 'PAGES: nature, things\nLOOK UP: telescope, music stand (a post on feet), a thing nobody knows'), r = await drive({ host, client: m.client, ...order, session: 'kin' }); assert.ok(r.passes, r.failing.join(' '));
   assert.match(m.planned[0], /Instruments: violin with its bow, guitar/); assert.match(m.asked[0], /FROM THE REFERENCE BOOK[\s\S]*thing\('telescope'[\s\S]*thing\('music-stand'/); assert.doesNotMatch(m.asked[0], /thing\('easel'/);
 });
-test('four marks are read off a reply however it is laid out, and none off one without them', () => { assert.equal(marksOf('LIKENESS: 6\nTHERE - 4\n**SOUND:** 8/10\nPICTURE: 5.5'), 12 + 6 + 8 + 5.5); assert.equal(marksOf('LIKENESS: 6\nTHERE: 4'), null); });
+test('four marks are read off a reply however it is laid out, and none off one without them', () => { assert.equal(marksOf('LIKENESS: 6\nTHERE - 4\n**SOUND:** 8/10\nPICTURE: 5.5'), 12 + 6 + 8 + 5.5); assert.equal(marksOf('LIKENESS: 6\nTHERE: 4'), null); assert.equal(marksOf('LIKENESS: 6\nTHERE: 4\nSOUND: 8\nPICTURE: 5\nMOVES: 4', true), 12 + 6 + 8 + 5 + 6); });
 test('the pages a described build reads name the calls the kit has, and are short', () => { const b = book(); assert.ok(b.length < 80_000, `${b.length} characters`); assert.ok(Object.keys(PAGES).length >= 1); assert.match(b, /body\(id, spec\)/); assert.match(b, /photo\(\{ of: subject/); });
 
 let host: Host, work: string;

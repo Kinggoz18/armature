@@ -1,4 +1,5 @@
 // People, described: see human.ts. This is the one door to the folder, so that an export of a scene without any of it can leave it out.
 export { human, type HumanSpec } from './human.ts';
+export { handy } from './handy.ts';
 export { sense, type Round } from './sense.ts';
 export { worldOf } from './world.ts';

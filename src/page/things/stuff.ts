@@ -35,6 +35,11 @@ const named = (w: string): string | null => (w in SHADES || w in THREE.Color.NAM
 const PLAIN = new Set(['red', 'green', 'blue', 'yellow', 'orange', 'white', 'black', 'grey', 'gray', 'brown', 'pink', 'purple']);
 /** One colour from the words for it: "grey blue" lies between the two, "navy blue" is navy, "pale" and "dark" go to white and to black. */
 function shaded(words: string[], pale: boolean, dark: boolean): THREE.Color | undefined { const own = words.filter(w => !PLAIN.has(w)), l = (own.length ? own.slice(-1) : words.slice(-2)).map(w => new THREE.Color(SHADES[w] ?? w)); if (!l.length) return undefined; const c = l.length > 1 ? l[0].lerp(l[1], 0.5) : l[0]; if (dark) c.multiplyScalar(0.45); if (pale) c.lerp(new THREE.Color('#ffffff'), 0.36); return c; }
+/** A colour said in words alone, as clothes and hair have it: "dark green", "navy blue", "a pale dusty pink", "#7a2c2a". Nothing where no word is a colour. */
+export function hueOf(text: string): THREE.Color | undefined {
+  const t = text.trim().toLowerCase(); if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(t) || /^(rgb|hsl)a?\(/.test(t)) return new THREE.Color(t); if (/^[0-9a-f]{6}$/.test(t)) return new THREE.Color(`#${t}`); const words = t.replace(/([a-z])(blue|green|red|gr[ae]y|brown|pink|yellow|orange|purple|white)\b/g, (m, a: string, b: string) => (t in THREE.Color.NAMES || /^(dark|light)$/.test(m.slice(0, -b.length)) || !(m.slice(0, -b.length) in SHADES) ? m : `${a} ${b}`)).split(/[^a-z]+/).filter(Boolean);
+  const own = words.join(''); if (!(words[words.length - 1] in SHADES) && own in THREE.Color.NAMES) return new THREE.Color(own); return shaded(words.filter(w => !/^(dark|deep|light|pale|and|with|the|very)$/.test(w)).map(named).filter((w): w is string => !!w), words.some(w => w === 'pale' || w === 'light'), words.some(w => w === 'dark' || w === 'deep'));
+}
 export const GLASS = new Set(['glass', 'crystal', 'lens', 'perspex', 'plexiglass']);
 export type StuffSpec = string | THREE.Material | { material?: string; color?: string | number; colour?: string | number; wear?: number; finish?: string; rough?: number };
 export interface Stuff { key: string; material: THREE.Material; /** The tint its vertices carry when nothing else is said. */ color: THREE.Color; turned: boolean; glass: boolean; name: string }

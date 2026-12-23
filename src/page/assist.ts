@@ -16,6 +16,7 @@ import type { Grade } from './grade.ts';
 import { shift } from './replay.ts';
 import { batchStatic, unbatch } from './batch.ts';
 import { putDown, setApart } from './apart.ts';
+import { thin, type Thinned } from './thin.ts';
 import { CARD } from './meter.ts';
 
 export interface Tone { /** The mean colour of what has next to none of its own (white, grey, steel), each beside their mean, and what share of the picture that is. */ grey?: { at: [number, number, number]; share: number }; /** Mean luminance, its spread, and the mean strength of colour, 0 to 1, of a picture's own things (a plain background left out). */ mean: number; spread: number; chroma: number }
@@ -193,7 +194,7 @@ function nearly(now: number[], from: number[], to: { position: number[]; target:
 }
 /** Triangles and draw calls of one picture, shadows, mirrors and all, counted as the budget gate counts them: the scene joined as it is delivered. */
 function drawnNow(arm: Arm, passes: Passes, cam: THREE.Camera): { triangles: number; calls: number } { const info = arm.renderer.info, joined = arm.batch ? batchStatic(arm) : null; info.autoReset = false; info.reset(); try { passes.beauty(arm.scene, cam, 128); } finally { if (joined) unbatch(arm, joined); } const n = { triangles: info.render.triangles, calls: info.render.calls }; info.autoReset = true; return n; }
-export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, number>, byId: Map<number, { mesh: THREE.Object3D; instance: number }>, o: AssistOptions): { lines: string[]; moved: Moved[]; grade: Grade | null; creases: number; unshadowed: number[][]; background?: string; refit?: { camera: string; orbit?: OrbitRange }; taken: Taken } {
+export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, number>, byId: Map<number, { mesh: THREE.Object3D; instance: number }>, o: AssistOptions): { lines: string[]; moved: Moved[]; grade: Grade | null; creases: number; unshadowed: number[][]; thinned: Thinned[]; background?: string; refit?: { camera: string; orbit?: OrbitRange }; taken: Taken } {
   arm.subject = o.subject ?? [];
   arm.sections = [...(o.sections ?? [])].filter(n => !['setup', 'finish'].includes(n)).sort((a, b) => b.length - a.length);
   const lines: string[] = [], kit = arm.usedKit(), entry = arm.cameras.values().next().value, hero = entry?.camera as THREE.PerspectiveCamera | undefined, taken: Taken = {}, keep = o.keep; let changed = false, refit: string | undefined;
@@ -242,11 +243,16 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
   // A wood drawn once more for its shadows, and once more in the water, is over what a page can take long before it is dense enough.
   // The furthest strewn things give up their shadows first: nobody sees those.
   const unshadowed: number[][] = [];
+  // Nothing is drawn finer than the picture shows it.
+  let thinned: Thinned[] = []; if (kit?.describes() && hero?.isPerspectiveCamera && !keep) { const t = thin(arm.scene, hero); thinned = t.thinned; if (thinned.length) { changed = true; if (t.saved > 20_000) lines.push(`drew ${new Set(thinned.map(x => x.path[0])).size} things only as fine as the picture shows them: ${Math.round(t.saved / 1000)} thousand triangles fewer`); } }
   if (hero) {
-    const limit = arm.stageOptions.budget?.triangles ?? PROFILES['desktop-web'].triangles, eye = hero.getWorldPosition(new THREE.Vector3()), drawn = () => drawnNow(arm, passes, hero).triangles;
+    const limit = arm.stageOptions.budget?.triangles ?? PROFILES['desktop-web'].triangles, eye = hero.getWorldPosition(new THREE.Vector3()), most = arm.stageOptions.budget?.drawCalls ?? PROFILES['desktop-web'].drawCalls, drawn = (): number => { const d = drawnNow(arm, passes, hero); return Math.max(d.triangles, (d.calls / most) * limit); };   // whichever is nearer to its limit
     let n = drawn(); if (n > limit * 0.97) {
       const list: { m: THREE.Mesh; d: number }[] = []; arm.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || !SCATTER.has(m) || !m.castShadow) return; const at = m.geometry.getAttribute('position'), p = new THREE.Vector3(), ds: number[] = []; for (let i = 0; i < at.count; i += Math.max(1, Math.floor(at.count / 97))) ds.push(p.fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld).distanceTo(eye)); list.push({ m, d: ds.sort((a, b) => a - b)[Math.floor(ds.length / 4)] ?? 0 }); });
-      const names: string[] = []; for (const { m } of list.sort((a, b) => b.d - a.d)) { if (n <= limit * 0.97) break; m.castShadow = false; unshadowed.push(pathOf(m)); names.push(m.name); n = drawn(); }
+      const names: string[] = [];
+      // Every lamp that throws shadows has the scene drawn again, a bulb six times: those farthest from what the picture is of go without first, and the nearest keeps them.
+      if (kit?.describes()) { const mid = new THREE.Vector3(), b = new THREE.Box3(); for (const q of kit.photographed()) b.expandByObject(q); b.isEmpty() ? mid.copy(eye) : b.getCenter(mid); const lamps: { l: THREE.Light; d: number }[] = []; arm.scene.traverse(q => { const l = q as THREE.Light; if (l.isLight && l.visible && l.castShadow && !(l as THREE.DirectionalLight).isDirectionalLight) lamps.push({ l, d: l.getWorldPosition(new THREE.Vector3()).distanceTo(mid) }); }); lamps.sort((p, q) => q.d - p.d); let dark = 0; for (const { l } of lamps.slice(0, -1)) { if (n <= limit * 0.97) break; l.castShadow = false; unshadowed.push(pathOf(l)); dark++; n = drawn(); } if (dark) lines.push(`${dark} lamp${dark > 1 ? 's' : ''} farther off no longer throw shadows, to keep the scene within ${limit.toLocaleString('en-US')} triangles drawn`); }
+      for (const { m } of list.sort((a, b) => b.d - a.d)) { if (n <= limit * 0.97) break; m.castShadow = false; unshadowed.push(pathOf(m)); names.push(m.name); n = drawn(); }
       // Then hair, and after it the small parts of what was described: the body under a mane throws its shadow, and nobody looks for that of a door handle.
       if (n > limit * 0.97 && kit?.describes()) {
         const rest: { m: THREE.Mesh; tris: number; soft: boolean; far: boolean }[] = [], view = new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(hero.projectionMatrix, hero.matrixWorldInverse)); arm.scene.traverse(o => { const m = o as THREE.Mesh, w = m.isMesh && m.castShadow && m.visible ? wholeOf(m) : null; if (!w || !m.geometry?.getAttribute('position')) return; const b = new THREE.Box3().setFromObject(m), size = b.getSize(new THREE.Vector3()).length(), whole = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3()).length(), soft = SOFT.has(m), far = !view.intersectsBox(b); if (soft || far || size < 0.3 * whole) rest.push({ m, tris: ((m.geometry.index?.count ?? m.geometry.getAttribute('position').count) / 3) * ((m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1), soft, far }); });
@@ -287,5 +293,5 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
   }
   if (longer) taken.stops = +((taken.stops ?? 0) + longer).toFixed(4);
   passes.grade = grade;
-  return { lines, moved, grade, unshadowed, creases: passes.creases, ...(background ? { background } : {}), ...(refit ? { refit: { camera: refit, ...(entry!.orbit ? { orbit: entry!.orbit } : {}) } } : {}), taken };
+  return { lines, moved, grade, unshadowed, thinned, creases: passes.creases, ...(background ? { background } : {}), ...(refit ? { refit: { camera: refit, ...(entry!.orbit ? { orbit: entry!.orbit } : {}) } } : {}), taken };
 }
