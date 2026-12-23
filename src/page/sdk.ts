@@ -1152,7 +1152,7 @@ function makeRelations(kit: Kit) {
 }
 
 /** How bright a grey card stands at each time of day: night is dark, and a sunny noon is brighter than a room. */
-const BY_TIME: Record<string, [number, number]> = { day: [0.46, 0.6], morning: [0.44, 0.58], golden: [0.4, 0.54], overcast: [0.42, 0.56], dusk: [0.24, 0.36], night: [0.1, 0.2] };
+const BY_TIME: Record<string, [number, number]> = { day: [0.46, 0.6], morning: [0.44, 0.58], golden: [0.4, 0.54], overcast: [0.42, 0.56], dusk: [0.26, 0.38], night: [0.19, 0.29] };
 /** Look presets: renderer tone mapping and exposure, a background, and a named light rig. */
 const LOOKS: Record<string, { tone: THREE.ToneMapping; exposure: number; background: number; hemi: [number, number, number]; key: [number, number, [number, number, number]]; fill?: [number, number, [number, number, number]] }> = {
   'studio-soft': { tone: THREE.AgXToneMapping, exposure: 1.0, background: 0xe9e9ec, hemi: [0xffffff, 0x9a9a9a, 1.4], key: [0xffffff, 2.2, [3, 5, 4]], fill: [0xdfe8ff, 0.8, [-4, 3, 2]] },

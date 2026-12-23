@@ -43,7 +43,7 @@ void main(){
   col += sunColour * (1.0 - grey) * (0.10 * pow(s, 6.0) + 0.22 * pow(s, 40.0) * (1.0 + low) + 0.9 * pow(s, 700.0)) * (1.0 - 0.6 * dark);
   col = mix(col, vec3(1.0, 0.98, 0.93) * (1.0 + 0.6 * (1.0 - dark)), (1.0 - grey) * smoothstep(0.99992, 0.99996, s));
   if (dark > 0.5) { vec3 q = d * 210.0, c = floor(q), o = vec3(hash(c), hash(c + 7.1), hash(c + 13.7)); float r = length(fract(q) - 0.2 - 0.6 * o), lit = step(0.982, hash(c + 21.3)); col += vec3(0.9, 0.94, 1.0) * lit * smoothstep(0.10, 0.0, r) * (0.25 + 0.75 * hash(c + 3.3)) * smoothstep(0.02, 0.3, d.y); }
-  vec3 top = kind == 2 ? mix(vec3(1.0), sunColour, 0.7) * 1.08 : kind == 3 ? vec3(0.115, 0.14, 0.205) : vec3(1.06, 1.04, 1.01), under = mix(mix(zenith, horizon, 0.5), vec3(0.50, 0.55, 0.62) * (kind == 3 ? 0.12 : 0.85), 0.55);
+  vec3 top = kind == 2 ? mix(vec3(1.0), sunColour, 0.7) * 1.08 : kind == 3 ? vec3(0.075, 0.095, 0.145) : vec3(1.06, 1.04, 1.01), under = mix(mix(zenith, horizon, 0.5), vec3(0.50, 0.55, 0.62) * (kind == 3 ? 0.12 : 0.85), 0.55);
   if (kind == 1) { // Covered all over: one grey blanket, lighter where it is thin.
     vec2 p = d.xz / (d.y + 0.16); float n = heaped(vec3(p * 0.55 + shift.xy, 1.0), 5), m = heaped(vec3(p * 1.7 + shift.yz, 4.0), 4); col = mix(col, col * (0.80 + 0.42 * n), smoothstep(0.02, 0.35, d.y)); col *= 0.96 + 0.09 * m; gl_FragColor = vec4(col, 1.0); return; }
   // High ice, drawn out by the wind.

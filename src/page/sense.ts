@@ -317,7 +317,7 @@ function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching
     else if (ground.has(a) || laid(a)) { gap = 0; support = 'ground'; }
     else if (a.finite) {
       // Objects resting on it (a mug on a table) are neither its support nor something it leans on.
-      for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a) || bears(p, a)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
+      for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a) || bears(p, a, all)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
       // Gap: the nearest surface among objects below it (including the stage ground at y = 0).
       const cands = all.filter(b => b !== a && b.finite && !b.backdrop && b.box.min.y <= a.box.min.y + CONTACT &&
         b.box.min.x <= a.box.max.x + 0.01 && b.box.max.x >= a.box.min.x - 0.01 && b.box.min.z <= a.box.max.z + 0.01 && b.box.max.z >= a.box.min.z - 0.01);
@@ -347,7 +347,7 @@ const opOf = (b: Body) => provenance(b.mesh.geometry)?.op;
 /** Land holds up what is rooted in it, however steep; a wall holds the frames and panes set in its openings, and carries the roof laid on it. */
 const holds = (p: Body, a: Body): boolean => (isLand(p.mesh) && !isLand(a.mesh)) || (isWater(p.mesh) && !isLand(a.mesh) && !isWater(a.mesh)) || (opOf(p) === 'wall' && ['frames', 'panes', 'roof'].includes(opOf(a) ?? '')) || (opOf(p) === 'frames' && opOf(a) === 'panes');
 /** What an animal's feet are on, though they stand at different heights: a rock with its hind feet lower than its top. */
-const bears = (p: Body, a: Body): boolean => { const w = wholeOf(a.mesh); return !!w && LIVES.has(w) && wholeOf(p.mesh) !== w && p.box.max.y < a.box.min.y + 0.45 * (a.box.max.y - a.box.min.y); };
+const bears = (p: Body, a: Body, all: Body[]): boolean => { const w = wholeOf(a.mesh); if (!w || !LIVES.has(w) || wholeOf(p.mesh) === w) return false; const box = new THREE.Box3(); for (const b of all) if (wholeOf(b.mesh) === w && !SOFT.has(b.mesh)) box.union(b.box); return p.box.max.y < box.min.y + 0.45 * (box.max.y - box.min.y); };
 /** Above this many triangles between them, two parts of one object are only asked whether they meet, not how deeply. */
 const DEEP_MAX = 3000, CROWD = 60, MANY = 24;
 /** One of many: placed by scatter, or a copy in a large InstancedMesh. Two trees of a wood may touch; nobody asks how deeply. */

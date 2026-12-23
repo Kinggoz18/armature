@@ -18,7 +18,7 @@ const TIMES: Record<string, Time> = {
   golden: { zenith: '#5a82bd', horizon: '#f3c08c', ground: '#6d6154', sun: 0xffc48a, sunPower: 3.4, sky: 0.85, elevation: 14, haze: 0xeec9a4, glow: 'rgba(255,214,150,', fill: '#c9c6cf' },
   overcast: { zenith: '#aeb6bd', horizon: '#d7dbde', ground: '#77796f', sun: 0xffffff, sunPower: 0.7, sky: 1.6, elevation: 60, haze: 0xd4d8db, glow: 'rgba(255,255,255,' },
   dusk: { zenith: '#2f4478', horizon: '#e3a383', ground: '#4a4652', sun: 0xffb48c, sunPower: 1.9, sky: 1.25, elevation: 7, haze: 0xa88f9c, glow: 'rgba(255,190,140,', fill: '#8f9abf' },
-  night: { zenith: '#0a1122', horizon: '#2a3a58', ground: '#181d28', sun: 0xc2d2ff, sunPower: 3.4, sky: 2.1, elevation: 40, haze: 0x1e2a40, glow: 'rgba(200,215,255,', fill: '#5a6f9c' },
+  night: { zenith: '#0a1122', horizon: '#2a3a58', ground: '#181d28', sun: 0xc2d2ff, sunPower: 3.0, sky: 2.4, elevation: 40, haze: 0x1e2a40, glow: 'rgba(200,215,255,', fill: '#5a6f9c' },
 };
 /** The sky that is seen, as against the one that lights: the film curve takes a third of a colour's strength away, and a clear day came out grey. */
 const vivid = (hex: string): string => { const h = { h: 0, s: 0, l: 0 }, c = new THREE.Color(hex); c.getHSL(h, THREE.SRGBColorSpace); return `#${c.setHSL(h.h, Math.min(1, h.s * 1.45), h.l * 0.97, THREE.SRGBColorSpace).getHexString()}`; };
@@ -126,7 +126,9 @@ function fit(arm: Arm, o: Outdoor, t: Time, box: THREE.Box3): void {
   // draws and puts back what it found, so a fog first made during such a pass would be lost.
   // It starts behind the subject as every camera sees it: a close view of a car stood four metres into its own haze.
   if (o.fog) {
+    // By night the air is lighter than the ground under it: it is seen sooner, and the land goes up into the sky and not into a black band.
+    const dark = o.time === 'night' || o.time === 'dusk' ? 0.45 : 1;
     const behind = Math.max(0, ...[...arm.cameras.values()].map(c => c.camera.position.distanceTo(centre) + r));
-    o.fog.near = Math.max(r * (3 - 2 * o.haze), Math.min(behind, r * 12)); o.fog.far = Math.max(r * (30 - 24 * o.haze), o.fog.near + 40 + 260 * (1 - o.haze));
+    o.fog.near = Math.max(r * (3 - 2 * o.haze), Math.min(behind, r * 12)); o.fog.near *= dark < 1 ? 0.8 : 1; o.fog.far = Math.max(r * (30 - 24 * o.haze) * dark, o.fog.near + (40 + 260 * (1 - o.haze)) * dark);
   }
 }
