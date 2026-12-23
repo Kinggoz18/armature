@@ -46,6 +46,7 @@ import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
 import { flutter, fluttered } from './flutter.ts';
+import { shine, shines, type ShineSpec } from './flame.ts';
 import { planet as makeWorld, worldOf as worldWord, type Planet, type PlanetSpec } from './planet.ts';
 import { saidOf, aloft, WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, restsOn, tops, type Around, type Meant, type Named } from './meant.ts';
 import { shift } from './replay.ts';
@@ -54,7 +55,7 @@ import { soak } from './wet.ts';
 import { FLIES } from './apart.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { ROUND, WIND, calm, cloudsGo, setMoment, windOf } from './wind.ts';
-import { weatherOf, makeOutdoor, showInSky, showsOf, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
+import { ofMars, weatherOf, makeOutdoor, showInSky, showsOf, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
 const fail = (msg: string): never => { throw new Error(msg); };
@@ -447,6 +448,8 @@ export class Kit {
     }
   }
   private readonly sat = new Set<Meant>();
+  private fires = 0;
+  private readonly burning = new Set<THREE.Object3D>();
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
     if (this.said.length) this.asTold(); this.byLine(); this.onSomebody();
@@ -997,7 +1000,8 @@ export class Kit {
   private outdoorSaid: OutdoorOptions = {};
   /** What the picture tells of the sky is to be seen in it: "an igloo under the northern lights", "a full moon over the rooftops", with the hour and the weather it needs, and the view has room for it. */
   private skySaid(): void {
-    const o = this.outdoor; if (!o || o.sea) return; const text = this.said.join(' . '), told = !o.shows, shows = o.shows ?? (this.said.length ? showsOf(text) : null); if (!shows) return; const dark = o.time === 'night' || o.time === 'dusk', needs: OutdoorOptions = {}, side = Number((this.shots[0] as { from?: { side?: number } } | undefined)?.from?.side) || 0;
+    if (this.outdoor && !this.outdoor.sea && !this.outdoor.tone && this.outdoor.time !== 'space' && this.said.some(ofMars) && !/\b(?:poster|picture|map|model|book|film|chocolate)\b/i.test(this.said.join(' '))) { const was = this.outdoor, next = makeOutdoor(this.arm, { ...this.outdoorSaid, sky: 'mars' }, fail); if (was.wide) next.wide = was.wide; this.outdoor = next; mended("look.outdoor: the picture tells of Mars: the sky is of dust there, and red (sky: 'mars' says so)"); }
+    const o = this.outdoor; if (!o || o.sea) return; const text = this.said.join(' . '), told = !o.shows, shows = o.shows ?? (this.said.length ? showsOf(text) : null); if (shows && told && this.worlds.some(w => w.made.kind === 'moon')) delete shows.moon; if (!shows || !Object.keys(shows).length) return; const dark = o.time === 'night' || o.time === 'dusk', needs: OutdoorOptions = {}, side = Number((this.shots[0] as { from?: { side?: number } } | undefined)?.from?.side) || 0;
     if ((shows.aurora || shows.milky || shows.meteors || (shows.moon && /\b(night|midnight|dark|evening)\b/i.test(text))) && !dark) needs.time = 'night';
     if (shows.rainbow) { if (dark) needs.time = 'day'; const off = Math.abs(((((o.azimuth - side) % 360) + 540) % 360) - 180); if (off > 32 || o.elevation > 32) needs.sun = { azimuth: side - 16, elevation: 25 }; if (o.clouds > 0.75) needs.clouds = 0.55; }
     if (shows.bolts && o.weather !== 'storm') needs.weather = 'storm';
@@ -1030,12 +1034,12 @@ export class Kit {
   }
   /** Worlds behind what the picture is of hang where it sees them, as far off as the sky: large under who floats above one, else to one side and high. */
   private worldsFit(): void {
-    if (!this.worlds.length) return; const v = this.looksOut(), o = this.outdoor, sun = o?.sun ?? this.arm.scene.children.find((q): q is THREE.DirectionalLight => (q as THREE.DirectionalLight).isDirectionalLight && (q as THREE.DirectionalLight).intensity > 0), to = sun ? sun.position.clone().sub(sun.target.position).normalize() : new THREE.Vector3(-0.5, 0.5, 0.7).normalize(), power = Math.max(0.3, (sun?.intensity ?? 3) / Math.PI) * 1.1, text = this.said.join(' . ').toLowerCase(), under = /\b(?:above|over|orbit\w*|circling|around|round)\s+(?:the\s+|a\s+|an\s+)?(?:[a-z-]+\s+){0,2}(?:earth|planet|moon|mars|world|gas giant|jupiter|saturn|neptune|venus)\b/.test(text), first = this.photoOf[0], alone = !this.photoOf.length || this.worlds.some(w => w.shell === first) && this.photoOf.every(q => this.worlds.some(w => w.shell === q) || COUNTRY.has(q) || GROWN.has(q)) && !this.natureInstance?.landed; let k = 0, low: THREE.Vector3 | null = null;
+    if (!this.worlds.length) return; const v = this.looksOut(), o = this.outdoor, sun = o?.sun ?? this.arm.scene.children.find((q): q is THREE.DirectionalLight => (q as THREE.DirectionalLight).isDirectionalLight && (q as THREE.DirectionalLight).intensity > 0), to = sun ? sun.position.clone().sub(sun.target.position).normalize() : new THREE.Vector3(-0.5, 0.5, 0.7).normalize(), power = Math.max(0.3, (sun?.intensity ?? 3) / Math.PI) * 1.1, text = this.said.join(' . ').toLowerCase(), under = /\b(?:above|over|orbit\w*|circling|around|round)\s+(?:the\s+|a\s+|an\s+)?(?:[a-z-]+\s+){0,2}(?:earth|planet|moon|mars|world|gas giant|jupiter|saturn|neptune|venus)\b/.test(text), behind = /\b(?:past|before|against|in front of|across|silhouetted against|framed by|crossing)\s+(?:the\s+|an?\s+)?(?:[a-z-]+\s+){0,2}(?:moon|sun|planet|earth|mars|saturn|jupiter)\b/.test(text), first = this.photoOf[0], alone = !this.photoOf.length || this.worlds.some(w => w.shell === first) && this.photoOf.every(q => this.worlds.some(w => w.shell === q) || COUNTRY.has(q) || GROWN.has(q)) && !this.natureInstance?.landed; let k = 0, low: THREE.Vector3 | null = null;
     if (v) for (const w of this.worlds) {
-      if (alone && !w.sky) continue; const [hx, hy] = v.half, g = w.spec as PlanetSpec & { at?: number[] }, big = under && !k && g.across === undefined, spots: [number, number][] = [[0.42, 0.3], [-0.55, 0.55], [0.12, 0.72], [-0.2, 0.42]], q = spots[k % 4]; k++;
+      if (alone && !w.sky) continue; const [hx, hy] = v.half, g = w.spec as PlanetSpec & { at?: number[] }, big = under && !k && g.across === undefined, spots: [number, number][] = [behind ? [0, 0.12] : [0.42, 0.3], [-0.55, 0.55], [0.12, 0.72], [-0.2, 0.42]], q = spots[k % 4]; k++;
       // Where the program put it is kept, if the picture sees it there.
       const p = asPoint(g.at), d = p ? new THREE.Vector3(...(p as [number, number, number])).sub(v.at) : null, far = d?.length() ?? 0, r0 = d ? ((THREE.MathUtils.radToDeg(Math.atan2(d.x, -d.z)) - v.turn + 540) % 360) - 180 : null, u0 = d ? THREE.MathUtils.radToDeg(Math.asin(d.y / Math.max(1e-6, far))) : null, saw = d && far > w.radius ? 2 * THREE.MathUtils.radToDeg(Math.asin(w.radius / far)) : 0, seen = r0 !== null && Math.abs(r0) < 0.85 * hx && Math.abs(u0! - v.up) < 0.85 * hy;
-      const across = Math.max(0.3, Math.min(150, g.across ?? (big ? 118 : Math.min(1.7 * hy, Math.max(saw, k === 1 ? 1.15 * hy : 0.22 * hy))))), right = g.right ?? (big ? 0.2 * hx : seen ? r0! : q[0] * hx), up = g.up ?? (big ? v.up - 0.18 * hy - across / 2 : seen ? u0! : this.natureInstance?.landed ? Math.max(v.up + q[1] * hy, 0.3 * across) : v.up + q[1] * hy);
+      const across = Math.max(0.3, Math.min(150, g.across ?? (big ? 118 : Math.min(1.7 * hy, Math.max(behind && k === 1 ? 0 : saw, k === 1 ? (behind ? 1.25 : 1.15) * hy : 0.22 * hy))))), right = g.right ?? (big ? 0.2 * hx : seen && !(behind && k === 1) ? r0! : q[0] * hx), up = g.up ?? (big ? v.up - 0.18 * hy - across / 2 : seen && !(behind && k === 1) ? u0! : this.natureInstance?.landed ? Math.max(v.up + q[1] * hy, 0.3 * across) : v.up + q[1] * hy);
       const D = 5200, a = THREE.MathUtils.degToRad(180 - right - v.turn), e = THREE.MathUtils.degToRad(up), way = new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)); w.shell.position.copy(v.at).addScaledVector(way, D); w.shell.scale.setScalar((D * Math.sin(THREE.MathUtils.degToRad(across / 2))) / w.radius); if (v.camera.far < 2.4 * D) { v.camera.far = 2.4 * D; v.camera.updateProjectionMatrix(); }
       w.shell.traverse(m => { if ((m as THREE.Mesh).isMesh) { this.arm.backdrop(m); m.castShadow = m.receiveShadow = false; m.frustumCulled = false; const s = (m as THREE.Mesh).material as THREE.MeshStandardMaterial;
         // By day and at dusk the dark side of a world has the colour of the sky before it.
@@ -1229,6 +1233,12 @@ export class Kit {
     const where = `smoke "${String(id).slice(0, 40)}"`, g = spec && typeof spec === 'object' ? { ...spec } : {}, out = typeof g.from === 'string' ? this.arm.scene.getObjectByName(normalId(g.from)) ?? null : (g.from as THREE.Object3D | undefined)?.isObject3D ? g.from as THREE.Object3D : null; if (g.from !== undefined && !out && !asPoint(g.from)) mended(`${where} from: there is no "${String(g.from).slice(0, 30)}" yet; at is used`);
     let at = asPoint(g.at) ?? (out ? null : asPoint(g.from)) ?? null; if (out && !at) { const p = (out as THREE.Object3D & { places?: Record<string, number[]> }).places ?? {}, k = ['chimney', 'funnel', 'smokestack', 'spout', 'mouth', 'exhaust'].find(q => p[q]) ?? Object.keys(p).find(q => /chimney|funnel|stack|spout/.test(q)); if (k) at = [...p[k]]; else { out.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(out), c = b.getCenter(new THREE.Vector3()); at = [c.x, b.max.y, c.z]; } }
     if (at && !out) { const by = this.placed?.overPad(at[0], at[2] ?? 0, true); if (by) at = [at[0] + by[0], (at[1] ?? 0) + by[1], (at[2] ?? 0) + by[2]]; } // the dust under what lands on a roof
+    // What shines by itself, and water under pressure. "Fire" that is said of smoke is smoke: its own kind says which.
+    const bright = shines(g.kind) ?? (g.kind === undefined ? shines(id) : null); if (bright) {
+      const given = g as unknown as ShineSpec, end = bright === 'jet' || bright === 'beam' ? asPoint(given.to) ?? (typeof (given as { to?: unknown }).to === 'string' ? (() => { const o = this.whose(String(given.to)); if (!o) return null; if (o.at) return o.at.toArray(); o.o.updateMatrixWorld(true); return new THREE.Box3().setFromObject(o.o).getCenter(new THREE.Vector3()).toArray(); })() : null) : null, s = shine(where, bright, { ...given, at: at ? [at[0], at[1] ?? 0, at[2] ?? 0] : bright === 'fireworks' ? undefined : [0, bright === 'beam' ? 3 : 0, 0], ...(end ? { to: [end[0], end[1] ?? 0, end[2] ?? 0] } : {}) }, this.arm.seed + this.fires++); const main = s.objects[0] as THREE.Mesh; main.name = this.takeId(normalId(id)); let of = out; while (of?.parent && of.parent !== this.arm.scene) of = of.parent;
+      for (const [k, o] of s.objects.entries()) { if (k) o.name = this.takeId(`${main.name}-${(o as THREE.Light).isLight ? 'light' : 'drops'}`); this.arm.scene.add(o); if ((o as THREE.Mesh).isMesh) this.arm.backdrop(o); o.userData.armatureAir = true; o.userData.armatureFrom = of ?? (at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0]); o.userData.armatureAt = at ? [at[0], at[1] ?? 0, at[2] ?? 0] : [0, 0, 0]; } if (bright === 'fire' || bright === 'explosion') this.burning.add(main);
+      if (g.moves === true || (g.moves === undefined && !!of?.userData.armatureGoes)) this.motion.animate(`${main.name}-goes`, t => { s.at(t); }, { duration: s.round, loop: 'repeat', objects: s.objects }); return main;
+    }
     // What is so light that the air carries it is pieces, each on its own way. Over a wide land it is the land's own weather, near the viewer and far off.
     const light = fluttered(g.kind) ?? (sprayed(g.kind) || (typeof g.kind === 'string' && VAPOURS.test(g.kind)) ? null : fluttered(id)); if (light) {
       const over = g as SmokeSpec & { size?: number; color?: unknown }, wide = typeof g.width === 'number' ? g.width : 0; if ((light === 'petals' || light === 'leaves') && wide >= 5 && this.outdoor && this.natureInstance?.falls({ kind: light, ...(typeof g.thick === 'number' ? { amount: g.thick } : {}), ...(over.color === undefined ? {} : { color: over.color as string }) })) { const none = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshBasicMaterial()); none.name = normalId(id); none.visible = false; return none; }
