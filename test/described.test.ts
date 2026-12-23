@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { applyEdits, marksOf, programIn, trouble, seenFrom, soundly } from '../src/host/described.ts';
-import { lacking, remedies, stem } from '../src/shared/remedy.ts';
+import { askedFor, lacking, remedies, stem } from '../src/shared/remedy.ts';
 import { createHost, type Host } from '../src/host/tools.ts';
 import { keenEyes, makeClient, parseModel } from '../src/host/models.ts';
 import { drive } from '../src/host/driver.ts';
@@ -86,9 +86,10 @@ test('what somebody misses in the picture is looked up in the pages and the book
   // The words of the fault find the lines that make such a thing, whatever endings they have; how long a leg should be, and what floats, is no question of words.
   const l = lacking('1. **No roses round the door** — bare walls.\n2. The legs are too long, about twice.\n3. The pot floats above the shelf, not on it.\n4. The windows are not lit.'); assert.equal(l.length, 2); assert.match(l[0], /No roses/); assert.match(l[1], /not lit/);
   const r0 = remedies(['No rowing boat on the water.', 'The sail is not raised.'], 'a boat on a lake'); assert.match(r0[0].found[0].text, /boat/); assert.ok(r0.every(x => x.found.length <= 2)); assert.equal(stem('fanned'), stem('fans')); assert.equal(stem('roses'), stem('rose')); assert.deepEqual(remedies(['No zorblax on the frumious bandersnatch.'], 'a zorblax'), []);
-  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333')), js(scene('#22aa33')), js(scene('#3333aa')), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), 'DONE'], () => 1, undefined, () => 3, 'little:4b', 'No bench beside it - the cube stands alone.');
+  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333')), js(scene('#22aa33')), js(scene('#3333aa')), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), 'DONE'], () => 1, undefined, () => 3, 'little:4b', 'No grass round it - the cube stands on bare ground.');
   const r = await drive({ host, client: m.client, ...order, session: 'missing', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); const s = (await host.harness()).session('missing'); assert.match(s.program(s.standing()!), /#cc2222/, 'it is given no more than before, and what was missing is there');
-  assert.match(m.asked[3], /says:\n1\. No bench beside it/); assert.match(m.asked[3], /For "No bench beside it":\n[\s\S]*seat\(/); assert.match(m.eyed[3], /Of an earlier version of it you said:\n1\. No bench beside it/); assert.ok(events.some(e => e.event === 'part' && Array.isArray(e.help)));
+  assert.match(m.asked[3], /this is missing, or does not happen:\n1\. No grass round it/); assert.match(m.asked[3], /For "No grass round it":\n[\s\S]*grass/); assert.match(m.asked[3], /change\('sofa'/); assert.match(m.eyed[3], /Of an earlier version of it you said:\n1\. No grass round it/);
+  assert.ok(askedFor('No roses round the cottage', 'a cottage with roses')); assert.ok(askedFor('No ploughing going on', 'an orange snowplough')); assert.ok(!askedFor('No icing between the layers', 'a cake with candles')); assert.ok(events.some(e => e.event === 'part' && Array.isArray(e.help)));
 });
 test('from which side the picture is taken is chosen among small views of what stands, and only when both answers say so', async () => {
   const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333'))], () => 1, undefined, () => 7, 'm', undefined, 'same'), r = await drive({ host, client: m.client, ...order, session: 'aside', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));

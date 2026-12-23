@@ -8,7 +8,7 @@ import type { Session } from './harness.ts';
 import { readFileSync } from 'node:fs';
 import { LAST, MOVES_TOO, PAGES, book, pagesOf } from '../shared/describe.ts';
 import { HOW, lookUp, siblings, SHELF, shown, type Line } from '../shared/book.ts';
-import { lacking, remedies } from '../shared/remedy.ts';
+import { askedFor, lacking, remedies } from '../shared/remedy.ts';
 import { syntaxAt } from './syntax.ts';
 import { CHANGES, callsIn, changes } from './changes.ts';
 
@@ -39,7 +39,7 @@ export interface DescribedContext {
 const GOOD = 24;
 /** From 0 to 10 for "is everything that was asked for there and happening": up to here something is missing, whatever the picture is given besides (roses round a cottage that was given 30). */
 const SHORT = 4;
-export const effort = (deep: boolean, keen: boolean, sees = true): { drafts: number; looks: number } => (!sees ? { drafts: 1, looks: deep ? 4 : 2 } : keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 3 } : { drafts: 3, looks: 2 });
+export const effort = (deep: boolean, keen: boolean, sees = true): { drafts: number; looks: number } => (!sees ? { drafts: 1, looks: deep ? 4 : 2 } : keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 2 } : { drafts: 3, looks: 1 });
 const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: string): Part => ({ type: 'image', png });
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
 
@@ -313,14 +313,15 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     // Beyond the looks that were asked for only what the checks say is mended: a build does not end on a scene that fails them.
     const only = k > c.looks; if (only && !now.failing.length) break; if (!only && lost >= 2) { k = c.looks; continue; } if (!c.sees && !trouble(now)) break;
     const word: Word | null = only || !c.sees || !now.png || c.change ? null : quiet ? words.get(now.rev) ?? null : await heard(now); if (over()) break; const all: string | null = word?.faults && !/^\W*GOOD\W*$/i.test(word.faults) ? word.faults : null;
-    // What is not there or does not happen, and how the pages and the book say it: named alone it was seen in 97 of 98 looks and mended in few. A model without a keen eye is given that and what was measured, and nothing of taste.
-    const named: string[] = all ? lacking(all).map(l => l.replace(/^\W*\d*\W*/, '').replace(/\*+/g, '').slice(0, 260)).slice(0, 3) : [], help: ReturnType<typeof remedies> = named.length ? remedies(named, c.brief, given, 6, 2, pagesOf(now.code)) : [], blind: boolean = !c.change && !c.keen && !help.length; if (!only && blind && !trouble(now)) break; quiet = blind;   // where nothing was missing that there is a word for, it is not looked at again after what was measured is mended
+    // What is not there or does not happen, and how the pages and the book say it: named alone it was seen in 97 of 98 looks and mended in few. A model without a keen eye is given only what the request itself names, and what was measured: told of taste as well, Haiku 4.5 put dots on a cake for its crumb and folded cloth between its layers for cream.
+    const named: string[] = all ? lacking(all).filter(l => c.keen || askedFor(l, c.brief)).map(l => l.replace(/^\W*\d*\W*/, '').replace(/\*+/g, '').slice(0, 260)).slice(0, 3) : [], help: ReturnType<typeof remedies> = named.length ? remedies(named, c.brief, given, 6, 2, pagesOf(now.code)) : [], blind: boolean = !c.change && !c.keen && !help.length; if (!only && blind && !trouble(now)) break; quiet = blind;   // where nothing was missing that there is a word for, it is not looked at again after what was measured is mended
     const faults = all && !c.keen ? named.map((l, i) => `${i + 1}. ${l}`).join('\n') : all; if (word && !all && !now.failing.length && !amiss(now.seen).length) break; if (word && !blind && c.looks <= 2 && (word.marks ?? 0) >= GOOD + 2 && !now.failing.length && !(help.length && word.there <= SHORT) && !(c.stands && k === 1)) break;   // looks at what was given this much, with all there that was asked for, made it no better
     c.log({ event: 'part', name: only ? 'checks' : 'look', round: k, of: c.looks, ...(help.length ? { help: help.map(h => `${h.fault} -> ${h.found.map(q => (q.page === 'book' ? q.text.split('\n')[0].slice(3, 50) : q.page)).join(', ')}`) } : {}) });
     for (const q of help.flatMap(h => h.found)) { given.push(q.text); for (const n of q.page === 'book' ? pagesOf(q.text) : PAGES[q.page] ? [q.page] : []) if (n !== LAST && !pages.includes(n) && due.length < 2) { pages.push(n); due.push(n); } }
     const how = help.length ? `\n\nSo the pages and the reference book say such things. Take over how it is said, with the sizes, colours and places of this scene; what does not fit is left:\n${help.map(h => `For "${h.fault}":\n${h.found.map(q => q.text).join('\n')}`).join('\n')}` : '';
     const ask = only ? `Put right what the checks say and change nothing else.${wrong()}\n\nThe program as it stands:\n\`\`\`js\n${now.code}\n\`\`\`\n\n${CHANGES}`
       : c.change ? `Is what they asked for (${c.change}) plainly done, and does everything else look as it did? Put right what is not, or what got worse by it. If nothing is, answer with the one word DONE.${where()}${wrong()}\n\n${CHANGES}`
+      : faults && !blind && !c.keen ? `They asked for: ${c.brief}\n\nIn the picture your program makes this is missing, or does not happen:\n${faults}${how}${where()}${other()}${wrong()}\n\nBring that in and nothing more. ${CHANGES}`
       : faults && !blind ? `They asked for: ${c.brief}\n\nWhoever asked has looked at the picture, without knowing how it is made, and says:\n${faults}${how}${where()}${large()}${other()}${wrong()}\n\nPut these right, the first ones first, in the words of the pages: change proportions, markings, parts, poses, places, light; make what is missing; let what is to happen be seen to happen. A fault that is none, or that no word of the pages can mend, is left. Everything else stays exactly as it is. ${CHANGES}`
       : blind ? `They asked for: ${c.brief}\n\nThis was measured in the picture your program makes:\n${[...now.failing.slice(0, 5).map(f => `FAIL ${f}`), ...amiss(now.seen)].map(l => `- ${l}`).join('\n')}${large()}${other()}\n\nPut that right, the first ones first, and leave everything else exactly as it is. ${CHANGES}`
       : `They asked for: ${c.brief}\n\nLook at the picture as they will. What looks wrong in shape, size or colour? What is missing, bare, dark, small, cut off or hidden? Put right the two or three things that matter most, worst first, and leave the rest as it is.${where()}${other()}${wrong()}\n\n${CHANGES}`;
