@@ -46,6 +46,25 @@ export function members<T extends object>(what: string, spec: T, known: readonly
   }
   if (over.length) mended(`${what} has no ${over.join(', ')}, left out; it has ${known.filter(k => k !== 'colour').join(', ')}`); return out as T;
 }
+/** For each part of a description the members that take a word, the words, and what else is said for them; the first of them says of what kind the part is. */
+export type Takes = Record<string, readonly (readonly [member: string, words: readonly string[], like?: Readonly<Record<string, string>>])[]>;
+/** Words that are measures too: tail: { thick: 0.08 } is how thick it is, tail: { thick: true } what kind it is. */
+const MEASURES = /^(out|thick|thin|spread|wide|broad|long|short|high|low|deep|up|down|back|open|level|round)$/, KINDS = /^(kind|shape|type|style|form|sort|curve)$/, HAS_LENGTH = /^(horns|mane|ears|tail|dewlap|crest|bill|antennae|jaws)$/;
+/** A word told as if it were a member, horns: { branched: true } or tail: { brush: 0.4 }, says of what kind that part is: it goes to the member that takes such words, with what was told of it. So does a kind under another name, horns: { shape: 'branched' }. */
+export function wordsIn<T extends object>(what: string, g: T, takes: Takes): T {
+  const bag = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x) && Object.getPrototypeOf(x) === Object.prototype; if (!bag(g)) return g; const out: Record<string, unknown> = { ...g };
+  const read = (part: string, p: unknown): unknown => {
+    if (Array.isArray(p)) return p.map(q => read(part, q)); if (!bag(p)) return p; const q = { ...p }, by = takes[part], first = by[0];
+    for (const [k, v] of Object.entries(p)) {
+      if (by.some(([m]) => m === k) || !v || none(v)) continue; const word = k.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase().replace(/[\s_]+/g, '-'), of = (w: string) => by.map(([m, words, like]) => [m, words.includes(w) ? w : like?.[w]] as const).find(([m, w]) => w !== undefined && q[m] === undefined);
+      if (typeof v === 'string' && KINDS.test(k)) { if (q[first[0]] === undefined && (KINDS.test(first[0]) || of(v.toLowerCase())?.[0] === first[0])) { q[first[0]] = v; delete q[k]; } continue; }
+      const hit = of(word), tint = typeof v === 'string' && (/^\s*(#|rgb|hsl)/i.test(v) || v.toLowerCase().replace(/\s+/g, '') in THREE.Color.NAMES); if (!hit || (v !== true && MEASURES.test(word)) || (typeof v === 'string' && !tint)) continue;
+      delete q[k]; q[hit[0]] = hit[1]; if (typeof v === 'number' && v !== 1 && v < 6 && HAS_LENGTH.test(part)) q.length ??= v; else if (tint) q.color ??= v; else if (bag(v)) for (const [a, b] of Object.entries(v)) q[a] ??= b; mended(`${what} ${part}: ${k.slice(0, 24)} is read as ${hit[0]}: '${hit[1]}'`);
+    }
+    return q;
+  };
+  for (const part of Object.keys(takes)) if (part in out) out[part] = read(part, out[part]); return out as T;
+}
 /** Members that have a colour of their own. */
 const TINTED = ['bill', 'eyes', 'legs', 'comb', 'wattle', 'crest', 'antennae', 'jaws', 'mouth'];
 /** What was put right is said with the name of the thing it was said of. */
