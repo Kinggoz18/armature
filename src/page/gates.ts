@@ -196,7 +196,7 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
     const grown = (x: Body, y: Body) => GROWN.has(x.mesh) && (GROWN.has(y.mesh) || isLand(y.mesh)); if (grown(a, b) || grown(b, a)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;
     // Narrowed until it settles: over a land kilometres wide the first answer is metres, and every face of what stands on it was held against all the ground about it.
-    let maxGap = sceneGap; for (let q = 0; q < 6; q++) { const g = Math.min(maxGap, gapIn(region.copy(a.box).expandByScalar(maxGap).intersect(b.box.clone().expandByScalar(maxGap)))), done = g > maxGap * 0.8; maxGap = g; if (done) break; } if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
+    let maxGap = Math.min(sceneGap, gapIn(a.box.clone().union(b.box))); for (let q = 0; q < 6; q++) { const g = Math.min(maxGap, gapIn(region.copy(a.box).expandByScalar(maxGap).intersect(b.box.clone().expandByScalar(maxGap)))), done = g > maxGap * 0.8; maxGap = g; if (done) break; } if (!a.box.clone().expandByScalar(maxGap).intersectsBox(b.box)) continue;
     const [q, t] = a.tris <= b.tris ? [a, b] : [b, a];
     const toT = new THREE.Matrix4().copy(t.matrix).invert();
     const bvh: MeshBVH = t.bvh, tMirrored = t.matrix.determinant() < 0;

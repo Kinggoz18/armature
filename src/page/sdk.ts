@@ -26,6 +26,7 @@ import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts'
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown } from './nature/index.ts';
 import { makePlaces, type Places } from './places/index.ts';
 import { boat, thing, vehicle, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
+import { sizeBird, holdOn, aimHead, buildBird, footing, groundUnder, type BirdSpec } from './wings/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -574,6 +575,24 @@ export class Kit {
     const y = box.min.y; if (!afloat && y > 0.002 && y < 0.95 * (box.max.y - y)) { let held = false; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (held || !m.isMesh || isBackdropMesh(m)) return; one.setFromObject(m); if (Math.abs(one.max.y - y) < 0.02 + 0.02 * (box.max.y - y) && one.min.x < box.max.x && one.max.x > box.min.x && one.min.z < box.max.z && one.max.z > box.min.z) held = true; }); if (!held) { b.m.premultiply(new THREE.Matrix4().makeTranslation(0, -y, 0)); for (const k of Object.keys(b.places)) b.places[k] = [b.places[k][0], b.places[k][1] - y, b.places[k][2]]; mended(`${id}: at is where its foot stands, and nothing is under it at ${brief(y)} m; it stands on the ground`); } }
     const moves: Record<string, THREE.Group> = {}, turn = new THREE.Quaternion().setFromRotationMatrix(b.m), all = b.made.map(p => { const o = p.group ? b.pivots.get(p.group) : undefined; if (!o) return this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(b.m), p.material, { fixed: true, finish: false }); const mesh = this.part(`${normalId(id)}-${p.name}`, p.geometry, p.material, { fixed: true, finish: false }), g = (moves[p.group] ??= (() => { const g = new THREE.Group(); g.name = this.takeId(`${normalId(id)}-${p.group}`); g.position.copy(o).applyMatrix4(b.m); g.quaternion.copy(turn).multiply(b.axles.get(p.group) ?? new THREE.Quaternion()); this.arm.scene.add(g); return g; })()); g.add(mesh); return g; });
     return Object.assign(this.assembly(id, [...new Set(all)]), { places: b.places, moves });
+  /** Anything with feathers, from its measures, its pose, its wings and the colours of its places (wings/bird.ts). With `on` its toes close
+   * round what is there. It comes back as one assembly, with the places on it that other things can be put. */
+  bird = (id: string, spec: BirdSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    const g = spec && typeof spec === 'object' ? spec : {}, said = asPoint(g.at) ?? asPoint(g.on), put = this.under(g.on, said), z = sizeBird(String(id), g), there = z.on === 'air' ? null : footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m), z.on === 'water' || z.read.pose === 'wading');
+    // On what was said, or on what is really there: a thing laid on it, a floor a little higher, the bed of the water it wades in.
+    const wet = there?.water ?? null, legs = z.read.shape.legs.length * z.scale, deep = wet !== null && there!.y !== null && there!.y < wet - 0.8 * legs, on = z.on === 'water' || deep || !(put || (there?.y != null && Math.abs(there.y - (said?.[1] ?? 0)) > 0.001)) ? null : there?.thing ?? null, perch = on ? groundUnder(on, said && there!.y !== null ? [said[0], there!.y, said[2] ?? 0] : said, z.scale) : null, at = perch ? perch.at : new THREE.Vector3(said?.[0] ?? 0, said?.[1] ?? 0, said?.[2] ?? 0);
+    if (on) holdOn(z); if (!perch && wet !== null) at.y = z.on === 'water' ? wet : wet - (z.read.pose === 'wading' || z.read.pose === 'one-leg' ? 0.34 : 0.12) * legs; else if (!perch && there?.y != null && z.on !== 'water') at.y = there.y;
+    // Across what it holds, on the side that is seen, unless it was told which way to look.
+    const across = perch?.along ? THREE.MathUtils.radToDeg(Math.atan2(perch.along.z, -perch.along.x)) : 30, facing = typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : perch?.along ? (Math.cos(deg(across)) < 0 ? across + 180 : across) + 40 : 30, place = new THREE.Matrix4().makeRotationY(deg(facing)).setPosition(at); aimHead(z, facing, at);
+    const made = buildBird(String(id), z, perch ? m => perch.to(place.clone().multiply(m)) : null, this.arm.seed), parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
+    for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number];
+    if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); return Object.assign(group, { places });
+  };
+  /** The part somebody means by `on`: the thing itself or its name; for a point, or a place in the air, whatever is there under it. */
+  private under(on: unknown, at: number[] | null): THREE.Object3D | null {
+    if ((on as THREE.Object3D | undefined)?.isObject3D) return on as THREE.Object3D; if (Array.isArray(on) && on.some(o => (o as THREE.Object3D)?.isObject3D)) { const g = on.find(o => (o as THREE.Object3D)?.isObject3D) as THREE.Object3D; return g; }
+    if (typeof on === 'string') { const o = this.arm.scene.getObjectByName(normalId(on)); if (o) return o; mended(`on: there is no part "${on.slice(0, 40)}" yet; what is under the bird is used`); } if (on === undefined || !at) return null;
+    this.arm.scene.updateMatrixWorld(true); const ray = new THREE.Raycaster(new THREE.Vector3(at[0], (at[1] ?? 0) + 0.02, at[2] ?? 0), new THREE.Vector3(0, -1, 0)), near = ray.intersectObjects(this.arm.scene.children, true).find(h => !isBackdropMesh(h.object as THREE.Mesh)); return near && near.distance < 0.3 ? near.object : null;
   }
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */

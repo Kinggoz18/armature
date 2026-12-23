@@ -1,0 +1,58 @@
+// The small things every description here needs: numbers kept to what makes sense, words taken for the nearest there is, curves through a
+// few points, colours as a screen shows them and as light adds them.
+import * as THREE from 'three';
+import { mended, nearest, brief } from '../mend.ts';
+
+export type V3 = [number, number, number];
+/** A colour as a screen shows it, each part 0 to 1. */
+export type RGB = [number, number, number];
+export const clamp = (x: number, a = 0, b = 1): number => (x < a ? a : x > b ? b : x);
+export const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+export const smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a || 1e-9)); return t * t * (3 - 2 * t); };
+/** A number from 0 to 1 that belongs to a place in a list, always the same one. */
+export const chance = (i: number, k = 0): number => { let h = Math.imul((i | 0) + 1, 374761393) ^ Math.imul((k | 0) + 1, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+/** A smooth curve through [at, value] points that never swings past them. */
+export function curve(p: readonly (readonly [number, number])[]): (t: number) => number {
+  const n = p.length, s = p.slice(1).map((q, i) => (q[1] - p[i][1]) / (q[0] - p[i][0])), m = p.map((_, i) => (i === 0 ? s[0] : i === n - 1 ? s[n - 2] : s[i - 1] * s[i] <= 0 ? 0 : (2 * s[i - 1] * s[i]) / (s[i - 1] + s[i])));
+  return t => { if (t <= p[0][0]) return p[0][1]; if (t >= p[n - 1][0]) return p[n - 1][1]; let i = 0; while (t > p[i + 1][0]) i++; const h = p[i + 1][0] - p[i][0], u = (t - p[i][0]) / h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * p[i][1] + (u3 - 2 * u2 + u) * h * m[i] + (-2 * u3 + 3 * u2) * p[i + 1][1] + (u3 - u2) * h * m[i + 1]; };
+}
+
+/** Said, but said to be none: a crest of kind 'none' is no crest. */
+export const none = (x: unknown): boolean => x === false || x === null || x === 0 || (typeof x === 'string' && /^(none|no|nothing|off|plain|solid|absent|bald|without)$/i.test(x.trim())) || (!!x && typeof x === 'object' && !Array.isArray(x) && ['shape', 'kind', 'length', 'height', 'amount'].some(k => k in (x as object) && none((x as Record<string, unknown>)[k])));
+/** What was put right is said with the name of the thing it was said of. */
+export interface Reader {
+  num(name: string, x: unknown, lo: number, hi: number, d: number): number;
+  word<T extends string>(name: string, x: unknown, all: readonly T[], d: T, like?: Record<string, T>): T;
+  color(name: string, x: unknown, d: string): string;
+  /** The members of one part of a description; a word or a number alone stands for the member it most plainly means. */
+  part<T extends object>(name: string, x: unknown, known: readonly string[], alone?: Partial<Record<'string' | 'number' | 'boolean', string>>): T;
+}
+export function reader(what: string): Reader {
+  const said = (t: string) => mended(`${what} ${t}`);
+  return {
+    num(name, x, lo, hi, d) { const v = typeof x === 'string' && x.trim() !== '' && Number.isFinite(Number(x)) ? Number(x) : x; if (typeof v !== 'number' || !Number.isFinite(v)) return d; const k = clamp(v, lo, hi); if (k !== v) said(`${name} is from ${lo} to ${hi} and was ${brief(v)}; ${k} is used`); return k; },
+    word(name, x, all, d, like) {
+      if (x === undefined || x === null || x === true) return d; const s = String(x).trim().toLowerCase().replace(/[\s_]+/g, '-'); if (all.includes(s as typeof d)) return s as typeof d;
+      const l = like?.[s]; if (l) return l; const n = nearest(s, all) as typeof d | null; said(`${name}: there is no "${s.slice(0, 30)}"; "${n ?? d}" is used (there are ${all.join(', ')})`); return n ?? d;
+    },
+    color(name, x, d) { if (x === undefined || x === null || x === true) return d; try { const c = new THREE.Color(x as THREE.ColorRepresentation); if ([c.r, c.g, c.b].every(Number.isFinite) && (typeof x !== 'string' || /^#|^rgb|^hsl/.test(x) || x.toLowerCase().replace(/\s+/g, '') in THREE.Color.NAMES)) return `#${c.getHexString()}`; } catch { /* below */ } said(`${name}: ${String(x).slice(0, 30)} is no colour (one is '#8a5a3c'); ${d} is used`); return d; },
+    part(name, x, known, alone) {
+      if (x === undefined || x === null || x === true) return {} as never; const kind = typeof x as 'string' | 'number' | 'boolean'; if (kind !== ('object' as never)) { const k = alone?.[kind]; if (k) return { [k]: x } as never; return {} as never; }
+      const out: Record<string, unknown> = {}, over: string[] = []; for (const [k, v] of Object.entries(x as object)) { if (known.includes(k)) out[k] = v; else { const like = known.filter(q => k.length > 2 && (q.startsWith(k.toLowerCase()) || k.toLowerCase().startsWith(q))), n = nearest(k, known) ?? (like.length === 1 ? like[0] : null); if (n && !(n in (x as object))) { out[n] = v; said(`${name}: ${k.slice(0, 24)} is taken as ${n}`); } else over.push(k.slice(0, 24)); } }
+      if (over.length) said(`${name} has no ${over.join(', ')}, left out; it has ${known.join(', ')}`); return out as never;
+    },
+  };
+}
+
+const C = new THREE.Color();
+export const rgb = (c: string | number): RGB => { C.set(c as THREE.ColorRepresentation); C.getHex(); const h = C.getHex(THREE.SRGBColorSpace); return [((h >> 16) & 255) / 255, ((h >> 8) & 255) / 255, (h & 255) / 255]; };
+export const toLight = (v: number): number => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
+export const toScreen = (v: number): number => (v <= 0.0031308 ? v * 12.92 : 1.055 * v ** (1 / 2.4) - 0.055);
+export const light = (c: RGB): RGB => [toLight(c[0]), toLight(c[1]), toLight(c[2])];
+export const mixed = (a: RGB, b: RGB, t: number): RGB => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
+export const bright = (c: RGB): number => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
+/** The colour turned round the wheel, and made stronger or lighter. */
+export const shifted = (c: RGB, turn: number, sat = 1, lum = 1): RGB => { const h = { h: 0, s: 0, l: 0 }; C.setRGB(c[0], c[1], c[2], THREE.SRGBColorSpace).getHSL(h, THREE.SRGBColorSpace); C.setHSL((h.h + turn / 360 + 1) % 1, clamp(h.s * sat), clamp(h.l * lum), THREE.SRGBColorSpace); return rgb(C.getHex()); };
+export const v3 = (p: THREE.Vector3): V3 => [p.x, p.y, p.z];
+export const vec = (p: readonly number[]): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
+export const deg = THREE.MathUtils.degToRad;
