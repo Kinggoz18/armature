@@ -47,7 +47,7 @@ function spaced(where: string, W: Wires, cost: (net: number, bars: number) => nu
 
 /** Something turned, of wire: its outline runs from the foot to the lip, or to the point it closes in. */
 export function wiresRound(m: Maker, where: string, id: string, M: THREE.Matrix4, line: V2[], W0: Wires, s: Stuff, oval = 1): Body {
-  const l0 = line.map(p => [max(0, p[0]), p[1]] as V2), R = max(...l0.map(p => p[0])), y0 = l0[0][1], y1 = l0[l0.length - 1][1], size = max(2 * R, abs(y1 - y0)), W = spaced(where, W0, (net, bars) => { const long = along(l0).long, c = max(24, m.round(R, 28, 88)); return net ? (W0.slant ? ((TAU * R) / net) * (long / net) * 28 : ((TAU * R) / net) * 90 + (long / net) * c * 9 + ((4 * R) / net) * 50) : bars * 22 * 16; }), k = W.wire / 2, A = along(l0), n = W.net ? max(6, round((TAU * R) / (W.net * (W.slant ? sqrt(2) : 1)))) : W.bars, tight = clamp((n * W.wire * 0.62) / TAU, 0.05 * R, 0.3 * R);
+  const l0 = line.map(p => [max(0, p[0]), p[1]] as V2), R = max(...l0.map(p => p[0])), y0 = l0[0][1], y1 = l0[l0.length - 1][1], size = max(2 * R, abs(y1 - y0)), W = spaced(where, W0.floor === 'tray' && Math.abs(M.elements[5]) < 0.5 ? { ...W0, floor: 'wires' } /* on its side it has no floor, only two sides one looks through */ : W0, (net, bars) => { const long = along(l0).long, c = max(24, m.round(R, 28, 88)); return net ? (W0.slant ? ((TAU * R) / net) * (long / net) * 28 : ((TAU * R) / net) * 90 + (long / net) * c * 9 + ((4 * R) / net) * 50) : bars * 22 * 16; }), k = W.wire / 2, A = along(l0), n = W.net ? max(6, round((TAU * R) / (W.net * (W.slant ? sqrt(2) : 1)))) : W.bars, tight = clamp((n * W.wire * 0.62) / TAU, 0.05 * R, 0.3 * R);
   // Where the outline closes, the bars end in a collar with a cap on it: so many wires do not meet in one point.
   const shutTop = l0[l0.length - 1][0] < tight, shutFoot = l0[0][0] < tight, cut = (from: 0 | 1): number => { for (let i = 0; i <= 400; i++) { const t = from ? 1 - i / 400 : i / 400; if (A.at(t)[0] >= tight) return t; } return from; }, t0 = shutFoot ? cut(0) : 0, t1 = shutTop ? cut(1) : 1;
   /** A place on it, so far inside its outline that the wire's outer side lies in that. */
@@ -72,10 +72,16 @@ export function wiresRound(m: Maker, where: string, id: string, M: THREE.Matrix4
       else { const i0 = clamp((n * W.wire * 0.7) / TAU, 0.1 * r, 0.4 * r), y = y0 + max(k * 1.2, W.wire * 0.95); for (let i = 0; i < n; i++) { const a = (TAU * (i + 0.5)) / n, near = i % 2 ? 0.5 * r : i0; m.lay(rod([near * sin(a), y, near * cos(a) * oval], [(r - k) * sin(a), y, (r - k) * cos(a) * oval], k, sides), s, M); } for (const g of [i0, 0.5 * r]) m.lay(tube(Array.from({ length: 40 }, (_, i) => v([g * sin((TAU * i) / 40), y + k * 0.9, g * cos((TAU * i) / 40) * oval])), k * 1.1, { closed: true, sides }), s, M); } }
     if (W.perch) { let x = R; for (let i = 0; i <= 200; i++) { const p = A.at(i / 200); if (p[1] >= mix(y0, y1, W.perch)) { x = p[0]; break; } } m.lay(rod([-x + k, mix(y0, y1, W.perch), 0], [x - k, mix(y0, y1, W.perch), 0], max(W.wire * 1.4, 0.022 * R), 14), m.stuff('beech', 'beech'), M); }
   });
-  if (!shutTop) body.rim = { r: head[0], y: y1 }; m.spot(id, new THREE.Vector3(0, (y0 + y1) / 2, 0).applyMatrix4(M)); m.spot(`${id}-top`, new THREE.Vector3(0, y1, 0).applyMatrix4(M)); inner(m, id, new THREE.Vector3(0, W.perch ? mix(y0, y1, W.perch) + max(W.wire * 1.4, 0.022 * R) : W.floor === 'none' ? y0 : yF, 0).applyMatrix4(M)); return body;
+  if (!shutTop) body.rim = { r: head[0], y: y1 }; m.spot(id, new THREE.Vector3(0, (y0 + y1) / 2, 0).applyMatrix4(M)); const up = new THREE.Vector3().setFromMatrixColumn(M, 1).normalize(); if (Math.abs(up.y) < 0.5) { onItsSide(m, id, new THREE.Vector3(0, (y0 + y1) / 2, 0).applyMatrix4(M), up, A.at(0.5)[0] - W.wire * 1.6); return body; }
+  m.spot(`${id}-top`, new THREE.Vector3(0, y1, 0).applyMatrix4(M)); inner(m, id, new THREE.Vector3(0, W.perch ? mix(y0, y1, W.perch) + max(W.wire * 1.4, 0.022 * R) : W.floor === 'none' ? y0 : yF, 0).applyMatrix4(M)); return body;
 }
 /** Where what is set in something hollow stands: known by the name of the part and, for the whole of the thing, as its inside. */
 export function inner(m: Maker, id: string, p: THREE.Vector3): void { m.spot(`${id}-inside`, p); if (!m.places.inside) m.spot('inside', p.clone()); }
+
+/** In a wheel, a hoop or a drum on its side one stands on the lowest of its rim, inside, half way along it. */
+export function onItsSide(m: Maker, id: string, c: THREE.Vector3, axis: THREE.Vector3, r: number): void {
+  if (Math.abs(axis.y) > 0.5) return; const down = new THREE.Vector3(0, -1, 0).addScaledVector(axis, axis.y).normalize(); inner(m, id, c.clone().addScaledVector(down, r)); m.spot(`${id}-top`, c.clone().addScaledVector(down, -r));
+}
 
 /** Something with four sides, of wire: open above or closed, wider or narrower at its top; or an outline seen from the front, carried through its depth. */
 export function wiresBox(m: Maker, where: string, id: string, M: THREE.Matrix4, w: number, h: number, d: number, W0: Wires, s: Stuff, o: { corner: number; top: number; open: boolean; outline?: V2[] }): Body {
