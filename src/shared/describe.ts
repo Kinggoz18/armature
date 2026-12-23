@@ -43,27 +43,31 @@ b is one assembly; b.places.back, .withers, .head, .nose, .mouth, .neck, .chest,
   people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose. Say what you know of them (age, height, weight, sex, skin, hair, what they wear and do); what you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
   const m = human('waiter', {
     at: [0, 0, 0], facing: 20,          // where they stand, or where the seat is of who sits; 0 faces the viewer, 90 to the right, -90 to the left
-    sex: 'female', age: 34, height: 1.68, weight: 61,   // a child (sex: 'girl' or 'boy') gets a child's proportions from its age; build: 'athletic' (slim muscular stocky frail) says how the weight is spread
+    sex: 'female', age: 34, height: 1.68, weight: 61,   // 'girl' or 'boy' with its age is a child; build: 'athletic' (slim muscular stocky frail) says how the weight is spread
     skin: 'light',                      // pale fair light medium olive tan brown dark deep, or a colour
-    hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3, curl: 0, volume: 0.5 },   // bald shaved cropped short medium bob shoulder long waist, or cm; curl: 0.9 is tight; sweep: back forward side up; tied: ponytail bun topknot plait plaits pigtails; fringe: true; recede, bald, grey: 0 to 1
-    beard: 'full',                      // stubble short full long goatee moustache handlebar sideburns, or { kind, length: 12, color }
-    wear: [                             // in any order
+    hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3, curl: 0, volume: 0.5 },   // bald shaved cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back forward side up; tied: bun ponytail plait plaits pigtails; fringe: true; recede, grey: 0 to 1
+    beard: 'full',                      // stubble short full long goatee moustache, or { kind, length: 12, color }
+    wear: [
       { kind: 'shirt', color: '#dfe3e6', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
       { kind: 'waistcoat', color: '#2a2c33' }, { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
-    pose: 'stand',                      // stand walk run sit kneel crouch lean; give arms and legs only to change it. Make a chair first, at the same place: who sits is put on it
-    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip thigh knee chest belly together pray elbow (arms folded) chin cheek mouth brow head neck back pocket, or a point [x, y, z] of the scene; or reach: down forward out up back across, or 'forward-up', with bend at the elbow; hand: relaxed fist grip flat point open
-    legs: { left: { raise: 'back', by: 40, bend: 20 } },                    // forward back out
-    spine: { bend: 10, side: 0, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // bend + is forward, turn + to the person's left, nod + up
+    pose: 'stand',                      // stand walk run sit kneel crouch lean; give arms and legs only to change it. Who sits is put on the chair that already stands there
+    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip thigh knee chest belly together pray elbow (arms folded) chin cheek head back pocket, or a point [x, y, z] of the scene; or reach: down forward out up back across 'forward-up', with bend at the elbow; hand: relaxed fist flat point open
+    legs: { left: { raise: 'back', by: 40, bend: 20 } },   // forward back out
+    spine: { bend: 10, side: 0, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // bend + forward, turn + to the person's left, nod + up
     look: 'viewer',                     // or [x, y, z]: head and eyes turn there
-    hold: { right: tray },              // a part or assembly made first at its own origin: gripped at its [0, 0, 0], its length along y, +y up, +z away from the person; { part: pen, points: [0, -1, 0.5] } points its +y elsewhere
-    expression: 'calm',                 // smile grin laughing stern angry effort sad worried surprised tired thoughtful singing
-    face: { jaw: 1, chin: 1, cheekbones: 1, cheeks: 1, brow: 1, lips: 1, ears: 1, width: 1, length: 1, nose: { length: 1, width: 1, bridge: 1, bump: 0 }, eyes: { color: 'brown', size: 1 }, brows: { thick: 1 } },   // 1 is usual, 0.8 less, 1.2 more: change two or three
-    freckles: 0, stubble: 0.3,
+    expression: 'calm',                 // smile grin laughing stern angry effort sad surprised thoughtful singing
+    face: { jaw: 1, chin: 1, cheekbones: 1, cheeks: 1, brow: 1, lips: 1, nose: { length: 1, width: 1, bump: 0 }, eyes: { color: 'brown', size: 1 } }, freckles: 0,   // 1 is usual, 0.8 less, 1.2 more: change two or three
   });
-TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer blazer coat raincoat lab-coat chef-jacket uniform scrubs dress gown robe tunic leotard overalls dungarees spacesuit (with its helmet, gloves, boots) apron; trousers jeans shorts leggings tights skirt kilt; shoes boots riding-boots trainers sandals slippers heels clogs ballet barefoot socks; hat straw-hat cap flat-cap beanie top-hat beret toque hard-hat hood headscarf; glasses sunglasses goggles; belt braces tie bow-tie scarf shawl gloves mittens; bag (a satchel on a strap across the body) backpack.
-Any may have color, material (cotton linen wool tweed denim knit silk velvet leather suede canvas nylon rubber fleece), pattern (stripes pinstripes hoops check tartan dots flowers), fit (tight close regular loose baggy), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim (colour of the edges); hats brim, height, tilt. Everybody is dressed: what is missing is filled in.
-m is one assembly; m.places.eyes, .mouth, .chin, .neck, .chest, .back, .waist, .lap, ['head-top'], ['right-hand'], ['left-shoulder'], ['left-foot'] ... are [x, y, z].
-Men are 1.76 and 78 kg, women 1.63 and 64; 1.39 and 32 at ten years, 1.1 and 18 at five; a chair seat is 0.45. At most three people in a scene.` },
+HOLDING: make the thing first, at its own origin: the hand closes round its [0, 0, 0], its length runs along y. The arm goes where the use needs it, so give no arms for it:
+  hold: { right: lantern }                               // carried, +y up; { part, points: 'forward' } turns its +y
+  hold: { right: { part: pen, to: [0.1, 0.76, 0.4] } }   // its +y end touches that point (pen on paper); or to: 'mouth' (cup, flute) 'eye' 'ear' 'chin'
+  hold: { left: { part: violin, to: 'chin' }, right: { part: bow, across: 'left' } }   // laid at a right angle over what the other hand holds (strings on its +z side)
+  hold: { both: tray }                                   // a tray, box or ball before the body, or a pole in two hands
+TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer blazer coat raincoat lab-coat chef-jacket scrubs dress gown robe leotard overalls dungarees spacesuit (all of it) apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet barefoot socks; hat straw-hat cap flat-cap beanie top-hat toque hard-hat hood headscarf; glasses; belt braces tie bow-tie scarf shawl gloves; bag backpack.
+Any may have color, material (cotton wool tweed denim knit silk velvet leather canvas nylon), pattern (stripes hoops check tartan dots flowers), fit (tight close regular loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim. Everybody is dressed: what is missing is filled in.
+m is one assembly; m.places.eyes, .chest, .waist, .lap, ['head-top'], ['right-hand'], ['left-foot'] ... are [x, y, z].
+A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders, 'half' to the hips: the person is whole, the picture's edge cuts it.
+Men are 1.76 and 78 kg, women 1.63 and 64; a child of ten 1.39 and 32; a chair seat is 0.45. At most three people in a scene.` },
 
   birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(), makes anything with feathers. It knows no species: your facts and colours make it one.
   const b = bird('bird', {
@@ -205,6 +209,22 @@ What stands in it takes in: its id, along: -1 (near; in a row left) to 1, side: 
   fence(id, { points: [[x, z], ...], made: 'stone', height, gate: 0.5 })   // brick pickets boards rails iron hedge
   way(id, { points, made: 'cobbles', width: 2 })   // flags rails; arches: 2 a bridge
 Pitch 24 tiles, 40 slate, 50 straw; town house 5 wide.` },
+
+  buildings: { about: 'whole buildings worked out, to start from: mill, church, barn, keep, ruin, tower block, glass house, temple, cabin, whatever stands on legs or columns', calls: ['building'], text: `MORE PATTERNS for building()
+One call is the whole building. Take the pattern nearest in SHAPE to what was asked and change its numbers, colours and parts; leave out what the building does not have. No boxes, cylinders or thing()s for walls, roofs or towers. Metres; height is one storey's, or a list from the ground up. A tower stands on the ground with its own storeys; what a tower or wing does not say, it takes from the house. facing: 25 shows two sides.
+round, leaning in, sails: windmill { plan: 'round', width: 7, taper: 0.4, storeys: 4, height: 2.9, walls: { made: 'plaster', color: 'white' }, windows: { across: 2, size: [0.8, 1.1] }, door: 'boards', roof: { kind: 'dome', made: 'shingles' }, sails: true }
+long, a tower before it: church { width: 8, depth: 15, storeys: 1, height: 5.6, walls: 'stone', windows: { across: 0, sides: 4, size: [1.1, 2.9], shape: 'pointed', kind: 'leaded' }, door: 'none', roof: { kind: 'gable', pitch: 50, gables: 'front' }, buttresses: true, towers: [{ at: 'front', width: 4.6, storeys: 4, height: 3.8, clock: true, door: { made: 'boards', shape: 'pointed' }, roof: { kind: 'spire', made: 'shingles', finial: 'cross' } }] }
+wide roof, big doors, a silo: barn { width: 11, depth: 17, storeys: 1, height: 4.2, walls: { made: 'battens', color: '#8f3a2c' }, trim: 'white', windows: { across: 2, sides: 4, gable: 'loft' }, door: { made: 'barn', width: 3.4, height: 3.4 }, roof: { kind: 'gambrel', made: 'shingles', gables: 'front' }, towers: [{ at: 'back-left', plan: 'round', width: 4.4, storeys: 3, height: 3.6, walls: 'concrete', windows: 'none', roof: { kind: 'dome', made: 'metal' } }] }
+corner towers: keep { width: 13, depth: 12, storeys: 4, height: 3.8, walls: 'stone', windows: { across: 3, sides: 3, size: [0.7, 1.5], shape: 'round' }, door: { made: 'boards', shape: 'round', width: 2, height: 3 }, roof: 'battlements', towers: ['front-left', 'front-right', 'back-left', 'back-right'].map(at => ({ at, plan: 'round', width: 5, storeys: 5, windows: 'slit' })) }
+fallen in: abbey { width: 10, depth: 24, storeys: 1, height: 10, walls: 'blocks', windows: { across: 1, sides: 6, size: [1.7, 5.6], shape: 'pointed' }, door: 'none', roof: { kind: 'gable', pitch: 50, gables: 'front' }, buttresses: true, ruin: 0.55, green: 0.6 }
+tall and plain: office { width: 24, depth: 18, storeys: 14, height: [5, 3.7], walls: { made: 'glass', color: '#8d979c' }, roof: 'flat', door: 'glass', ground: 'paving' }
+all of glass: greenhouse { width: 6, depth: 14, storeys: 1, height: 2.6, walls: { made: 'glass', color: 'white' }, trim: 'white', roof: { kind: 'gable', made: 'glass', pitch: 35, gables: 'front' }, door: 'glass', foot: { height: 0.6, made: 'brick' } }
+a dome in the middle: mosque { width: 18, depth: 18, storeys: 1, height: 8, walls: { made: 'blocks', color: '#d8c8a4' }, windows: { across: 4, sides: 4, size: [1.2, 3.2], shape: 'pointed' }, door: { made: 'boards', shape: 'pointed', width: 2.6, height: 4.6 }, roof: 'flat', towers: [{ at: 'middle', plan: 'round', width: 12, storeys: 1, height: 11.5, windows: { across: 8, size: [0.9, 1.6], sill: 8.8 }, roof: { kind: 'dome', finial: 'spike' } }, { at: 'front-left', plan: 'round', width: 2.4, storeys: 5, height: 4.4, windows: 'slit', roof: { kind: 'cone', pitch: 66 } }] }
+a roof to each storey: pagoda { width: 9, depth: 9, storeys: 5, height: 3, walls: 'framed', trim: '#8f2f22', windows: { across: 3, sides: 3, kind: 'paper' }, door: 'paper', roof: { kind: 'pagoda', made: 'tiles', color: '#5a6a64' } }
+of logs, a veranda: cabin { width: 8, depth: 6, storeys: 1, walls: 'logs', windows: { across: 2, kind: 'casement' }, door: { made: 'boards', porch: 'veranda' }, roof: { made: 'shingles', pitch: 38 } }
+up on legs: tank { plan: 'round', width: 6, storeys: 1, height: 4.6, walls: 'boards', windows: 'none', door: 'none', roof: { kind: 'cone', made: 'metal', pitch: 28 }, legs: { height: 9, made: 'steel' } }; a hut: legs: 2
+open sides: petrol station { width: 12, depth: 6, storeys: 1, height: 3.4, walls: 'metal', trim: '#b33a2a', windows: { across: 3, kind: 'full' }, door: 'glass', roof: 'flat', ground: 'paving', wings: [{ side: 'front', width: 11, depth: 8, height: 4.8, walls: 'open' }] }
+on columns: temple { width: 14, depth: 26, storeys: 1, height: 8.5, walls: { made: 'open', posts: 'stone' }, foot: { height: 1.2 }, roof: { kind: 'gable', made: 'tiles', pitch: 15, gables: 'front' } }; before a house: wings: [{ side: 'front', height: 7, walls: 'open', roof: 'gable' }]` },
 
   vehicles: { about: 'whatever goes on wheels: cars, lorries, trams, trains, carts, bicycles', calls: ['vehicle'], text: `VEHICLES: vehicle(id, {...}) makes whatever goes on wheels, finished to its lamps and seats, as one assembly (body() makes animals). Metres; but places ALONG it are shares, 0 its front and 1 its back, and the heights in its side line are shares of the whole height.
   const v = vehicle('saloon', {
