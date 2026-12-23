@@ -1,11 +1,11 @@
-NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or alone, clear of the view to it. Every member has a default. Add look.outdoor (weather: 'storm' rain snow fog clear; wind: 0.3: what grows moves).
+NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or alone. Every member has a default. Add look.outdoor (weather: 'storm' rain snow fog clear; wind: 0.3: what grows moves).
   const ground = land({
     relief: 'rolling',   // level rolling hills dunes; valley, gorge (slopes, rock on both sides) cliff (behind) terraces slope (behind); headland (it stands ON the rock above a sea or valley); edge (looks down from a brink); tunnel, cave: below. Or { kind, height, size, side, from }: how high, from rise to rise, which side, where it begins
-    cover: ['grass', 'stones'],   // one, or two in patches: grass meadow lawn heath moss leaves needles earth mud sand snow gravel stones rock wheat barley stubble furrows; paving cobbles tarmac concrete (a yard in the middle); or { kind: 'meadow', color: ['#667b38'], height: 0.36, flowers: ['#fff', '#f2c832'] }
+    cover: ['grass', 'stones'],   // one, or two in patches: grass meadow lawn heath moss leaves needles earth mud sand snow gravel stones rock wheat barley stubble furrows; paving cobbles tarmac concrete (a yard); or { kind: 'meadow', color: ['#667b38'], height: 0.36, flowers: ['#fff', '#f2c832'] }
     rock: '#8b857b', bands: 0.25,   // steep places: a colour or basalt, chalk ...
     path: { wide: 1.5, kind: 'earth' },   // gravel tarmac cobbles paving; kerb: true; along: [[x, z], ...]
-    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river canal stream sea (tide: 'low': wet sand, pools) shallows (deep: 0.3: the subject is in it) fall (cliff, pool, stream; height: 13) flood (on terraces) puddles; waves: 0.6 surf; ice: true, 0.4 floes; from: metres to its edge; side: 'middle' a pool
-    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; left out, some come by themselves; or 'none'
+    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river canal stream sea (tide: 'low': wet sand, pools) shallows (deep: 0.3: the subject is in it) fall (cliff, pool, stream; height: 13) flood (on terraces) puddles; waves: 0.6 surf, breaking: true one great wave, the middle on its face; ice: true, 0.4 floes; from: metres to its edge; side: 'middle' a pool
+    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; left out, some come; or 'none'
     falling: 'snow',   // rain leaves petals ash; or { kind, amount }
   });
   trees('wood', {   // with at a tree, else a wood
