@@ -3,7 +3,7 @@
 import { notHouse, notThing, type Meant } from './calls.ts';
 import { type Paints } from './openings.ts';
 import { waterWheel } from './extras.ts';
-import { litter } from './things.ts';
+import { alone, certain, litter } from './things.ts';
 import * as THREE from 'three';
 import { rgb, type Paint, type Mover, Bench, type V3 } from './bench.ts';
 import { skinOf } from './skins.ts';
@@ -300,6 +300,8 @@ export function makePlaces(kit: Host) {
     sited: (p: Asked, given: unknown): Sited | null => (plan.room ? indoors(p, plain(given)) : (town.guess(), town.streets.length) ? town.sited(p, plain(given)) : null),
     instead, hills,
     /** Every bridge, handed over once: the land runs its water under them. */ bridges: (cross: (b: (typeof bridged)[number]) => void): void => { for (const b of bridged.splice(0)) cross(b); },
+    /** One small thing of those that lie on tables, by itself where it is made, for a hand to take; null when the words name none. */
+    small: (id: string, words: string, given: Say = {}): Placed | null => { const kind = certain(words); if (!kind) return null; const b = new Bench(seedOf(`thing "${id}"`, given, id)), c = given.color ?? given.colour; alone(b, kind, typeof c === 'string' && /^#|^[a-z]+$/i.test(c) ? [rgb(c)] : null); return stand(id, b, [0, 0, 0], 0, {}, 'it is held in a hand'); },
     /** A camera that was brought nearer to somebody in the room goes on until it sees nothing beside the room. */ keepIn: (cam: THREE.PerspectiveCamera): void => { if (!lit || !plan.room) return; const way = cam.getWorldDirection(new THREE.Vector3()); for (let k = 0; k < 160 && !lit.inside(cam); k++) { cam.position.addScaledVector(way, 0.05); cam.updateMatrixWorld(true); } },
     /** Whether a name is that of a street. */ isStreet: (name: string): boolean => !!town.streets.length && !kit.scene.getObjectByName(name) && !!town.meant(name),
     /** What the picture of the room was asked to be of. */ about: (of: THREE.Object3D[]): void => { asked = of; },

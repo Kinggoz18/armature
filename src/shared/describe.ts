@@ -11,12 +11,12 @@ export const FRAME = `ARMATURE: you write one ES module that describes a scene; 
 Metres, the ground at y = 0. The viewer stands at +z and looks towards -z: +x is right, +z is nearer, -z is farther away. The back wall, the far end of a street, the wood behind the subject have a negative z; the subject is at 0, and nothing stands between it and the viewer. A thing faces +z, the viewer; facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
 Describe, do not model. Everything in the scene is made by one of the calls below, and a few numbers and words become finished detail there. Give the numbers thought: they are what makes it this thing and no other. Every tool, machine, sign, pot or small object that no other call makes is a thing(), put together from its parts; no bare boxes or cylinders, no three.js.
 What stands on something else is made after it and says on: 'its name' and at: [right, nearer] from the middle of its top; its height is found. Hands and paws hold what they are given. What is really in the air has air: true.
-shows: says in short sentences what must be so in the picture, name, word, name: on, in, holds, beside, against, in front of, behind, under, over, faces. Everything the request says of who does what with what, and what is where, goes in there; the kit puts it right where it can and tells you where it is not so.
+shows: says in short sentences what must be so in the picture, each by the names in your calls, name, word, name: on, in, holds, beside, against, in front of, behind, under, over, faces. Everything the request says of who does what with what, and what is where, goes in there; the kit puts it right where it can and tells you where it is not so.
 Colours are what things are by daylight; the hour and the light change them. Say '#rrggbb'.`;
 
 export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
 export const PAGES: Record<string, Page> = {
-  bodies: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature that stands on legs, with its flesh, eyes, coat and markings. It knows no species: what you say makes it one. Leave out what does not matter; every member has a default.
+  animals: { about: 'animals and invented creatures on legs', calls: ['body'], text: `BODIES: body(id, spec) makes any animal or invented creature that stands on legs, with its flesh, eyes, coat and markings. It knows no species: what you say makes it one. Leave out what does not matter; every member has a default.
   const b = body('beast', {
     real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38 },   // FIRST, the facts a reference book gives: nose to root of the tail, height at the shoulder, tail, in metres; weight in kg (an invented creature: what it would measure and weigh). Its chest, legs, neck and head follow from them, so it comes out right without the numbers below
     at: [0, 0, 0], on: log,           // on: only if it is not on the ground: the branch(), rock or table it stands on, made before it
@@ -149,26 +149,27 @@ Only where it has them: fur: { length: 0.08, on: ['thorax', 'abdomen'] } (in the
 i is one assembly; i.places.head, .back, ['wing-tip-left'] ... are [x, y, z].
 Real ones, to start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 0.05 on thorax, elbow antennae 0.3. Bumblebee 0.022, thorax wide 0.44, abdomen round wide 0.5, fur 0.1, collar and bars yellow. Butterfly 0.03, thorax wide 0.17, abdomen long wide 0.12, scaled wings length 1.4, club antennae, legs 0.6 thick 0.018, pattern veins, edge and edge-spots. Dragonfly 0.07, head 0.1 wide 0.17, thorax 0.2 wide 0.14, abdomen 0.7 wide 0.06 long rings 9, wings length 0.72 breadth 0.2 spread. Stag beetle 0.05, head 0.16 wide 0.3, thorax 0.24 wide 0.4 deep 0.24, abdomen 0.5 wide 0.42 deep 0.26, wings shell, antlers 0.42, elbow antennae, legs 0.95 thick 0.05. Ladybird 0.007, thorax 0.16 wide 0.5, abdomen 0.74 round wide 0.8 deep 0.74, shell with spots size 0.22 amount 0.2, legs 0.5. Ant 0.01, head 0.24 wide 0.24, thorax wide 0.15, waisted wide 0.3, elbow antennae 0.5. Spider 0.015, head 0.16, thorax wide 0.4, abdomen round wide 0.5 rings 0, fangs 0.16, fur 0.05.` },
 
-  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as one. They keep clear of the subject and of the view to it. No species by name: your numbers and colours make it. Every member has a default: a few words make a place. Add look.outdoor.
+  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as one. They keep clear of the subject and of the view to it. No species by name: your numbers and colours make it. Every member has a default: few words make a place. Add look.outdoor; with wind: 0.3 in it grass, leaves and water move.
   const ground = land({
-    relief: 'rolling',               // round what stands in the middle: level rolling hills dunes; valley (slopes on both sides) gorge (rock walls on both sides) cliff (a wall of rock behind it) terraces, slope (rising behind it); headland (it stands ON the rock, whose face falls to a sea or a valley before it); edge (you look down from a brink). Or { kind, height, size, side, from }: metres high, metres from rise to rise, on which side, where it begins
+    relief: 'rolling',               // round what stands in the middle: level rolling hills dunes; valley (slopes both sides) gorge (rock walls both sides) cliff (a rock wall behind) terraces, slope (rising behind); headland (it stands ON the rock, whose face falls to a sea or a valley before it); edge (you look down from a brink). Or { kind, height, size, side, from }: how high, from rise to rise, on which side, where it begins
     cover: ['grass', 'stones'],      // one, or two in patches: grass meadow (flowers in it) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock; or { kind: 'meadow', color: ['#667b38', '#8f944c'], height: 0.36, amount: 0.5, flowers: ['#fff', '#f2c832'], dry: 0 }
-    rock: '#8b857b', bands: 0.25,    // steep places: a colour or two, how banded
+    rock: '#8b857b', bands: 0.25,    // steep places: colour, how banded
     path: { wide: 1.5, kind: 'earth' },   // or along: [[x, z], ...]
     water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river stream sea shallows (clear, deep: 0.3, everywhere: the subject stands or swims in it) fall (with cliff, pool and stream; height: 13) flood (terraces under water) puddles; waves: 0.6 breaks as surf; ice: true; from: metres from the middle to its edge; side: 'middle' for a pool to look at
     far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; left out, trees or hills in haze come by themselves; 'none': an empty horizon
+    falling: 'snow',                 // rain leaves petals ash; or { kind, amount }
   });
-  trees('wood', {                    // a tree if at is given, else a wood
+  trees('wood', {                    // with at a tree, else a wood
     leaf: 'broad',                   // broad needle palm bare
     crown: 'round',                  // round oval spreading flat (umbrella) column cone weeping open
     height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: share of the height without branches
-    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // metres thick; furrowed smooth papery (white) plates ringed
-    season: 'summer',                // spring summer autumn winter; or color: '#5f8430' or a list
+    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // furrowed smooth papery (white) plates ringed
+    season: 'summer',                // spring summer autumn winter; or color: '#5f8430'
     leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', snow: 0, moss: 0,   // oval round long lobed hand heart
     where: 'behind', from: 12, to: 90, amount: 0.6,
   });
   plants('reeds', {
-    form: 'reed',                    // flower tuft (grass, corn, rice) reed fern bush mushroom cactus rosette (agave) vine (on: the part it climbs); in water kelp (tall ribbons) eelgrass pads duckweed, and wrack (seaweed, on: 'boulders' or at the shore)
+    form: 'reed',                    // flower tuft (grass, corn, rice) reed fern bush mushroom cactus rosette (agave) vine (on: the part it climbs); in water kelp (tall ribbons) eelgrass pads duckweed, wrack (on: 'boulders', or the shore)
     height: [1.5, 2.3], width: 0.7, stems: 13, density: 0.6, droop: 0.2, color: ['#76863f', '#98914f'],
     head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14,   // daisy cup bell spike ball umbel plume ear (wheat) club none; flower is its colour; cactus: arms: 2, ribs: 13
     rows: 1.6,                       // metres between rows, for a field
@@ -176,11 +177,11 @@ Real ones, to start from: honey bee length 0.014, thorax wide 0.36, abdomen wide
   });
   rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.5, tall: 0.7, color: '#8b857b', moss: 0.3, snow: 0, stack: 1, where: 'around', from: 3, to: 60 });   // boulder slab spire columns (basalt); sharp: 0 worn round, 1 broken
   branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, moss: 0.4, twigs: 0.5, leaf: 'broad' });   // what somebody sits on (on: bough), held by nothing; lying: true a fallen log, stump: true a stump
-WHERE, for the three: at: [x, z] (or a list) sets single ones, built finely; else where, in the picture: left right sides near behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; along: [[x, z], ...].
+WHERE, for the three: at: [x, z] (or a list) sets single ones; else where, in the picture: left right sides near behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; along: [[x, z], ...].
 ground.at(x, z) is the land's height; .perches of a tree or rock are [{ at: [x, y, z] }]. The subject stands at the middle.
 A picture of the place: photo({ of: 'land', lens: 30 }).
-What makes a place: two covers, something near, something farther, light from the side (sun azimuth 60, elevation 30).
-Real sizes: broad trees 8 to 20 high, a birch 15 with bare 0.35 trunk 0.22, needle trees 12 to 30, palms 6 to 14, bushes 1 to 2.5, reeds 2, ferns 0.6, mushrooms 0.1, wheat 0.9 with each 0.2, kelp 2 to 5.` },
+What makes a place: two covers, something near, something farther, light from the side.
+Real sizes: broad trees 8 to 20 high, a birch 15 with bare 0.35, needle trees 12 to 30, palms 6 to 14, bushes 1 to 2.5, reeds 2, ferns 0.6, mushrooms 0.1, wheat 0.9 with each 0.2, kelp 2 to 5.` },
 
   flowers: { about: 'flowers seen from close by, a bunch in a vase, a flower bed', calls: ['flower'], text: `FLOWERS seen from close by: flower(id, spec) makes one, a bunch in a vase or a bed of them, fine enough to fill the picture: petals with veins and light through them. It knows no species: say how this one is built. (Flowers strewn over a meadow are land's and plants'.) Every member has a default for its form; leave out what this one has not.
   const f = flower('flower', {

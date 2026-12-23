@@ -81,25 +81,32 @@ export class Noise {
 }
 
 /** Triangles being gathered: points with their way out, their place in a picture and their colour. */
+/** How what was heaped up gives in the wind, for a geometry made before it was known whether there is any. */
+export const SWAY = new WeakMap<THREE.BufferGeometry, Float32Array>();
 export class Heap {
+  /** Whether there is wind: not known until the light is set, and then for all that is made after. */ static wind: 'unknown' | 'none' | 'some' = 'unknown';
+  /** How high the root of what is being put in lies; how tall all of it is, how far it bends (radians in a full wind; below 0 it stands in water), how much it flutters (metres). */ root = 0; sway: V3 = [1, 0, 0]; private S = new Float32Array(Heap.wind === 'none' ? 0 : 4 * 4096); private any = false;
   /** Where flowers are on what is grown, and the way each looks: a bee is set there. */ readonly heads: { at: V3; way: V3 }[] = [];
   private P = new Float32Array(3 * 4096); private N = new Float32Array(3 * 4096); private U = new Float32Array(2 * 4096); private C = new Float32Array(3 * 4096); private I = new Uint32Array(3 * 4096); n = 0; private m = 0;
   at(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, r: number, g: number, b: number): number {
-    const i = this.n; if (3 * i + 3 > this.P.length) { const more = <T extends Float32Array>(a: T): T => { const q = new Float32Array(a.length * 2) as T; q.set(a); return q; }; this.P = more(this.P); this.N = more(this.N); this.U = more(this.U); this.C = more(this.C); }
-    const o = 3 * i; this.P[o] = x; this.P[o + 1] = y; this.P[o + 2] = z; this.N[o] = nx; this.N[o + 1] = ny; this.N[o + 2] = nz; this.U[2 * i] = u; this.U[2 * i + 1] = v; this.C[o] = r; this.C[o + 1] = g; this.C[o + 2] = b; this.n = i + 1; return i;
+    const i = this.n; if (3 * i + 3 > this.P.length) { const more = <T extends Float32Array>(a: T): T => { const q = new Float32Array(a.length * 2) as T; q.set(a); return q; }; this.P = more(this.P); this.N = more(this.N); this.U = more(this.U); this.C = more(this.C); if (this.S.length) this.S = more(this.S); }
+    const o = 3 * i; this.P[o] = x; this.P[o + 1] = y; this.P[o + 2] = z; this.N[o] = nx; this.N[o + 1] = ny; this.N[o + 2] = nz; this.U[2 * i] = u; this.U[2 * i + 1] = v; this.C[o] = r; this.C[o + 1] = g; this.C[o + 2] = b; if (this.S.length) { const q = 4 * i, w = this.sway; this.S[q] = y - this.root; this.S[q + 1] = w[0]; this.S[q + 2] = w[1]; this.S[q + 3] = w[2]; } this.n = i + 1; return i;
   }
   tri(a: number, b: number, c: number): void { if (this.m + 3 > this.I.length) { const q = new Uint32Array(this.I.length * 2); q.set(this.I); this.I = q; } this.I[this.m++] = a; this.I[this.m++] = b; this.I[this.m++] = c; }
   quad(a: number, b: number, c: number, d: number): void { this.tri(a, b, c); this.tri(a, c, d); }
   get triangles(): number { return this.m / 3; }
   /** Another heap put in as it stands, moved, turned about the upright and sized, its colours times one; `grain` takes the place of where its points are in a picture. */
   put(h: Heap, x: number, y: number, z: number, turn: number, size: number, tint: RGB = [1, 1, 1], tall = size, lean?: { x: number; z: number }, grain?: number): void {
+    if (h.any) this.any = true;
     const c = Math.cos(turn), s = Math.sin(turn), o = this.n, lx = lean?.x ?? 0, lz = lean?.z ?? 0;
-    for (let i = 0; i < h.n; i++) { const k = 3 * i, px = h.P[k] * size, py = h.P[k + 1] * tall, pz = h.P[k + 2] * size, nx = h.N[k], nz = h.N[k + 2], X = c * px + s * pz + lx * py, Z = -s * px + c * pz + lz * py; this.at(x + X, y + py, z + Z, c * nx + s * nz, h.N[k + 1], -s * nx + c * nz, grain ?? h.U[2 * i], grain ?? h.U[2 * i + 1], h.C[k] * tint[0], h.C[k + 1] * tint[1], h.C[k + 2] * tint[2]); }
+    for (let i = 0; i < h.n; i++) { const k = 3 * i, px = h.P[k] * size, py = h.P[k + 1] * tall, pz = h.P[k + 2] * size, nx = h.N[k], nz = h.N[k + 2], X = c * px + s * pz + lx * py, Z = -s * px + c * pz + lz * py; this.at(x + X, y + py, z + Z, c * nx + s * nz, h.N[k + 1], -s * nx + c * nz, grain ?? h.U[2 * i], grain ?? h.U[2 * i + 1], h.C[k] * tint[0], h.C[k + 1] * tint[1], h.C[k + 2] * tint[2]); if (this.S.length) { const q = 4 * (this.n - 1), e = 4 * i; if (h.S.length) { this.S[q] = h.S[e] * tall; this.S[q + 1] = h.S[e + 1] * tall; this.S[q + 2] = h.S[e + 2]; this.S[q + 3] = h.S[e + 3]; } else this.S[q] = py; } }
     for (let i = 0; i < h.m; i += 3) this.tri(h.I[i] + o, h.I[i + 1] + o, h.I[i + 2] + o);
   }
   /** How far it reaches: across from the upright, and up. */
   reach(): { r: number; top: number; low: number } { let r = 0, top = -Infinity, low = Infinity; for (let i = 0; i < this.n; i++) { r = Math.max(r, Math.hypot(this.P[3 * i], this.P[3 * i + 2])); top = Math.max(top, this.P[3 * i + 1]); low = Math.min(low, this.P[3 * i + 1]); } return { r, top, low }; }
+  /** How it gives in the wind from here on; nothing said, it stands still. */
+  gives(root = 0, tall = 1, bend = 0, flutter = 0): this { this.root = root; this.sway = [Math.max(1e-3, tall), bend, flutter]; if (bend || flutter) this.any = true; return this; }
   geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, 3 * this.n), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N.slice(0, 3 * this.n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.U.slice(0, 2 * this.n), 2)); g.setAttribute('color', new THREE.BufferAttribute(this.C.slice(0, 3 * this.n), 3)); g.setIndex(new THREE.BufferAttribute(this.I.slice(0, this.m), 1)); return g;
+    const g = new THREE.BufferGeometry(); if (this.S.length && this.any) { const s = this.S.slice(0, 4 * this.n); if (Heap.wind === 'some') g.setAttribute('sway', new THREE.BufferAttribute(s, 4)); else SWAY.set(g, s); } g.setAttribute('position', new THREE.BufferAttribute(this.P.slice(0, 3 * this.n), 3)); g.setAttribute('normal', new THREE.BufferAttribute(this.N.slice(0, 3 * this.n), 3)); g.setAttribute('uv', new THREE.BufferAttribute(this.U.slice(0, 2 * this.n), 2)); g.setAttribute('color', new THREE.BufferAttribute(this.C.slice(0, 3 * this.n), 3)); g.setIndex(new THREE.BufferAttribute(this.I.slice(0, this.m), 1)); return g;
   }
 }

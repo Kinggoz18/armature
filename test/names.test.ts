@@ -1,0 +1,23 @@
+// What a program's text alone tells was meant, put right before it runs (src/host/names.ts). No browser.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { putRight } from '../src/host/names.ts';
+
+test('names used too early, never made or taken twice, and quotes left out, are put right', async () => {
+  const r = await putRight(`export default async function (arm) {
+  const { look } = arm.sdk;
+  const { human, look, thing, photo, solve } = arm.sdk;
+  look.outdoor({ time: 'day' });
+  const woman = human('woman', { hold: { left: { part: violin, to: 'chin' }, right: bow } });
+  const violin = thing('violin', { material: amber', parts: [{ part: 'case', wing-bar: '#fff', size: [1, 2 - 1, 3] }] });
+  const bow = thing('bow', { parts: [] });
+  photo({ of: [woman, wheel, cupLeft], fill: 0.5 });
+  let a, b, c; const d = a - b;
+  await solve();
+}`);
+  assert.match(r.code, /const \{ human, look: look2, thing, photo, solve \} = arm\.sdk/); assert.match(r.code, /left: \{ part: 'violin', to: 'chin' \}, right: 'bow'/); assert.match(r.code, /material: 'amber', parts/); assert.match(r.code, /'wing-bar': '#fff', size: \[1, 2 - 1, 3\]/);
+  assert.match(r.code, /of: \[woman, 'wheel', 'cup-left'\]/); assert.match(r.code, /let a, b, c; const d = a - b;/); assert.equal(r.said.length, 4);
+});
+test('a program that is right is left as it is', async () => {
+  const fine = `export default async function (arm) {\n  const { thing, photo, solve } = arm.sdk;\n  // the cup's place, and an apostrophe that is nobody's\n  const cup = thing('cup', { parts: [{ part: 'vessel' }] });\n  const at = cup.places.top; photo({ of: cup, side: at[0] });\n  await solve();\n}`; const r = await putRight(fine); assert.equal(r.code, fine); assert.deepEqual(r.said, []);
+});

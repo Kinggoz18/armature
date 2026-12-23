@@ -77,7 +77,9 @@ export function vapour(where: string, spec: SmokeSpec, seed: number): Smoke {
  #endif`)
       .replace('#include <aomap_fragment>', '');
   };
+  // Over a land mist lies in the air itself, and not in a heap of its own (nature/site.ts, bank).
+  const lies = kind === 'mist' ? { at: g.at ? at.toArray() : null, wide: g.width === undefined ? 0 : wide, high, thick, color: g.color ?? null } : null;
   m.customProgramCacheKey = () => 'armature-vapour'; m.userData.armatureLiving = `vapour ${kind} ${seed}`;
-  const mesh = new THREE.Mesh(geometry, m); mesh.position.copy(at).add(mid); mesh.renderOrder = 6; mesh.castShadow = false; mesh.receiveShadow = false; const round = (2 * lump) / Math.max(0.02, W.rise * Math.sqrt(Math.max(0.1, high)));
+  const mesh = new THREE.Mesh(geometry, m); mesh.position.copy(at).add(mid); mesh.renderOrder = 6; mesh.castShadow = false; mesh.receiveShadow = false; if (lies) mesh.userData.armatureBank = lies; const round = (2 * lump) / Math.max(0.02, W.rise * Math.sqrt(Math.max(0.1, high)));
   return { mesh, round, at: t => { const f = t / round; u.vapTime.value = 2 * (f - Math.floor(f)); u.vapAt.value.copy(mesh.position).sub(mid); } };
 }
