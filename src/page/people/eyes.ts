@@ -1,9 +1,9 @@
 // Eyes that see: a white that is not white, an iris with its rays and its dark rim, a clear dome over it that catches the light, the shade the
 // upper lid throws, and lashes. All in the head's own millimetres.
 import * as THREE from 'three';
-import { clamp, mix, type V3 } from './field.ts';
+import { clamp, mix, smooth, type V3 } from './field.ts';
 import type { Eye, Features } from './head.ts';
-import { canvas, dice, geometryOf, type RGB } from './paint.ts';
+import { blend, canvas, dice, geometryOf, type RGB } from './paint.ts';
 import { Strands, curve } from './strands.ts';
 
 /** The front of an eye as a picture: the ball seen from straight ahead, the nose on the left. */
@@ -44,4 +44,13 @@ export function mouthParts(F: Features): { pos: Float32Array; nor: Float32Array;
   const strip = (top: (x: number) => number, long: number, back: number, up: number): void => { const N = 120, K = 7, o = pos.length / 3; for (let i = 0; i <= N; i++) { const x = mix(-wide, wide, i / N), ax = Math.abs(x); let j = 0; while (j < edges.length - 2 && edges[j + 1] < ax) j++; const t = (ax - edges[j]) / (edges[j + 1] - edges[j]), bulge = Math.sin(Math.PI * clamp(t, 0, 1)) ** 0.5, z = m.line(x)[2] - back - 2.2 * (1 - bulge), l = long * (j === 2 ? 1.06 : j === 1 ? 0.93 : 1) * (0.9 + 0.1 * bulge); for (let k = 0; k <= K; k++) { const f = k / K, y = top(x) - up * l * f; pos.push(x, y, z + 1.3 * Math.sin(f * 2.2) - (k === K ? 1.4 : 0)); const n: V3 = [(t - 0.5) * (x < 0 ? -0.9 : 0.9), up * (f - 0.6) * -0.7, 1], q = Math.hypot(...n), dark = (0.35 + 0.65 * bulge) * (1 - 0.55 * clamp(ax / wide, 0, 1) ** 2.4) * mix(0.62, 1, clamp(f * 2.6, 0, 1)); nor.push(n[0] / q, n[1] / q, n[2] / q); col.push(0.82 * dark, 0.76 * dark, 0.65 * dark); } } for (let i = 0; i < N; i++) for (let k = 0; k < K; k++) { const a = o + i * (K + 1) + k, b = a + K + 1; if (up > 0) index.push(a, a + 1, b, b, a + 1, b + 1); else index.push(a, b, a + 1, b, b + 1, a + 1); } };
   strip(x => m.line(x)[1] + 3.4, 9.2, 5.2, 1); if (m.open > 5) strip(x => m.low(x) - 4.6, 7.4, 7.6, -1); const o = pos.length / 3, U = 20, V = 12, lo = m.low(0); for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const a = (i / U) * Math.PI, b = (j / V) * Math.PI * 0.5, x = Math.cos(a) * Math.cos(b) * wide * 0.62, y = Math.sin(a) * Math.cos(b) * 5.4, z = Math.sin(b) * 9; pos.push(x, lo - 5.4 + y * mix(0.7, 1, clamp(m.open / 14, 0, 1)), m.z - 20 + z); const n: V3 = [x / 20, y / 5 + 0.3, 0.6 + z / 20], q = Math.hypot(...n); nor.push(n[0] / q, n[1] / q, n[2] / q); col.push(0.42, 0.13, 0.12); } for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = o + j * (U + 1) + i, b = a + U + 1; index.push(a, b, a + 1, b, b + 1, a + 1); }
   return { pos: Float32Array.from(pos), nor: Float32Array.from(nor), col: Float32Array.from(col), index: Uint32Array.from(index) };
+}
+/** How far a lid turns about the eye to close it, in degrees. */
+export const lidTurn = (F: Features): number => { const e = F.eyes[1], R = e.r + 1.25, a = (y: number): number => (Math.asin(clamp((y + e.mid) / R, -0.9, 0.9)) * 180) / Math.PI; return a(e.upper(0)) + 5 - (a(e.lower(0)) - 3); };
+/** Lids for whoever blinks: a thin shell over each ball, out of sight behind the upper lid until it comes down. */
+export function lidsOf(F: Features, tone: { base: RGB; warm: RGB }): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], col: number[] = [], index: number[] = [], U = 28, V = 16, k = blend(tone.base, tone.warm, 0.35); for (const e of F.eyes) {
+    const R = e.r + 1.25, wide = e.r + 3, from = ((Math.asin(clamp((e.upper(0) + e.mid) / R, -0.9, 0.9)) + 0.087)), to = from + 1.05, o = pos.length / 3; for (let j = 0; j <= V; j++) for (let i = 0; i <= U; i++) { const a = (i / U - 0.5) * Math.PI * 0.98, b = from + (to - from) * (j / V), y = Math.cos(a) * Math.sin(b), z = Math.cos(a) * Math.cos(b), x = Math.sin(a), edge = j === 0 ? 0.35 : 0; pos.push(e.at[0] + x * wide, e.at[1] + y * (R - edge), e.at[2] + z * (R - edge)); const l = Math.hypot(x / wide, y / R, z / R); nor.push(x / wide / l, y / R / l, z / R / l); const s = mix(0.82, 0.97, smooth(0, 0.4, j / V)); col.push(k[0] * s, k[1] * s * 0.98, k[2] * s * 0.98); }
+    for (let j = 0; j < V; j++) for (let i = 0; i < U; i++) { const a = o + j * (U + 1) + i, b = a + 1, c = a + U + 1, d = c + 1; index.push(a, b, d, a, d, c); }
+  } return geometryOf({ pos: Float32Array.from(pos), nor: Float32Array.from(nor), col: Float32Array.from(col), index: Uint32Array.from(index) });
 }
