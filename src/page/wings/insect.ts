@@ -6,7 +6,7 @@ import type { Mover, MoveSpec } from './going.ts';
 import * as THREE from 'three';
 import { fbm } from '../geo/noise.ts';
 import { mended } from '../mend.ts';
-import { bright, chance, clamp, curve, deg, inOwn, inShares, lerp, light, members, mixed, none, reader, rgb, smooth, v3, type RGB, type V3 } from './words.ts';
+import { bright, chance, clamp, curve, deg, inOwn, inShares, lerp, light, members, mixed, none, reader, rgb, smooth, v3, wordsIn, type RGB, type V3 } from './words.ts';
 import { bookOf, named, type Plan } from './places.ts';
 import { join, paint } from './bill.ts';
 import { tube } from './feet.ts';
@@ -38,7 +38,7 @@ const BODY_LIKE: Record<string, string> = { hairy: 'fur', furry: 'fur', fuzzy: '
 /** The description as it is read: `body` is not a member, and what stands under it belongs to the whole or to its hind part; how hairy one is from 0 to 1 is no length. */
 export function insectSaid(what: string, g0: InsectSpec): InsectSpec {
   const g = { ...g0 } as Record<string, unknown>, hairs = (o: Record<string, unknown>) => { for (const k of ['hairy', 'furry', 'fuzzy', 'hair']) if (typeof o[k] === 'number') o[k] = 0.1 * clamp(o[k] as number); }; hairs(g); const b = g.body; delete g.body; if (b && typeof b === 'object' && !Array.isArray(b)) { const own = { ...b } as Record<string, unknown>; hairs(own); for (const [k, v] of Object.entries(own)) { const to = BODY_LIKE[k.toLowerCase()]; if (!to) continue; const [a, c] = to.split('.'); if (!c) g[a] ??= v; else if (g[a] === undefined || (typeof g[a] === 'object' && g[a] !== null)) g[a] = { [c]: v, ...(g[a] as object | undefined ?? {}) }; } mended(`${what}: it has a head, a thorax and an abdomen and no body; what was said of its body is taken for them`); }
-  return members(what, g as InsectSpec, MEMBERS, MEMBER_LIKE);
+  return wordsIn(what, members(what, g as InsectSpec, MEMBERS, MEMBER_LIKE), { wings: [['kind', KINDS, { transparent: 'clear', glassy: 'clear', scaly: 'scaled', cases: 'shell', elytra: 'shell' }], ['hold', HOLDS], ['shape', WINGS]], abdomen: [['shape', HINDS]], thorax: [['shape', MIDS]], antennae: [['shape', FEELERS, { clubbed: 'club', feathery: 'feather', feathered: 'feather', elbowed: 'elbow' }]], jaws: [['shape', JAWS]], pattern: [['kind', MARKS]] });
 }
 const POSES = ['standing', 'walking', 'flying', 'resting', 'feeding'] as const, KINDS = ['clear', 'scaled', 'shell', 'none'] as const, HOLDS = ['spread', 'raised', 'folded', 'roof', 'open'] as const, WINGS = ['rounded', 'pointed', 'tailed', 'narrow', 'broad'] as const, FEELERS = ['thread', 'club', 'feather', 'elbow', 'horns'] as const, JAWS = ['small', 'pincers', 'antlers', 'fangs'] as const, HINDS = ['oval', 'round', 'long', 'pointed', 'waisted'] as const, MIDS = ['round', 'shield'] as const;
 

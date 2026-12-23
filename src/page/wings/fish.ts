@@ -6,8 +6,8 @@ import type { Mover, MoveSpec } from './going.ts';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { asPoint } from '../mend.ts';
-import { chance, clamp, curve, deg, inOwn, inShares, lerp, members, mixed, none, reader, rgb, smooth, v3, type RGB, type V3 } from './words.ts';
-import { BOOK, gillAt, paintHide, placesAt, type Hide, type Mark, type Place, type SwimPlan, type WebLook } from './hide.ts';
+import { chance, clamp, curve, deg, inOwn, inShares, lerp, members, mixed, none, reader, rgb, smooth, v3, wordsIn, type RGB, type V3 } from './words.ts';
+import { BOOK, gillAt, MARKS, paintHide, placesAt, type Hide, type Mark, type Place, type SwimPlan, type WebLook } from './hide.ts';
 import { Blades, FINS, FORM, Webs, type FinShape } from './fins.ts';
 import { glintOf, irisOf } from './face.ts';
 import { fishFacts } from './facts.ts';
@@ -29,7 +29,7 @@ export interface FishSpec {
 const MEMBERS = ['move', 'real', 'length', 'at', 'facing', 'pitch', 'roll', 'pose', 'bend', 'on', 'body', 'head', 'mouth', 'eyes', 'gills', 'fins', 'tail', 'whiskers', 'scales', 'color', 'colour', 'paint', 'pattern', 'school'] as const;
 const MEMBER_LIKE: Record<string, string> = { position: 'at', pos: 'at', place: 'at', direction: 'facing', heading: 'facing', size: 'length', posture: 'pose', action: 'pose', motion: 'move', animation: 'move', animate: 'move', colors: 'paint', colours: 'paint', markings: 'pattern', marks: 'pattern', eye: 'eyes', species: '', name: '', type: '', kind: '', barbels: 'whiskers', feelers: 'whiskers', fin: 'fins', scale: 'scales', weight: 'real.weight', mass: 'real.weight', depth: 'body.deep', dorsal: 'fins.dorsal', pectoral: 'fins.pectoral', pelvic: 'fins.pelvic', anal: 'fins.anal', tailfin: 'tail', caudal: 'tail', snout: 'head.snout', beak: 'head.beak', teeth: 'mouth.teeth', shoal: 'school', count: 'school', bodycolor: 'color', skin: 'scales' };
 /** The description by the names its members have here. */
-export const fishSaid = (what: string, g: FishSpec): FishSpec => members(what, g, MEMBERS, MEMBER_LIKE);
+export const fishSaid = (what: string, g: FishSpec): FishSpec => { const o = wordsIn(what, members(what, g, MEMBERS, MEMBER_LIKE), { tail: [['shape', TAILS, { fork: 'forked', lunate: 'crescent', moon: 'crescent', round: 'rounded', fan: 'rounded', flowing: 'veil', flukes: 'fluke' }]], mouth: [['at', MOUTHS]], pattern: [['kind', MARKS]] }), f = o.fins; return f && typeof f === 'object' && !Array.isArray(f) ? { ...o, fins: wordsIn(`${what} fins`, f as object, Object.fromEntries(Object.keys(f).map(k => [k, [['shape', FINS, { round: 'rounded', fan: 'rounded', triangle: 'blade' }]]]))) as FishSpec['fins'] } : o; };
 const SWIMS = ['swimming', 'turning', 'still', 'leaping', 'lying', 'upright'] as const, TAILS = ['forked', 'crescent', 'rounded', 'square', 'pointed', 'veil', 'fluke', 'whip', 'none'] as const, MOUTHS = ['front', 'up', 'under'] as const, FIN_NAMES = ['dorsal', 'dorsal2', 'anal', 'pectoral', 'pelvic'] as const;
 type FinName = (typeof FIN_NAMES)[number];
 interface Fin { at: number; length: number; height: number; shape: FinShape | 'wing'; lean: number | null }
