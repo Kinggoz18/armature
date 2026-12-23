@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Harness } from '../src/host/harness.ts';
-import { meaning } from '../src/page/meant.ts';
+import { aloft, meaning } from '../src/page/meant.ts';
 
 let h: Harness, work = '', n = 0;
 const started = async (): Promise<Harness> => { if (!work) { work = mkdtempSync(path.join(os.tmpdir(), 'armature-meaning-')); h = await Harness.start({ workDir: work }); } return h; };
@@ -27,6 +27,10 @@ test('a sentence about a picture is taken apart by the word that says how two th
   assert.deepEqual(of('girl rides the bicycle'), ['girl', 'on', 'bicycle']); assert.deepEqual(of('moose wades through river'), ['moose', 'in', 'river']); assert.deepEqual(of('keeper lifts frame'), ['keeper', 'holds', 'frame']); assert.deepEqual(of('lamp stands to the right of sofa'), ['lamp', 'beside', 'sofa']); assert.deepEqual(of('potter sits at the wheel'), ['potter', 'at', 'wheel']); assert.deepEqual(of('clerk works at the counter'), ['clerk', 'at', 'counter']);
 });
 
+test('a sentence says what is in the air; what rises may be a tower, what flies is no steam and no boat', () => {
+  assert.deepEqual(aloft('striped balloon rising'), { of: 'striped balloon', sure: false }); assert.deepEqual(aloft('the balloon rises over fields'), { of: 'balloon', sure: false }); assert.deepEqual(aloft('kite flying above the beach'), { of: 'kite', sure: true }); assert.deepEqual(aloft('drone hovers'), { of: 'drone', sure: true });
+  for (const s of ['steam rising', 'boat floating in water', 'flag flies from pole', 'cup on table', 'sun rising over hills']) assert.equal(aloft(s), null, s);
+});
 test('what a picture is to show is held against where things are: a cup that is to be on the table is put there, and what cannot be is said', async () => {
   const { said, out } = await built(`look.studio(); table('table', { width: 1.2, depth: 0.7, height: 0.74 }); thing('cup', ${CUP}, at: [0.9, 0, 0.6] }); thing('ball', ${CUP}, at: [-3, 0, 0] }); photo({ of: ['table', 'cup'], shows: ['cup on table', 'ball in front of table'] });`,
     `const c = box('cup'), t = box('table'); out.cup = c.min.y; out.top = t.max.y; out.over = c.min.x > t.min.x - 0.02 && c.max.x < t.max.x + 0.02 && c.min.z > t.min.z - 0.02 && c.max.z < t.max.z + 0.02;`);
@@ -105,4 +109,12 @@ test('what is to be in something and is not goes in; a bird told of a perch insi
     `const f = box('finch'), b = box('ball'), h = box('hutch'); out.finch = f.min.y; out.x = f.getCenter(new THREE.Vector3()).x; out.ball = [b.getCenter(new THREE.Vector3()).x - h.getCenter(new THREE.Vector3()).x, b.min.y];`);
   assert.ok(out.finch > 0.36 && out.finch < 0.56, `the finch's feet are ${out.finch} m up: ${said}`); assert.ok(Math.abs(out.x) < 0.3); assert.match(said, /ball: it is to be in hutch/); assert.ok(Math.abs(out.ball[0]) < 0.1 && out.ball[1] < 0.1, `${out.ball}`);
 });
-
+test('a bird on a cage is in it, on its perch, and the cage is in the picture; a balloon that rises is off the ground; a potter who throws at her wheel does not throw the wheel', async () => {
+  const { said, out } = await built(`look.outdoor({ time: 'day' }); land({ relief: 'level', cover: 'grass' });
+    const cage = thing('cage', { metal: 'brass', parts: [{ part: 'turned', id: 'body', width: 0.3, height: 0.4, bars: 20 }, { part: 'tube', id: 'perch', path: [[-0.14, 0.18, 0], [0.14, 0.18, 0]], thick: 0.01 }] }); kit.bird('canary', { on: cage, at: [0, 1, 0], real: { length: 0.13 }, pose: 'perched', color: '#f5d800' });
+    thing('balloon', { material: 'cloth', at: [30, 9, -40], parts: [{ part: 'turned', id: 'envelope', width: 14, height: 18, solid: true, crisp: false, profile: [[0.12, 0], [0.8, 0.4], [1, 0.66], [0.5, 0.96], [0, 1]] }] });
+    const wheel = thing('wheel', { at: [5, 0, 0], parts: [{ part: 'turned', id: 'post', width: 0.3, height: 0.62 }, { part: 'turned', id: 'head', on: 'post top', width: 0.5, height: 0.04 }] }); kit.seat('stool', { kind: 'stool', at: [5, 0, -0.7] }); human('potter', { on: 'stool', height: 1.68, sex: 'female', doing: { what: 'throw', with: wheel, at: wheel } });
+    photo({ of: ['cage', 'canary'], fill: 0.7, shows: ['canary perches in cage', 'balloon rising over fields', 'potter sits on stool'] });`,
+    `const c = box('cage'), b = box('canary'), w = box('wheel'), s = box('stool'), p = box('potter'); out.inside = b.min.y > c.min.y && b.max.y < c.max.y; out.up = box('balloon').min.y; out.wheel = w.min.y; out.feet = p.min.y; out.seat = Math.hypot(find('potter').places.seat[0] - (s.min.x + s.max.x) / 2, find('potter').places.seat[2] - (s.min.z + s.max.z) / 2);`);
+  assert.ok(out.inside, 'the bird is in the cage'); assert.doesNotMatch(said, /cage is what the others stand on/); assert.ok(out.up > 8.5, `the balloon is ${out.up} m up`); assert.ok(Math.abs(out.wheel) < 0.05, `the wheel stands at ${out.wheel}`); assert.ok(Math.abs(out.feet) < 0.05, `her feet are at ${out.feet}`); assert.ok(out.seat < 0.12, `she sits ${out.seat} m from the middle of the stool`);
+});

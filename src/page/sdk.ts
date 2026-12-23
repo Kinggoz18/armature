@@ -406,7 +406,9 @@ export class Kit {
       const places = (b.o as { places?: Record<string, number[]> }).places ?? {}, perch = LIVES.has(a.o) ? Object.entries(places).find(([k]) => /perch|swing|branch|seat|bench/i.test(k))?.[1] : undefined, x = perch?.[0] ?? C.x, z = perch?.[2] ?? C.z, h = perch ? perch[1] : tops(b.o, x, z).filter(y => y < B.max.y - 0.75 * Math.min(s.y, 0.8 * S.y))[0] ?? B.min.y + 0.06 * S.y;
       const by = new THREE.Vector3(x - c.x, h - A.min.y + 0.0008, z - c.z); for (const o of this.along(a.o)) this.carryBy(o, by); this.arm.allow.overlap(a.o, b.o, 'it is in it'); mended(`${a.o.name}: it is to be in ${b.o.name}, and ${f.say}; it is put there${perch ? ', on its perch' : ''}`);
     }
-    const on = this.toBeSo.filter(m => (m.how === 'on' || m.how === 'in') && !IN_WATER.test(m.b) && !GROUND.test(m.b)); if (!on.length) return; const w = this.round();
+    // "Bowl on wheel", where the wheel was made with a bowl on it: that is the one, not a water bowl that stands by.
+    const has = (of: string, word: string): boolean => { const w = word.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').pop() ?? '', P = Object.keys((this.named(of)[0]?.o as { places?: object } | undefined)?.places ?? {}); return w.length > 2 && P.some(k => k.split('-').includes(w)) && !this.arm.scene.children.some(o => WHOLE.has(o) && o.name === normalId(word)); };
+    const on = this.toBeSo.filter(m => (m.how === 'on' || m.how === 'in') && !IN_WATER.test(m.b) && !GROUND.test(m.b) && !has(m.b, m.a)); if (!on.length) return; const w = this.round();
     for (let pass = 0; pass < 2; pass++) for (const m of [...on].sort((p, q) => Number(on.some(x => x.a === p.b)) - Number(on.some(x => x.a === q.b)))) for (const a of this.named(m.a)) {
       const b = this.named(m.b).find(x => x.o !== a.o); if (!b || a.at || a.o.userData.armatureWay || a.o.userData.armatureHeldBy || this.along(a.o).has(b.o)) continue; a.o.updateMatrixWorld(true); b.o.updateMatrixWorld(true); const f = falseOf(m, a, b, w); if (!f?.move) continue;
       // Beside what stands there already.
