@@ -41,12 +41,12 @@ Flippers (seals, turtles): legs: { feet: 'flippers', hind: 'back' } (or under: t
 b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. made: 'bronze', 'oak', 'white marble' is a statue of it; 'painted wood', 'plush' keep its colours, a toy; stand: 'plinth', 'disc' or 'pole'.` },
 
   people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
-AT WORK: what somebody does with a thing goes in doing, not in arms. Make the tool and what it is done to first:
-  human('gardener', { at: [0, 0, 1], doing: { what: 'dig', with: spade, at: [0.6, 0, 0.8] } })
-  human('cook', { at: [0, 0, 1], doing: { what: 'stir', with: spoon, at: pot } })
-what: push sweep dig chop hammer cut stir toss pour write paint sew knead wipe lift carry reach feed play drink, or the word for the job; with: what is in the hands (a tool, a cart to push; none for bare hands; [violin, bow]); at: the thing, or the point [x, y, z], it is done to. Where the hands hold it, where to stand and look are found from the shapes: give no facing, arms, spine, legs, look or hold with it.
+AT WORK: what somebody does goes in doing, not in arms. Make what it is done to first:
+  human('gardener', { doing: { what: 'dig', with: 'spade', at: [0.6, 0, 0.8] } })
+  human('clerk', { on: 'chair', doing: { what: 'type', at: typewriter } })   // the chair is drawn up to it
+what: push sweep dig chop hammer cut stir toss pour write paint sew shape knead wipe lift carry reach point feed play type drink, or the word for the job; with: what is in the hands: a thing you made, [violin, bow], or a word: spoon brush pencil chalk knife cup cloth rolling-pin broom spade rake hoe; at: the thing, or the point [x, y, z], it is done to. Hands, place and gaze are found from the shapes: give no facing, arms, spine, legs, look or hold with it.
 With nothing but themselves: doing: 'waves', 'thinks', 'ties her shoe', 'blows bubbles', 'claps', 'boxing', 'sleeping'; { what: 'holds the hand of', with: 'father' } for two hand in hand.
-ON SOMETHING made before: on: 'bench' (a chair, a step, a low wall, a bed) and they sit on it; on: 'bike' (a scooter, a sledge, an animal) and they ride it, hands and feet where they belong. On the ground: pose: 'cross-legged', 'lying'.
+ON SOMETHING made before: on: 'bench' (a chair, a step, a low wall, a bed) and they sit on it; on: 'bike' (a scooter, a sledge, an animal) and they ride it. On the ground: pose: 'cross-legged', 'lying', 'one knee'.
 TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
   const m = human('waiter', {
@@ -64,7 +64,7 @@ WHO:
     look: 'viewer',
     hold: { right: 'umbrella' },   // only held; a thing you made, or a word: walking-stick basket bucket briefcase handbag newspaper open-book letters tray microphone bouquet balloons ice-cream (both: for a tray, a book); { part: cup, to: 'mouth' }
     expression: 'calm',   // smile grin laughing stern angry sad surprised thoughtful
-    face: { jaw: 1, chin: 1, cheekbones: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } },   // 1 is usual
+    face: { jaw: 1, chin: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } },   // 1 is usual
   });
 TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer suit coat cloak lab-coat chef-jacket scrubs uniform armour dress gown robe leotard tutu overalls spacesuit apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet socks; hat straw-hat cowboy-hat cap flat-cap peaked-cap beanie toque hard-hat helmet crown wizard-hat tricorn headscarf veil; glasses headphones; belt braces tie bow-tie scarf neckerchief shawl gloves badge stethoscope; bag backpack.
 Any may have color, material (cotton wool tweed denim knit silk leather nylon), pattern (stripes check tartan dots flowers lace), fit (tight loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim, bands (that shine), fur (its edge).
