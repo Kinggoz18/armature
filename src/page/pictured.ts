@@ -22,6 +22,7 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
     const box = (t: THREE.Object3D): THREE.Box3 => { const b = new THREE.Box3(); for (const m of things.get(t)!) b.expandByObject(m); return b; }, seenPx = new Map<THREE.Object3D, number>(); for (const id of full) if (id) { const m = of.get(id); if (m) { const t = top(m); seenPx.set(t, (seenPx.get(t) ?? 0) + 1); } }
     // A room or a street that the viewer stands in is round everything: only what stands in it is told of.
     const list = [...things.keys()].filter(t => !box(t).containsPoint(eye)).sort((a, b) => Number(is(b)) - Number(is(a)) || Number(b.userData.armatureDescribed === 'subject') - Number(a.userData.armatureDescribed === 'subject') || (seenPx.get(b) ?? 0) - (seenPx.get(a) ?? 0)).slice(0, most), out: Seen[] = [], cover = new Uint8Array(w * h);
+    const lost = [...things.keys()].filter(t => !list.includes(t) && !seenPx.get(t) && !box(t).containsPoint(eye)).map(t => t.name);
     for (const t of list) {
       const own = new Set<THREE.Object3D>(things.get(t)!), saved = meshes.map(m => [m, m.visible] as const); let alone: Uint32Array; for (const m of meshes) if (!own.has(m)) m.visible = false;
       try { alone = passes.ids(arm.scene, c, new Map([...idOf].filter(([m]) => own.has(m))), w, h); } finally { for (const [m, v] of saved) m.visible = v; }
@@ -52,7 +53,7 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
     const sorted = [...lum].sort((a, b) => a - b), mean = (f: (i: number) => boolean): number | null => { let s = 0, k = 0; for (let i = 0; i < lum.length; i++) if (f(i)) { s += lum[i]; k++; } return k > 12 ? s / k : null; };
     const near = (i: number): boolean => { if (cover[i]) return false; const x = i % w, y = (i / w) | 0; for (const [a, b] of [[-7, 0], [7, 0], [0, -7], [0, 7], [-5, -5], [5, -5], [-5, 5], [5, 5]]) { const X = x + a, Y = y + b; if (X >= 0 && X < w && Y >= 0 && Y < h && cover[Y * w + X]) return true; } return false; };
     const light = { middle: sorted[sorted.length >> 1], dark: sorted.filter(v => v < 0.05).length / sorted.length, bright: sorted.filter(v => v > 0.975).length / sorted.length, subject: mean(i => cover[i] === 1), round: mean(near) };
-    return { things: out, light, lines: [...told(out, light, bare), ...hands.slice(0, 3)] };
+    return { things: out, light, lines: [...told(out, light, bare), ...(lost.length ? [`NOT TO BE SEEN at all: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ` and ${lost.length - 8} more` : ''} (behind something, outside the walls or outside the picture)`] : []), ...hands.slice(0, 3)] };
   } finally { c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); }
 }
 

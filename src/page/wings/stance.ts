@@ -29,6 +29,8 @@ export interface Stance {
   trunk(t: number, y?: number, x?: number): THREE.Vector3;
   /** The neck from the body to the skull, and how thick it is along it. */
   neck: THREE.Vector3[]; thick(q: number): number;
+  /** What the neck is strung between: where it leaves the body and which way, where it comes into the skull and which way, and how long it is. */
+  line: { base: THREE.Vector3; out: THREE.Vector3; end: THREE.Vector3; into: THREE.Vector3; whole: number };
   head: THREE.Matrix4; face: THREE.Quaternion; middle: THREE.Vector3; legs: Leg[]; tailRoot: THREE.Vector3; tailWay: THREE.Vector3; tailUp: THREE.Vector3;
   /** Where the ground, the perch or the water is. */
   floor: number;
@@ -106,5 +108,5 @@ export function stanceOf(s: Shape, pose: Pose, on: 'ground' | 'perch' | 'water' 
   // Not even bent up does it clear that: the whole bird leans further forward.
   if (stuck) return stanceOf({ ...s, upright: s.upright - 4 }, pose, on, o);
   const tail = deg(hang), tailWay = A.clone().negate().multiplyScalar(Math.cos(tail)).addScaledVector(U, Math.sin(tail)), tailUp = U.clone().multiplyScalar(Math.cos(tail)).addScaledVector(A, Math.sin(tail));
-  void from; return { shape: s, pose, A, U, X, C, top, bottom, half, trunk, neck, thick, head: new THREE.Matrix4().compose(middle, face, new THREE.Vector3(1, 1, 1)), face, middle, legs, tailRoot: trunk(0.02, 0.05 * D), tailWay, tailUp, floor };
+  void from; return { shape: s, pose, A, U, X, C, top, bottom, half, trunk, neck, thick, line: { base, out, end, into, whole }, head: new THREE.Matrix4().compose(middle, face, new THREE.Vector3(1, 1, 1)), face, middle, legs, tailRoot: trunk(0.02, 0.05 * D), tailWay, tailUp, floor };
 }

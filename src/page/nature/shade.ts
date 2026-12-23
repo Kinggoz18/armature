@@ -7,12 +7,12 @@ import { CRAG, type Crag } from './crag.ts';
 import { lerp, smooth, type RGB } from './tools.ts';
 
 /** The air between the eye and what is far: how thick it is, how that grows with distance, and how much bluer it is above the horizon. */
-export interface Air { thick: { value: THREE.Vector2 }; high: { value: THREE.Color }; /** What lies low between the trunks and over the fields: how soon it is thick, how soon it ends upwards, how much of what is behind it it takes at most, and where the ground is. */ mist: { value: THREE.Vector4 } }
-export const newAir = (): Air => ({ thick: { value: new THREE.Vector2(1 / 900, 1.15) }, high: { value: new THREE.Color(1, 1, 1) }, mist: { value: new THREE.Vector4(1 / 140, 1 / 12, 0, 0) } });
+export interface Air { /** How soon it is thick, how that grows, and how far out it begins: about what the picture is of, not at the eye. */ thick: { value: THREE.Vector3 }; high: { value: THREE.Color }; /** What lies low between the trunks and over the fields: how soon it is thick, how soon it ends upwards, how much of what is behind it it takes at most, and where the ground is. */ mist: { value: THREE.Vector4 } }
+export const newAir = (): Air => ({ thick: { value: new THREE.Vector3(1 / 900, 1.15, 0) }, high: { value: new THREE.Color(1, 1, 1) }, mist: { value: new THREE.Vector4(1 / 140, 1 / 12, 0, 0) } });
 const AIR_PARS = `#include <fog_pars_fragment>
-uniform vec2 gAir; uniform vec3 gHigh; uniform vec4 gMist;`;
+uniform vec3 gAir; uniform vec3 gHigh; uniform vec4 gMist;`;
 const AIR = `#ifdef USE_FOG
-{ float airD = length( vViewPosition ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airD; airF = 1.0 - ( 1.0 - airF ) * ( 1.0 - gMist.z * ( 1.0 - exp( - pow( airD * gMist.x, 1.8 ) ) ) * exp( - max( 0.0, cameraPosition.y + airUp * airD - gMist.w ) * gMist.y ) );
+{ float airL = length( vViewPosition ), airD = max( 0.0, airL - gAir.z ), airF = 1.0 - exp( - pow( airD * gAir.x, gAir.y ) ), airUp = ( vec4( - vViewPosition, 0.0 ) * viewMatrix ).y / airL; airF = 1.0 - ( 1.0 - airF ) * ( 1.0 - gMist.z * ( 1.0 - exp( - pow( airD * gMist.x, 1.8 ) ) ) * exp( - max( 0.0, cameraPosition.y + airUp * airL - gMist.w ) * gMist.y ) );
 gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor * mix( vec3( 1.0 ), gHigh, smoothstep( 0.0, 0.22, airUp ) ), airF ); }
 #endif`;
 const HASH = `
@@ -162,4 +162,12 @@ export const capMaterial = (air: Air): THREE.MeshStandardMaterial => plainMateri
   s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vShine; varying vec3 vOwn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvShine = uv.x; vOwn = position;');
   s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying float vShine; varying vec3 vOwn;\n${HASH}`).replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix( 0.85, 0.5 + 0.2 * gN( vOwn.xz * 90.0 ), vShine );').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * 0.05;');
 });
+const airedBy = new WeakMap<THREE.Material, unknown>();
+/** Whatever else stands on the land has the land's air before it, or it looks set down on a picture. What a material already does to its shader is done first and stays. Plain
+ * colours, points and lines know no distance from the eye and keep three's own haze; what is made here has its air already. */
+export function aired(m: THREE.Material, air: Air): void {
+  const q = m as THREE.MeshStandardMaterial & { isMeshPhongMaterial?: boolean; isMeshLambertMaterial?: boolean; isMeshToonMaterial?: boolean; armatureOwn?: number }; if (q.fog === false || q.armatureOwn !== undefined || !(q.isMeshStandardMaterial || q.isMeshPhongMaterial || q.isMeshLambertMaterial || q.isMeshToonMaterial) || airedBy.get(m) === m.onBeforeCompile) return;
+  const had = m.onBeforeCompile, key = m.customProgramCacheKey, plain = key === THREE.Material.prototype.customProgramCacheKey, then: typeof had = (s, r) => { had.call(m, s, r); if (!s.fragmentShader.includes('#include <fog_fragment>')) return; Object.assign(s.uniforms, { gAir: air.thick, gHigh: air.high, gMist: air.mist }); s.fragmentShader = s.fragmentShader.replace('#include <fog_pars_fragment>', AIR_PARS).replace('#include <fog_fragment>', AIR); };
+  m.onBeforeCompile = then; airedBy.set(m, then); m.customProgramCacheKey = () => `${plain ? had.toString() : key.call(m)}|air`; m.needsUpdate = true;
+}
 export { AIR, AIR_PARS, HASH, TILING };
