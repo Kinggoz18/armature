@@ -34,7 +34,7 @@ float wtPool(vec2 p){ return 0.56 * wtN(p * 0.42 + 3.7) + 0.29 * wtN(p * 1.05 + 
 export function soak(scene: THREE.Scene, mesh: THREE.Mesh, wet: Wet, pools = true): void {
   const t = twinOf(scene, wet); t.own.add(mesh); const list = Array.isArray(mesh.material) ? mesh.material : [mesh.material]; if (list.every(m => SOAKED.has(m))) return;
   const done = list.map(m => {
-    if (SOAKED.has(m) || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return m; const mat = m.clone() as THREE.MeshStandardMaterial, own = m.onBeforeCompile, key = m.customProgramCacheKey; SOAKED.add(mat);
+    if (SOAKED.has(m) || !(m as THREE.MeshStandardMaterial).isMeshStandardMaterial) return m; const mat = m.clone() as THREE.MeshStandardMaterial, own = m.onBeforeCompile, key = m.customProgramCacheKey; SOAKED.add(mat); mat.defines = { ...(m as THREE.MeshStandardMaterial).defines };   // a copy of a material leaves its own defines behind
     mat.onBeforeCompile = function (s, r) {
       own.call(m, s, r); Object.assign(s.uniforms, { wtMap: { value: t.map.texture }, wtAt: { value: t.at }, wtLevel: t.level, wtAmount: t.amount, wtOn: t.on });
       s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nuniform mat4 wtAt; varying vec4 vWtMap; varying vec3 vWtPos;').replace('#include <project_vertex>', '#include <project_vertex>\nvWtPos = (modelMatrix * vec4(transformed, 1.0)).xyz; vWtMap = wtAt * vec4(vWtPos, 1.0);');
