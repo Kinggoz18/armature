@@ -40,6 +40,7 @@ import { WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, type Around, type 
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { soak } from './wet.ts';
+import { FLIES } from './apart.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { ROUND, WIND, calm, cloudsGo, setMoment, windOf } from './wind.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
@@ -764,7 +765,18 @@ export class Kit {
         const block = this.geo.box(Math.max(0.1, s.x - 0.1), deep, Math.max(0.1, s.z - 0.1), { radius: 0.004 }); block.setAttribute('color', new THREE.BufferAttribute(new Float32Array(block.getAttribute('position').count * 3).fill(1), 3));   // its skin takes its colour from the vertices
         const body = this.part(`${o.name}-body`, block, skin ?? mat.pbr({ color: 0xb8b2a8, roughness: 0.7 }), { at: [c.x, box.min.y - deep / 2 + 0.003, c.z], fixed: true, finish: false }); WHOLE.add(body); KIN.set(body, o); this.arm.allow.overlap(body, o, 'its top lies on it'); this.arm.allow.floating(o, 'its body is under it'); body.userData.armatureDescribed = 'setting'; mended(`${o.name}: a slab ${brief(box.min.y)} m up with nothing under it; it is the top of a counter, with a body down to the ground`); continue;
       }
-      let lit = /lamp|light|shade|pendant|lantern|chandelier|bulb/i.test(o.name); o.traverse(q => { lit ||= (q as THREE.Light).isLight === true; }); if (!lit) continue; const up = first(new THREE.Vector3(c.x, box.max.y - 0.005, c.z), new THREE.Vector3(0, 1, 0), 4); if (!up || up.distance < 0.02) continue;
+      let lit = /lamp|light|shade|pendant|lantern|chandelier|bulb/i.test(o.name); o.traverse(q => { lit ||= (q as THREE.Light).isLight === true; });
+      // Nothing holds it, and nothing says that it flies: it comes down before the photograph is looked for. Its height is often how far in front it was meant to stand
+      // ([0.5, 1.4, 0] for [0.5, 0, 1.4]): there, if right under it is no room.
+      if (!lit && !FLIES.test(o.name) && !this.toBeSo.some(q => q.how === 'over' && this.named(q.a).some(x => x.o === o))) {
+        const land = this.arm.scene.getObjectByName('land') as THREE.Mesh | undefined, floor = (x: number, z: number, from: number): number | null => { ray.set(new THREE.Vector3(x, from, z), new THREE.Vector3(0, -1, 0)); ray.near = 0; ray.far = 500; const h = ray.intersectObjects(land?.isMesh ? [...others, land] : others, false).find(q => (q.face?.normal.clone().transformDirection(q.object.matrixWorld).y ?? 1) > 0.3); return h?.point.y ?? (land ? null : 0); };
+        const rest = (x: number, z: number, from: number): number | null => { const l = [[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]].map(([a, b]) => floor(x + a * s.x, z + b * s.z, from)).filter((v): v is number => v !== null); return l.length ? Math.max(...l) : null; };
+        const free = (x: number, y: number, z: number): boolean => { const q = new THREE.Box3(new THREE.Vector3(x - 0.45 * s.x, y + 0.03, z - 0.45 * s.z), new THREE.Vector3(x + 0.45 * s.x, y + s.y, z + 0.45 * s.z)); return !this.arm.scene.children.some(e => e !== o && WHOLE.has(e) && !GROWN.has(e) && !COUNTRY.has(e) && e !== land && new THREE.Box3().setFromObject(e).intersectsBox(q)); };
+        const under = rest(c.x, c.z, box.min.y + 0.03), ahead = Math.abs(c.z) < 0.02 && box.min.y < 12 ? rest(c.x, box.min.y, 60) : null, there = under !== null && !free(c.x, under, c.z) && ahead !== null && free(c.x, ahead, box.min.y);
+        const by = there ? new THREE.Vector3(0, ahead! - box.min.y, box.min.y - c.z) : under !== null ? new THREE.Vector3(0, under - box.min.y, 0) : null; if (by && by.length() > 0.02) { const list = this.along(o), was = box.min.y; for (const q of list) { shift(q, by); for (const p of Object.values((q as { places?: Record<string, number[]> }).places ?? {})) if (Array.isArray(p) && p.length === 3) { p[0] += by.x; p[1] += by.y; p[2] += by.z; } q.updateMatrixWorld(true); } mended(`${o.name}: ${brief(was)} m up with nothing under it; ${there ? `that is taken for how far in front it stands: it is at [${brief(c.x)}, ${brief(c.z + by.z)}] (x, z)` : 'it is put down on what is under it (air: true keeps it up there)'}`); }
+        continue;
+      }
+      if (!lit) continue; const up = first(new THREE.Vector3(c.x, box.max.y - 0.005, c.z), new THREE.Vector3(0, 1, 0), 4); if (!up || up.distance < 0.02) continue;
       const cord = this.part(`${o.name}-cord`, this.geo.cylinder(0.0035, up.distance + 0.01), mat.pbr({ color: 0x1c1a18, roughness: 0.7 }), { at: [c.x, box.max.y - 0.005 + up.distance / 2, c.z], fixed: true, finish: false }); WHOLE.add(cord); KIN.set(cord, o); cord.userData.armatureDescribed = 'setting'; this.arm.allow.floating(o, 'it hangs from the ceiling by its cord'); this.arm.allow.floating(cord, 'it hangs from the ceiling'); this.arm.allow.overlap(cord, up.object, 'fixed to it'); this.arm.allow.overlap(cord, o, 'it holds it'); mended(`${o.name}: with nothing under it, it hangs from what is over it by a cord`);
     }
   }

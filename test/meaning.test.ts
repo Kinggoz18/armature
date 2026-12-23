@@ -27,9 +27,9 @@ test('a sentence about a picture is taken apart by the word that says how two th
 });
 
 test('what a picture is to show is held against where things are: a cup that is to be on the table is put there, and what cannot be is said', async () => {
-  const { said, out } = await built(`look.studio(); table('table', { width: 1.2, depth: 0.7, height: 0.74 }); thing('cup', ${CUP}, at: [0.9, 0, 0.6] }); thing('ball', ${CUP}, at: [-3, 0, 0] }); photo({ of: ['table', 'cup'], shows: ['cup on table', 'ball behind table'] });`,
+  const { said, out } = await built(`look.studio(); table('table', { width: 1.2, depth: 0.7, height: 0.74 }); thing('cup', ${CUP}, at: [0.9, 0, 0.6] }); thing('ball', ${CUP}, at: [-3, 0, 0] }); photo({ of: ['table', 'cup'], shows: ['cup on table', 'ball in front of table'] });`,
     `const c = box('cup'), t = box('table'); out.cup = c.min.y; out.top = t.max.y; out.over = c.min.x > t.min.x - 0.02 && c.max.x < t.max.x + 0.02 && c.min.z > t.min.z - 0.02 && c.max.z < t.max.z + 0.02;`);
-  assert.ok(out.over && Math.abs(out.cup - out.top) < 0.02, `the cup stands at ${out.cup}, the table's top at ${out.top}`); assert.match(said, /NOT SO: "ball behind table"/); assert.doesNotMatch(said, /NOT SO: "cup on table"/);
+  assert.ok(out.over && Math.abs(out.cup - out.top) < 0.02, `the cup stands at ${out.cup}, the table's top at ${out.top}`); assert.match(said, /NOT SO: "ball in front of table"/); assert.doesNotMatch(said, /NOT SO: "cup on table"/);
 });
 
 test('a call that names something made further down waits for it', async () => {
@@ -50,7 +50,7 @@ test('a describing call by another name is taken for the one it means; a name th
   const s = h.session('meaning-none'); s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n  const { wobble } = arm.sdk; wobble('x');\n}`); assert.match(r.digest, /wobble does not exist/);
 });
 
-test('everything is drawn only as fine as the picture shows it, and an export does the same', async () => {
+test('everything is drawn only as fine as the picture shows it', async () => {
   // Two of the same thing, one before the lens and one forty metres off.
   const { said, out } = await built(`look.studio(); const spec = { parts: [{ part: 'vessel', width: 0.6, height: 0.9, profile: [[0.7, 0], [1, 0.3], [0.8, 0.7], [0.5, 0.9], [0.6, 1]] }, { part: 'handle', style: 'loop', on: 'vessel right', size: 0.3 }] }; thing('near', { ...spec }); thing('far', { ...spec, at: [3, 0, -40] }); photo({ of: 'near', side: 0 });`,
     `out.count = id => 0; const n = id => { let k = 0; arm.scene.getObjectByName(id).traverse(m => { if (m.isMesh) k += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3; }); return k; }; out.near = n('near'); out.far = n('far'); globalThis.__count = n; delete out.count;`);

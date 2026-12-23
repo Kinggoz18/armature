@@ -23,10 +23,11 @@ function take(g: THREE.BufferGeometry, index: Uint32Array, keep: number[]): THRE
   out.setIndex(new THREE.BufferAttribute(index, 1)); out.userData = { ...g.userData }; return out;
 }
 function coarser(g0: THREE.BufferGeometry, error: number): THREE.BufferGeometry | null {
-  const g = joined(g0), P = g.getAttribute('position'), n = P.count, pos = new Float32Array(3 * n), N = g.getAttribute('normal'), C = g.getAttribute('color'), wide = (N ? 3 : 0) + (C ? 3 : 0), more = new Float32Array(Math.max(1, wide) * n), index = Uint32Array.from(g.index!.array);
-  for (let i = 0; i < n; i++) { pos[3 * i] = P.getX(i); pos[3 * i + 1] = P.getY(i); pos[3 * i + 2] = P.getZ(i); let k = wide * i; if (N) { more[k++] = N.getX(i); more[k++] = N.getY(i); more[k++] = N.getZ(i); } if (C) { more[k++] = C.getX(i); more[k++] = C.getY(i); more[k++] = C.getZ(i); } }
-  // What a corner's normal or colour may be off by counts as much as where it is: a third of the way for a normal, a fifth for a colour, at the most that its place may be off.
-  const rel = error / Math.max(1e-9, MeshoptSimplifier.getScale(pos, 3)), weights = [...(N ? Array<number>(3).fill(rel / 0.33) : []), ...(C ? Array<number>(3).fill(rel / 0.2) : [])];
+  const g = joined(g0), P = g.getAttribute('position'), n = P.count, pos = new Float32Array(3 * n), N = g.getAttribute('normal'), rest = Object.entries(g.attributes).filter(([k]) => !['position', 'normal', 'uv', 'uv1', 'tangent'].includes(k)).map(([, a]) => a as THREE.BufferAttribute), /* its colour, and with it how worn it is, how it lies */ wide = (N ? 3 : 0) + rest.reduce((k, a) => k + a.itemSize, 0), more = new Float32Array(Math.max(1, wide) * n), index = Uint32Array.from(g.index!.array);
+  for (let i = 0; i < n; i++) { pos[3 * i] = P.getX(i); pos[3 * i + 1] = P.getY(i); pos[3 * i + 2] = P.getZ(i); let k = wide * i; if (N) { more[k++] = N.getX(i); more[k++] = N.getY(i); more[k++] = N.getZ(i); } for (const a of rest) for (let c = 0; c < a.itemSize; c++) more[k++] = a.getComponent(i, c); }
+  // A corner's normal and colour count as much as where it is: three degrees for a normal, a tenth for a colour, at the most that its place may be off. A curve goes on
+  // losing corners with that, for between two of them its normal is nearly halfway; a flat face keeps its edge, and does not come through the band that is painted on it.
+  const rel = error / Math.max(1e-9, MeshoptSimplifier.getScale(pos, 3)), weights = [...(N ? Array<number>(3).fill(rel / 0.05) : []), ...rest.flatMap(a => Array<number>(a.itemSize).fill(rel / 0.1))];
   const [few] = wide ? MeshoptSimplifier.simplifyWithAttributes(index, pos, 3, more, wide, weights, null, 0, rel, ['Prune']) : MeshoptSimplifier.simplify(index, pos, 3, 0, error, ['ErrorAbsolute', 'Prune']);
   if (few.length < 12 || few.length > index.length * 0.8) return null; const keep: number[] = [], to = new Int32Array(n).fill(-1), next = new Uint32Array(few.length); few.forEach((v, i) => { if (to[v] < 0) { to[v] = keep.length; keep.push(v); } next[i] = to[v]; });
   const out = take(g, next, keep), made = provenance(g0); if (made) stamp(out, made.op, made.args, made.seed); return out;
