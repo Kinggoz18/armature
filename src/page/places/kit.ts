@@ -619,6 +619,8 @@ export function makePlaces(kit: Host) {
   const api = {
     building: called('building', housed), street: called('street', street), monument: called('monument', monument),
     /** Where something made elsewhere in the kit goes that is put into a street; null when it has nothing to do with one. */
+    /** Somebody or something goes from where it stood: its place is free again. */
+    leaves: (name: string): void => { for (let i = plan.feet.length - 1; i >= 0; i--) if (plan.feet[i].name === name) plan.feet.splice(i, 1); },
     sited: (p: Asked, given: unknown): Sited | null => (plan.room ? indoors(p, plain(given)) : (town.guess(), town.streets.length) ? town.sited(p, plain(given)) : null),
     /** Where something goes that was put over a pad which is on a roof: what lands there over its middle, anything else where it stood on it. */ overPad: (x: number, z: number, lands = false): V3 | null => { const q = padded.find(e => x >= e.x0 && x <= e.x1 && z >= e.z0 && z <= e.z1); return !q ? null : lands ? [q.to[0] - x, q.to[1], q.to[2] - z] : [q.to[0] + (x - q.from[0]) * q.k - x, q.to[1], q.to[2] + (z - q.from[2]) * q.k - z]; },
     /** How far something made elsewhere in the kit has to go in a room whose places are counted from elsewhere; `at` is where it was put, or the ends of what is long. */ counted: (at: V2[]): V2 => counted(at, true),

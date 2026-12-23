@@ -285,6 +285,13 @@ function materialNumbers(m: THREE.Material, out: number[]): void {
     else if (v instanceof THREE.Texture) out.push(v.offset.x, v.offset.y, v.repeat.x, v.repeat.y, v.rotation, v.center.x, v.center.y);
   }
 }
+/** What of a named object a motion could have changed, each by its name: to say what differs between two pages, and not only that something does. */
+export function labelled(scene: THREE.Scene, name: string): Record<string, string> {
+  const out: Record<string, string> = {}; scene.updateMatrixWorld(true); const o = scene.getObjectByName(name) as THREE.Mesh | undefined; if (!o) return { missing: '1' }; out.place = hashNumbers([...o.matrixWorld.elements]); out.visible = String(o.visible);
+  if (o.geometry) { const g: number[] = []; geometryNumbers(o.geometry, g); out.shape = `${o.geometry.attributes.position?.count ?? 0} ${hashNumbers(g)}`; }
+  for (const m of o.material ? (Array.isArray(o.material) ? o.material : [o.material]) : []) for (const [k, v] of Object.entries(m)) { if (k === 'id' || k === 'version' || k.startsWith('_')) continue; if (typeof v === 'number' || typeof v === 'boolean') out[`material.${k}`] = String(v); else if (v instanceof THREE.Color) out[`material.${k}`] = v.toArray().map(x => x.toFixed(6)).join(' '); else if (v instanceof THREE.Texture) out[`material.${k}`] = [v.offset.x, v.offset.y, v.repeat.x, v.repeat.y, v.rotation].join(' '); }
+  return out;
+}
 /** Geometry content, sampled to at most about 30,000 numbers per attribute. */
 function geometryNumbers(g: THREE.BufferGeometry, out: number[]): void {
   const p = g.attributes.position; if (!p) return;
