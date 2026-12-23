@@ -33,7 +33,7 @@ import { asFinned, warmBlooded, beast, carry, fleece, sleek, hide, type BeastSpe
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec, type Flower, type FlowerSpec } from './nature/index.ts';
 import { coverWord, type CoverKind } from './nature/covers.ts';
 import { byAnother, makePlaces, type Places } from './places/index.ts';
-import { handy, human, ridden, sense, worldOf, type HumanSpec, type Round } from './people/index.ts';
+import { handy, human, implement, ridden, sense, worldOf, type HumanSpec, type Round } from './people/index.ts';
 import { aircraft, boat, draggedUp, offStand, pullsOf, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
 import { berth, watersOf, type Hulk, type Waters } from './things/afloat.ts';
 import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, padsOf, coralsOf, coralSkin, littleFish, leavesBehind, SEASONS, type Season, type Bed, sizeInsect, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from './wings/index.ts';
@@ -1250,6 +1250,8 @@ export class Kit {
    * things can be put. What is given to hold is moved into the hand, its grip where its own nothing is and its length along its own y. */
   human = (id: string, spec: HumanSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
     const asked = { ...(spec && typeof spec === 'object' ? spec : {}) } as Record<string, unknown>;
+    // "with: 'spoon'", and nobody made one: a plain one is made for them.
+    { const d = asked.doing as Record<string, unknown> | undefined, w = d && typeof d === 'object' && typeof d.with === 'string' ? d.with : null, t = w && !this.there(w) ? implement(w) : null; if (t) spec = { ...spec, doing: { ...d, with: this.thing(`${normalId(id)}-${t.word}`.slice(0, 44), t.spec as unknown as ThingSpec) } } as HumanSpec; }
     // "at: 'armchair'" of somebody who sits is what they sit on; who stands at a table or a stall is behind it, and before what is taller than they are.
     const given = (spec as { at?: unknown } | null)?.at, there = typeof given === 'string' ? this.whose(given)?.o ?? this.named(given)[0]?.o ?? null : (given as THREE.Object3D | undefined)?.isObject3D ? given as THREE.Object3D : null; spec = { ...(spec && typeof spec === 'object' ? spec : {}) };
     if (there) { const b = new THREE.Box3().setFromObject(there), c = b.getCenter(new THREE.Vector3()); if (ridden(spec as Record<string, unknown>, there, false)) { delete spec.at; spec.on = there; } else if (this.settles(spec as Record<string, unknown>, there)) (spec as { pose?: unknown }).pose = 'sit'; if (spec.on === there) { /* astride it */ } else if (Kit.sits(spec)) { delete spec.at; if (!(spec.seat as THREE.Object3D | undefined)?.isObject3D) spec.seat = there; } else { const low = b.max.y - b.min.y < 1.35; spec.at = [c.x, Math.max(0, b.min.y), low ? b.min.z - 0.3 : b.max.z + 0.34]; spec.facing ??= 0; } }

@@ -133,10 +133,11 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
       else if (lie === 'folded') { ankle = [h[0] * 0.1 - side * (both2 ? 0.035 : 0.03) * H, (both2 && !first ? 0.052 : 0.027) * H, h[2] + (both2 ? (first ? 0.155 : 0.225) : 0.2) * H]; pole = [side, 0.3, 0.12]; laid = 42; }
       else { ankle = [h[0] + side * 0.15 * H, 0.03 * H, h[2] - 0.02 * H]; pole = [-side * 0.22, 0.12, 1]; laid = 50; }
     }
-    const J = joint(h, ankle, thigh, shin, pole); if (len3(sub3(J.end, ankle)) > 0.004 * H) { if (l.to && said) say(`the ${side > 0 ? 'left' : 'right'} foot cannot reach [${(l.to as V3).map(v => +v.toFixed(2)).join(', ')}]; it goes as far as the leg does`); ankle = J.end; }
+    for (let pass = 0; pass < 2; pass++) { const J = joint(h, ankle, thigh, shin, pole); if (len3(sub3(J.end, ankle)) > 0.004 * H) { if (l.to && said) say(`the ${side > 0 ? 'left' : 'right'} foot cannot reach [${(l.to as V3).map(v => +v.toFixed(2)).join(', ')}]; it goes as far as the leg does`); ankle = J.end; }
     const u1 = unit3(sub3(h, J.mid)), u2 = unit3(sub3(J.mid, ankle)), bend = angle(u1, u2); let f1 = add3([-u2[0], -u2[1], -u2[2]], u1, dot3(u2, u1)); f1 = len3(f1) > 0.05 ? [-f1[0], -f1[1], -f1[2]] : pole; const T1 = frame(u1, f1), T2: Turn = [T1[0], u2, cross3(T1[0], u2)];
-    if (laid) foot = both(T2, turned(laid, 0));
-    legs[side > 0 ? 1 : 0] = { side, hip: h, knee: J.mid, ankle, thigh: T1, shin: T2, foot, toes, bend, flat };
+    // A foot that lies on its side lies on the ground and not in it.
+    if (laid) { foot = both(T2, turned(laid, 0)); const low2 = Math.min(...[-0.2, 0.3, 0.74].flatMap(z => [-1, 1].flatMap(x => [-s.ankle, -s.ankle + 0.03 * H].map(y => add3(ankle, by(foot, [x * 0.028 * H, y, z * s.foot]))[1])))) - seat!; if (!pass && low2 < 0) { ankle = add3(ankle, Y, Math.min(-low2, 0.035 * H)); continue; } }
+    legs[side > 0 ? 1 : 0] = { side, hip: h, knee: J.mid, ankle, thigh: T1, shin: T2, foot, toes, bend, flat }; break; }
   }); place2(true);
   // Who has both legs in the air stands on the lower of the two all the same.
   if (seat === null && p.name !== 'kneel' && raised.every(r => r.l.raise !== undefined)) { const sole = Math.min(...legs.flatMap(l => [-0.2, 0.3, 0.74].map(z => add3(l.ankle, by(l.foot, [0, -s.ankle, z * s.foot]))[1]))); pelvisAt = [pelvisAt[0], pelvisAt[1] - sole, pelvisAt[2]]; place2(false); }
