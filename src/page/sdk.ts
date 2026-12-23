@@ -511,6 +511,18 @@ export class Kit {
       mended(`${what.name}: "${m.said.slice(0, 70)}": it is on the ${part} of ${who.name} now${human && limb ? `, who holds ${part.startsWith('finger') ? 'a finger' : 'the hand'} out for it` : ''}${near}`);
     }
   }
+  /** Somebody "on her balcony", "on the roof", "in the doorway" is there, with the mat or rug under them, where the building has such a place and it can be stood on. */
+  private toPlace(): void {
+    const WHERE = /\b(?:on|at|in|onto|out on|up on)\s+(?:an?|the|her|his|their|its|my|our)\s+(?:[a-z-]+\s+){0,2}?(balcony|terrace|veranda|porch|roof ?tops?|roof|stage|stairs?|staircase|stoop|(?:front |door ?)?steps?|doorway|jetty|pier|platform|podium|landing)\b/i, ALSO: Record<string, string[]> = { terrace: ['terrace', 'porch', 'balcony'], veranda: ['porch', 'terrace'], porch: ['porch', 'entrance'], stoop: ['stoop', 'steps', 'step', 'entrance'], doorway: ['doorway', 'entrance', 'door'], staircase: ['stairs', 'steps'], stairs: ['stairs', 'steps'], stair: ['stairs', 'steps'], landing: ['landing', 'stairs'] };
+    for (const said of this.said.slice(0, 10)) {
+      const m = WHERE.exec(said); if (!m) continue; const word = m[1].toLowerCase().replace(/^roof ?tops?$/, 'roof').replace(/^(?:front |door ?)?steps?$/, 'stoop'), keys = ALSO[word] ?? [word], people = this.arm.scene.children.filter(o => this.askedAs.get(o)?.call === 'human' && o.parent && !o.userData.armatureHeldBy && !o.userData.armatureWay); let who = saidOf(said, w => this.alive(w)).map(q => q.who).find((o): o is THREE.Object3D => !!o && people.includes(o)); if (!who && people.length === 1) who = people[0]; if (!who || this.placedOn.has(who)) continue;
+      const wholes = this.arm.scene.children.filter(o => WHOLE.has(o) && !LIVES.has(o) && !COUNTRY.has(o)); let found: { o: THREE.Object3D; at: THREE.Vector3 } | null = null; for (const k of keys) { for (const o of wholes) { const p = (o as { places?: Record<string, number[]> }).places?.[k]; if (Array.isArray(p) && p.length === 3) { found = { o, at: new THREE.Vector3(p[0], p[1], p[2]) }; break; } } if (found) break; } if (!found) continue; const { o: on, at } = found;
+      const y = tops(on, at.x, at.z).filter(v => Math.abs(v - at.y) < 0.35).sort((a, b) => Math.abs(a - at.y) - Math.abs(b - at.y))[0]; if (y === undefined) continue; who.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(who), c = b.getCenter(new THREE.Vector3()); this.placedOn.add(who); if (Math.hypot(c.x - at.x, c.z - at.z) < 1.3 && Math.abs(b.min.y - y) < 0.3) continue;
+      const by = new THREE.Vector3(at.x - c.x, y - b.min.y, at.z - c.z), under = wholes.filter(o => { if (o === on || o.userData.armatureHeldBy) return false; const q = new THREE.Box3().setFromObject(o), s = q.getSize(new THREE.Vector3()); return !q.isEmpty() && s.y < 0.2 && Math.max(s.x, s.z) < 2.6 && q.max.y < b.min.y + 0.12 && q.distanceToPoint(new THREE.Vector3(c.x, q.max.y, c.z)) < 0.9; }); let thick = 0; for (const o of under) { const q = new THREE.Box3().setFromObject(o), mid = q.getCenter(new THREE.Vector3()); this.carryBy(o, new THREE.Vector3(at.x - mid.x, y - q.min.y + 0.002, at.z - mid.z)); thick = Math.max(thick, q.max.y - q.min.y + 0.002); o.userData.armatureStays = true; }
+      const had = this.askedAs.get(who)!, { on: _on, ...rest } = had.spec; void _on; try { const next = this.anew(who, had.id, { ...rest, at: [+at.x.toFixed(3), +(y + thick).toFixed(4), +at.z.toFixed(3)] }); this.placedOn.add(next); mended(`${had.id}: "${said.slice(0, 60)}": ${had.id} was ${brief(by.length())} m from there and is on the ${word} of ${on.name} now${under.length ? `, with ${under.map(o => o.name).join(' and ')}` : ''} (at: places.${keys.find(k => (on as { places?: Record<string, unknown> }).places?.[k])} of ${on.name})`); } catch { /* they stay where they were put */ }
+    }
+  }
+  private readonly placedOn = new Set<THREE.Object3D>();
   /** Who is said to rise, leap, soar or fly, and was put at a height, is in the air and stays there: "a phoenix rising from glowing ashes" was set down in them. */
   private airborne(): void {
     const UP = /\b(?:ris(?:e|es|ing)|soar\w*|tak(?:es|ing) (?:off|flight|wing)|leap\w*|jump\w*|spring(?:s|ing)|pounc\w*|lift(?:s|ing)? off|float\w*|hover\w*|levitat\w*|ascend\w*|swoop\w*|div(?:es|ing)|fl(?:y|ies|ying)|flutter\w*|mid-?air|airborne|in the air|somersault\w*|bounc\w*)\b/i, done = new Set<THREE.Object3D>();
@@ -550,7 +562,7 @@ export class Kit {
   private readonly burning = new Set<THREE.Object3D>();
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
-    if (this.said.length) { this.asTold(); this.facesSeen(); } this.byLine(); this.onSomebody(); this.airborne();
+    if (this.said.length) { this.asTold(); this.facesSeen(); } this.byLine(); this.toPlace(); this.onSomebody(); this.airborne();
     this.takeOff(); this.lieDown(); this.outOf();
     for (const m of this.toBeSo) if (!['holds', 'at', 'faces'].includes(m.how)) m.a = this.meantBy(m.a, m.b);
     // An animal that was to hold something, said in the picture's sentences only: it is given it, if it is small enough to be held.
