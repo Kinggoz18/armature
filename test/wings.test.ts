@@ -164,3 +164,10 @@ test('what goes along a way is where that begins before anybody looks, and heads
   const q = await inPage(`const g = bird('gull', { length: 0.6, move: { kind: 'fly', along: [[-6, 3, 1], [0, 3.4, 2], [6, 3, 1]] } }); out.at = g.position.toArray(); out.face = g.userData.armatureFacing;`);
   assert.equal(q.error, undefined); assert.ok(Math.hypot(q.out.at[0] + 6, q.out.at[2] - 1) < 0.2, `${q.out.at}`); assert.ok(q.out.face > 55 && q.out.face < 100, `${q.out.face}`);
 });
+
+test('what walks goes over what is really under its way, a step or a table as well as the land', async () => {
+  const q = await inPage(`const { insect } = arm.sdk, clay = mat.pbr({ color: 0x998877 }); part('floor', geo.box(6, 0.04, 3), clay, { at: [0, -0.02, 0] }); part('step', geo.box(2, 0.1, 1), clay, { at: [1.2, 0.05, 0] }); part('table', geo.box(0.6, 0.04, 0.6), clay, { at: [0, 0.7, -1] });
+    const h = bird('hen', { real: { length: 0.45, weight: 2 }, legs: { feet: 'running' }, move: { kind: 'walk', along: [[-1, 0], [1.6, 0]] } }), b = insect('beetle', { length: 0.04, at: [-0.2, 0.72, -1], move: { kind: 'crawl', along: [[-0.2, 0.72, -1], [0.2, 0.72, -1]] } }); await arm.sdk.solve(); arm.sdk.settleDown();
+    const M = arm.sdk.motion, at = t => { M.renderAt ? M.renderAt(t) : M.apply(t); arm.scene.updateMatrixWorld(true); }, T = M.motions.map(m => m.duration); at(0); out.start = h.position.y; at(Math.max(...T) * 0.98); out.end = h.position.y; at(0.5 * Math.min(...T)); out.beetle = b.position.y;`);
+  assert.equal(q.error, undefined); assert.ok(Math.abs(q.out.start) < 0.01 && Math.abs(q.out.end - 0.1) < 0.012, `the hen begins at ${q.out.start} and ends at ${q.out.end}`); assert.ok(Math.abs(q.out.beetle - 0.72) < 0.006, `the beetle is at ${q.out.beetle}`);
+});
