@@ -67,6 +67,8 @@ function sunDirection(azimuth: number, elevation: number): THREE.Vector3 {
   return new THREE.Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e));
 }
 
+/** The colours of the sky that is seen, for who paints it anew (nature/sky.ts). */
+export const skyColours = (o: Outdoor): { zenith: THREE.Color; horizon: THREE.Color; light: THREE.Color; dir: THREE.Vector3 } => { const t = seen(TIMES[o.time]); return { zenith: new THREE.Color(t.zenith), horizon: new THREE.Color(t.horizon), light: new THREE.Color(t.sun), dir: sunDirection(o.azimuth, o.elevation) }; };
 /** The haze ends in the colour the sky has at the horizon as it is shown, so ground that fades away leaves no line. */
 export function hazeToSky(o: Outdoor, level: number): void { o.fog?.color.set(seen(TIMES[o.time]).horizon).multiplyScalar(level); }
 const SAID_OF_TIME: Record<string, string> = { noon: 'day', midday: 'day', daytime: 'day', afternoon: 'day', sunny: 'day', clear: 'day', dawn: 'morning', sunrise: 'morning', sunset: 'golden', evening: 'golden', 'late afternoon': 'golden', 'golden hour': 'golden', 'golden-hour': 'golden', twilight: 'dusk', 'blue hour': 'dusk', midnight: 'night', cloudy: 'overcast', grey: 'overcast', gray: 'overcast', foggy: 'overcast', rain: 'overcast', rainy: 'overcast', storm: 'overcast', stormy: 'overcast', winter: 'overcast' };

@@ -2,7 +2,7 @@
 // the patched closest-point search; visibility uses the object-ID pass.
 import * as THREE from 'three';
 import { provenance } from './geo/check.ts';
-import { HORIZON, LAID, WATER, SCATTER } from './marks.ts';
+import { HORIZON, LAID, STREWN, WATER, SCATTER } from './marks.ts';
 import { MeshBVH, ExtendedTriangle, StaticGeometryGenerator } from 'three-mesh-bvh';
 import type { Passes } from './passes.ts';
 import type { Arm, OrbitRange } from './arm.ts';
@@ -379,7 +379,7 @@ export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): {
   for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
     const a = live[i], b = live[j];
     if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
-    if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue;
+    if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue; if ((STREWN.has(a.mesh) && !isLand(b.mesh)) || (STREWN.has(b.mesh) && !isLand(a.mesh))) continue;
     // Copies in a crowd (grass, leaves, gravel as one InstancedMesh) are not judged against each other.
     if (a.mesh === b.mesh && a.instance >= 0 && (a.mesh as THREE.InstancedMesh).count > CROWD) continue;
     const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`, one = a.assembly === b.assembly || (part.has(a) && part.get(a) === part.get(b)), key = known ? `${stamp(a)}|${stamp(b)}|${one ? (a.assembly !== b.assembly || members.get(a.assembly)! > MANY ? 2 : 1) : 0}` : '';

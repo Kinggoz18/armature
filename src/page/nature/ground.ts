@@ -12,6 +12,13 @@ export interface ReliefSpec { kind?: ReliefKind; height?: number; size?: number;
 export const WATERS = ['lake', 'pond', 'river', 'stream', 'sea', 'fall', 'flood', 'puddles'] as const;
 export type WaterKind = (typeof WATERS)[number];
 export interface WaterSpec { kind?: WaterKind; side?: Side; from?: number; wide?: number; long?: number; at?: V2; along?: V2[]; level?: number; deep?: number; color?: string; clear?: number; waves?: number; height?: number }
+export const FARS = ['mountains', 'hills', 'mesas', 'cliffs', 'islands', 'none'] as const;
+export type FarKind = (typeof FARS)[number];
+export interface FarSpec { kind?: FarKind; height?: number; from?: number; side?: Side | 'around'; snow?: number; forest?: number; color?: string }
+const FAR_LIKE: Record<string, FarKind> = { mountain: 'mountains', peaks: 'mountains', alps: 'mountains', range: 'mountains', ridge: 'hills', ridges: 'hills', downs: 'hills', buttes: 'mesas', plateau: 'mesas', plateaus: 'mesas', tableland: 'mesas', canyon: 'mesas', island: 'islands', headland: 'cliffs', coast: 'cliffs', nothing: 'none', false: 'none' };
+/** How high each kind of far country is, how far off it begins, and how broad its forms are for their height. */
+const FAR_USUAL: Record<FarKind, [number, number, number]> = { mountains: [620, 1300, 2.3], hills: [120, 330, 4.4], mesas: [150, 520, 3.4], cliffs: [70, 260, 3], islands: [110, 700, 3.2], none: [0, 1e9, 1] };
+export interface Far { kind: FarKind; tall: number; from: number; side: Side | 'around'; snow: number; forest: number; wide: number; color?: string }
 export interface PathSpec { along?: V2[]; wide?: number; kind?: string; color?: string }
 
 const RELIEF_LIKE: Record<string, ReliefKind> = { flat: 'level', plain: 'level', none: 'level', steppe: 'level', gentle: 'rolling', undulating: 'rolling', hilly: 'hills', mountains: 'hills', mountainous: 'hills', dune: 'dunes', canyon: 'gorge', ravine: 'gorge', 'terraced': 'terraces', steps: 'terraces', 'cliff-edge': 'edge', headland: 'edge', precipice: 'edge', wall: 'cliff', hillside: 'slope', incline: 'slope', beach: 'level', shore: 'level', coast: 'level' };
@@ -45,17 +52,28 @@ export function rounded(p: V2[], each = 10): V2[] { if (p.length < 3) return p; 
 
 export class Ground {
   readonly kind: ReliefKind; readonly tall: number; readonly size: number; readonly side: Side; readonly clear: number; readonly from: number;
-  readonly noise: Noise; readonly rough: Noise; water: Water | null = null; path: Path | null = null; pads: Pad[] = [];
+  readonly noise: Noise; readonly rough: Noise; readonly far: Far | null = null; water: Water | null = null; path: Path | null = null; pads: Pad[] = [];
   /** The eye and what it looks at: between them the land keeps below the line of sight. */
   sight: { eye: V3; to: V3; half: number }[] = [];
   /** Turned so that behind is behind as the viewer sees it: the angle of the viewer about the upright, 0 at +Z. */
   private turn = 0; private c = 1; private s = 0; private readonly spec: { relief?: ReliefKind | ReliefSpec; water?: WaterKind | WaterSpec | false; path?: PathSpec | V2[] | false };
   /** Small unevenness, by what covers the ground. */
   lumps: { high: number; wide: number } = { high: 0.05, wide: 1.3 };
-  constructor(spec: { relief?: ReliefKind | ReliefSpec; water?: WaterKind | WaterSpec | false; path?: PathSpec | V2[] | false; clear?: number }, seed: number) {
+  constructor(spec: { relief?: ReliefKind | ReliefSpec; water?: WaterKind | WaterSpec | false; path?: PathSpec | V2[] | false; clear?: number; far?: FarKind | FarSpec | false }, seed: number) {
     const w = 'land relief', r = typeof spec.relief === 'string' ? { kind: spec.relief } : spec.relief ?? {}; known(w, r, ['kind', 'height', 'size', 'side', 'from']); this.spec = spec; this.noise = new Noise(seed); this.rough = new Noise(seed + 71);
     this.kind = named(`${w}.kind`, r.kind, RELIEFS, 'level', RELIEF_LIKE); this.tall = held(`${w}.height`, r.height, 0, 400, USUAL[this.kind][0]); this.size = held(`${w}.size`, r.size, 1, 800, USUAL[this.kind][1]); this.side = named(`${w}.side`, r.side, SIDES, this.kind === 'valley' || this.kind === 'gorge' ? 'both' : 'behind');
-    this.clear = held('land clear', spec.clear, 0.2, 60, 2.5); this.from = held(`${w}.from`, r.from, 1, 400, this.kind === 'gorge' ? 7 : this.kind === 'valley' ? 14 : this.kind === 'edge' ? 7 : this.kind === 'cliff' ? 13 : 10); this.face(0);
+    this.clear = held('land clear', spec.clear, 0.2, 60, 2.5); this.from = held(`${w}.from`, r.from, 1, 400, this.kind === 'gorge' ? 7 : this.kind === 'valley' ? 14 : this.kind === 'edge' ? 7 : this.kind === 'cliff' ? 13 : 10); if (spec.far) { const o: FarSpec = typeof spec.far === 'string' ? { kind: spec.far } : spec.far, q = 'land far'; known(q, o, ['kind', 'height', 'from', 'side', 'snow', 'forest', 'color']); const kind = named(`${q}.kind`, o.kind, FARS, 'mountains', FAR_LIKE), u = FAR_USUAL[kind]; if (kind !== 'none') { const tall = held(`${q}.height`, o.height, 1, 4000, u[0]); this.far = { kind, tall, from: held(`${q}.from`, o.from, 40, 4000, u[1]), side: named(`${q}.side`, o.side, [...SIDES, 'around'] as const, 'around'), snow: held(`${q}.snow`, o.snow, 0, 1, 0), forest: held(`${q}.forest`, o.forest, 0, 1, 0), wide: tall * u[2], ...(typeof o.color === 'string' ? { color: o.color } : {}) }; } }
+    this.face(0);
+  }
+  /** How high the far country stands at a place. */
+  private away(x: number, z: number): number {
+    const f = this.far; if (!f) return 0; const d = Math.hypot(x, z); if (d < f.from * 0.8) return 0; const [a, b] = this.seen(x, z), n = this.noise, S = f.wide, H = f.tall, at = Math.atan2(a, b), part = f.side === 'around' ? 1 : f.side === 'behind' ? smooth(1.5, 0.7, Math.abs(at)) : f.side === 'left' ? smooth(0.12, -0.35, at) : f.side === 'right' ? smooth(-0.12, 0.35, at) : f.side === 'both' ? smooth(0.12, 0.45, Math.abs(at)) : smooth(1.6, 2.4, Math.abs(at)); if (part <= 0) return 0;
+    const wx = x + 0.3 * S * n.at(x / (S * 0.9) + 3, z / (S * 0.9)), wz = z + 0.3 * S * n.at(x / (S * 0.9), z / (S * 0.9) + 8);
+    if (f.kind === 'mountains') { const rise = smooth(f.from, f.from * 1.9, d + 0.22 * f.from * n.at(at * 5, 2)), m = clamp(0.5 + 0.7 * n.at(x / (S * 2.2) + 1, z / (S * 2.2))), r = n.ridge(wx / S, wz / S, 6, 0.46); return part * H * rise * (0.05 + 0.2 * m + (0.45 + 0.5 * m) * r ** 1.2); }
+    if (f.kind === 'hills') { const rise = smooth(f.from, f.from * 2.1, d + 0.2 * f.from * n.at(at * 4, 2)), h = 0.5 + 0.5 * n.sum(wx / S, wz / S, 4, 0.44); return part * H * rise * (0.12 + 1.15 * h ** 1.25) * (0.8 + 0.25 * smooth(f.from, f.from * 6, d)); }
+    if (f.kind === 'islands') { const v = n.sum(wx / S + 5, wz / S, 3, 0.5), k = smooth(0.1, 0.42, v) * smooth(f.from * 0.85, f.from * 1.2, d); return part * k * H * (0.35 + 0.85 * n.ridge(wx / (S * 0.6), wz / (S * 0.6), 5, 0.5)); }
+    // Tables left standing by the weather: a skirt of rubble, a wall in steps, a flat top.
+    const v = n.sum(wx / S + 2, wz / S + 2, 5, 0.52) + (f.kind === 'cliffs' ? 0.55 * smooth(f.from, f.from * 1.5, d) : 0.06), rise = smooth(f.from * 0.9, f.from * 1.15, d), tall = 0.72 + 0.5 * n.at(x / (S * 1.7) + 9, z / (S * 1.7)), skirt = smooth(-0.06, 0.1, v) * 0.34, wall = smooth(0.1, 0.135, v) * 0.36 + smooth(0.17, 0.2, v) * 0.3; return part * rise * H * tall * (skirt + wall + 0.03 * n.at(x / 60, z / 60) * smooth(0.12, 0.2, v));
   }
   /** Turn what was said in words to where the viewer stands. */
   face(turn: number): void { this.turn = turn; this.c = Math.cos(turn); this.s = Math.sin(turn); this.makeWater(); this.makePath(); }
@@ -91,9 +109,9 @@ export class Ground {
   /** How high the land lies. */
   height(x: number, z: number): number {
     const far = Math.hypot(x, z), soft = Math.max(1.5, Math.min(40, this.kind === 'cliff' || this.kind === 'edge' || this.kind === 'gorge' || this.kind === 'valley' ? Math.max(1, this.from - this.clear) : Math.max(this.size * 0.42, this.tall * 1.5))), m = smooth(this.clear, this.clear + soft, far);
-    let y = m > 0 ? this.relief(x, z) * m : 0; const l = this.lumps, lump = l.high ? l.high * (this.rough.at(x / l.wide, z / l.wide) + 0.42 * this.rough.at(x / (l.wide * 0.31) + 9, z / (l.wide * 0.31))) : 0; y += lump * (0.3 + 0.7 * smooth(this.clear * 0.6, this.clear * 1.6, far));
+    let y = m > 0 ? this.relief(x, z) * m : 0; if (this.far) y += this.away(x, z); const l = this.lumps, lump = l.high ? l.high * (this.rough.at(x / l.wide, z / l.wide) + 0.42 * this.rough.at(x / (l.wide * 0.31) + 9, z / (l.wide * 0.31))) : 0; y += lump * (0.3 + 0.7 * smooth(this.clear * 0.6, this.clear * 1.6, far));
     const p = this.path; if (p) { const q = p.line.near(x, z), e = q ? q.d / p.half : 9; if (q && e < 2.4) { const even = smooth(2.4, 0.9, e), bed = m > 0 ? this.relief(q.x, q.z) * smooth(this.clear, this.clear + soft, Math.hypot(q.x, q.z)) : 0; y = lerp(y, bed + lump * 0.5, even * 0.85) - 0.07 * Math.min(1, p.half) * smooth(1.25, 0.7, e); } }
-    const w = this.water; if (w && w.kind !== 'flood') { const d = w.edge(x, z), bank = w.kind === 'sea' ? 9 + 0.35 * w.half : Math.min(7, 1.2 + w.half * 0.5); if (d < bank * 1.6) { const shore = w.level + (w.kind === 'sea' ? 0.12 : 0.05) * smooth(0, bank, d) * bank * 0.3; y = d <= 0 ? w.level - Math.min(w.deep, 0.02 - d * (w.kind === 'sea' ? 0.09 : 0.34)) * (0.86 + 0.2 * this.rough.at(x * 0.4, z * 0.4)) + 0.3 * lump : lerp(Math.min(y, shore + 0.02 + 0.4 * lump), y, smooth(0, bank * 1.6, d)); if (d > 0) y = Math.max(y, w.level + 0.012 + 0.02 * Math.min(1, d)); } }
+    const w = this.water; if (w && w.kind !== 'flood') { const d = w.edge(x, z), bank = w.kind === 'sea' ? 9 + 0.35 * w.half : Math.min(7, 1.2 + w.half * 0.5); if (d < bank * 1.6) { const shore = w.level + (w.kind === 'sea' ? 0.12 : 0.05) * smooth(0, bank, d) * bank * 0.3; const isle = this.far?.kind === 'islands' && far > this.far.from * 0.8 ? this.away(x, z) : 0; y = isle > 1 ? w.level - 1 + isle : d <= 0 ? w.level - Math.min(w.deep, 0.02 - d * (w.kind === 'sea' ? 0.09 : 0.34)) * (0.86 + 0.2 * this.rough.at(x * 0.4, z * 0.4)) + 0.3 * lump : lerp(Math.min(y, shore + 0.02 + 0.4 * lump), y, smooth(0, bank * 1.6, d)); if (d > 0) y = Math.max(y, w.level + 0.012 + 0.02 * Math.min(1, d)); } }
     for (const q of this.pads) { const e = Math.max(Math.abs(x - q.x) - q.rx, Math.abs(z - q.z) - q.rz, 0), k = smooth(q.soft, 0, e); if (k > 0) y = lerp(y, q.y - 0.004, k); }
     for (const q of this.sight) y = Math.min(y, this.under(q, x, z));
     return y;
@@ -135,7 +153,7 @@ export interface Eye { at: V3; /** Where it looks, on the ground plane, and how 
 /** The land as triangles: small where the eye is near and where the land bends, large far off and out of the picture. No cracks: each square is
  * never more than twice its neighbour, and is cut to meet the smaller one. */
 export function groundMesh(h: (x: number, z: number) => number, eye: Eye, o: { reach?: number; fine?: number; most?: number } = {}): THREE.BufferGeometry {
-  const reach = o.reach ?? 4096, D = 18, unit = (2 * reach) / 2 ** D, eyeY = Math.max(0.12, eye.at[1] - h(eye.at[0], eye.at[2])), ys = new Map<number, number>(), F = 2 ** D + 1, x0 = -reach + eye.at[0], z0 = -reach + eye.at[2];
+  const reach = o.reach ?? 5600, D = 18, unit = (2 * reach) / 2 ** D, eyeY = Math.max(0.12, eye.at[1] - h(eye.at[0], eye.at[2])), ys = new Map<number, number>(), F = 2 ** D + 1, x0 = -reach + eye.at[0], z0 = -reach + eye.at[2];
   const y = (i: number, j: number): number => { const k = i * F + j; let v = ys.get(k); if (v === undefined) { v = h(x0 + i * unit, z0 + j * unit); if (!Number.isFinite(v)) v = 0; ys.set(k, v); } return v; };
   const key = (l: number, i: number, j: number) => (l * 2 ** 19 + i) * 2 ** 19 + j, leaf = new Map<number, [number, number, number]>(), turn = Math.atan2(eye.way[0], eye.way[1]), half = Math.atan(eye.wide * 1.25);
   const wants = (l: number, i: number, j: number, fine: number): boolean => {

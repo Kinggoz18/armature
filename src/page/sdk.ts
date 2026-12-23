@@ -23,7 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
-import { Nature, type LandSpec, type Land, type TreesSpec, type Grown } from './nature/index.ts';
+import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type Grown } from './nature/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -499,6 +499,7 @@ export class Kit {
   }
   land = (spec: LandSpec = {}): Land => this.nature.land(spec);
   trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
+  rocks = (id: string, spec: RocksSpec = {}): Grown => this.nature.rocks(id, spec);
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {

@@ -89,10 +89,10 @@ export class Heap {
   tri(a: number, b: number, c: number): void { if (this.m + 3 > this.I.length) { const q = new Uint32Array(this.I.length * 2); q.set(this.I); this.I = q; } this.I[this.m++] = a; this.I[this.m++] = b; this.I[this.m++] = c; }
   quad(a: number, b: number, c: number, d: number): void { this.tri(a, b, c); this.tri(a, c, d); }
   get triangles(): number { return this.m / 3; }
-  /** Another heap put in as it stands, moved, turned about the upright and sized, its colours times one. */
-  put(h: Heap, x: number, y: number, z: number, turn: number, size: number, tint: RGB = [1, 1, 1], tall = size, lean?: { x: number; z: number }): void {
+  /** Another heap put in as it stands, moved, turned about the upright and sized, its colours times one; `grain` takes the place of where its points are in a picture. */
+  put(h: Heap, x: number, y: number, z: number, turn: number, size: number, tint: RGB = [1, 1, 1], tall = size, lean?: { x: number; z: number }, grain?: number): void {
     const c = Math.cos(turn), s = Math.sin(turn), o = this.n, lx = lean?.x ?? 0, lz = lean?.z ?? 0;
-    for (let i = 0; i < h.n; i++) { const k = 3 * i, px = h.P[k] * size, py = h.P[k + 1] * tall, pz = h.P[k + 2] * size, nx = h.N[k], nz = h.N[k + 2], X = c * px + s * pz + lx * py, Z = -s * px + c * pz + lz * py; this.at(x + X, y + py, z + Z, c * nx + s * nz, h.N[k + 1], -s * nx + c * nz, h.U[2 * i], h.U[2 * i + 1], h.C[k] * tint[0], h.C[k + 1] * tint[1], h.C[k + 2] * tint[2]); }
+    for (let i = 0; i < h.n; i++) { const k = 3 * i, px = h.P[k] * size, py = h.P[k + 1] * tall, pz = h.P[k + 2] * size, nx = h.N[k], nz = h.N[k + 2], X = c * px + s * pz + lx * py, Z = -s * px + c * pz + lz * py; this.at(x + X, y + py, z + Z, c * nx + s * nz, h.N[k + 1], -s * nx + c * nz, grain ?? h.U[2 * i], grain ?? h.U[2 * i + 1], h.C[k] * tint[0], h.C[k + 1] * tint[1], h.C[k + 2] * tint[2]); }
     for (let i = 0; i < h.m; i += 3) this.tri(h.I[i] + o, h.I[i + 1] + o, h.I[i + 2] + o);
   }
   /** How far it reaches: across from the upright, and up. */

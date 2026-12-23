@@ -255,7 +255,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
 /** Coverage and occlusion of a shot's subject from its camera now (for the frame gate and the
  * acceptance comparison), plus how much of the subject is past the frame edge. */
 export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THREE.Camera = spec.camera, px = REPORT_PX) {
-  const objs = subjectOf(arm, spec), subject = meshesUnder(objs);
+  const objs = subjectOf(arm, spec), subject = meshesUnder(objs); if (objs.length === 1 && COUNTRY.has(objs[0])) return { coverage: 1, occlusion: 0, fill: spec.fill, edge: 0.9, subject: subjectLabel(objs) };   // a land is looked over, not framed
   arm.scene.updateMatrixWorld(true); meter.refresh();
   const v = meter.view(camera, subject, px);
   const P = new Projector(silhouettePoints(subject)), eye = camera.getWorldPosition(new THREE.Vector3());
