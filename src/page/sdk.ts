@@ -574,9 +574,9 @@ export class Kit {
   private readonly grown = new Set<string>();
   trees = (id: string, spec: TreesSpec = {}): Grown => this.nature.trees(id, spec);
   rocks = (id: string, spec: RocksSpec = {}): Grown => { this.grown.add('rocks'); return this.nature.rocks(id, spec); };
-  plants = (id: string, spec: PlantsSpec = {}): Grown => { this.grown.add('plants'); return this.nature.plants(id, spec); };
+  plants = (id: string, spec: PlantsSpec = {}): Grown => { this.grown.add('plants'); const p = this.nature.plants(id, spec); if ((p as unknown as THREE.Object3D).isObject3D && this.nature.waterAt(p.at[0]?.[0] ?? 0, p.at[0]?.[2] ?? 0)) this.arm.allow.floating(p as unknown as THREE.Object3D, 'it stands in the water, or lies on it'); return p; };
   /** A flower seen from close by, a bunch in a vase or a bed of them (nature/flower.ts): what a picture is of, and what an insect comes to. */
-  flower = (id: string, spec: FlowerSpec = {}): Flower => { const g = spec && typeof spec === 'object' ? spec : {}, f = this.nature.flower(String(id), g); this.whole(f, typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : 0, false, null, f.places); this.arm.allow.floating(f, g.in ? 'it stands in what holds it' : 'it grows from the ground'); return f; };
+  flower = (id: string, spec: FlowerSpec = {}): Flower => { const g = spec && typeof spec === 'object' ? spec : {}, f = this.nature.flower(String(id), g); this.whole(f, typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : 0, false, null, f.places); this.arm.allow.floating(f, 'it is rooted where it stands, or stands in what holds it'); return f; };
   /** A branch to stand on, a log, a stump (nature/bough.ts): part of the setting, not what a picture is of unless it is asked for; a branch grows from out of the picture and needs nothing under it. */
   branch = (id: string, spec: BranchSpec = {}): Branch => { const b = this.nature.branch(id, spec); WHOLE.add(b); b.userData.armatureDescribed = 'setting'; for (const o of b.hangs) this.arm.allow.floating(o, 'it grows from a tree at its end'); return b; };
   /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */

@@ -141,53 +141,55 @@ Real ones, to start from: honey bee length 0.014, thorax wide 0.36, abdomen wide
 
   flowers: { about: 'flowers seen from close by: one, a bunch in a vase, a bed of them, with what comes to them', calls: ['flower'], text: `FLOWERS seen from close by: flower(id, spec) makes one, a bunch in a vase or a bed of them, fine enough to fill the picture: petals with veins and light through them. It knows no species: say how this one is built. (Flowers strewn over a meadow are land's and plants'.) Every member has a default for its form; leave out what this one has not.
   const f = flower('flower', {
+    at: [0, 0],                       // [x, z] where it stands, each its own; on a pond it floats, its leaves round it
     form: 'rays',                     // rays (round a disc) rings (petals within petals) cup star (spread or bent back) trumpet bell (it hangs) spike (many small ones up the stem) umbel (many on stalks from one point) ball
     height: 0.35, size: 0.065,        // metres: to its top, and across the head (a spike: how long it is)
-    open: 0.9, tilt: 38, facing: 0,   // 0 a bud, 1 wide open, 1.3 bent back; tilt: 0 looks up, 90 level, 140 hangs, towards the side it faces (0 the viewer)
+    open: 0.9, tilt: 38, facing: 0,   // 0 a bud, 1 wide open, 1.3 bent back; tilt: 0 looks up, 90 level, 150 hangs; facing 0 the viewer
     petals: { count: 22, rings: 1, width: 0.24, tip: 'round', curl: 0.1, cup: 0.35, ruffle: 0.05, color: ['#e8d9a0', '#f6f4ee'] },   // count: in each ring; width: a share of the length, 1.2 broader than long; tip: round pointed notched square fringed; curl: the ends bend back; cup: hollow across; color: one, or from root to tip
     disc: { size: 0.3, high: 0.35, color: ['#b98a1c', '#e0aa22'] },   // the middle, a share of the head; in a cup or star its seed pod
-    stamens: { count: 6, length: 0.36, color: '#d9dcae', tips: '#8a4a1c' },   // length: a share of the head
+    stamens: { count: 6, length: 0.36, color: '#d9dcae', tips: '#8a4a1c' },
     crown: { length: 0.4, width: 0.4, color: '#ef9a12', ruffle: 0.5 },   // a trumpet in the middle of a star
-    florets: { count: 60, form: 'lips', size: 0.014, nod: 60, color: '#7a68c0' },   // the small ones of a spike, umbel or ball: star cup bell lips (a hood and a lip); size in metres; nod: 120 hang down; side: true all to one side
+    florets: { count: 60, form: 'lips', size: 0.014, nod: 60, color: '#7a68c0' },   // the small ones of a spike, umbel or ball, enough to cover it: star cup bell lips; size in metres; nod: 120 hang down; side: true all to one side
     stem: { thick: 0.004, bend: 0.25, hairs: true, thorns: true, color: '#5c7a34' },
     leaves: { shape: 'oval', length: 0.08, width: 0.5, count: 6, where: 'along', parts: 1, edge: 'toothed', color: '#4c6e2c' },   // oval long lobed round heart hand strap (blades from the ground); where: along pairs base; parts: leaflets to one leaf; false for none
     heads: 1, buds: 0,                // more of them on side shoots
-    count: 1, spread: 0.2,            // a bed of so many within so many metres; in: vase puts them in that part, and a second flower() with the same in joins them
+    count: 1, spread: 0.2,            // a bed: so many within so many metres
   });
-insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf, .stem (head-2 ...) are [x, y, z].
-Real ones, to start from: daisy rays 0.2 high, size 0.04, petals 30 width 0.18, disc 0.36. Sunflower rays 1.7, size 0.3, petals 32 rings 2 pointed yellow, disc 0.5 dark brown, leaves heart 0.2 toothed. Rose rings 0.6, size 0.1, petals 5 rings 8, open 0.55, leaves parts 5 toothed, thorns. Peony rings, size 0.15, petals 8 rings 9 ruffle 0.45, open 0.8. Dahlia rings, petals 13 rings 9 width 0.4 cup 1.2, open 0.95. Tulip cup 0.45, open 0.3, leaves strap 3. Poppy cup, open 0.85, tilt 35, petals 4 width 1.25 ruffle 0.5, disc 0.17 green, stamens 70 length 0.17 black, hairs. Lily star 0.9, size 0.18, curl 0.9, heads 2 buds 2. Daffodil star, open 1, petals width 0.6, crown, leaves strap. Foxglove spike 1.3, size 0.5, florets 40 bell 0.045 nod 118 side true. Cow parsley umbel 1.0, florets 250 size 0.006, leaves lobed parts 9. Allium ball 0.8, florets 150 star 0.015.` },
+In a vase, jar or pot: make that first, then flower('roses', { in: 'vase', count: 5, height: 0.3, ... }), height above its rim; more kinds with the same in join them.
+insect('bee', { on: f }) sits on it; f.places.head, .petal, .leaf (head-2 ...) are [x, y, z].
+Real ones, to start from: daisy rays 0.2 high, size 0.04, petals 30 width 0.18, disc 0.36. Sunflower rays 1.7, size 0.3, petals 32 rings 2 pointed, disc 0.5 brown, leaves heart 0.2. Rose rings 0.6, size 0.1, petals 5 rings 8, open 0.55, leaves parts 5, thorns. Peony rings, size 0.15, petals 8 rings 9 ruffle 0.45. Tulip cup 0.45, open 0.3, leaves strap 3. Poppy cup, open 0.85, tilt 35, petals 4 width 1.25 ruffle 0.5, disc 0.17, stamens 70 length 0.17 black, hairs. Lily star 0.9, size 0.18, curl 0.9, heads 2 buds 2. Daffodil star, open 1, petals width 0.6, crown, leaves strap. Foxglove spike 1.3, size 0.5, florets 40 bell 0.045 nod 118 side true. Cow parsley umbel 1.0, florets 250 size 0.006, leaves lobed parts 9. Allium ball 0.8, florets 150 star 0.015.` },
 
-  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as the subject. They stand on the land, clear of the subject and of the view to it, and bring their own foam and pebbles. No species by name: your numbers and colours make it. Every member has a default: a few words make a place. Add look.outdoor.
+  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as the subject. They stand on the land, clear of the subject and of the view to it. No species by name: your numbers and colours make it. Every member has a default: a few words make a place. Add look.outdoor.
   const ground = land({
-    relief: 'rolling',               // level rolling hills dunes valley gorge terraces (size: how wide a step is) cliff (a wall) edge (you stand at the brink) slope; or { kind, height, size, side, from }: metres high, metres from rise to rise, on which side (behind left right both), where it begins
-    cover: ['grass', 'stones'],      // one, or two in patches: grass meadow (flowers in it) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock; or { kind: 'meadow', color: ['#667b38', '#8f944c'], height: 0.36, amount: 0.5, flowers: ['#fff', '#f2c832'], dry: 0 }   (amount: of the second one)
+    relief: 'rolling',               // round what stands in the middle: level rolling hills dunes; valley (slopes on both sides) gorge (rock walls on both sides) cliff (a wall of rock behind it) terraces, slope (rising behind it); headland (it stands ON the rock, whose face falls to a sea or a valley before it); edge (you look down from a brink). Or { kind, height, size, side, from }: metres high, metres from rise to rise, on which side, where it begins
+    cover: ['grass', 'stones'],      // one, or two in patches: grass meadow (flowers in it) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock; or { kind: 'meadow', color: ['#667b38', '#8f944c'], height: 0.36, amount: 0.5, flowers: ['#fff', '#f2c832'], dry: 0 }
     rock: '#8b857b', bands: 0.25,    // steep places: a colour or two, how banded
-    path: { wide: 1.5, kind: 'earth' },   // true, or along: [[x, z], ...]
+    path: { wide: 1.5, kind: 'earth' },   // or along: [[x, z], ...]
     water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' },   // lake pond river stream sea fall (with its cliff, pool and stream; height: 13) flood (terraces under water) puddles; waves: 0.6 breaks as surf; ice: true; from: metres from the middle to its edge; side: 'middle' for a pool to look at
-    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; snow and forest: shares of the height
+    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 },   // mountains hills mesas cliffs islands; left out, trees and hills in the haze come by themselves; 'none' for an empty horizon
   });
   trees('wood', {                    // a tree if at is given, else a wood
     leaf: 'broad',                   // broad needle palm bare
     crown: 'round',                  // round oval spreading flat (umbrella) column cone weeping open
     height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: share of the height without branches
-    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // metres thick; furrowed smooth papery (white, peeling) plates ringed
+    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // metres thick; furrowed smooth papery (white) plates ringed
     season: 'summer',                // spring summer autumn winter; or color: '#5f8430' or a list
     leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', snow: 0, moss: 0,   // oval round long lobed hand heart
     where: 'behind', from: 12, to: 90, amount: 0.6,
   });
   plants('reeds', {
-    form: 'reed',                    // flower tuft (grass, corn, rice) reed (stalks with leaves) fern bush mushroom (flower: the colour of its spots) cactus rosette (agave) pads (on water) vine (on: part, climbs it)
+    form: 'reed',                    // flower tuft (grass, corn, rice) reed fern bush mushroom (flower: the colour of its spots) cactus rosette (agave) pads (on water) vine (on: part, climbs it)
     height: [1.5, 2.3], width: 0.7, stems: 13, density: 0.6, droop: 0.2, color: ['#76863f', '#98914f'],
-    head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14,   // daisy cup bell spike (lavender) ball umbel plume ear (wheat) club none; flower is its colour; cactus: arms: 2, ribs: 13
+    head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14,   // daisy cup bell spike ball umbel plume ear (wheat) club none; flower is its colour; cactus: arms: 2, ribs: 13
     rows: 1.6,                       // metres between rows, for a field
     where: 'shore', each: 0.5,
   });
-  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.4, tall: 0.7, layers: 0.3, color: '#8b857b', moss: 0.3, snow: 0, stack: 1, where: 'around', from: 3, to: 60 });   // boulder slab spire (a tower) columns (basalt: six-sided pillars; along a line, a wall of them); sharp: 0 worn round, 1 broken; stack: 5 piles them up
-  branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, bark: 'furrowed', moss: 0.6, twigs: 3, leaves: true });   // what an animal, a bird or a person is on (on: bough): it needs nothing under it; lying: true a fallen log, stump: true a stump; snow, dead: true
-WHERE, for the three: at: [x, z] (or a list) sets single ones, built finely, as plants('caps', { form: 'mushroom', at: [[0, 0], [0.2, -0.1]] }); else where, in the picture: left right sides near (before the subject) behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; along: [[x, z], ...] in a line.
-ground.at(x, z) is the height of the land. The .perches of a single tree or rock are [{ at: [x, y, z] }], to sit on. The subject stands at the middle, where it is level.
-A picture of the place itself: photo({ of: 'land', lens: 30 }), from eye height. With a camera of your own, look at the middle, level or a little down.
-What makes a place: two covers in patches, something near, something farther, something far, and light from the side (sun azimuth -60 or 60, elevation 20 to 40).
+  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.5, tall: 0.7, color: '#8b857b', moss: 0.3, snow: 0, stack: 1, where: 'around', from: 3, to: 60 });   // boulder slab spire columns (basalt); sharp: 0 worn round, 1 broken
+  branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, moss: 0.4, twigs: 0.5, leaf: 'broad' });   // what somebody sits on (on: bough): it needs nothing under it; lying: true a fallen log, stump: true a stump
+WHERE, for the three: at: [x, z] (or a list) sets single ones, built finely; else where, in the picture: left right sides near behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; along: [[x, z], ...].
+ground.at(x, z) is the height of the land. The .perches of a tree or rock are [{ at: [x, y, z] }]. The subject stands at the middle.
+A picture of the place itself: photo({ of: 'land', lens: 30 }).
+What makes a place: two covers in patches, something near, something farther, and light from the side (sun azimuth -60 or 60, elevation 20 to 40).
 Real sizes: broad trees 8 to 20 high, birch-like oval 15 with bare 0.35 trunk 0.22, needle trees 12 to 30, palms 6 to 14, bushes 1 to 2.5, reeds 2, ferns 0.6, mushrooms 0.1, wheat 0.9 with each 0.2.` },
 
   places: { about: 'buildings, streets, fences, steps and bridges; rooms and furniture', calls: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], text: `PLACES: buildings, streets, rooms. Never make walls, roofs or furniture from boxes. c: a colour. Say what this place has, leave out the rest. After // other words.
