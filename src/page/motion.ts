@@ -5,6 +5,7 @@
 // their track interpolants; physics and the character mover are baked to
 // tracks before they play (bake.ts).
 import * as THREE from 'three';
+import { cloudsAt } from './wind.ts';
 
 export type Ease = 'linear' | 'in' | 'out' | 'inOut' | 'smooth' | 'step';
 export const EASES: Record<Ease, (x: number) => number> = {
@@ -295,7 +296,7 @@ export function fingerprint(scene: THREE.Scene, cameras: THREE.Camera[]): { valu
   };
   scene.traverse(o => { const n = objectNumbers(o); all.push(...n); if (o.name) parts[o.name] = hashNumbers(n); });
   const g: number[] = [];
-  const bg = scene.background; if (bg instanceof THREE.Color) g.push(bg.r, bg.g, bg.b);
+  const bg = scene.background; if (bg instanceof THREE.Color) g.push(bg.r, bg.g, bg.b); else if (bg) g.push(cloudsAt());
   const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null; if (fog) g.push(fog.color.r, fog.color.g, fog.color.b, fog.near ?? 0, fog.far ?? 0, fog.density ?? 0);
   for (const c of cameras) { c.updateMatrixWorld(true); const pc = c as THREE.PerspectiveCamera; g.push(...c.matrixWorld.elements, pc.fov ?? 0, pc.zoom ?? 1, pc.near ?? 0, pc.far ?? 0); }
   all.push(...g); parts['(cameras, background, fog)'] = hashNumbers(g);

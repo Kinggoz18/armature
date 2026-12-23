@@ -20,7 +20,7 @@ if (!chunks.lightprobes_pars_fragment.includes('armBack') && chunks.lights_fragm
   chunks.lights_fragment_begin = chunks.lights_fragment_begin.replace(FROM, FROM.replace('+= ', '+= armBack( ').replace(' );', ' ) );'));
 }
 
-export interface Lit { settle(): void }
+export interface Lit { settle(): void; /** Whether a camera sees nothing but the room from where it stands. */ inside(cam: THREE.PerspectiveCamera): boolean }
 /** The thing a picture of a room is of, and the height it is best seen from. */
 export interface Main { box: THREE.Box3; eye: number; asked: boolean }
 /** Shaders for all that is in the scene, asked for at once: one after the other, each at its first use, they took most of the time a lit scene needs. */
@@ -98,5 +98,5 @@ export function lightRoom(kit: Host, R: RoomMade, o: { lookAt(id: string): THREE
     // Lamps and the world outside are as bright as film would show them, whatever the shutter.
     for (const q of lamps) q.emissiveIntensity = q.userData.placeLit * (sun && R.time !== 'night' ? 1 : 2.6) * Math.min(1.5, Math.max(0.16, 1 / e)) ** 0.8; for (const m of outside) m.color.setScalar(sky.out * (dull ? 0.92 : 1)); pane((sky.card * 1.15 * air) / e); each(q => { if (Array.isArray(q.userData?.placeGlow)) q.color.setRGB(...(q.userData.placeGlow as [number, number, number])).multiplyScalar(Math.max(0.12, 1 / e)); });
   };
-  return { settle };
+  return { settle, inside };
 }

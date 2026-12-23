@@ -40,6 +40,7 @@ import { WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, type Around, type 
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
+import { ROUND, WIND, calm, cloudsGo, setMoment, windOf } from './wind.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
 
 const deg = THREE.MathUtils.degToRad;
@@ -258,6 +259,7 @@ export class Kit {
   readonly eases: Ease[] = ['linear', 'in', 'out', 'inOut', 'smooth', 'step'];
 
   constructor(arm: Arm) {
+    calm();
     this.arm = arm;
     const motion = (this.motion = new MotionSystem(arm.scene)), ledger = (this.ledger = new Ledger());
     motion.cameras = () => [...arm.cameras.values()].map(e => e.camera);
@@ -324,8 +326,9 @@ export class Kit {
   }
   /** What is still not so of what the picture was to show. */
   unmet(): string[] {
-    const w = this.round(), out: string[] = []; for (const m of this.toBeSo) {
-      const a = this.named(m.a), b = IN_WATER.test(m.b) && !this.whose(m.b) ? 'water' as const : GROUND.test(m.b) && !this.whose(m.b) ? 'ground' as const : VIEWER.test(m.b) ? 'viewer' as const : this.named(m.b); if (!a.length) { if (!/light|sun|sky|rain|snow|fog|mist|wind|shadow|smoke|steam|moon/i.test(m.a)) out.push(`NOT SO: "${m.said}": nothing in the scene is called "${m.a}"`); continue; } if (Array.isArray(b) && !b.length) { if (!/light|sun|sky|rain|snow|fog|mist|wind|shadow|smoke|steam|moon|window|skylight|wall|ceiling|corner|room|air|dark/i.test(m.b)) out.push(`NOT SO: "${m.said}": nothing in the scene is called "${m.b}"`); continue; }
+    // A sentence that is not of the kind the page asks for ("golden light on faces", "woman in red") names no two things that could be measured: nothing is said of it.
+    const w = this.round(), out: string[] = [], plain = (k: string): boolean => k.split(/\s+/).length < 3 && !/ing$|s'$|^(her|his|its)$/i.test(k) && !/light|sun|sky|rain|snow|fog|mist|wind|shadow|smoke|steam|moon|window|wall|ceiling|corner|room|air|dark|mood|colou?r|red|blue|green|white|black|yellow|golden|dress|coat|jacket|shirt|hat|suit|uniform|clothes|face|head|hand|feet|foot|lap|shoulder|hair|street|city|garden|park|forest|distance|background|foreground/i.test(k); for (const m of this.toBeSo) {
+      const a = this.named(m.a), b = IN_WATER.test(m.b) && !this.whose(m.b) ? 'water' as const : GROUND.test(m.b) && !this.whose(m.b) ? 'ground' as const : VIEWER.test(m.b) ? 'viewer' as const : this.named(m.b); if (!a.length) { if (plain(m.a) && plain(m.b)) out.push(`NOT SO: "${m.said}": nothing in the scene is called "${m.a}"`); continue; } if (Array.isArray(b) && !b.length) { if (plain(m.a) && plain(m.b)) out.push(`NOT SO: "${m.said}": nothing in the scene is called "${m.b}"`); continue; }
       const bad = a.flatMap(x => { const list = Array.isArray(b) ? b.filter(y => y.o !== x.o || y.at || x.at) : [b], said = list.map(y => falseOf(m, x, y, w)); return list.length && said.every(q => q) ? [`${a.length > 1 ? `${x.o.name}: ` : ''}${said[0]!.say}`] : []; }); if (bad.length) out.push(`NOT SO: "${m.said}": ${bad.slice(0, 2).join('; ')}`);
     } return out.slice(0, 6);
   }
@@ -340,8 +343,12 @@ export class Kit {
   /** Names of things in what is held and worked with, taken for the things. */
   private called(spec: unknown): unknown {
     const g = spec && typeof spec === 'object' && Object.getPrototypeOf(spec) === Object.prototype ? { ...spec as Record<string, unknown> } : null; if (!g) return spec; const own = (v: unknown): unknown => (typeof v === 'string' && !Kit.WORDS.test(v.trim()) ? this.there(v) ?? v : v), inner = (v: unknown): unknown => (v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? Object.fromEntries(Object.entries(v as object).map(([k, x]) => [k, ['part', 'thing', 'with', 'at', 'to', 'left', 'right', 'both'].includes(k) ? (typeof x === 'string' ? own(x) : inner(x)) : x])) : own(v));
+    // "hold: { part: 'ball', width: 0.02 }": a thing told on the spot, and not one that is there already. It is made, and then held.
+    const told = (v: unknown, side: string): unknown => { const q = v && typeof v === 'object' && Object.getPrototypeOf(v) === Object.prototype ? v as Record<string, unknown> : null; if (!q) return v; const parts = Array.isArray(q.parts) ? q.parts : typeof q.part === 'string' && !this.there(q.part) && ['width', 'size', 'height', 'material', 'color', 'path', 'thick', 'profile'].some(k => q[k] !== undefined) ? [Object.fromEntries(Object.entries(q).filter(([k]) => !['to', 'at', 'across', 'by', 'thing'].includes(k)))] : null; if (!parts) return v; const made = this.thing(`held-${side}-${this.heldCount++}`, { parts } as ThingSpec); return q.to === undefined && q.across === undefined && q.by === undefined ? made : { ...Object.fromEntries(Object.entries(q).filter(([k]) => ['to', 'at', 'across', 'by'].includes(k))), part: made }; };
+    if (g.hold && typeof g.hold === 'object' && !(g.hold instanceof THREE.Object3D)) { const h = g.hold as Record<string, unknown>; g.hold = ['left', 'right', 'both'].some(k => h[k] !== undefined) ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, told(v, k)])) : told(h, 'paws'); } if (g.mouth && typeof g.mouth === 'object' && !(g.mouth instanceof THREE.Object3D)) g.mouth = told(g.mouth, 'mouth');
     for (const k of ['hold', 'doing']) if (g[k] !== undefined) g[k] = inner(g[k]); if (typeof g.mouth === 'string') g.mouth = own(g.mouth); if (typeof g.seat === 'string') g.seat = own(g.seat); return g;
   }
+  private heldCount = 1;
   /** Those whose things have come are made; with `all` the rest as well, without what they named. */
   private wake(all = false): void {
     for (let again = true; again;) { again = false; for (const w of [...this.waits]) { if (!all && w.need.some(k => !this.there(k))) continue; this.waits.splice(this.waits.indexOf(w), 1); const made = w.make(); if (made instanceof THREE.Object3D) this.standsFor.set(w.shell, made); again = true; break; } }
@@ -729,7 +736,7 @@ export class Kit {
   private natureInstance: Nature | null = null;
   private get nature(): Nature {
     void this.geo;   // an export must carry the geometry helpers too
-    return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), forget: m => { this.ids.delete(m.name); this.fixed.delete(m); m.removeFromParent(); }, camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
+    return (this.natureInstance ??= new Nature({ scene: this.arm.scene, renderer: this.arm.renderer, seed: this.arm.seed, part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), assembly: (id, parts) => this.assembly(id, parts), forget: m => { this.ids.delete(m.name); this.fixed.delete(m); m.removeFromParent(); }, aloft: m => { this.arm.backdrop(m); m.userData.armatureAir = true; }, free: (m, why) => { this.arm.allow.floating(m, why); }, wind: () => this.windSaid, moving: () => this.motion.motions.length > 0, goes: (name, fn, seconds, what) => { if (!this.motion.motions.some(m => m.name === name)) this.motion.animate(name, fn, { duration: seconds, loop: 'repeat', objects: what }); }, camera: () => { const c = [...this.arm.cameras.values()][0]?.camera as THREE.PerspectiveCamera | undefined; return c?.isPerspectiveCamera ? c : null; },
       subject: () => { const s = this.shots.find(q => q.subject); return s ? subjectOf(this.arm, s) : []; }, outdoor: () => { if (!this.outdoor) { mended('land: no light was asked for; look.outdoor() is used'); this.look.outdoor(); } return this.outdoor!; }, note: t => { this.arm.notes.push(t); } }));
   }
   private whitened = false;
@@ -1197,12 +1204,13 @@ export class Kit {
     /** A sky to see and be lit by, a sun that casts shadows, haze for depth; exposure is solved unless one is declared. */
     /** A studio for one thing: soft boxes that show in chrome, paint and glass, a plain ground without a horizon, a soft shadow (studio.ts). */
     studio: (opts: StudioOptions = {}) => { if (typeof opts === 'string') opts = { background: opts }; this.darken(); this.lit = makeStudio(this.arm, opts); },
-    outdoor: (opts: OutdoorOptions = {}) => {
-      if (opts && typeof opts === 'object') { const g = opts.ground as { kind?: unknown; water?: unknown } | string | undefined, w = (opts as { water?: unknown }).water ?? (typeof g === 'object' && g ? g.water ?? (g.kind === 'water' ? { kind: 'lake' } : undefined) : g === 'water' ? { kind: 'lake' } : undefined); if (w && w !== true) { this.wetness = w as LandSpec['water']; const { water: _w, ...rest } = opts as Record<string, unknown>; void _w; if (g === 'water' || (typeof g === 'object' && g && g.kind === 'water')) delete rest.ground; opts = rest as typeof opts; } this.groundKind = typeof opts.ground === 'string' ? opts.ground : opts.ground?.kind ?? null; }
+    outdoor: (opts: OutdoorOptions & { /** Wind for all that grows, for water and what falls: a strength from 0 to 1, a word, or { power, from } with where it comes from in degrees as the sun has it. The scene moves with it. */ wind?: number | string | { power?: number; from?: number } } = {}) => {
+      if (opts && typeof opts === 'object') { const g = opts.ground as { kind?: unknown; water?: unknown } | string | undefined, kind = String((typeof g === 'object' && g ? g.kind : g) ?? ''), wet = /^(water|lake|pond|river|stream|sea|ocean|canal|shallows|flood|puddles|marsh|swamp)$/i.test(kind), w = (opts as { water?: unknown }).water ?? (typeof g === 'object' && g ? g.water : undefined) ?? (wet ? { kind: /^water$/i.test(kind) ? 'lake' : kind.toLowerCase() } : undefined); if (w && w !== true) { this.wetness = w as LandSpec['water']; const { water: _w, ...rest } = opts as Record<string, unknown>; void _w; if (wet) delete rest.ground; opts = rest as typeof opts; } this.groundKind = typeof opts.ground === 'string' ? opts.ground : opts.ground?.kind ?? null; }
       if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {};
       this.darken();
-      const { ground, ...rest } = opts; this.outdoor = makeOutdoor(this.arm, rest, fail);
-      if (ground !== undefined) this.layGround(ground);
+      const { ground, wind, ...rest } = opts, power = windOf(wind); this.windSaid = power === null ? null : { power, from: typeof (wind as { from?: unknown } | undefined)?.from === 'number' ? (wind as { from: number }).from : null }; calm(); this.outdoor = makeOutdoor(this.arm, rest, fail);
+      // A ground nobody has heard of ("meadow", "tarmac", "heather") is the nearest there is, and not the end of the program.
+      if (ground !== undefined) { const g = typeof ground === 'string' ? { kind: ground } : ground, kind = String(g.kind ?? 'grass'), like = SURFACES.includes(kind) || mat.presets().includes(kind) ? kind : ({ meadow: 'grass', lawn: 'grass', field: 'grass', heather: 'grass', heath: 'grass', moor: 'grass', moss: 'grass', leaves: 'foliage', forest: 'foliage', wood: 'foliage', soil: 'earth', dirt: 'earth', mud: 'earth', clay: 'earth', stubble: 'thatch', straw: 'thatch', hay: 'thatch', stone: 'rock', stones: 'gravel', pebbles: 'gravel', shingle: 'gravel', tarmac: 'concrete', asphalt: 'concrete', road: 'concrete', pavement: 'paving', flagstones: 'paving', cobble: 'cobbles', beach: 'sand', desert: 'sand', ice: 'snow', boards: 'planks', deck: 'planks', wooden: 'planks' } as Record<string, string>)[kind.toLowerCase()] ?? nearest(kind, SURFACES) ?? 'grass'; if (like !== kind) mended(`look.outdoor ground: there is no "${kind.slice(0, 24)}"; "${like}" is used`); this.layGround({ ...g, kind: like } as typeof ground); }
       fitOutdoor(this.arm, this.outdoor);
       if (this.arm.hands && !this.exposures.length) this.exposures.push({ shot: null, band: BY_TIME[this.outdoor.time] ?? [0.44, 0.58], card: true, top: FULL_SUN[this.outdoor.time] ?? 0.62 });
       return { time: this.outdoor.time, sun: { azimuth: this.outdoor.azimuth, elevation: this.outdoor.elevation } };
@@ -1232,6 +1240,14 @@ export class Kit {
     },
   };
 
+  /** What was said of the wind (look.outdoor). */
+  private windSaid: { power: number; from: number | null } | null = null;
+  /** With wind the clouds go over, whatever else there is; so they do, slowly, where something else moves. */
+  private skies(): void {
+    const o = this.outdoor, power = this.windSaid ? this.windSaid.power : this.motion.motions.length ? 0.16 : 0, w = WIND.way.value; if (!o?.active || !power || o.sea || o.time === 'night' || !(this.arm.scene.background instanceof THREE.Texture)) return;
+    if (!(w.z > 0)) { const c = [...this.arm.cameras.values()][0]?.camera, a = this.windSaid?.from == null ? null : THREE.MathUtils.degToRad(this.windSaid.from), v = a !== null ? new THREE.Vector3(-Math.sin(a), 0, -Math.cos(a)) : c ? new THREE.Vector3(1, 0, -0.35).applyQuaternion(c.getWorldQuaternion(new THREE.Quaternion())).setY(0).normalize() : new THREE.Vector3(1, 0, 0); w.set(v.x, v.z, power, 0); }
+    cloudsGo(w.x, w.y, power, o.sun.position.clone().sub(o.sun.target.position).normalize()); if (!this.motion.motions.some(m => m.name === 'wind')) this.motion.animate('wind', setMoment, { duration: ROUND, loop: 'repeat', objects: [] });
+  }
   /** The light there was, taken away before another is put in. */
   private darken(): void { if (this.outdoor) { removeOutdoor(this.arm, this.outdoor); this.outdoor = null; } if (this.lit) { removeStudio(this.arm, this.lit); this.lit = null; } }
   // ---------- Level 3: parameters, objectives, shots, light rigs, exposure ----------
@@ -1337,6 +1353,8 @@ export class Kit {
   /** Asked for a machine and the counter it stands on, a picture shows the machine: what is much larger and lies under the others is where they are, not what the picture is of. */
   private uppermost(w: string, list: THREE.Object3D[]): THREE.Object3D[] {
     if (list.length < 2) return list; const box = new Map(list.map(o => [o, new THREE.Box3().setFromObject(o)])), size = (o: THREE.Object3D) => box.get(o)!.getSize(new THREE.Vector3()).length(), under = list.filter(a => !LIVES.has(a) && list.some(b => { if (a === b || size(a) < 1.7 * size(b)) return false; const A = box.get(a)!, B = box.get(b)!, c = B.getCenter(new THREE.Vector3()); return ((B.min.y > A.max.y - 0.06 - 0.1 * (A.max.y - A.min.y) && B.min.y < A.max.y + 0.1) || (B.max.y - A.max.y > 0.5 * (B.max.y - B.min.y) && B.min.y < A.max.y)) && c.x > A.min.x && c.x < A.max.x && c.z > A.min.z && c.z < A.max.z; }));
+    // Somebody before a house is a picture of somebody: framed with all of the house they were as tall as its door handle is wide.
+    const who = list.filter(o => LIVES.has(o)), tall = Math.max(0, ...who.map(size)), behind = who.length ? list.filter(o => !LIVES.has(o) && !under.includes(o) && size(o) > 3.2 * tall) : []; if (behind.length) { mended(`${w}: the picture is of ${who.map(o => o.name).join(' and ')}; ${behind.map(o => o.name).join(' and ')} ${behind.length > 1 ? 'are' : 'is'} what stands behind`); return list.filter(o => !behind.includes(o) && !under.includes(o)); }
     const rest = list.filter(o => !under.includes(o)); if (!under.length || !rest.length) return list; mended(`${w}: ${under.map(o => o.name).join(' and ')} is what the others stand on, so the picture is of what is on it`); return rest;
   }
   /** Views from inside a room, worked out again when what they are of has been put elsewhere. */
@@ -1346,14 +1364,14 @@ export class Kit {
     const near = (p: number[]): THREE.Object3D | null => { let best: THREE.Object3D | null = null, d = Infinity; const at = new THREE.Vector3(p[0], p[1], p[2] ?? 0); for (const m of main.length ? main : [...this.arm.assemblies.keys()].filter((x): x is THREE.Object3D => x instanceof THREE.Object3D)) { const x = new THREE.Box3().setFromObject(m).distanceToPoint(at); if (x < d) { d = x; best = m; } } return best; };
     const street = (x: unknown): boolean => (typeof x === 'string' && !!this.placed?.isStreet(x)) || (!!x && typeof x === 'object' && !(x instanceof THREE.Object3D) && Array.isArray((x as { houses?: unknown }).houses)), said0 = o.of ?? o.subject, given0 = street(said0) ? undefined : Array.isArray(said0) && said0.some(street) ? said0.filter(x => !street(x)) : said0, asked = Array.isArray(given0) ? given0.map(x => itself(x)) : itself(given0), all = asked === undefined || asked === null ? [] : Array.isArray(asked) && !asked.every(x => typeof x === 'number') ? (asked as unknown[]).flat(2) : [asked], list = all.map(x => (x instanceof THREE.Object3D ? x : typeof x === 'string' ? this.arm.scene.getObjectByName(normalId(x)) ?? null : Array.isArray(x) && x.length > 1 && x.every(q => typeof q === 'number') ? near(x) : null)).filter((x): x is THREE.Object3D => !!x);
     if (all.length > list.length) mended(`${w}: of is what a call returned, or its id; ${all.length - list.length} of what was given is none of these, so ${list.length ? 'the rest is' : main.length ? `${main.map(m => m.name).slice(0, 3).join(' and ')} is` : 'the whole scene is'} its subject`);
-    const living = this.uppermost(w, list.filter(o => o.userData.armatureDescribed === 'subject')), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(this.uppermost(w, list))] : main, view = o.height ?? 'eye', shape = this.arm.shape, ahead = subject.length === 1 && !LIVES.has(subject[0]) ? subject[0].userData.armatureFacing as number | undefined : undefined, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : ahead !== undefined && Math.abs(ahead) < 18 && !this.brought ? (subject[0].userData.armatureAside as number | undefined) ?? 35 : subject.length === 1 && !this.brought ? this.besideWay(subject[0]) : 0,   // a car or a chest met head on is a flat front: walked round a little, unless it was turned already
+    const living = this.uppermost(w, list.filter(o => o.userData.armatureDescribed === 'subject')), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(this.uppermost(w, list))] : main, view = o.height ?? 'eye', shape = this.arm.shape, ahead = subject.length === 1 && !LIVES.has(subject[0]) ? subject[0].userData.armatureFacing as number | undefined : undefined, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : this.brought ? 0 : (subject.length === 1 ? subject[0].userData.armatureAside as number | undefined : undefined) ?? (ahead !== undefined && Math.abs(ahead) < 18 ? 35 : subject.length === 1 ? this.besideWay(subject[0]) : 0),   // a car or a chest met head on is a flat front: walked round a little, unless it was turned already
       height: View = typeof view === 'number' && Number.isFinite(view) ? Math.max(-20, Math.min(85, view)) : oneOf(w, 'height', String(view), ['eye', 'low', 'high', 'above'] as const);
     if (o.shows !== undefined) this.toBeSo.push(...(Array.isArray(o.shows) ? o.shows : typeof o.shows === 'string' ? o.shows.split(/[;,\n]+/) : []).filter((x): x is string => typeof x === 'string').map(x => meaning(x)).filter((x): x is Meant => !!x).slice(0, 14));
     if (name === 'hero' || !this.photoOf.length) this.photoOf = subject; const crop = this.cropOf(w, o.crop, subject);
     // A street and a room were given their view when they were made. A picture of the place, or of a chair in it, is that view; of somebody in the
     // room, it is taken from there with a few steps towards them: a camera put anywhere else stands behind a wall.
     const view0 = this.brought, near0 = living.filter(x => !/-(a|b)\d+$/.test(x.name)); if (view0 && (view0.by === 'room' || (near0.every(x => this.placed?.between(x)) && !subject.some(x => x.userData.armatureDescribed === 'subject' && !/-(a|b)\d+$/.test(x.name) && list.length && !this.placed?.between(x))))) {
-      if (view0.by === 'room' && !near0.length) this.placed?.about(list); const cam = near0.length ? view0.camera.clone() : view0.camera, from = view0.camera; if (near0.length) { cam.userData.armatureOfSomebody = true; const aim = (): void => { cam.position.copy(from.position); cam.quaternion.copy(from.quaternion); cam.fov = from.fov; cam.updateMatrixWorld(true); const box = new THREE.Box3(); for (const x of near0) box.expandByObject(x); if (crop) { if (crop.about && crop.reach) { const [x, z] = crop.about; box.min.x = Math.max(box.min.x, x - crop.reach); box.max.x = Math.min(box.max.x, x + crop.reach); box.min.z = Math.max(box.min.z, z - crop.reach); box.max.z = Math.min(box.max.z, z + crop.reach); } box.min.y = crop.y; box.max.y += 0.12 * (box.max.y - crop.y); } const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), eye = cam.getWorldPosition(new THREE.Vector3()), way = c.clone().sub(eye), far = way.length(); if (typeof o.lens === 'number') cam.fov = fovFor(o.lens); const tan = Math.tan(deg(cam.fov) / 2), fill = crop ? 1 : Math.max(0.3, Math.min(0.95, typeof o.fill === 'number' ? o.fill : 0.66)), need = Math.max(s.y / (2 * tan * Math.max(1, 1 / shape) * fill), Math.hypot(s.x, s.z) / (2 * tan * Math.max(1, shape) * fill)), near = Math.min(far, Math.max(need, 0.6)); cam.position.copy(c).addScaledVector(way.normalize(), -near); cam.position.y = Math.max(0.5, cam.position.y); cam.lookAt(c); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); }; aim(); this.aims.set(name, aim); }
+      if (view0.by === 'room' && !near0.length) this.placed?.about(list); const cam = near0.length ? view0.camera.clone() : view0.camera, from = view0.camera; if (near0.length) { cam.userData.armatureOfSomebody = true; const aim = (): void => { cam.position.copy(from.position); cam.quaternion.copy(from.quaternion); cam.fov = from.fov; cam.updateMatrixWorld(true); const box = new THREE.Box3(); for (const x of near0) box.expandByObject(x); if (crop) { if (crop.about && crop.reach) { const [x, z] = crop.about; box.min.x = Math.max(box.min.x, x - crop.reach); box.max.x = Math.min(box.max.x, x + crop.reach); box.min.z = Math.max(box.min.z, z - crop.reach); box.max.z = Math.min(box.max.z, z + crop.reach); } box.min.y = crop.y; box.max.y += 0.12 * (box.max.y - crop.y); } const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), eye = cam.getWorldPosition(new THREE.Vector3()), way = c.clone().sub(eye), far = way.length(); if (typeof o.lens === 'number') cam.fov = fovFor(o.lens); const tan = Math.tan(deg(cam.fov) / 2), fill = crop ? 1 : Math.max(0.3, Math.min(0.95, typeof o.fill === 'number' ? o.fill : 0.66)), need = Math.max(s.y / (2 * tan * Math.max(1, 1 / shape) * fill), Math.hypot(s.x, s.z) / (2 * tan * Math.max(1, shape) * fill)), near = Math.min(far, Math.max(need, 0.6)); cam.position.copy(c).addScaledVector(way.normalize(), -near); cam.position.y = Math.max(0.5, cam.position.y); cam.lookAt(c); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); if (view0.by === 'room') this.placed?.keepIn(cam); }; aim(); this.aims.set(name, aim); }
       if (this.arm.cameras.get(name)?.camera !== cam) { this.arm.cameras.delete(name); this.arm.camera(name, cam); } return cam;
     }
     // A land is looked over from where somebody stands in it: when it is asked for, or when there is nothing else in it to look at.
@@ -1497,7 +1515,7 @@ export class Kit {
       placeRig(rig, at.camera, subject); this.rigShadows(rig);
       balanceRig(this.arm, this.meter, rig, at.camera, subject, at.name, replaced); done.push('light rig');
     }
-    this.natureInstance?.grow();
+    this.natureInstance?.grow(); this.skies();
     if (this.lit?.preset && (this.rigs.length || (this.arm.scene.environment && this.arm.scene.environment !== this.lit.env))) this.darken();
     if (this.lit) fitStudio(this.arm, this.lit);
     if (this.outdoor && this.shots.length) fitOutdoor(this.arm, this.outdoor);   // the haze starts behind the subject as the solved cameras see it
@@ -1552,7 +1570,7 @@ export class Kit {
       const position = spec.camera.position.clone(), aim = c.aim ? new THREE.Vector3(...c.aim) : position.clone().add(spec.camera.getWorldDirection(new THREE.Vector3()));
       spec.solved = { az: 0, el: 0, distance: position.distanceTo(aim), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 0, evaluations: 0, problems: [], lines: [], cost: 0, position, aim };
     }
-    this.natureInstance?.grow();
+    this.natureInstance?.grow(); this.skies();
     for (const rig of this.rigs) {
       const at = this.cameraFor(rig.shot, 'light.rig');
       for (const o of [...this.arm.scene.children]) if (o.userData.armatureLook && (o as THREE.Light).isLight) this.arm.scene.remove(o);
