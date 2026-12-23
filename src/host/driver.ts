@@ -7,14 +7,14 @@ import { mkdirSync, appendFileSync, writeFileSync, existsSync, readFileSync } fr
 import path from 'node:path';
 import * as z from 'zod';
 import { DESCRIPTION_GUIDE, descriptionJsonSchema } from '../shared/description.ts';
-import { firstJson, modelLabel, type Message, type ModelClient, type Part, type ToolCall, type ToolDef, type Turn } from './models.ts';
+import { firstJson, keenEyes, modelLabel, type Message, type ModelClient, type Part, type ToolCall, type ToolDef, type Turn } from './models.ts';
 import { emptyBrief, questions, type Question } from '../shared/brief.ts';
 import { lookAdvice } from '../shared/quality.ts';
 import { criticLine } from './critic.ts';
 import { DOCS, DOC_TOPICS, searchDocs } from '../shared/docs.ts';
 import { withSection } from '../shared/plan.ts';
 import { guided, kindsAbout, MOVING } from './guided.ts';
-import { described, DEEP, ORDINARY } from './described.ts';
+import { described, effort } from './described.ts';
 import { callTool, createTools, PROGRAM_GUIDE, type Host, type Tool, type ToolResult } from './tools.ts';
 
 export type Tier = 'T0' | 'T1' | 'T2' | 'T3';
@@ -465,13 +465,13 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
     };
     let r: { stop: Stop; usage: Usage; error?: string };
     if (isDescribed) {
-      const deep = !!o.deep && canSee, stands = !!cur0 || (!o.change && !!state().cur), asks = !stands && (o.user || o.ask) && allowed.has('arm_brief');
+      const deep = !!o.deep && canSee, keen = canSee && keenEyes(o.client.spec.model), stands = !!cur0 || (!o.change && !!state().cur), asks = !stands && (o.user || o.ask) && allowed.has('arm_brief');
       // What only the user can say is asked before anything is made, as a build in rounds does it.
       const told = asks ? await (async () => { const kinds = kindsAbout(about), had = s.brief()?.subjects.length, q = await run({ id: 'ask', name: 'arm_brief', args: had || !kinds.length ? {} : { set: { subjects: kinds.slice(0, 2).map(kind => ({ id: kind, kind })) } } }); return /^The user was asked/.test((q.parts[0] as { text?: string }).text ?? '') ? (q.parts[0] as { text: string }).text.split('\n\n')[0] : ''; })().catch(() => '') : '';
       const words = `${o.brief}${o.change && !cur0 && !carryOn ? `\nThey have added since: ${o.change}` : ''}${told ? `\n${told}` : ''}`;
       s.assist = true;
       try {
-        r = await described({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : deep ? DEEP.drafts : ORDINARY.drafts, looks: cur0 && !carryOn ? (deep ? 3 : 1) : deep ? DEEP.looks : ORDINARY.looks, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
+        r = await described({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(deep, keen).drafts, looks: cur0 && !carryOn ? (deep ? 3 : 1) : effort(deep, keen).looks, keen, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
           pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
       } finally { s.assist = false; s.described = false; }
       kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }
