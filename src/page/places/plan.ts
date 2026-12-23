@@ -12,7 +12,7 @@ import type { RoomMade } from './room.ts';
 export interface Foot { name: string; kind: string; x: number; z: number; hw: number; hd: number; /** Radians. */ yaw: number; y0: number; y1: number }
 interface Top { M: THREE.Matrix4; top: NonNullable<Made['top']>; /** Something to lie on: only what is asked for is put there. */ bed?: boolean }
 /** What is to be put down: `wall` things hang on one, `flat` things are walked on, `hung` ones come down from the ceiling, `small` ones stand on tables and shelves. */
-export interface Piece { kind: string; name: string; where: string; size: V3; given: Say; wall?: boolean; flat?: boolean; hung?: boolean; small?: boolean; /** It stands exactly where it was put: whoever put it there has seen to the rest. */ put?: boolean; /** The height a wall thing hangs at when none is given. */ high?: number }
+export interface Piece { kind: string; name: string; where: string; size: V3; given: Say; wall?: boolean; flat?: boolean; hung?: boolean; small?: boolean; /** It stands exactly where it was put: whoever put it there has seen to the rest. */ put?: boolean; /** The height a wall thing hangs at when none is given. */ high?: number; /** How far its back leans out behind its seat. */ rake?: number }
 export interface Stood { at: V3; facing: number; on: string | null; wall: string | null }
 
 const WALLS = ['back', 'left', 'right', 'front'] as const; type Wall = (typeof WALLS)[number];
@@ -35,6 +35,8 @@ export class Plan {
   /** What stands on each of them, in its own measure. */
   private readonly standing = new Map<string, { x: number; z: number; w: number; d: number }[]>();
   room: RoomMade | null = null;
+  /** From where the room is looked at. */
+  eye: THREE.PerspectiveCamera | null = null;
 
   /** The thing meant by a name: itself, another word for it, or the nearest there is. */
   private meant(name: unknown): string | null { const q = String(name && typeof name === 'object' && 'name' in name ? (name as { name: unknown }).name : name).trim(); return this.tops.has(q) ? q : TOPS_LIKE[q] && this.tops.has(TOPS_LIKE[q]) ? TOPS_LIKE[q] : nearest(q, [...this.tops.keys()]); }
@@ -48,6 +50,16 @@ export class Plan {
     // Beside what stands there already, where there is room for both.
     if (hit(x)) for (let k = 1; k < 120; k++) { const c = [x + k * 0.02, x - k * 0.02].find(v => Math.abs(v) <= lx + 1e-6 && !hit(v)); if (c !== undefined) { x = c; break; } } there.push({ x, z, w: W, d: D }); const r = new THREE.Vector3(x, t.y, (t.z ?? 0) + z).applyMatrix4(M); at[0] = r.x; at[1] = r.y; at[2] = r.z; return (Math.atan2(M.elements[8], M.elements[10]) * 180) / Math.PI;
   }
+  /** How much of the picture a thing covers from where the room is looked at. */
+  hides(f: Foot): number {
+    const c = this.eye; if (!c) return 0; c.updateMatrixWorld(true); const inv = c.matrixWorld.clone().invert(), t = Math.tan((c.fov * DEG) / 2), v = new THREE.Vector3(); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, near = Infinity; for (const [x, z] of corners(f)) for (const y of [f.y0, f.y1]) { v.set(x, y, z).applyMatrix4(inv); near = Math.min(near, -v.z); const d = Math.max(0.12, -v.z), X = v.x / (d * t * 1.45), Y = v.y / (d * t); x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y); }
+    const cut = (a: number) => Math.max(-1, Math.min(1, a)); return near < -1.5 ? 0 : ((cut(x1) - cut(x0)) * (cut(y1) - cut(y0))) / 4;
+  }
+  /** A room has no wall on the viewer's side. What is tall and stands there with its back to them, or right before the lens, was meant for the far end by somebody who took +z for farther away. */
+  private foremost(p: Piece, at: V3, facing: number, said: boolean): boolean {
+    const R = this.room!, [W, H, D] = p.size, seat = p.kind === 'seat'; if (/^(rug|stairs|human|body|lamp|bed)$/.test(p.kind) || (H < 0.86 && !seat) || at[2] < R.d * 0.08) return false;
+    const back = Math.abs(turned(facing - 180)) < 60, side = Math.min(at[0] + R.w / 2, R.w / 2 - at[0]) < Math.max(W, D) / 2 + 0.5, out = Math.abs(turned(facing)) < 50 && at[2] + D / 2 > R.d / 2 - 0.75 && (said || !side), hides = this.hides(this.foot(p, [at[0], 0, at[2]], facing)); return seat ? back && hides > 0.2 : (at[2] > R.d / 6 && (back || out)) || hides > 0.2;
+  }
   /** Whether two things stand clear of each other. */
   apart(a: Foot, b: Foot): boolean { return !push(a, b); }
   /** Whether something could stand there: inside the walls, out of everything but what it is drawn up to. */
@@ -55,20 +67,20 @@ export class Plan {
     const R = this.room; if (R) { const c = corners(f), H = f.y1 - f.y0, e = R.foot - 0.004, x0 = Math.min(...c.map(q => q[0])), x1 = Math.max(...c.map(q => q[0])), z0 = Math.min(...c.map(q => q[1])), z1 = Math.max(...c.map(q => q[1])); if (x0 < -R.w / 2 + e + this.before('left', -z1, -z0, H) || x1 > R.w / 2 - e - this.before('right', z0, z1, H) || z0 < -R.d / 2 + e + this.before('back', x0, x1, H) || z1 > R.d / 2) return false; } return !this.feet.some(q => q.name !== but && push(f, q));
   }
   /** The top somebody means who gives a small thing a place in the air: the one of about that height that is nearest. */
-  atHeight(x: number, z: number, y: number): string | null { let best: string | null = null, least = 2.8; for (const [k, t] of this.tops) { if (t.bed) continue; const Y = t.M.elements[13] + t.top.y; if (Math.abs(Y - y) > 0.32) continue; const p = new THREE.Vector3(x, 0, z).applyMatrix4(t.M.clone().invert()), d = Math.hypot(Math.max(0, Math.abs(p.x) - t.top.w / 2), Math.max(0, Math.abs(p.z - (t.top.z ?? 0)) - t.top.d / 2)) + 2 * Math.abs(Y - y); if (d < least) { least = d; best = k; } } return best; }
+  atHeight(x: number, z: number, y: number): string | null { let best: string | null = null, least = 2.8; for (const [k, t] of this.tops) { if (t.bed) continue; const Y = t.M.elements[13] + t.top.y; if (Math.abs(Y - y) > (k.startsWith('sill') ? 0.65 : 0.32)) continue; const p = new THREE.Vector3(x, 0, z).applyMatrix4(t.M.clone().invert()), d = Math.hypot(Math.max(0, Math.abs(p.x) - t.top.w / 2), Math.max(0, Math.abs(p.z - (t.top.z ?? 0)) - t.top.d / 2)) + (k.startsWith('sill') ? 0.8 : 2) * Math.abs(Y - y); if (d < least) { least = d; best = k; } } return best; }
   /** The free stretch of a wall nearest to a place on it that is long enough, or else the longest: its middle and its length. */
   stretch(wall: 'back' | 'left' | 'right', want: number, W: number, D: number, H: number): { s: number; w: number } | null {
     const R = this.room; if (!R) return null; const flat = wall === 'back', run = flat ? R.w : R.d, sign = wall === 'left' ? -1 : 1, step = 0.05, half = run / 2 - (flat ? R.foot + 0.01 : 0.04), runs: [number, number][] = []; let from: number | null = null; for (let s = -half; s <= half + step; s += step) { const c = sign * s, gap = R.foot + 0.06, f: Foot = { name: '', kind: 'shelf', x: flat ? s : (wall === 'left' ? -1 : 1) * (R.w / 2 - gap - D / 2), z: flat ? -R.d / 2 + gap + D / 2 : s, hw: flat ? step / 2 : D / 2, hd: flat ? D / 2 : step / 2, yaw: 0, y0: 0, y1: H }, ok = s <= half && !R.taken[wall].some(q => c > q.a && c < q.b && H > q.y0 + (q.what === 'window' || q.what === 'curtain' ? 0.3 : 0.03)) && !this.feet.some(q => push(f, q)); if (ok) from ??= s; else if (from !== null) { runs.push([from, s - step]); from = null; } }
     const long = runs.filter(r => r[1] - r[0] > 0.3), fits = long.filter(r => r[1] - r[0] >= W), off = (r: [number, number]) => Math.abs(Math.max(r[0] + W / 2, Math.min(r[1] - W / 2, want)) - want), best = fits.length ? fits.sort((a, b) => off(a) - off(b))[0] : long.sort((a, b) => b[1] - b[0] - (a[1] - a[0]))[0]; if (!best) return null; const w = Math.min(W, best[1] - best[0]); return { s: Math.max(best[0] + w / 2, Math.min(best[1] - w / 2, want)), w };
   }
-  foot(p: Piece, at: V3, facing: number): Foot { return { name: p.name, kind: p.kind, x: at[0], z: at[2], hw: p.size[0] / 2, hd: p.size[2] / 2, yaw: facing * DEG, y0: at[1], y1: at[1] + p.size[1] }; }
+  foot(p: Piece, at: V3, facing: number): Foot { const k = (p.rake ?? 0) / 2; return { name: p.name, kind: p.kind, x: at[0] - Math.sin(facing * DEG) * k, z: at[2] - Math.cos(facing * DEG) * k, hw: p.size[0] / 2, hd: p.size[2] / 2 + k, yaw: facing * DEG, y0: at[1], y1: at[1] + p.size[1] }; }
   /** What one thing is pushed out of. A chair at a table counts from its back, for its seat goes under. */
   private meets(f: Foot): { by: string; way: [number, number] } | null {
     const back = (p: Foot): Foot => { const k = 0.34, off = p.hd * (1 - k); return { ...p, x: p.x - Math.sin(p.yaw) * off, z: p.z - Math.cos(p.yaw) * off, hd: p.hd * k }; }; for (const q of this.feet) { const way = push(f.kind === 'seat' && q.kind === 'table' ? back(f) : f, q.kind === 'seat' && f.kind === 'table' ? back(q) : q); if (way) return { by: q.name, way }; } return null;
   }
 
   place(p: Piece): Stood {
-    const g = p.given, w = p.where, R = this.room, [W, H, D] = p.size, { at, high } = spot(`${w} at`, g.at ?? g.position), placed = g.at !== undefined || g.position !== undefined, turn = g.facing ?? g.yaw ?? g.rotation, along = held(`${w} along`, g.along, -1, 1, 0), wallAsked = g.against ?? g.wall, stood: Stood = { at, facing: 0, on: null, wall: null };
+    const g = p.given, w = p.where, R = this.room, [W, H] = p.size, { at, high } = spot(`${w} at`, g.at ?? g.position), placed = g.at !== undefined || g.position !== undefined, turn = g.facing ?? g.yaw ?? g.rotation, along = held(`${w} along`, g.along, -1, 1, 0), wallAsked = g.against ?? g.wall, stood: Stood = { at, facing: 0, on: null, wall: null };
     // Which way it looks: degrees, a place, or something that is there already.
     const word = typeof turn === 'string' && !Number.isFinite(Number(turn)), to = Array.isArray(turn) ? turn.map(Number) : word ? (() => { const f = this.feet.find(q => q.name === turn) ?? this.feet.find(q => q.name === nearest(String(turn), this.feet.map(e => e.name))); if (!f) mended(`${w}: there is no "${String(turn).slice(0, 30)}" to face (${this.feet.map(q => q.name).join(', ') || 'nothing was made before it'})`); return f ? [f.x, f.z] : null; })() : null; let facing = to && Number.isFinite(to[0]) ? (Math.atan2(to[0] - at[0], to[to.length - 1] - at[2]) * 180) / Math.PI : held(`${w} facing`, word || Array.isArray(turn) ? undefined : turn, -720, 720, 0);
     // Upstairs, on the gallery; or on the back of an alcove.
@@ -83,10 +95,15 @@ export class Plan {
     // A height given for what stands on the floor is its middle, or a slip.
     const shelfHigh = p.kind === 'shelf' && !g.counter && (typeof g.y === 'number' || (high && at[1] > 0.3 && Math.abs(at[1] - H / 2) > H * 0.2)) ? (typeof g.y === 'number' ? g.y - H / 2 : at[1]) : null; if (high && !p.wall && shelfHigh === null) { if (R && at[1] > 0.02 && Math.abs(at[1] - H / 2) > 0.03 && at[1] > 0.12) mended(`${w} had nothing under it at a height of ${at[1].toFixed(2)}; it stands on the floor`); if (R) at[1] = 0; } if (shelfHigh !== null) at[1] = shelfHigh < 0.42 ? 0 : shelfHigh;
     let wall: Wall | null = wallAsked !== undefined && wallAsked !== false && wallAsked !== 'none' ? named(`${w} against`, wallAsked, WALLS, 'back', WALLS_LIKE) : null; if (!wall && R && (p.wall || (shelfHigh !== null && at[1] > 0.2))) { const near: [Wall, number][] = [['back', at[2] + R.d / 2], ['left', at[0] + R.w / 2], ['right', R.w / 2 - at[0]]]; wall = placed ? near.sort((a, b) => a[1] - b[1])[0][0] : 'back'; }
+    if (wall === 'front' && R && p.size[1] > 0.86) { wall = 'back'; mended(`${w}: there is no wall on the viewer's side; it is put against the back wall`); }
+    if (R && !wall && !p.small && this.foremost(p, at, facing, turn !== undefined)) { const z = at[2]; at[2] = -z; if (p.kind === 'seat') facing = turned(facing + 180); else { wall = ([['back', at[2] + R.d / 2 - 0.4], ['left', at[0] + R.w / 2], ['right', R.w / 2 - at[0]]] as [Wall, number][]).sort((a, b) => a[1] - b[1])[0][0]; at[1] = 0; } mended(`${w} stood before the viewer at z = ${z.toFixed(2)} and hid the room; its far end is at negative z, and it is put ${wall ? `against the ${wall} wall` : 'there'}`); }
     if (wall && R) { const across = placed && g.along === undefined ? (wall === 'back' || wall === 'front' ? at[0] : at[2]) : null; let full = this.against(p, wall, at, across, along, high); if (full) for (const other of (['back', 'left', 'right'] as const).filter(q => q !== wall)) if (!this.against(p, other, at, null, other === 'back' ? 0 : -0.4, high)) { mended(`${w}: ${full} takes up the ${wall} wall; it is put against the ${other} wall`); full = null; wall = other; break; } if (full) { this.against(p, wall, at, across, along, high); mended(`${w} is in the way of ${full}, and there is no free place for its ${W.toFixed(2)} m along any wall`); } this.keep(p, wall, at); stood.wall = wall; stood.facing = FACING[wall]; return stood; }
     if (R) facing = this.sense(p, at, facing, turn !== undefined);
     // Free on the floor: out of the walls, and out of what is there.
-    const x0 = at[0], z0 = at[2], walls = (): void => { if (!R) return; const e = R.foot, a = facing * DEG, hw = (Math.abs(Math.cos(a)) * W + Math.abs(Math.sin(a)) * D) / 2, hd = (Math.abs(Math.sin(a)) * W + Math.abs(Math.cos(a)) * D) / 2; const l = e + this.before('left', -at[2] - hd, -at[2] + hd, H), r = e + this.before('right', at[2] - hd, at[2] + hd, H); if (hw * 2 < R.w - l - r) at[0] = Math.max(-R.w / 2 + hw + l, Math.min(R.w / 2 - hw - r, at[0])); const b = e + this.before('back', at[0] - hw, at[0] + hw, H); if (at[2] < -R.d / 2 + hd + b) at[2] = -R.d / 2 + hd + b; if (at[2] > R.d / 2 - hd - 0.01) at[2] = R.d / 2 - hd - 0.01; }; walls(); let met = ''; for (let k = 0; k < 14; k++) { const q = this.meets(this.foot(p, at, facing)); if (!q) break; at[0] += q.way[0] * 1.02; at[2] += q.way[1] * 1.02; met ||= q.by; walls(); }
+    const x0 = at[0], z0 = at[2], walls = (): void => {
+      if (!R) return; const e = R.foot, c = corners(this.foot(p, at, facing)), xs = c.map(q => q[0] - at[0]), zs = c.map(q => q[1] - at[2]), x0 = -Math.min(...xs), x1 = Math.max(...xs), z0 = -Math.min(...zs), z1 = Math.max(...zs), l = e + this.before('left', -at[2] - z1, -at[2] + z0, H), r = e + this.before('right', at[2] - z0, at[2] + z1, H); if (x0 + x1 < R.w - l - r) at[0] = Math.max(-R.w / 2 + x0 + l, Math.min(R.w / 2 - x1 - r, at[0]));
+      const b = e + this.before('back', at[0] - x0, at[0] + x1, H); if (at[2] < -R.d / 2 + z0 + b) at[2] = -R.d / 2 + z0 + b; if (at[2] > R.d / 2 - z1 - 0.01) at[2] = R.d / 2 - z1 - 0.01;
+    }; walls(); let met = ''; for (let k = 0; k < 14; k++) { const q = this.meets(this.foot(p, at, facing)); if (!q) break; at[0] += q.way[0] * 1.02; at[2] += q.way[1] * 1.02; met ||= q.by; walls(); }
     const far = Math.hypot(at[0] - x0, at[2] - z0); if (far > 0.08) mended(`${w} stood in ${met || 'a wall'} at [${x0.toFixed(2)}, ${z0.toFixed(2)}]; it is moved to [${at[0].toFixed(2)}, ${at[2].toFixed(2)}]`); stood.facing = facing; return stood;
   }
 
@@ -94,6 +111,8 @@ export class Plan {
   private before(side: 'back' | 'left' | 'right', a: number, b: number, up: number): number { const meets = this.room!.taken[side].filter(q => b > q.a + 0.02 && a < q.b - 0.02 && up > q.y0 - 0.4); return meets.some(q => q.what === 'curtain') ? 0.12 : meets.some(q => q.what === 'window') ? 0.05 : 0; }
   /** What a lamp or a pot that was given a height, but nothing under it, is meant to stand on: what its own name names, else the nearest thing with a top. */
   meantFor(name: string, x: number, z: number): string | null { const words = name.toLowerCase().split(/[^a-z]+|(?=[A-Z])/).filter(w => w.length > 2), all = [...this.tops].filter(([, t]) => !t.bed), by = all.find(([k]) => words.some(w => k.toLowerCase() === w || k.toLowerCase().startsWith(w))); if (by) return by[0]; let best: string | null = null, least = 0.9; for (const [k, t] of all) { const d = Math.hypot(t.M.elements[12] - x, t.M.elements[14] - z) - Math.min(t.top.w, t.top.d) / 2; if (d < least) { least = d; best = k; } } return best; }
+  /** Whether there is something with a top under a place, whatever its height. */
+  over(x: number, _y: number, z: number): boolean { return this.under(x, z, null) !== null; }
   /** Whether something has its top there. */
   rests(x: number, z: number, y: number): boolean { return (this.under(x, z, y) ?? this.under(x, z, y, 0.45)) !== null; }
 
