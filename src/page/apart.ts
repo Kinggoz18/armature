@@ -1,13 +1,13 @@
 // Things that were described stand where the program says, and a program that reckons in half metres stands a table in a van and a stove in a table.
 // The one that can give way is moved to the side by as little as clears it, with everything that stands on it, to where nothing else is; and
-// what hangs a hand's breadth over a table is put down on it. Seen from above each thing is its outline at the height where the two meet, so a
+// what hangs over a table or the ground with nothing to hold it is put down. Seen from above each thing is its outline at the height where the two meet, so a
 // foot under a table is under it and not in it.
 import * as THREE from 'three';
 import type { Arm } from './arm.ts';
-import type { Body, Facts } from './sense.ts';
+import { type Body, type Facts, isLand } from './sense.ts';
 import type { Moved } from './assist.ts';
 import { exceptions } from './gates.ts';
-import { COUNTRY, GROWN, HORIZON, LAID, SCATTER, SOFT, STREWN, wholeOf } from './marks.ts';
+import { COUNTRY, GROWN, HORIZON, LAID, LIVES, SCATTER, SOFT, STREWN, wholeOf } from './marks.ts';
 import { shift } from './replay.ts';
 
 type P2 = [number, number];
@@ -69,16 +69,24 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
   return { moved, lines };
 }
 
-/** What was described hangs a little over a table or the ground, and nothing says that it should: it is put down. */
+/** What belongs in the air, by its name: it is left there, and the check says that it is. */
+export const FLIES = /balloon|kite|bubble|moon|\bsun\b|cloud|ufo|saucer|drone|rocket|missile|comet|meteor|\bstars?\b|planet|satellite|airship|zeppelin|blimp|glider|parachut|leaf|leaves|petal|snowflake|feather|confetti|spark|ember|helicopter|chopper|jet|plane|biplane|bird|butterfly|\bbee\b|angel|fairy|ghost|spirit|splash|drop|spray|smoke|steam|flame|swing|trapeze|chandelier|pendant|mobile/i;
+/** What was described hangs over a table or the ground, or beside a wall that does not carry it, and nothing says that it should: it is put down. A model that gives the height of a
+ * chair's middle, or takes the second number of a place for how far it is in front, sees a chair in the air and cannot tell why; the check knows to the millimetre what it wants. */
 export function putDown(arm: Arm, facts: Facts, bodies: Body[]): { moved: Moved[]; lines: string[] } {
   const known = new Set(facts.objects.flatMap(o => [o.id, o.assembly])), allowed = exceptions(arm, known, []), moved: Moved[] = [], lines: string[] = [], groups = new Map<THREE.Object3D, Body[]>(); for (const b of bodies) { const w = b.finite && !b.backdrop && b.instance < 0 ? wholeOf(b.mesh) : null; if (w && w.userData.armatureDescribed && !w.userData.armatureHeld && w.parent === arm.scene && !SCATTER.has(b.mesh) && !COUNTRY.has(b.mesh)) (groups.get(w) ?? groups.set(w, []).get(w)!).push(b); }
   const fact = new Map(facts.objects.map(o => [o.id, o])), down = new THREE.Vector3(0, -1, 0);
   for (const [top, own] of groups) {
     const ids = new Set(own.map(b => b.id)), mine = own.map(b => fact.get(b.id)).filter(f => !!f), names = [top.name, ...own.map(b => b.assembly), ...ids]; if (!mine.length || moved.length > 30 || allowed('supported', names) || mine.some(f => f.support === 'ground' || [...f.restsOn, ...f.leansOn].some(id => !ids.has(id)))) continue;
-    if (facts.contacts.some(c => ids.has(c.a) !== ids.has(c.b)) || facts.penetrations.some(c => ids.has(c.a) !== ids.has(c.b))) continue;   // it hangs on something, or is fixed to it
-    const box = new THREE.Box3(); for (const b of own) box.union(b.box); const tall = box.max.y - box.min.y, most = Math.min(0.45, Math.max(0.1, 1.3 * tall)), low: THREE.Vector3[] = [], v = new THREE.Vector3(); for (const b of own) { if (b.box.min.y > box.min.y + 0.03) continue; const p = b.geometry.getAttribute('position'), step = Math.max(1, Math.floor(p.count / 4000)); for (let i = 0; i < p.count; i += step) { v.fromBufferAttribute(p, i).applyMatrix4(b.matrix); if (v.y < box.min.y + 0.012 + 0.02 * tall) low.push(v.clone()); } }
-    let drop = facts.stage.ground && box.min.y > 0 ? box.min.y : Infinity, on = 'the ground'; for (let i = 0; i < low.length; i += Math.max(1, Math.floor(low.length / 50))) for (const t of bodies) { if (!t.finite || t.backdrop || ids.has(t.id) || SOFT.has(t.mesh) || t.box.max.y < low[i].y - most || t.box.min.y > low[i].y || low[i].x < t.box.min.x || low[i].x > t.box.max.x || low[i].z < t.box.min.z || low[i].z > t.box.max.z) continue; const inv = new THREE.Matrix4().copy(t.matrix).invert(), hit = t.bvh.raycastFirst(new THREE.Ray(low[i].clone().applyMatrix4(inv), down.clone().transformDirection(inv)), THREE.DoubleSide); if (hit) { const d = hit.point.clone().applyMatrix4(t.matrix).distanceTo(low[i]); if (d < drop) { drop = d; on = t.id; } } }
+    if (facts.penetrations.some(c => ids.has(c.a) !== ids.has(c.b))) continue;
+    const box = new THREE.Box3(); for (const b of own) box.union(b.box); const tall = box.max.y - box.min.y, touches = facts.contacts.some(c => ids.has(c.a) !== ids.has(c.b)), airy = FLIES.test(top.name) || top.userData.armatureHung;
+    // Thin against a wall it is fixed there; what belongs in the air, or lives and leaps, comes down only where it was all but there.
+    if (touches && (airy || LIVES.has(top) || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 0.16)) continue; const most = airy || LIVES.has(top) ? Math.min(0.45, Math.max(0.1, 1.3 * tall)) : 30, low: THREE.Vector3[] = [], v = new THREE.Vector3(); for (const b of own) { if (b.box.min.y > box.min.y + 0.03) continue; const p = b.geometry.getAttribute('position'), step = Math.max(1, Math.floor(p.count / 4000)); for (let i = 0; i < p.count; i += step) { v.fromBufferAttribute(p, i).applyMatrix4(b.matrix); if (v.y < box.min.y + 0.012 + 0.02 * tall) low.push(v.clone()); } }
+    let drop = facts.stage.ground && box.min.y > 0 ? box.min.y : Infinity, on = 'the ground', soft = false; const feet: number[] = []; for (let i = 0; i < low.length; i += Math.max(1, Math.floor(low.length / 50))) { let own = Infinity, land = false; for (const t of bodies) { if (!t.finite || t.backdrop || ids.has(t.id) || SOFT.has(t.mesh) || t.box.max.y < low[i].y - most || t.box.min.y > low[i].y || low[i].x < t.box.min.x || low[i].x > t.box.max.x || low[i].z < t.box.min.z || low[i].z > t.box.max.z) continue; const inv = new THREE.Matrix4().copy(t.matrix).invert(), hit = t.bvh.raycastFirst(new THREE.Ray(low[i].clone().applyMatrix4(inv), down.clone().transformDirection(inv)), THREE.DoubleSide); if (hit) { const d = hit.point.clone().applyMatrix4(t.matrix).distanceTo(low[i]); if (d < own) { own = d; land = isLand(t.mesh); } if (d < drop) { drop = d; on = t.id; soft = isLand(t.mesh); } } } if (land) feet.push(own); }
+    // On grass, sand or earth that is not level every foot goes down until it bears: the others sink in by as much.
+    if (soft && feet.length > 1) drop = Math.min(Math.max(...feet), drop + Math.min(0.07, 0.12 * tall));
     if (drop > 5e-4 && drop <= most) { const step = new THREE.Vector3(0, -drop, 0); moved.push({ path: pathOf(top), by: step.toArray() as Moved['by'] }); shift(top, step); lines.push(`${top.name} ${(drop * 100).toFixed(1)} cm down, onto ${on}`); }
+    else if (airy && drop > most) { arm.allow.floating(top, 'it belongs in the air'); lines.push(`${top.name} stays in the air, ${drop === Infinity ? '' : `${drop.toFixed(1)} m `}over ${drop === Infinity ? 'everything' : on}, where such a thing belongs`); }
   }
   return { moved, lines };
 }

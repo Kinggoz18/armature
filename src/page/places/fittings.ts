@@ -6,7 +6,7 @@ import { paint, rgb, dim, mix, type Bench, type Paint, type RGB, type V2, type V
 import { own, drawn } from './skins.ts';
 import { held, whole, named, colour, said, known, type Say } from './words.ts';
 import { drape, panel, pillow, hanging as hung } from './soft.ts';
-import { dial, dish, vessel, candle, bunch, THINGS } from './things.ts';
+import { tin, dial, dish, vessel, candle, bunch, THINGS } from './things.ts';
 import { leg, woodOf, type Made } from './furniture.ts';
 import { seeded } from '../geo/noise.ts';
 
@@ -57,6 +57,10 @@ const blazeSkin = (i: number): string => own(`blaze-${i}`, () => { const t = dra
 export function blaze(b: Bench, w: number, h: number, deep: number): void { for (let i = 0; i < 3; i++) { const z = (i - 1) * deep * 0.5, W = w * (1 - 0.14 * Math.abs(i - 1)), H = h * [0.86, 1, 0.7][i]; b.apart('fire', b.pace ? burns(H, i * 2.1) : null, q => q.grid({ skin: blazeSkin(i), c: [1, 1, 1], vary: 0 }, 10, 12, (u, v) => [(u - 0.5) * W, v * H, z + 0.02 * Math.sin(u * 7 + i)], { uv: (u, v) => [u, v] })); } }
 /** A flame on its wick, h high. */
 export function flame(b: Bench, x: number, y: number, z: number, h: number): void { b.within({ x, y, z }, () => b.apart('flame', b.pace ? burns(h, x * 40 + z * 23) : null, q => q.lathe({ skin: own('flame', () => { const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.4, 1.15, 0.3) }) as unknown as THREE.MeshStandardMaterial; m.userData.placeGlow = [2.4, 1.15, 0.3]; return m; }), c: [1, 1, 1] }, [[0, 0], [h * 0.16, h * 0.14], [h * 0.19, h * 0.3], [h * 0.12, h * 0.62], [h * 0.04, h * 0.88], [0, h]], { seg: 10, crease: 80 }))); }
+/** A pot of paint, in the colour that was said of the pot. */
+export function paintPot(b: Bench, where: string, given: Say): Made {
+  const p = said(given.pot, 'color'), h0 = typeof given.height === 'number' ? given.height : undefined, r = H(where, 'width', given.width, 0.05, 0.4, h0 && h0 < 0.32 ? h0 * 0.55 * 2 : b.any(0.13, 0.17)) / 2, h = H(where, 'height', h0 && h0 < 0.4 ? h0 : undefined, 0.05, 0.4, r * 1.95); tin(b, colour(`${where} color`, p.color ?? p.colour ?? given.color ?? given.colour, b.pick(['#b8382e', '#2f5c9e', '#e0b02e', '#3f7d4e'])), r, h, Math.floor(b.rnd() * 3)); return { size: [r * 2.1, h, r * 2.1], places: { top: [0, h, 0] }, lights: [] };
+}
 /** What warms a room without a fire: columns of iron side by side on their feet, with a valve at one end and its pipe into the floor. Its back is at z = 0. */
 export function radiator(b: Bench, where: string, given: Say): Made {
   const h = H(where, 'height', given.height, 0.25, 1.4, 0.58), w = H(where, 'width', given.width, 0.3, 3, 0.9), P: Paint = { skin: 'painted', c: colour(`${where} color`, given.color, '#e6e2d8'), vary: 0.01, grime: 0.04 }, n = Math.max(4, Math.round(w / 0.056)), s = w / n, z = 0.085, y0 = 0.085; for (let i = 0; i < n; i++) { const x = (i + 0.5) * s - w / 2; for (const e of [-1, 1]) b.tube(P, [[x, y0 + 0.03, z + e * 0.036], [x, h - 0.035, z + e * 0.036]], 0.0135, { sides: 8 }); for (const y of [y0 + 0.024, h - 0.03]) b.pad(P, x, y, z, s * 1.04, 0.05, 0.112, { round: 0.95, n: [2, 3, 4] }); if (i === 1 || i === n - 2) for (const e of [-1, 1]) b.tube(P, [[x, y0 + 0.02, z + e * 0.036], [x, 0.004, z + e * 0.05]], [0.013, 0.016], { sides: 8 }); }

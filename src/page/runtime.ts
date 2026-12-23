@@ -270,7 +270,7 @@ const api = {
   /** Put right what the harness can by itself (assist.ts): what was done, in words, and what a later change has to keep. */
   assist(o: AssistOptions): { lines: string[]; taken: Taken } {
     const s = need(), physics = s.frozen.physics; s.arm.batch = true; const r = assist(s.arm, s.passes, s.idOf, s.byId, o); s.last = undefined;
-    s.arm.usedKit()?.motion.freeze(); s.frozen = { ...freezeState(s.arm, physics), moved: r.moved, grade: r.grade, unshadowed: r.unshadowed, creases: r.creases, ...(r.background ? { background: r.background } : {}), ...(r.refit ? { refit: r.refit } : {}), batch: true }; return { lines: r.lines, taken: r.taken };
+    s.arm.usedKit()?.motion.freeze(); s.frozen = { ...freezeState(s.arm, physics), moved: r.moved, grade: r.grade, unshadowed: r.unshadowed, thinned: r.thinned, creases: r.creases, ...(r.background ? { background: r.background } : {}), ...(r.refit ? { refit: r.refit } : {}), batch: true }; return { lines: r.lines, taken: r.taken };
   },
   /** What the light and colour of a picture (PNG, base64) are like, a plain background left out. Needs no scene. */
   async tone(reference: string, plain: string | null): Promise<Tone | null> {

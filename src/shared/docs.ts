@@ -1,4 +1,6 @@
 // The SDK reference served by arm_docs. Kept short and in one place; each topic stands alone.
+import { HOW, SHELF } from './book.ts';
+import { COOKBOOK } from './cookbook.ts';
 import { DESCRIPTION_GUIDE } from './description.ts';
 import { FRAME, LIGHT, MOVES_TOO, PAGES } from './describe.ts';
 
@@ -986,9 +988,10 @@ ${jacket}
 ${a.slice(at("  put('man-trousers'"), at('  // 3. ARMS AND HANDS'))}${head}Half a figure: arm.allow.floating(man, 'cut by the picture'); leave the shoes out, give the joints below the edge where they would be. ${a.slice(at('MAKING IT SOMEBODY ELSE'), at('A JACKET over a shirt')).replace(/  Frame the person, not the ground[^\n]*\n/, '')}`;
 })();
 // The describing calls: what they are for and which page is for what, then each page by itself, as the driver's own builds read them.
-DOCS.describe = `${FRAME.replace('CALLS', [...Object.values(PAGES).flatMap(p => p.calls), 'look', 'smoke', 'photo', 'solve'].join(', '))}\n\nTHE PAGES, one topic each; read those of what is in your scene:\n${Object.entries(PAGES).map(([n, p]) => `- describe-${n}: ${p.about} (${p.calls.join(', ')})`).join('\n')}\n- describe-moves: how what is described moves\n\n${LIGHT}`;
+DOCS.describe = `${FRAME.replace('CALLS', [...Object.values(PAGES).flatMap(p => p.calls), 'look', 'smoke', 'photo', 'solve'].join(', '))}\n\nTHE PAGES, one topic each; read those of what is in your scene:\n${Object.entries(PAGES).map(([n, p]) => `- describe-${n}: ${p.about} (${p.calls.join(', ')})`).join('\n')}\n- describe-moves: how what is described moves\n- describe-book: ${COOKBOOK.length} things, animals, people and places already worked out in these calls, to start from: look there before you write one from nothing\n\n${LIGHT}`;
 for (const [n, p] of Object.entries(PAGES)) DOCS[`describe-${n}`] = p.text;
 DOCS['describe-moves'] = MOVES_TOO;
+DOCS['describe-book'] = `THE REFERENCE BOOK: what people most often ask for, each worked out once in the calls of these pages, run and looked at. arm_docs { topic: 'describe-book', query: 'highland cow, park bench' } gives the lines of those you name, exactly as they stand here: what is nearest to your subject, and to what stands round it. ${HOW}\n\n${SHELF}`;
 export const DOC_TOPICS = Object.keys(DOCS);
 
 /** Keyword search over the docs: the paragraphs (lines grouped under a topic) that share the most
