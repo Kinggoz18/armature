@@ -20,9 +20,5 @@ BODIES: body(id, spec) makes any animal or invented creature on legs. What you s
   });
 Only where it has them: horns: { curve: 'out, then up', color } (up out back forward down round (a ram's) twisted branched (antlers) broad (a moose's); or on: 'nose'); tusks: { color }; mane: { kind: 'ruff', color } (hanging upright ruff (a lion's) fringe (over the eyes)); beard: { color }; dewlap: { kind: 'fold' } (skin hanging at the throat; fold bell (a moose's) fan); udder: true; whiskers: true; nose: 'disc' (a pig's), 'skin', or { hold: 'up' } for one that hangs; frill: {} (of bone); armour: { kind: 'scutes', size: 0.1, color, rows: 5 } (scutes plates spines (a row down the back) quills (a hedgehog's) shell); wings: { hold: 'raised', color } (of skin; spread raised folded).
 Flippers (seals, turtles): legs: { feet: 'flippers', hind: 'back' } (or under: turned forward, a sea lion's; out: a turtle's; none, with tail: { shape: 'paddle' } or 'fluke'); real: body, weight, flipper, tusk, no height; pose: lie prop (chest up) swim; whiskers: 'bristles'; tusks: { hold: 'down' }.
-<<<<<<< HEAD
-b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. made: 'bronze' is a statue, 'plush' a toy; stand: 'plinth'.
-=======
 No legs (snakes, worms): legs: 'none', real: { length, weight }, pose: crawl coiled raised strike hang; hood: true; tail: { shape: 'rattle' }; pattern: also diamonds zigzag; a worm's head: 'none'.
-b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. A statue: material: mat.pbr({...}), coat: 'bare'.
->>>>>>> 915b865
+b.places.back .head .nose .mouth .neck .chest .rump ['fore-foot-left'] are [x, y, z]. made: 'bronze' is a statue, 'plush' a toy.

@@ -394,10 +394,11 @@ export class Kit {
     return l.length === 1 ? l : [];
   }
   /** What the picture's sentences say of somebody who lives, how they hold themselves and what they do, is so: where the call that made them says something else, or nothing, they are made again in their place. A small model has it right in its plan and in its sentences, and loses it between them and the numbers. */
+  private readonly heard = new Set<string>();
   private asTold(): void {
     const change = new Map<THREE.Object3D, { is: Record<string, unknown>; said: string[] }>(), deeds: { who: THREE.Object3D; doing: unknown; said: string }[] = [];
     for (const said of this.said) for (const { who, rest } of saidOf(said, w => this.alive(w))) {
-      const had = this.askedAs.get(who); if (!had || !who.parent || (had.spec.move !== undefined && had.spec.move !== false)) continue; const c = change.get(who) ?? { is: {}, said: [] }, spec = { ...had.spec, ...c.is };
+      const had = this.askedAs.get(who); if (!had || this.heard.has(`${had.id}: ${rest}`)) continue; this.heard.add(`${had.id}: ${rest}`); if (!who.parent || (had.spec.move !== undefined && had.spec.move !== false)) continue; const c = change.get(who) ?? { is: {}, said: [] }, spec = { ...had.spec, ...c.is };
       let is: Record<string, unknown> | null = null; try { is = had.call === 'human' ? personAsSaid(rest, spec) : beastAsSaid(had.call as 'body', rest, spec); } catch { continue; } if (!is || !Object.keys(is).length) continue;
       const { doing, ...state } = is; if (doing !== undefined && had.spec.doing === undefined) deeds.push({ who, doing, said: rest }); if (Object.keys(state).length) { Object.assign(c.is, state); c.said.push(rest); change.set(who, c); }
     }
