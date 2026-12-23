@@ -63,7 +63,8 @@ function surface(kind: World, colors: RGB[], g: { craters: number; clouds: numbe
 }
 const picture = (d: Uint8Array, H: number, colour: boolean): THREE.DataTexture => { const flipped = new Uint8Array(d.length), row = 8 * H; for (let j = 0; j < H; j++) flipped.set(d.subarray(j * row, (j + 1) * row), (H - 1 - j) * row); const t = new THREE.DataTexture(flipped, 2 * H, H); t.wrapS = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; return t; };
 
-export interface Planet { group: THREE.Group; ball: THREE.Mesh; radius: number; /** The light of its air knows where the sun is, how large it has been drawn, and how wide it may be from where it is seen: a hair's breadth on a world that fills half the sky. */ sun(to: THREE.Vector3, power: number, thin?: number): void; kind: World }
+export interface Planet { group: THREE.Group; ball: THREE.Mesh; radius: number; /** The light of its air knows where the sun is, how large it has been drawn, and how wide it may be from where it is seen: a hair's breadth on a world that fills half the sky. */ sun(to: THREE.Vector3, power: number, thin?: number): void;
+  /** In the sky over a land: lit from `from` whatever lights the land (its true sun is often right behind it), as bright as the picture is exposed for, and its dark side the colour of the sky it is seen through. */ inSky(from: THREE.Vector3): void; kind: World }
 /** A world of radius `radius` about its own middle; `fine` rows of its picture. */
 export function planet(where: string, spec: PlanetSpec, radius: number, seed: number, fine = 512): Planet {
   const g = spec && typeof spec === 'object' ? spec : {}, like = worldOf(g.kind) ?? { kind: 'rock' as World, as: {} }, s: PlanetSpec = { ...like.as, ...g }, kind = like.kind, U = USUAL[kind], own = [s.color].flat().filter((c): c is string => typeof c === 'string' && c.length > 0);
@@ -82,11 +83,21 @@ export function planet(where: string, spec: PlanetSpec, radius: number, seed: nu
     const t = new THREE.DataTexture(d, N, 1); t.colorSpace = THREE.SRGBColorSpace; t.magFilter = t.minFilter = THREE.LinearFilter; t.needsUpdate = true; const geo = new THREE.RingGeometry(inner * radius, outer * radius, 220, 6), q = geo.getAttribute('position'), uv = geo.getAttribute('uv'); for (let i = 0; i < q.count; i++) uv.setXY(i, (Math.hypot(q.getX(i), q.getY(i)) / radius - inner) / (outer - inner), 0.5); geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(3 * q.count).fill(1), 3));
     const ring = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: t, vertexColors: true, transparent: true, side: THREE.DoubleSide, roughness: 1, metalness: 0, depthWrite: false, fog: false })); ring.name = 'rings'; ring.rotation.x = -Math.PI / 2; ring.renderOrder = 2; group.add(ring); if (s.tilt === undefined && r.tilt === undefined) s.tilt = 24; else if (r.tilt !== undefined && s.tilt === undefined) s.tilt = r.tilt;
   }
+  // A ball that is a backdrop is taken for a sky and drawn from inside, in a copy of its material that knows nothing of its light: these are seen from outside.
+  group.traverse(o => { const g = (o as THREE.Mesh).geometry as { type: string } | undefined; if (g?.type === 'SphereGeometry') g.type = 'WorldGeometry'; });
   const lean = THREE.MathUtils.degToRad(held(`${where} tilt`, s.tilt, -180, 180, kind === 'earth' ? 18 : 8)); group.rotation.set(s.rings ? THREE.MathUtils.degToRad(14) : 0, 0, -lean);
   const sun = (dir: THREE.Vector3, strong: number, thin?: number): void => {
     if (thin !== undefined) breadth.value = Math.min(kind === 'sun' ? 0.09 : 0.022, thin); group.updateMatrixWorld(true); shine.value.copy(dir).normalize(); power.value = strong; group.getWorldPosition(middle.value); size.value = radius * group.getWorldScale(new THREE.Vector3()).x;
     // The world's own shadow lies across its rings.
     const ring = group.getObjectByName('rings') as THREE.Mesh | undefined; if (ring) { const p = ring.geometry.getAttribute('position'), c = ring.geometry.getAttribute('color') as THREE.BufferAttribute, v = new THREE.Vector3(), l = shine.value.clone().transformDirection(ring.matrixWorld.clone().invert()); for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i); const along = v.dot(l), off = Math.sqrt(Math.max(0, v.lengthSq() - along * along)), dark = along < 0 ? step(1.02, 0.97, off / radius) : 0; c.setXYZ(i, 1 - 0.93 * dark, 1 - 0.93 * dark, 1 - 0.93 * dark); } c.needsUpdate = true; }
   };
-  return { group, ball, radius, sun, kind };
+  const lamp = { value: new THREE.Vector3(0, 0, 1) }, level = { value: 1 }, veil = { value: 1 }; let hung = false;
+  const inSky = (from: THREE.Vector3): void => {
+    lamp.value.copy(from).normalize(); if (hung) return; hung = true;
+    group.traverse(o => { const mesh = o as THREE.Mesh; if (!mesh.isMesh) return; if (mesh.name === 'air') { mesh.visible = kind === 'sun'; return; } if (kind === 'sun' && mesh === ball) return;
+      const m = mesh.material as THREE.MeshStandardMaterial, flat = mesh.name === 'rings'; m.transparent = true; m.depthWrite = false; mesh.onBeforeRender = r => { level.value = 1.05 / Math.max(1e-4, r.toneMappingExposure); };
+      m.onBeforeCompile = q => { Object.assign(q.uniforms, { vLamp: lamp, vLevel: level, vVeil: veil }); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 vLamp; uniform float vLevel, vVeil;').replace('#include <opaque_fragment>', flat ? 'outgoingLight = diffuseColor.rgb * 0.8 * vLevel; diffuseColor.a *= 0.8 * vVeil;\n#include <opaque_fragment>' : 'float vLit = max( 0.0, dot( normalize( normal ), normalize( ( viewMatrix * vec4( vLamp, 0.0 ) ).xyz ) ) ); outgoingLight = diffuseColor.rgb * ( 0.05 + vLit ) * vLevel + totalEmissiveRadiance * vLevel; diffuseColor.a = max( smoothstep( 0.0, 0.42, vLit ) * 0.94 * vVeil, min( 1.0, dot( totalEmissiveRadiance, vec3( 0.4 ) ) ) );\n#include <opaque_fragment>'); };
+      m.customProgramCacheKey = () => `in-sky-${flat}`; m.needsUpdate = true; });
+  };
+  return { group, ball, radius, sun, inSky, kind };
 }

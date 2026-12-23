@@ -18,6 +18,7 @@ import { asSaid } from '../src/page/life/sentence.ts';
 import { legless } from '../src/page/life/long.ts';
 import { housed, shellOf, SHELLS } from '../src/page/life/snail.ts';
 import { squat } from '../src/page/life/squat.ts';
+import { standsUp } from '../src/page/life/upright.ts';
 import { scaled } from '../src/page/life/scaly.ts';
 import { inOwn } from '../src/page/wings/words.ts';
 
@@ -258,5 +259,20 @@ test('what has scales, or a bare skin with claws and no ears, is built as such t
   assert.equal(asSaid('body', 'licking its own nose in a field', {})?.tongue, 'up'); assert.equal(asSaid('body', 'panting with its tongue out', {})?.tongue, 'out'); assert.equal(asSaid('body', 'licks its paw', {})?.tongue, undefined);
   // One eye, three eyes: as many as were told.
   for (const [count, n] of [[1, 1], [2, 2], [3, 3], [undefined, 2]] as const) { const made = beast('it', { real: { body: 0.8, height: 0.6, weight: 20 }, coat: 'bare', ears: 'none', eyes: { count } } as never, { ...lent }, () => 0); assert.equal(made.pieces.filter(p => /^eye-rim/.test(p.name)).length, n, `eyes: ${count}`); }
+});
+test('what is far higher than its body is long stands upright on two legs, with arms that go where they are told', () => {
+  // Told by its numbers, or by its arms; no kangaroo, no giraffe, no bear on all fours, no octopus.
+  const wolf = { real: { body: 0.9, height: 1.9, weight: 95, tail: 0.5 }, legs: { feet: 'claws' }, tail: { shape: 'brush' }, head: { muzzle: 0.55 } }; assert.ok(standsUp(wolf) && standsUp({ real: { body: 0.8, height: 1.6, weight: 60 }, legs: { feet: 'cloven' } }) && standsUp({ real: { height: 1.2 }, arms: { right: 'wave' } }) && standsUp({ arms: true }));
+  for (const other of [{ real: { body: 1.3, height: 1.45, weight: 60 }, torso: { pitch: 58 }, legs: { fore: 0.38 }, tail: { shape: 'thick' } }, { real: { body: 4.2, height: 5.4, weight: 950, neck: 2.1 }, legs: { feet: 'cloven' } }, { real: { body: 1.9, height: 1.1, weight: 250 } }, { real: { body: 0.3 }, arms: { count: 8 } }, { real: { height: 0.2 }, legs: 'none', arms: true }, { real: { body: 0.35, height: 0.18, weight: 0.14 } }, {}]) assert.equal(standsUp(other), false, JSON.stringify(other));
+  const strand: Lent = { ...lent, form: () => ball().scale(0.002, 0.002, 0.002) as THREE.BufferGeometry, strands: () => ball().scale(0.002, 0.002, 0.002) as THREE.BufferGeometry }, at = (g: object, under: (x: number, z: number) => number | null = () => 0) => placed(beast('it', { ...wolf, ...g } as never, strand, under)); fresh();
+  // As high as it was told to the top of its head, on two soles on the ground, its hands beside it.
+  const P = at({}); near(P['head-top'].y, 1.9, 0.04, 'the top of its head'); assert.ok(P['hind-foot-left'].y < 0.01 && P['hind-foot-right'].y < 0.01); assert.ok(P['left-hand'].x > 0.15 && P['right-hand'].x < -0.15 && P['left-hand'].y > 0.6 && P['left-hand'].y < 1.1, `its hand is at ${P['left-hand'].y}`); assert.ok(P['tail-tip'] === undefined || P['tail-tip'].z < 0);
+  assert.equal(Object.keys(P).some(k => /fore-foot/.test(k)), false, 'its hands are no feet: nothing under them bears it');
+  // Its arms go where people's are told to go.
+  assert.ok(at({ arms: { right: 'wave' } })['right-hand'].y > 1.7); assert.ok(at({ arms: 'up' })['left-hand'].y > 1.95); const hip = at({ arms: { left: { to: 'hip' } } })['left-hand']; assert.ok(hip.y > 0.8 && hip.y < 1.15 && hip.x > 0.08); assert.ok(at({ arms: { right: { reach: 'forward', bend: 20 } } })['right-hand'].z > 0.45);
+  const point = at({ facing: 40, arms: { right: { to: [0.1, 1.2, 0.6] } } })['right-hand']; assert.ok(point.distanceTo(new THREE.Vector3(0.1, 1.2, 0.6)) < 0.12, `its hand is ${point.distanceTo(new THREE.Vector3(0.1, 1.2, 0.6))} from what it reaches for`);
+  // On a seat its shins hang down before it, to the ground; on the ground they lie before it.
+  const seat = (x: number, z: number): number | null => (Math.hypot(x, z) < 0.3 ? 0.5 : 0), S = at({ pose: 'sit' }, seat); assert.ok(S['hind-foot-left'].y < 0.12 && S['head-top'].y > 1.35 && S['head-top'].y < 1.75, `on a seat of 0.5: ${S['hind-foot-left'].y}, ${S['head-top'].y}`); const G = at({ pose: 'sit' }); assert.ok(G['hind-foot-left'].y < 0.02 && G['hind-foot-left'].z > 0.4 && G['head-top'].y < 1.3);
+  assert.deepEqual(told, []); assert.deepEqual(asSaid('body', 'a friendly three eyed visitor', {})?.eyes, { count: 3 });
 });
 

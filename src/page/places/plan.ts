@@ -92,7 +92,7 @@ export class Plan {
   foot(p: Piece, at: V3, facing: number): Foot { const k = (p.rake ?? 0) / 2; return { name: p.name, kind: p.kind, x: at[0] - Math.sin(facing * DEG) * k, z: at[2] - Math.cos(facing * DEG) * k, hw: p.size[0] / 2, hd: p.size[2] / 2 + k, yaw: facing * DEG, y0: at[1], y1: at[1] + p.size[1] }; }
   /** What one thing is pushed out of. A chair at a table counts from its back, for its seat goes under. */
   private meets(f: Foot): { by: string; way: [number, number] } | null {
-    const back = (p: Foot): Foot => { const k = 0.34, off = p.hd * (1 - k); return { ...p, x: p.x - Math.sin(p.yaw) * off, z: p.z - Math.cos(p.yaw) * off, hd: p.hd * k }; }; for (const q of this.feet) { const way = push(f.kind === 'seat' && q.kind === 'table' && !q.closed ? back(f) : f, q.kind === 'seat' && f.kind === 'table' ? back(q) : q); if (way) return { by: q.name, way }; } return null;
+    const back = (p: Foot): Foot => { const k = 0.34, off = p.hd * (1 - k); return { ...p, x: p.x - Math.sin(p.yaw) * off, z: p.z - Math.cos(p.yaw) * off, hd: p.hd * k }; }; for (const q of this.feet) { const way = push(f.kind === 'seat' && q.kind === 'table' && !q.closed && q.y1 > 0.52 /* nothing goes under a low one */ ? back(f) : f, q.kind === 'seat' && f.kind === 'table' && f.y1 > 0.52 ? back(q) : q); if (way) return { by: q.name, way }; } return null;
   }
 
   place(p: Piece): Stood {

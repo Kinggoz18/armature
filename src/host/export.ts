@@ -101,9 +101,10 @@ export function mount(container, options) { return play(program, frozen, contain
       b.onLoad({ filter: /.*/, namespace: 'armature-no-solids' }, () => ({ contents: "export default async function () { throw new Error('this export was made without the solid kernel'); }", loader: 'js' }));
       // The geometry helpers bring an unwrapper, a tangent generator and a simplifier (about 140 KB): a scene that never reached for geo is exported without them, as before they existed.
       if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]index\.ts$/ }, () => ({ contents: NO_GEO, loader: 'js' }));
-      // What is described rather than modelled (animals, people, places) goes in by families, those the program calls on.
+      // What is described rather than modelled (animals, people, places) goes in by families, those the program calls on and those the kit itself did when the scene was made.
+      const calls = Array.isArray(frozen.calls) ? frozen.calls.filter((c): c is string => typeof c === 'string') : [];
       b.onLoad({ filter: /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/ }, a => {
-        const family = path.basename(path.dirname(a.path)); if ((FAMILIES[family] ?? []).some(n => new RegExp(`\\b${n}\\b`).test(program))) return undefined;
+        const family = path.basename(path.dirname(a.path)); if ((FAMILIES[family] ?? []).some(n => calls.includes(n) || new RegExp(`\\b${n}\\b`).test(program))) return undefined;
         const source = readFileSync(a.path, 'utf8'), names = [...new Set([...[...source.matchAll(/^export \{([^}]*)\}/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type ')), ...[...source.matchAll(/^export (?:async )?(?:const|let|function|class) (\w+)/gm)].map(m => m[1])])];
         return { contents: `const no = () => { throw new Error('this export was made without the part of the kit that describes it'); };\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' };
       });
