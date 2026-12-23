@@ -53,6 +53,8 @@ export function itself<T>(x: T): T { const q = x as unknown as { isObject3D?: bo
 export function hued<T>(x: T, key = ''): T {
   if (key === 'real') return x;
   if (typeof x === 'number') return (Number.isInteger(x) && x >= 0x1000 && x <= 0xffffff && !/seed|count|houses|from|to|height|size|weight|mass|^kg$/i.test(key) ? `#${x.toString(16).padStart(6, '0')}` : x) as T;
+  // "#6fa f9d9": a blank in the middle or a figure too many is a slip of the pen, and the colour is still to be read.
+  if (typeof x === 'string' && x.startsWith('#') && x.length < 16 && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(x)) { const f = x.replace(/[^0-9a-f]/gi, ''); if (f.length >= 6) return `#${f.slice(0, 6)}` as T; if (f.length >= 3) return `#${f.slice(0, 3)}` as T; }
   if (Array.isArray(x)) return x.map(v => hued(v, key)) as T;
   const own = itself(x); if (own !== x) return own;
   if (x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, hued(v, k)])) as T;

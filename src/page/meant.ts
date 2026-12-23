@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { LIVES } from './marks.ts';
 
 export type How = 'hangs' | 'lands' | 'mouths' | 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
-export interface Meant { said: string; a: string; how: How; b: string }
+export interface Meant { said: string; a: string; how: How; b: string; /** From the story, which is told in whole sentences: put right where it can be, and said to be amiss only where there is no doubt. */ story?: boolean }
 /** A whole thing; with `at`, the part of it that was named, by where it is. */
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
 export interface Around { /** Water at a place, and the nearest to one. */ water(x: number, z: number): { top: number } | null; shore(x: number, z: number): [number, number] | null; /** What somebody has in hand, paw or mouth. */ holds(o: THREE.Object3D): THREE.Object3D[]; eye: THREE.Vector3 | null }
@@ -23,7 +23,7 @@ const WAYS: [How, RegExp, boolean?][] = ([
 /** One sentence taken apart, by the word that says how the two stand to each other. */
 export function meaning(said: string): Meant | null {
   const s = ` ${said.trim().replace(/[.;!]+$/, '')} `, hits = WAYS.map(([how, r, back]) => ({ how, back, m: r.exec(s) })).filter(h => h.m).sort((x, y) => x.m!.index - y.m!.index || y.m![0].length - x.m![0].length), h = hits[0]; if (!h?.m) return null;
-  const clean = (t: string) => t.trim().split(/\s*[,;:]\s*/)[0].replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index).replace(h.how === 'hangs' ? /^.*\bwith\b/i : /^$/, '')), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
+  const clean = (t: string) => t.trim().split(/\s*[,;:]\s*/)[0].replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index).replace(h.how === 'hangs' ? /^.*\bwith\b/i : /^$/, '').replace(/(\S)\s+(?:is |are )?(?:\w{2,}ing)\s+(?:a|an|the|his|her|its|their|some|two|three)\s.*$/i, '$1') /* a girl flying a kite on a hill: it is the girl who is on it */), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
 }
 /** What a sentence says of those in it who live, each with the rest of what is said: "father's arms open, waiting to catch her" says of the father "arms open, waiting to catch her". `alive` finds them by one word. */
 export function saidOf(said: string, alive: (word: string) => THREE.Object3D[]): { who: THREE.Object3D; rest: string }[] {
@@ -41,7 +41,7 @@ export function aloft(said: string): { of: string; sure: boolean } | null {
   if (!m || (m[2] && /\b(water|river|sea|lake|pond|stream|canal|pool|harbour|surface)\b/i.test(said.slice(m[0].length))) || /\b(steam|smoke|mist|fog|dust|sun|moon|vapou?r|breath|sparks?|flames?)$/i.test(m[1])) return null; return { of: m[1].replace(/^(?:the|a|an|her|his|its|their)\s+/i, ''), sure: !!m[3] };
 }
 export const WATER = /^(?:the\s+)?(?:\w+\s+)?(water|stream|river|race|pond|sea|lake|shallows|bay|brook|creek|canal|puddle|surf|waves?)$/i, /** The land by any of its names, and wherever it lies: "short grass turf", "cliff top above the sea". */
-  GROUND = /^(?:the\s+)?(?:[\w-]+\s+){0,2}(ground|floor|grass|land|earth|snow|sand|road|street|path|lawn|meadows?|fields?|farmland|countryside|turf|moor|heath|cliff|cliff-?top|hill|hill-?top|hillside|bank|shore|beach|ice|mud)(?:\s+(?:top|edge|side))?(?:\s+(?:above|over|by|near|beside|at|in|under|below|behind|with)\s.*)?$/i, VIEWER = /^(?:the\s+)?(viewer|camera|us|you|front)$/i;
+  GROUND = /^(?:the\s+)?(?:[\w-]+\s+){0,2}(?:side\s+of\s+(?:the\s+|a\s+)?)?(ground|floor|grass|land|earth|snow|sand|road|street|path|lawn|meadows?|fields?|farmland|countryside|turf|moor|heath|cliff|cliff-?top|hill|hill-?top|hillside|bank|shore|beach|ice|mud)(?:\s+(?:top|edge|side))?(?:\s+(?:above|over|by|near|beside|at|in|under|below|behind|with)\s.*)?$/i, VIEWER = /^(?:the\s+)?(viewer|camera|us|you|front)$/i;
 const n2 = (v: number): string => String(+v.toFixed(2)), size = (b: THREE.Box3) => b.getSize(new THREE.Vector3()), mid = (b: THREE.Box3) => b.getCenter(new THREE.Vector3());
 const box = (p: Named): THREE.Box3 => (p.at ? new THREE.Box3().setFromCenterAndSize(p.at, new THREE.Vector3(0.06, 0.06, 0.06)) : new THREE.Box3().setFromObject(p.o));
 const gap = (a: THREE.Box3, b: THREE.Box3): number => Math.hypot(Math.max(0, a.min.x - b.max.x, b.min.x - a.max.x), Math.max(0, a.min.y - b.max.y, b.min.y - a.max.y), Math.max(0, a.min.z - b.max.z, b.min.z - a.max.z));
@@ -75,6 +75,7 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
   const C = mid(B!), S = size(B!);
   switch (m.how) {
     case 'holds': {
+      if (b.o.userData.armatureTied === a.o) return null;   // by its line
       if (!LIVES.has(a.o)) return gap(A, B!) < 0.06 ? null : { say: `they are ${n2(gap(A, B!))} m apart` }; if (w.holds(a.o).includes(b.o)) return null;
       const reach = Object.entries((a.o as { places?: Record<string, number[]> }).places ?? {}).filter(([k]) => /hand|mouth|beak|paw|foot|claw/.test(k)).map(([, p]) => new THREE.Vector3(...(p as [number, number, number]))), d = Math.min(...reach.map(p => B!.distanceToPoint(p))); return d < 0.05 ? null : { say: `it is held by nobody${Number.isFinite(d) ? `, ${n2(d)} m from the nearest hand` : ''}: hold: in the call that makes ${a.o.name}, with ${b.o.name} made before it, puts it there` };
     }
@@ -82,7 +83,7 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
       const seat = LIVES.has(a.o) ? bears(a.o) : [], near = new THREE.Box3().copy(B!).expandByScalar(0.06); if (seat.some(([p, by]) => near.containsPoint(p) && tops(b.o, p.x, p.z).some(y => Math.abs(y - p.y) < by))) return null;
       // Who sits is put there by their seat, not by their feet: set on it by the soles they hung in the air over the stool.
       const own = LIVES.has(a.o) ? (a.o as { places?: Record<string, number[]> }).places?.seat : undefined; if (own && own[1] - A.min.y < 0.42 * s.y && !a.at) { const P = (b.o as { places?: Record<string, number[]> }).places?.seat, C = mid(B!), x = P?.[0] ?? Math.max(B!.min.x + 0.12, Math.min(B!.max.x - 0.12, own[0])), z = P?.[2] ?? Math.max(B!.min.z + 0.12, Math.min(B!.max.z - 0.12, own[2])), y = P?.[1] ?? tops(b.o, x, z)[0] ?? tops(b.o, C.x, C.z)[0]; if (y !== undefined) return { say: `they sit ${n2(Math.hypot(x - own[0], y - own[1], z - own[2]))} m from it`, move: new THREE.Vector3(x - own[0], y - own[1], z - own[2]) }; }
-      const over = c.x > B!.min.x - 0.02 && c.x < B!.max.x + 0.02 && c.z > B!.min.z - 0.02 && c.z < B!.max.z + 0.02, list = over ? tops(b.o, c.x, c.z) : [], bear = b.at ? list.sort((p, q) => Math.abs(p - b.at!.y) - Math.abs(q - b.at!.y))[0] : list[0]; const shut = !a.at && !b.at && shutIn(a.o, b.o, A, B!, w.eye); if (!shut && (list.some(y => Math.abs(A.min.y - y) < Math.max(0.03, 0.07 * s.y)) || (over && Math.abs(A.min.y - B!.max.y) < 0.02 && s.x > 0.5 * S.x && s.z > 0.5 * S.z))) return null; if (a.at) return over || gap(A, B!) < 0.1 ? null : { say: `it is ${aside(c, B!)}` };
+      const over = c.x > B!.min.x - 0.02 && c.x < B!.max.x + 0.02 && c.z > B!.min.z - 0.02 && c.z < B!.max.z + 0.02, list = over ? tops(b.o, c.x, c.z) : [], bear = b.at ? list.sort((p, q) => Math.abs(p - b.at!.y) - Math.abs(q - b.at!.y))[0] : list[0]; const shut = !a.at && !b.at && shutIn(a.o, b.o, A, B!, w.eye); if (!shut && (list.some(y => Math.abs(A.min.y - y) < (s.y < 0.3 ? Math.max(0.0025, 0.12 * s.y) : Math.max(0.03, 0.07 * s.y))) || (over && Math.abs(A.min.y - B!.max.y) < 0.02 && s.x > 0.5 * S.x && s.z > 0.5 * S.z))) return null; if (a.at) return over || gap(A, B!) < 0.1 ? null : { say: `it is ${aside(c, B!)}` };
       // Put on top of it, as near as may be to where it is.
       const fit = (v: number, half: number, lo: number, hi: number) => (hi - lo < 2 * half ? (lo + hi) / 2 : Math.max(lo + half, Math.min(hi - half, v))), x = fit(c.x, s.x / 2, B!.min.x, B!.max.x), z = fit(c.z, s.z / 2, B!.min.z, B!.max.z), top = b.at ? tops(b.o, x, z).sort((p, q) => Math.abs(p - b.at!.y) - Math.abs(q - b.at!.y))[0] : tops(b.o, x, z)[0];
       if (shut && top !== undefined && top < B!.min.y + 0.4 * S.y) return { say: `it is shut in it: ${b.o.name} is open on top (without open: it has a lid to stand on)`, move: new THREE.Vector3(x - c.x, B!.max.y - A.min.y + 0.0008, z - c.z), across: true };

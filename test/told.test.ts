@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { happenings, showing } from '../src/host/described.ts';
+import { happenings, telling } from '../src/host/described.ts';
 import { falseOf, meaning, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
@@ -21,11 +21,11 @@ test('the sentences of a request and of a plan that say who does what are found,
   assert.deepEqual(happenings('A cup.', 'There is no plan here.'), []);
 });
 
-test('they go among what the picture is to show, where the program does not say them itself, and nothing else of it changes', () => {
-  const plain = "photo({ of: boat, fill: 0.6 });\nawait solve();"; assert.equal(showing(plain, ["The girl's hand waves"]), "photo({ of: boat, fill: 0.6, shows: ['The girl\\'s hand waves'] });\nawait solve();");
-  const has = "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water'], side: 20 });"; assert.equal(showing(has, ['The girl waves to her brother', 'The dog sleeps in the bow']), "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water', 'The dog sleeps in the bow'], side: 20 });");
-  assert.equal(showing("photo({ of: boat, shows: [] });", ['The dog sleeps in the bow']), "photo({ of: boat, shows: ['The dog sleeps in the bow'] });");
-  for (const c of ['await solve();', 'photo({ of: boat', "photo('of a boat')"]) assert.equal(showing(c, ['The dog sleeps in the bow']), c); assert.equal(showing(has, []), has);
+test('they become the story of the picture, where the program does not say them itself, and nothing else of it changes', () => {
+  const plain = "photo({ of: boat, fill: 0.6 });\nawait solve();"; assert.equal(telling(plain, ["The girl's hand waves"]), "photo({ of: boat, fill: 0.6, story: ['The girl\\'s hand waves'] });\nawait solve();");
+  const has = "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water'], side: 20, });"; assert.equal(telling(has, ['The girl waves to her brother', 'The dog sleeps in the bow']), "photo({ of: [boat, girl], shows: ['girl waves to brother', // [not here]\n 'boat on water'], side: 20, story: ['The dog sleeps in the bow'] });");
+  const told = "photo({ of: boat, story: ['The dog sleeps in the bow'] });"; assert.equal(telling(told, ['The girl waves']), told); assert.equal(telling(has, []), has); assert.equal(telling(has, ['girl waves to her brother']), has);
+  for (const c of ['await solve();', 'photo({ of: boat', "photo('of a boat')"]) assert.equal(telling(c, ['The dog sleeps in the bow']), c);
 });
 
 test('a sentence says of whom it speaks: clause by clause, by one word, and what follows is said of them', () => {
@@ -38,7 +38,7 @@ test('a sentence says of whom it speaks: clause by clause, by one word, and what
 test('what hangs from something and what comes down on something are taken apart, and the nearest before it is what hangs', () => {
   const said = (s: string) => { const m = meaning(s); return m && [m.a, m.how, m.b]; };
   assert.deepEqual(said('A hall with a big kite hanging from the ceiling'), ['big kite', 'hangs', 'ceiling']); assert.deepEqual(said('A bat hanging upside down from a branch, looking at us'), ['bat', 'hangs', 'branch']);
-  assert.deepEqual(said('A drone descends slowly towards the roof'), ['drone', 'lands', 'roof']); assert.deepEqual(said('The plane takes off from the field'), ['plane', 'lands', 'field']); assert.deepEqual(said('coat hanging on the hook'), ['coat', 'on', 'hook']);
+  assert.deepEqual(said('A drone descends slowly towards the roof'), ['drone', 'lands', 'roof']); assert.deepEqual(said('The plane takes off from the field'), ['plane', 'lands', 'field']); assert.deepEqual(said('coat hanging on the hook'), ['coat', 'on', 'hook']); assert.deepEqual(said('A little girl flying a diamond kite on a windy green hill'), ['little girl', 'on', 'windy green hill']);
   const box = (x: number, y: number, z: number, s: [number, number, number]) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(...s)); m.position.set(x, y + s[1] / 2, z); g.add(m); g.updateMatrixWorld(true); return g; }, w = { water: () => null, shore: () => null, holds: () => [], eye: null }, tower = box(0, 0, 0, [10, 20, 8]), m = meaning('drone lands on tower')!;
   const f = falseOf(m, { o: box(20, 0, 5, [2, 1, 2]), at: null }, { o: tower, at: null }, w); assert.ok(f?.move); assert.ok(Math.abs(f.move.x + 20) < 0.01 && Math.abs(f.move.z + 5) < 0.01 && f.move.y > 20 && f.move.y < 20.5, String(f.move.toArray())); assert.equal(falseOf(m, { o: box(1, 20.3, 1, [2, 1, 2]), at: null }, { o: tower, at: null }, w), null);
 });

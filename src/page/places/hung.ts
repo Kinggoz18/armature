@@ -5,15 +5,16 @@ import { dim, mix, paint, rgb, type Bench, type Paint, type RGB, type V2, type V
 import { drawn, own } from './skins.ts';
 import { seeded } from '../geo/noise.ts';
 import type { Glow } from './furniture.ts';
+import { hoop, stageCurtain } from './stage.ts';
 
-export const ALSO_HUNG = ['blackboard', 'whiteboard', 'neon', 'sign', 'rail', 'screen', 'flag', 'chart'] as const; export type AlsoHung = (typeof ALSO_HUNG)[number];
+export const ALSO_HUNG = ['blackboard', 'whiteboard', 'neon', 'sign', 'rail', 'screen', 'flag', 'chart', 'curtain', 'hoop'] as const; export type AlsoHung = (typeof ALSO_HUNG)[number];
 /** How wide each is when nothing is said, and how high for its width. */
-export const ALSO_SIZE: Record<AlsoHung, [number, (w: number) => number]> = { blackboard: [3, w => Math.min(1.25, w * 0.42)], whiteboard: [2.4, w => Math.min(1.2, w * 0.5)], neon: [1.3, w => w * 0.34], sign: [1.6, w => w * 0.3], rail: [1.2, () => 0.12], screen: [1.25, w => w * 0.58], flag: [1.5, w => w * 0.62], chart: [0.6, w => w * 1.6] };
+export const ALSO_SIZE: Record<AlsoHung, [number, (w: number) => number]> = { blackboard: [3, w => Math.min(1.25, w * 0.42)], whiteboard: [2.4, w => Math.min(1.2, w * 0.5)], neon: [1.3, w => w * 0.34], sign: [1.6, w => w * 0.3], rail: [1.2, () => 0.12], screen: [1.25, w => w * 0.58], flag: [1.5, w => w * 0.62], chart: [0.6, w => w * 1.6], curtain: [6, w => w * 0.6], hoop: [1.8, w => w * 0.583] };
 const css = (c: RGB): string => `#${new THREE.Color(...c).getHexString()}`, clean = (t: unknown, d: string): string => (typeof t === 'string' && t.trim() ? t : d).replace(/[^\x20-\x7e\u00a0-\u024f\n|]/g, '').slice(0, 160);
 const face = (b: Bench, skin: string, W: number, T: number, z: number): void => b.quad({ skin, c: [1, 1, 1] }, [-W / 2, -T / 2, z], [W / 2, -T / 2, z], [W / 2, T / 2, z], [-W / 2, T / 2, z]);
 
-export function alsoHung(b: Bench, kind: AlsoHung, W: number, T: number, o: { text: unknown; color: RGB | null; holds: string[]; count: number; frame: Paint; lights: Glow[]; shows: string }): void {
-  const seed = Math.floor(b.rnd() * 1e6);
+export function alsoHung(b: Bench, kind: AlsoHung, W: number, T: number, o: { text: unknown; color: RGB | null; holds: string[]; count: number; frame: Paint; lights: Glow[]; shows: string; /** How far a curtain is drawn: 0 closed, 1 to its sides. */ open: number }): void {
+  const seed = Math.floor(b.rnd() * 1e6); if (kind === 'curtain') { b.within({ z: 0.16 }, () => stageCurtain(b, W, T, o.color ?? rgb('#8a1420'), o.open, W > 3 ? rgb('#b8914a') : null)); return; } if (kind === 'hoop') { hoop(b, W, T, o.color, 0.62); return; }
   if (kind === 'blackboard' || kind === 'whiteboard') {
     // Slate green or black, wiped over many times, with a lesson on it in chalk; under it the ledge for chalk and sponge.
     const white = kind === 'whiteboard', ground = o.color ?? rgb(white ? '#f3f5f4' : '#26352f'), ink = white ? ['#1f3f8a', '#1c1d20', '#a3262a'] : ['rgba(238,236,226,0.9)', 'rgba(238,236,226,0.82)', 'rgba(240,222,150,0.85)'], given = clean(o.text, ''), lines = given ? given.split(/[|\n]/).slice(0, 8) : null, px = Math.round(Math.min(1400, W * 420)), py = Math.round((px * T) / W);
