@@ -3,7 +3,7 @@
 // its shadows belong to its colours. Numbers only, no canvas: the same on every machine, and it can be looked at without a browser.
 import { clamp, smooth, lerp, TAU, seeded, type RGB } from './tools.ts';
 
-export const TILES = ['turf', 'soil', 'sand', 'snow', 'stones', 'moss', 'leaves', 'needles', 'rock', 'mud'] as const;
+export const TILES = ['turf', 'soil', 'sand', 'snow', 'stones', 'moss', 'leaves', 'needles', 'rock', 'worn', 'mud', 'paving', 'cobbles', 'tarmac', 'concrete'] as const;
 /** Bark, laid round a trunk once for every half metre of it and running up it: these meet themselves at the edges as well. */
 export const BARKS = ['furrowed', 'smooth', 'papery', 'plates', 'ringed'] as const;
 export type Bark = (typeof BARKS)[number]; export type Tile = (typeof TILES)[number] | Bark;
@@ -11,7 +11,8 @@ export const SIDE = 512;
 /** How wide one square is, how deep its relief, in metres, and how rough it is. */
 export const MEASURE: Record<Tile, { wide: number; deep: number; rough: number }> = {
   turf: { wide: 1.1, deep: 0.05, rough: 0.92 }, soil: { wide: 1.5, deep: 0.05, rough: 0.98 }, sand: { wide: 1.7, deep: 0.016, rough: 0.97 }, snow: { wide: 2.2, deep: 0.03, rough: 0.72 }, stones: { wide: 1.4, deep: 0.075, rough: 0.9 },
-  moss: { wide: 0.9, deep: 0.05, rough: 0.98 }, leaves: { wide: 1.0, deep: 0.03, rough: 0.84 }, needles: { wide: 0.75, deep: 0.022, rough: 0.95 }, rock: { wide: 3.4, deep: 0.11, rough: 0.93 }, mud: { wide: 1.8, deep: 0.03, rough: 0.6 },
+  moss: { wide: 0.9, deep: 0.05, rough: 0.98 }, leaves: { wide: 1.0, deep: 0.03, rough: 0.84 }, needles: { wide: 0.75, deep: 0.022, rough: 0.95 }, rock: { wide: 3.4, deep: 0.11, rough: 0.93 }, worn: { wide: 2.6, deep: 0.075, rough: 0.9 }, mud: { wide: 1.8, deep: 0.03, rough: 0.6 },
+  paving: { wide: 2.4, deep: 0.016, rough: 0.82 }, cobbles: { wide: 1.2, deep: 0.03, rough: 0.7 }, tarmac: { wide: 1.6, deep: 0.007, rough: 0.9 }, concrete: { wide: 4, deep: 0.012, rough: 0.86 },
   furrowed: { wide: 0.6, deep: 0.05, rough: 0.95 }, smooth: { wide: 0.6, deep: 0.008, rough: 0.8 }, papery: { wide: 0.6, deep: 0.01, rough: 0.72 }, plates: { wide: 0.6, deep: 0.035, rough: 0.92 }, ringed: { wide: 0.6, deep: 0.03, rough: 0.9 },
 };
 interface Plate { h: Float32Array; c: Float32Array }
@@ -109,10 +110,34 @@ const MAKE: Record<Tile, (p: Plate, r: Rnd) => void> = {
     all(p, o => { const ridge = 1 - Math.min(1, Math.abs(e[o]) * 2.1), fold = 1 - Math.min(1, Math.abs(q[o]) * 2.4), hole = smooth(0.42, 0.7, pit[o]) * smooth(-0.1, 0.4, b[o]); p.h[o] = 0.4 * a[o] + 0.2 * ridge * ridge + 0.1 * fold * fold + 0.05 * h[o] + 0.1 * b[o] - 0.05 * hole + 0.014 * g[o]; const k = (0.96 + 0.24 * a[o] + 0.22 * b[o] + 0.17 * (ridge - 0.5) + 0.09 * (fold - 0.5) + 0.07 * h[o] + 0.07 * g[o]) * (1 - 0.3 * hole), li = smooth(0.2, 0.45, l[o]) * 0.3, da = smooth(0.12, 0.5, -l[o]) * 0.26; paint(p, o, lerp(k, 1.15, li) * (1 - da), lerp(k, 1.16, li) * (1 - da), lerp(k * 0.97, 1.0, li) * (1 - da)); });
     for (let n = 0; n < 9; n++) { let x = r() * N, y = r() * N, way = r() < 0.65 ? (r() - 0.5) * 0.7 : Math.PI / 2 + (r() - 0.5) * 0.6; const long = 50 + 260 * r() ** 1.5, wide = 0.9 + 1.5 * r(), deep = 0.05 + 0.1 * r(); for (let t = 0; t < long; t++) { const fade = Math.min(1, t / 22, (long - t) / 40), R = wide * (0.5 + 0.5 * fade); if (r() < 0.05) way += (r() - 0.5) * 1.1; way += (r() - 0.5) * 0.16; x += Math.cos(way); y += Math.sin(way); for (let v = -4; v <= 4; v++) for (let u = -4; u <= 4; u++) { const d = Math.exp(-(u * u + v * v) / (R * R)) * fade, o = ((Math.floor(y) + v) & M) * N + ((Math.floor(x) + u) & M); if (d < 0.03) continue; p.h[o] -= deep * d * 0.35; for (let c = 0; c < 3; c++) p.c[3 * o + c] *= 1 - 0.13 * d; } } } eased(p.h, 1, 1);
   },
+  // Rock that water or sand went over for ages: no edge left on it and no crack, a grain, and hollows where it was softer.
+  worn: (p, r) => {
+    const a = field(r, 2, 6, 0.5), b = field(r, 11, 5, 0.6), g = field(r, 110, 1), pit = field(r, 38, 2), l = field(r, 4, 5, 0.6);
+    all(p, o => { const hole = smooth(0.38, 0.75, pit[o]) * smooth(-0.05, 0.4, b[o]), k = (0.98 + 0.17 * a[o] + 0.17 * b[o] + 0.08 * g[o]) * (1 - 0.22 * hole), st = 0.1 * smooth(0.05, 0.5, l[o]); p.h[o] = 0.5 * a[o] + 0.13 * b[o] + 0.02 * g[o] - 0.05 * hole; paint(p, o, k * (1 + st), k, k * (1 - st)); });
+  },
   mud: (p, r) => {
     const a = field(r, 3, 5, 0.5), b = field(r, 12, 4), c1 = field(r, 5, 3), w = field(r, 6, 3), q = cells(r, 7, w, 30);
     all(p, o => { const crack = smooth(0.05, 0.0, q.e[o]) * smooth(-0.1, 0.35, c1[o]); p.h[o] = 0.5 + 0.32 * a[o] + 0.07 * b[o] - 0.3 * crack; const k = 0.98 + 0.24 * a[o] + 0.1 * b[o] - 0.4 * crack + (r() - 0.5) * 0.06; paint(p, o, k * 1.02, k, k * 0.97); });
     for (let i = 0; i < 40; i++) { const e = 1.6 + 5 * r() ** 2, k = 0.8 + 0.7 * r(); lay(p, r() * N, r() * N, r() * TAU, e, e * 0.8, (u, v) => { const d = u * u + v * v; return d > 1 ? -1 : 0.75 + 0.2 * Math.sqrt(1 - d); }, (_u, _v, c) => { c[0] = k; c[1] = k * 0.97; c[2] = k * 0.92; }); }
+  },
+  // Slabs of three widths in courses, not one quite level with the next, sand and a little moss in the joints, a corner gone here and there.
+  paving: (p, r) => {
+    const a = field(r, 3, 6, 0.6), b = field(r, 20, 4, 0.6), g = field(r, 100, 1), st = field(r, 4, 5, 0.6), rows = 4, H = N / rows, cuts: number[][] = [], tone: number[][] = [], lift: number[][] = []; for (let j = 0; j < rows; j++) { const n = 3 + (j % 2), w = Array.from({ length: n }, () => 0.75 + 0.6 * r()), t = w.reduce((q, v) => q + v, 0), off = r() * N; let x = off; cuts.push(w.map(v => (x += (v / t) * N) - off)); tone.push(w.map(() => 0.86 + 0.28 * r())); lift.push(w.map(() => r())); cuts[j].push(off); }
+    all(p, (o, x, y) => { const j = Math.floor(y / H), off = cuts[j][cuts[j].length - 1], X = (((x - off) % N) + N) % N; let i = 0; while (i < cuts[j].length - 2 && X > cuts[j][i]) i++; const lo = i ? cuts[j][i - 1] : 0, hi = cuts[j][i], e = Math.min(X - lo, hi - X, y - j * H, (j + 1) * H - y) + 1.3 * b[o] + 2.4 * Math.max(0, st[o] - 0.2), joint = smooth(3.6, 1.6, e), k = tone[j][i] * (0.96 + 0.13 * a[o] + 0.07 * b[o] + 0.05 * g[o] - 0.12 * smooth(0.1, 0.4, st[o])) * (1 - 0.5 * joint), moss = joint * smooth(0.0, 0.3, a[o]); p.h[o] = (0.62 + 0.14 * lift[j][i] + 0.05 * a[o] + 0.03 * b[o]) * (1 - 0.6 * joint) + 0.05 * smooth(3, 9, e); paint(p, o, k * (1 - 0.25 * moss), k * (0.985 + 0.02 * moss), k * (0.955 - 0.35 * moss)); });
+  },
+  // Setts and round stones in bent rows, worn on top, dark between.
+  cobbles: (p, r) => {
+    const a = field(r, 3, 4), b = field(r, 26, 3, 0.6), n = 11, H = N / n; all(p, o => { p.h[o] = 0.1 + 0.05 * b[o]; const k = 0.4 + 0.12 * b[o]; paint(p, o, k, k * 0.95, k * 0.86); }); for (let j = 0; j < n; j++) { const m = 8, off = r() * N; let x = off; const w = Array.from({ length: m }, () => 0.8 + 0.45 * r()), t = w.reduce((q, v) => q + v, 0); for (let i = 0; i < m; i++) { const W = (w[i] / t) * N, cx = x + W / 2, cy = (j + 0.5) * H + 3.2 * Math.sin((cx / N) * TAU * 2 + j), k0 = 0.78 + 0.5 * r(), warm = 0.12 * (r() - 0.4), h = 0.42 + 0.2 * r(), tilt = 0.12 * (r() - 0.5), f = r() * 9; x += W; lay(p, cx, cy, (r() - 0.5) * 0.12, W / 2 - 1.6, H / 2 - 1.4, (u, v) => { const d = Math.abs(u) ** 3.2 + Math.abs(v) ** 3.2 + 0.05 * Math.sin(u * 5 + f) * Math.sin(v * 4 + f); return d > 1 ? -1 : h + 0.4 * (1 - d) ** 0.45 + tilt * u; }, (u, v, c) => { const o = (Math.floor(cy + v * H * 0.5) & M) * N + (Math.floor(cx + u * W * 0.5) & M), k = k0 * (0.96 + 0.14 * b[o] + 0.1 * a[o]); c[0] = k * (1 + warm); c[1] = k; c[2] = k * (1 - warm); }); } }
+  },
+  // Small stones pressed into black, worn grey where wheels go, with cracks and a mended place.
+  tarmac: (p, r) => {
+    const a = field(r, 2, 5), b = field(r, 9, 4), q = cells(r, 100, null, 0), tone = Float32Array.from({ length: q.count }, () => r()); all(p, o => { const t = tone[q.id[o]], s = smooth(0.5, 0.1, q.d[o]); p.h[o] = 0.4 + 0.42 * s * (0.4 + 0.6 * t) + 0.12 * a[o]; const k = 0.72 + 0.34 * t * s + 0.14 * a[o] + 0.1 * b[o]; paint(p, o, k, k * 0.995, k * 0.985); });
+    for (let n = 0; n < 5; n++) { let x = r() * N, y = r() * N, way = r() * TAU; const long = 90 + 220 * r(); for (let t = 0; t < long; t++) { way += (r() - 0.5) * 0.5; x += Math.cos(way); y += Math.sin(way); for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const d = Math.exp(-(u * u + v * v) / 1.4) * Math.min(1, t / 20, (long - t) / 30), o = ((Math.floor(y) + v) & M) * N + ((Math.floor(x) + u) & M); p.h[o] -= 0.3 * d; for (let c = 0; c < 3; c++) p.c[3 * o + c] *= 1 - 0.4 * d; } } }
+  },
+  // Poured in bays with a joint between, brushed, stained, a hair crack across.
+  concrete: (p, r) => {
+    const a = field(r, 2, 6, 0.6), b = field(r, 14, 4, 0.6), g = field(r, 90, 1), f = field(r, 60, 2, 0.6, 0.12), s = field(r, 3, 5, 0.62); all(p, (o, x, y) => { const e = Math.min(x % (N / 2), N / 2 - (x % (N / 2)), y % (N / 2), N / 2 - (y % (N / 2))), joint = smooth(2.6, 1, e), k = (0.98 + 0.1 * a[o] + 0.06 * b[o] + 0.04 * g[o] + 0.04 * f[o] - 0.16 * smooth(0.12, 0.45, s[o])) * (1 - 0.55 * joint); p.h[o] = (0.6 + 0.1 * a[o] + 0.05 * f[o] + 0.04 * b[o]) * (1 - 0.7 * joint); paint(p, o, k, k * 0.99, k * 0.965); });
+    let x = r() * N, y = 0, way = Math.PI / 2; for (let t = 0; t < 420; t++) { way += (r() - 0.5) * 0.35 + (Math.PI / 2 - way) * 0.02; x += Math.cos(way); y += Math.sin(way); for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const d = Math.exp(-(u * u + v * v) / 0.8), o = ((Math.floor(y) + v) & M) * N + ((Math.floor(x) + u) & M); p.h[o] -= 0.16 * d; for (let c = 0; c < 3; c++) p.c[3 * o + c] *= 1 - 0.26 * d; } }
   },
   // Ridges that run up the trunk, part and join again, with dark cracks between.
   furrowed: (p, r) => {

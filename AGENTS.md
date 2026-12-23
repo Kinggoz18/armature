@@ -17,9 +17,11 @@ Read [README.md](README.md) for what Armature does, and [docs/architecture.md](d
 | Keep private things out | `npm run hygiene` |
 | Audit | `npm run audit` (fails on a vulnerability of any severity; it asks the npm registry) |
 | Everything before a pull request | `npm run check` (type check, hygiene, tests, then the audit; about ten minutes) |
+| What programs say that the kit does not know | `node scripts/survey.ts <programs or folder>` (plain Node, no browser: words refused and what was put right, the most frequent first) |
 | Acceptance scenes | `npm run acceptance` (`-- --set layouts`, `claims`, `motion`, `cameras` or `fidelity` for the others; evidence goes to `.artifacts/`) |
 | Modelling benchmark | `node scripts/bench.ts refs`, then `serve`, `snap`, `sheet`; see [docs/evaluation.md](docs/evaluation.md) |
 | Calibration models | `node scripts/fetch-calibration.ts` (downloads about 38 MB of CC0 models into `.armature/calibration/`; `--check` verifies them without the network) |
+| Reference book | `node scripts/cookbook.ts` (writes `src/shared/cookbook.ts` from `book/`; `--check` verifies it) |
 | Ported scenes | `node scripts/port-primitive.ts` (writes `test/acceptance/fidelity/ported/` from `primitive/`; `--check` verifies it) |
 | Round table | `node scripts/calibrate-round.ts` (measures `src/page/geo/round-table.json`; `--check` verifies it; run it again after changing the edge-radius measure) |
 | The app | `node bin/armature.ts app` (its own window; `--no-window` prints the address) |
@@ -33,6 +35,10 @@ Read [README.md](README.md) for what Armature does, and [docs/architecture.md](d
 | Bundled by esbuild and run in the browser: SDK, measures, checks, solvers | `src/page` |
 | Shared by both; imports nothing tied to either | `src/shared` |
 | The geometry kit, `arm.sdk.geo`; every Manifold call goes through `manifold.ts` | `src/page/geo` |
+| The describing calls: animals `life`; birds, fish and insects `wings`; people `people`; land and plants `nature`; rooms, buildings and streets `places`; objects and vehicles `things` | `src/page/<family>` |
+| A described build, step by step | `src/host/described.ts` |
+| The pages a model reads for it, one for each family | `src/shared/describe.ts` |
+| The reference book: what a build looks lines up in, and its source | `src/shared/cookbook.ts`, `book/` |
 | The app: server, scenes, Armature files, model connections; its window is plain modules served as they are | `src/app`, `src/app/web` |
 | The evaluation and its briefs | `src/eval`, `eval` |
 | Reference pages and worked examples a model reads | `src/shared/docs.ts` |
@@ -51,6 +57,8 @@ The browser is chosen in this order: `ARMATURE_BROWSER` (a path), Playwright's o
 - **Teach, never hand over.** Better scenes come from the model modelling better. No function returns a finished subject, no ready-made models are added, no check is loosened, and no advice is written to quiet one symptom. A change that helps one brief and no other is not an improvement.
 - **Show it.** Judge a change to modelling by looking at pictures of several briefs before and after, side by side, with their tokens. A passed check or a match score is not proof that a picture is good.
 - **Never tune against the held-out briefs** (`eval/modelling/heldout.json` and `heldout-2.json`).
+- **A line in the reference book is an example, not a model.** It is a call in the kit's own words, and every number in it can be changed. A line goes in after somebody has run it and looked at it, and no line shows a subject of the benchmark (`test/book.test.ts` holds this).
+- **What a sentence says is put right by what it says, never by what the subject is.** "Cup on table" moves a cup onto a table; no repair knows a kind of animal, building or machine.
 - The worked examples in `src/shared/docs.ts` were run and looked at. Change one only by running it again and looking. `src/shared/pieces.ts` cuts them at their headings, so a changed heading changes in both.
 - What a deep build costs is written once, in `src/shared/deep.ts`. Measure it again before changing it.
 - Never edit a scene in `test/acceptance/fidelity/ported/` by hand.

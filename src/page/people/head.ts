@@ -75,7 +75,7 @@ export function faceOf(f: Face): Features {
     const gon = hump(y + 78, 34) * smooth(56, 26, z) * smooth(-40, -4, z), taper = smooth(-36, -98, y) * smooth(2, 46, z); x *= 1 + (f.jaw * mix(1, 0.8, w * (1 - c)) * mix(1, 0.84, c) - 1) * gon + 0.08 * full * gon; x *= 1 - (0.03 + 0.245 * w * (1 - c) + 0.12 * c) * taper;
     z += low * (f.chin - 1) * 13 * hump(y + 106, 20) * smooth(20, 70, z) - w * 1.5 * hump(y + 104, 22) * smooth(20, 70, z); if (w > 0) z += w * (-2.6 * hump(y - 24, 15) * smooth(40, 80, z) + 2 * hump(y - 58, 26) * smooth(20, 70, z)); if (c > 0) { z += c * (-3.4 * hump(y - 24, 16) + 5 * hump(y - 54, 28)) * smooth(20, 70, z); z -= c * 13 * smooth(4, -84, y) * smooth(10, 70, z); }
     // Flesh on the cheeks, or none; hollow temples and cheeks with age.
-    const cheek = hump(y + 46, 27) * hump(z - 56, 32), young = Math.max(1.35 * c, 0.95 * w * (1 - old)); x += cheek * (4.2 * full + 6 * (f.cheeks - 1) + 5 * young - 2.2 * thin * (1 - 0.4 * w) - 2.3 * old * (1 - 0.7 * w)); z += cheek * (2.4 * full + 4.4 * (f.cheeks - 1) + 4 * young - 1.4 * thin * (1 - 0.4 * w) - 1.6 * old * (1 - 0.7 * w)); /* A child's cheek is the widest of the face and runs down round to the chin. */ x += (6.8 * c + 1.8 * w * (1 - old) * (1 - c)) * hump(y + 50, 30) * hump(z - 34, 36); const temple = hump(y - 22, 20) * hump(z - 45, 20); x -= temple * (1.6 * thin + 2.6 * old);
+    const cheek = hump(y + 46, 27) * hump(z - 56, 32), young = Math.max(1.35 * c, 0.95 * w * (1 - old)); x += cheek * (4.2 * full + 6 * (f.cheeks - 1) + 5 * young - 2.2 * thin * (1 - 0.4 * w) - 2.3 * old * (1 - 0.7 * w)); z += cheek * (2.4 * full + 4.4 * (f.cheeks - 1) + 4 * young - 1.4 * thin * (1 - 0.4 * w) - 1.6 * old * (1 - 0.7 * w)); /* A child's cheek is the widest of the face and runs down round to the chin. */ x += (6.8 * c + 1.8 * w * (1 - old) * (1 - c)) * hump(y + 50, 30) * hump(z - 34, 36); /* The young are full between the mouth and the corner of the jaw: a hollow there is a face of forty. */ x += (1 - smooth(18, 44, f.age)) * (2.6 + 1.6 * w * (1 - c)) * (1 - 0.6 * thin * (1 - w)) * hump(y + 76, 24) * hump(z - 40, 30); const temple = hump(y - 22, 20) * hump(z - 45, 20); x -= temple * (1.6 * thin + 2.6 * old);
     y = y < 6 ? down(y) : y * up; return [x, y, z];
   };
   const lowRow = (i: number) => i >= 10; s.push(starry(ROWS.flatMap((r, i) => r.map(p => (lowRow(i) ? jaw(shape(p)) : shape(p)))), [0, -8, 4], 1));
@@ -103,7 +103,10 @@ export function faceOf(f: Face): Features {
   // The floor of the mouth, from under the chin to the throat.
   s.push(limb([J(0, -107, 66), J(0, -106, 48), J(0, -108, 30)], [[13, 5], [19, 7.5], [22, 11]].map(r => [r[0] * mix(1, 0.85, w) * mix(1, 0.76, c), r[1] * mix(1, 0.8, c)]) as [number, number][], { k: 14, up: [0, 0.4, 1] }));
   // On the young, and on a woman, the chin runs into the cheeks without a hollow between them.
-  const even = Math.max(w * (1 - old), c); if (even > 0.05) two(q => [soft(J(q * 23, -84, 63), [mix(11, 13, c) * even ** 0.5 * mix(1, 0.8, c), 14, 12.5], 16), soft(J(q * mix(35.5, 37, c), -72, 40), [mix(7, 9, c) * even ** 0.5, 16, 14], 15)]);
+  // Where there is less of that it lies deeper; made narrower it stood beside the chin like a blade.
+  const even = Math.max(w * (1 - old), c), sunk = 1 - Math.min(1, even) ** 0.6; if (even > 0.05) two(q => [soft(J(q * (23 - 5 * sunk), -84 + 2 * sunk, 63 - 12 * sunk), [mix(11, 13, c) * mix(1, 0.8, c), 14, 12.5], 16), soft(J(q * (mix(35.5, 37, c) - 8 * sunk), -72, 40 - 5 * sunk), [mix(7, 9, c), 16, 14], 15)]);
+  // The flesh of the cheek between the bone and the jaw: without it everybody is gaunt.
+  { const flesh = clamp((0.9 * Math.max(w, c) + 0.55 * (1 - w)) * (1 - 0.75 * old) + 0.5 * full + 0.5 * (f.cheeks - 1), 0, 1.5); if (flesh > 0.05) two(q => [swell([[q * 57, -30], [q * 50, -47], [q * 40, -63]], [10, 13, 11], 2.3 * flesh, 19)]); }
   if (old > 0.05 || full > 0.2) two(q => [soft(J(q * 33, -87 - 3 * old, 53), [9, 11, 12], 14, turned(0, 0, q * 20)), ...(old > 0.3 ? [soft(F(q * 37, -52, 68), [8 + 2 * old, 11, 8], 14)] : [])]);
 
   // The nose. Its ridge is a line from between the eyes to the tip; the wings sit beside it with a crease round them.
@@ -120,7 +123,7 @@ export function faceOf(f: Face): Features {
 
   // The mouth lies on the arch of the teeth. Everything about it is a curve from corner to corner.
   const sm = f.smile, half = 25.5 * f.mouth * mix(1, 0.98, w) * mix(1, 0.88, c) * wide * (1 + 0.17 * sm + 0.07 * f.press - 0.06 * f.sad), my = down(-66.5) * mix(1, 0.985, c), lz = F(0, -66, 95.6)[2] + 1.6 + (f.lips - 1) * 2, bow = 13 + 5.5 * sm - 1.5 * c, lift = 0.5 + 0.6 * w + 6.6 * sm - 2.2 * f.frown - 3.2 * f.sad - 0.8 * old, gape = f.gape * 13 + f.teeth * 5.5;
-  const arch = (x: number): number => { const t = Math.min(1.25, Math.abs(x) / half); return lz - bow * t * t * (0.72 + 0.28 * t * t); }, corner = (x: number): number => { const t = Math.min(1.2, Math.abs(x) / half); return lift * t ** mix(2.1, 1.65, sm) - 1.3 * sm * (1 - t * t); }, skew = f.asym, seam = (x: number) => my + corner(x) + (skew * 0.8 * x) / half - 0.75 * hump(x, 4.6) + 0.7 * hump(Math.abs(x) - 9.5, 6), apart = (x: number, p: number) => Math.max(0, 1 - (x / half) ** 2) ** p, upLine = (x: number) => seam(x) + gape * 0.3 * apart(x, 0.7), lowLine = (x: number) => seam(x) - gape * 0.7 * apart(x, 0.62);
+  const arch = (x: number): number => { const t = Math.min(1.25, Math.abs(x) / half); return lz - bow * t * t * (0.72 + 0.28 * t * t); }, corner = (x: number): number => { const t = Math.min(1.2, Math.abs(x) / half); return lift * t ** mix(2.1, 1.65, sm) - 1.3 * sm * (1 - t * t); }, skew = f.asym, seam = (x: number) => my + corner(x) + (skew * 0.8 * x) / half - 0.75 * hump(x, 4.6) + 0.7 * hump(Math.abs(x) - 9.5, 6), apart = (x: number, p: number) => Math.max(0, 1 - (x / half) ** 2) ** p, rise = Math.min(0.3 * gape, 2.7 + 0.06 * gape) /* the upper lip is lifted by a little, the rest is the jaw */, upLine = (x: number) => seam(x) + rise * apart(x, 0.7), lowLine = (x: number) => seam(x) - (gape - rise) * apart(x, 0.62);
   const plump = f.lips * mix(1, 1.3, w) * mix(1, 1, c) * mix(1, 0.62, old) * (1 - 0.36 * f.press) * (1 - 0.2 * sm), across = [-1, -0.86, -0.62, -0.38, -0.19, 0, 0.19, 0.38, 0.62, 0.86, 1], thick = (r: number, i: number) => r * (i > 0 && i < 10 ? plump : 1);
   // The flesh of the upper lip and the round of the lower, over the teeth, then the red of each.
   s.push(soft([0, my + 11, lz - 11.8], [half * 0.88, 10.5, 9.6], 10), soft([0, my - 10.5 - gape * 0.7, lz - 13 - gape * 0.3], [half * 0.8, 8.5, 8.8], 10));
@@ -133,7 +136,7 @@ export function faceOf(f: Face): Features {
 
   // The fold from the nose to the corner of the mouth, with the cheek standing over it: a hint in the young, a furrow in the old and in a smile.
   const fold = clamp(0.05 + 0.7 * worn ** 1.3 * mix(1, 0.72, w) + 0.95 * sm * mix(1, 0.7, w * (1 - old)) * (1 - 0.75 * c) + 0.5 * f.press - 0.1 * c, 0, 1.4); two(q => {
-    if (sm > 0.05) s.push(soft(F(q * 40, -31 + 4 * sm, 72 + 1.5 * sm), [12.5, 9.5 + 1.5 * sm, 7.5 + 3.6 * sm], 11, turned(0, q * 24, q * 26))); if (fold < 0.05) return [];
+    if (sm > 0.05) s.push(soft(F(q * 40, -31 + 4 * sm, 70 + 1.5 * sm), [13.5, 10.5 + 1.5 * sm, 7.5 + 3.4 * sm], 17, turned(0, q * 24, q * 26))); if (fold < 0.05) return [];
     const a: [number, number] = [q * (wx + 6.2 * ns), wingY + 3.6], b: [number, number] = [q * (half * 0.62 + 12.4 + 2.5 * sm), my + 15 + 2.6 * sm], d: [number, number] = [q * (half + 6.6 + 3 * sm), my + 1 + lift * 0.8];
     return [swell([[a[0] + q * 5, a[1] - 0.5], [b[0] + q * 5.5, b[1] + 0.5], [d[0] + q * 5, d[1] + 1]], [4.5, 6, 4.5], 0.1 + 2.7 * fold, 9), crease([a, b, d], 2 + 0.9 * fold, 0.1 + mix(1.25, 1.75, old) * fold, mix(6, 3.6, old), 0.6)];
   });

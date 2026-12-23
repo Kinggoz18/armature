@@ -6,7 +6,9 @@ import { drawn, FONTS, roundFace } from './faces.ts';
 import { printed, Said, type Spec } from './job.ts';
 import type { Maker } from './maker.ts';
 import type { Stuff } from './stuff.ts';
-import { at, bent, block, circle, clamp, dome, drum, facing, grid, limb, mix, moved, OUT, rad, rect, ring, rod, slab, soft, tube, turn, turnAt, way, type V2, type V3 } from './mesh.ts';
+import { at, bent, block, circle, clamp, dome, drum, facing, grid, limb, mix, moved, OUT, rad, rect, ring, rod, slab, soft as rounded, tube, turn, turnAt, way, type V2, type V3 } from './mesh.ts';
+/** Small corners, of which a vehicle has thousands: a few steps round each are enough. */
+const soft = (line: (V2 | V3)[], r: number, closed = false, fine = 42): V2[] => rounded(line, r, closed, fine);
 
 const Z = (f: Frame, u: number) => f.L / 2 - (u > 1.05 ? u / f.L : u) * f.L;
 /** Outlines are drawn along (z, growing forward) and up; this stands them on the side they belong to, looking out. */

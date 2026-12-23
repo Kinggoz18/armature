@@ -13,7 +13,7 @@ import { exportGlb } from './glb.ts';
 import { Passes } from './passes.ts';
 import { measure, groundBodies, isBackdropMesh, offLevel, pinLods, type Facts } from './sense.ts';
 import { respond as respondClaim } from './claims.ts';
-import { fingerprint } from './motion.ts';
+import { labelled, fingerprint } from './motion.ts';
 import { check, type GateResult } from './gates.ts';
 import { sheet, closer, framed, type Sheet } from './views.ts';
 import { subjectMask } from '../shared/mask.ts';
@@ -289,11 +289,11 @@ const api = {
     const s = need(), f = s.passes.beauty(s.arm.scene, cam(camera), size);
     return { hash: await sha256(f.rgba), png: png ? await pngDataUrl(f.rgba, f.width, f.height) : undefined };
   },
-  /** The first camera's picture at w by h, and a reference picture (PNG, base64) scaled to the same size, both as raw
+  /** The first camera's picture (or that of a camera by its name) at w by h, and a reference picture (PNG, base64) scaled to the same size, both as raw
    * RGBA for the host to compare. The browser reads the PNG, whatever kind it is. A tall frame widens the lens so
    * what a square frame shows across still fits, as an exported scene does in a tall window. */
-  async referenceFrame(reference: string, w: number, h: number, show: number, looks = LOOKS) {
-    const s = need(), entry = s.arm.cameras.values().next().value; if (!entry) throw new Error('no camera is registered');
+  async referenceFrame(reference: string, w: number, h: number, show: number, looks = LOOKS, camera?: string) {
+    const s = need(), entry = (camera ? s.arm.cameras.get(camera) : undefined) ?? s.arm.cameras.values().next().value; if (!entry) throw new Error('no camera is registered');
     const c = entry.camera as THREE.PerspectiveCamera, was = { aspect: c.aspect, fov: c.fov };
     // Twice: small for the score, and `show` pixels wide for a model to look at beside the reference at the same size.
     const sh = Math.round((show * h) / w);
@@ -330,6 +330,8 @@ const api = {
     const out = times.map(t => { kit.motion.renderAt(t); return { t, parts: fingerprint(s.arm.scene, cams).parts }; });
     kit.motion.renderAt(0); return out;
   },
+  /** What a named object is like at a time, by the names of its properties; without a name, the background, the fog and the cameras. */
+  motionLabels(at: number, names: string[]): Record<string, Record<string, string>> { const s = need(); s.arm.usedKit()?.motion.renderAt(at); const out = Object.fromEntries(names.map(n => [n, labelled(s.arm.scene, n)])); s.arm.usedKit()?.motion.renderAt(0); return out; },
   /** Run one responds claim (by its index among responds claims); the host calls this in a fresh page. */
   async respond(i: number) { const s = need(), kit = s.arm.usedKit(); if (!kit) return { text: 'responds', ok: false, detail: 'no claims' }; return respondClaim({ arm: s.arm, passes: s.passes, idOf: s.idOf, byId: s.byId, motion: kit.motion, ledger: kit.ledger }, i); },
   async check(): Promise<{ facts: Facts; gates: GateResult[]; notes: string[]; declared: string[]; solve: string[]; claims: import('./claims.ts').ClaimResult[]; responds: number; measures: import('../shared/quality.ts').Measure[] }> {

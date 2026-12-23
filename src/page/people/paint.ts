@@ -3,13 +3,19 @@
 // little way into it, which is what tells skin from painted wood.
 import * as THREE from 'three';
 import { fbm } from '../geo/noise.ts';
+import { mended } from '../mend.ts';
+import { hueOf } from '../things/stuff.ts';
 import { clamp, hump, mix, smooth, type Mesh, type Skin, type Turn, type V3 } from './field.ts';
 import type { Bones } from './bones.ts';
 import type { Features } from './head.ts';
 
 export const TONES: Record<string, string> = { pale: '#f0d2c2', fair: '#eac2aa', light: '#e2b295', medium: '#d09d7a', olive: '#be9067', tan: '#aa7952', brown: '#83583f', dark: '#5e402f', deep: '#3e2a20' };
 export type RGB = [number, number, number];
-export const rgb = (c: THREE.ColorRepresentation): RGB => { const k = new THREE.Color(c); return [k.r, k.g, k.b]; };
+const KNOWN = new Map<string, RGB>();
+/** A colour as it was given: a number, a colour, or words for one, which for cloth are those of cloth: "red" is no signal red. */
+export const rgb = (c: THREE.ColorRepresentation): RGB => {
+  if (typeof c !== 'string') { const k = new THREE.Color(c); return [k.r, k.g, k.b]; } const had = KNOWN.get(c); if (had) return [...had]; let k = hueOf(c); if (!k) { mended(`nobody here knows a colour "${c.slice(0, 30)}"; a plain grey is taken`); k = new THREE.Color('#8d8a84'); } const v: RGB = [k.r, k.g, k.b]; KNOWN.set(c, v); return [...v];
+};
 export const blend = (a: RGB, b: RGB, t: number): RGB => [mix(a[0], b[0], t), mix(a[1], b[1], t), mix(a[2], b[2], t)];
 export const times = (a: RGB, k: number | RGB): RGB => (typeof k === 'number' ? [a[0] * k, a[1] * k, a[2] * k] : [a[0] * k[0], a[1] * k[1], a[2] * k[2]]);
 export interface Tone { base: RGB; /** The same where blood shows through. */ warm: RGB; lip: RGB; /** 0 pale to 1 very dark. */ dark: number; hair: RGB; brow: RGB; stubble: number; freckles: number; spots: number; flush: number; makeup: { lips?: RGB; eyes?: RGB; cheeks?: RGB } }
@@ -41,7 +47,7 @@ export function paintHead(s: Skin, F: Features, t: Tone, grown: (p: V3, n: V3) =
     }
     if (brow > 0 && z > 55 && y > 8 && y < 48) { let d2 = 1e9, at = 0; for (let k = 0; k < 8; k++) { const a = arcs[k], b = arcs[k + 1], ux = b[0] - a[0], uy = b[1] - a[1], h = clamp(((ax - a[0]) * ux + (y - a[1]) * uy) / (ux * ux + uy * uy), 0, 1), q = (ax - a[0] - ux * h) ** 2 + (y - a[1] - uy * h) ** 2; if (q < d2) { d2 = q; at = k + h; } } c = blend(c, t.brow, brow * (1 - 0.5 * smooth(4, 8, at)) * (0.6 + 0.4 * smooth(0, 1.6, at)) * smooth(4.2 - 0.32 * at, 0.8, Math.sqrt(d2))); }
     // Lips, by how near a place is to the flesh of either.
-    if (Math.abs(y - m.y) < 26 && ax < m.half + 6 && z > 60) {
+    if (y - m.y < 26 && y - m.y > -Math.max(26, m.open + 8) && ax < m.half + 6 && z > Math.min(60, m.z - 40)) {
       const du = F.lips.upper.d(x, y, z), dl = F.lips.lower.d(x, y, z), far = smooth(m.half + 1.8, m.half - 1.6, ax), k = smooth(0.95, 0.22, Math.min(du + 0.05, dl)) * far * smooth(-0.9, 0.5, y - m.end(clamp(x, -m.half, m.half))), lower = dl < du ? 1 : 0; let l = times(lipMine, 0.9 + 0.18 * lower + 0.09 * fine(x * 0.9, y * 0.16, 3)); if (t.dark > 0.45 && lower && !t.makeup.lips) l = blend(l, times(t.warm, [1.35, 1.1, 1.15]), 0.4); c = blend(c, l, k * (t.makeup.lips ? 0.94 : mix(0.46, 0.76, Math.max(f.woman, f.child)) * mix(1, 0.8, old)));
       // Inside an open mouth.
       if (m.open > 0.6 && ax < m.half * 0.98 && z < m.line(x)[2] - 3.4) { const q = m.line(x), lo2 = m.low(x), slack = 1.2 * smooth(1, 0.7, ax / m.half); if (y < q[1] + slack && y > lo2 - slack) { c = blend(c, times(wet, 0.42), smooth(q[2] - 3.4, q[2] - 6, z)); open *= 0.75; } }

@@ -21,7 +21,7 @@ export class Sewn {
 }
 
 export class Cloth {
-  readonly flat: Float32Array; readonly pos: Float32Array; readonly nor: Float32Array; readonly index: Uint32Array; readonly shape: Shape; readonly thick: number; readonly cell: number; private readonly grid = new Map<number, number[]>(); private readonly loops: number[][];
+  readonly flat: Float32Array; readonly pos: Float32Array; readonly nor: Float32Array; readonly index: Uint32Array; readonly shape: Shape; readonly thick: number; readonly cell: number; private readonly grid = new Map<number, number[]>(); readonly loops: number[][];
   constructor(p: Panel, pos: Float32Array, nor: Float32Array, shape: Shape, thick: number, cell: number) {
     this.flat = p.flat; this.pos = pos; this.nor = nor; this.index = p.index; this.shape = shape; this.thick = thick; this.cell = cell * 2.2; this.loops = rims(p.index); const F = p.flat, q = this.cell; for (let t = 0; t < p.index.length; t += 3) { const a = 3 * p.index[t], b = 3 * p.index[t + 1], c = 3 * p.index[t + 2], k = this.key((F[a] + F[b] + F[c]) / 3 / q, (F[a + 1] + F[b + 1] + F[c + 1]) / 3 / q, (F[a + 2] + F[b + 2] + F[c + 2]) / 3 / q), l = this.grid.get(k); if (l) l.push(t); else this.grid.set(k, [t]); }
   }
@@ -53,7 +53,10 @@ export class Cloth {
   }
   /** A narrow band along places of the cut: a seam, a placket, a waistband, a stripe of another stuff. Rows run across it, each lifted off the cloth by so much. */
   band(out: Sewn, line: (Spot | null)[], half: number, lift: number, c: RGB, o: { ways?: V3[]; round?: boolean; edge?: number; to?: number; across?: number } = {}): void {
-    const pts = line.filter((s): s is Spot => !!s); if (pts.length < 2) return; const n = pts.length, A = pts.map((_, i) => { const a = pts[o.round ? (i + n - 1) % n : Math.max(0, i - 1)].flat, b = pts[o.round ? (i + 1) % n : Math.min(n - 1, i + 1)].flat; return unit3(sub3(b, a)); }), edge = o.edge ?? Math.min(half * 0.4, 0.0016), inner = o.across ?? (half > 0.012 ? Math.ceil(half / 0.008) : 1), us = [-1, -1 + edge / half, ...Array.from({ length: inner - 1 }, (_, i) => -1 + (2 * (i + 1)) / inner), 1 - edge / half, 1], rows: V3[][] = us.map(() => []), one = o.to !== undefined;
+    const pts = line.filter((s): s is Spot => !!s); if (pts.length < 2) return;
+    // Where the cloth is not there the band stops, and does not go across in a straight line.
+    if (pts.length < line.length) { const gap = (p: Spot, q: Spot): number => len3(sub3(p.flat, q.flat)), all = pts.slice(1).map((q, i) => gap(pts[i], q)).sort((p, q) => p - q), most = Math.max(0.025, 3.5 * all[all.length >> 1]), cuts = pts.flatMap((q, i) => ((i || o.round) && gap(pts[(i + pts.length - 1) % pts.length], q) > most ? [i] : [])); if (cuts.length) { const at = o.round ? cuts : [0, ...cuts], N = pts.length; at.forEach((from, k) => { const to = k + 1 < at.length ? at[k + 1] : o.round ? at[0] + N : N, run = Array.from({ length: to - from }, (_, i) => pts[(from + i) % N]); if (run.length > 1) this.band(out, run, half, lift, c, { ...o, round: false }); }); return; } }
+    const n = pts.length, A = pts.map((_, i) => { const a = pts[o.round ? (i + n - 1) % n : Math.max(0, i - 1)].flat, b = pts[o.round ? (i + 1) % n : Math.min(n - 1, i + 1)].flat; return unit3(sub3(b, a)); }), edge = o.edge ?? Math.min(half * 0.4, 0.0016), inner = o.across ?? (half > 0.012 ? Math.ceil(half / 0.008) : 1), us = [-1, -1 + edge / half, ...Array.from({ length: inner - 1 }, (_, i) => -1 + (2 * (i + 1)) / inner), 1 - edge / half, 1], rows: V3[][] = us.map(() => []), one = o.to !== undefined;
     pts.forEach((s, i) => { const flatOut = this.wayOut(s.flat), side = unit3(cross3(flatOut, A[i])); us.forEach((u, r) => { const x = one ? ((u + 1) / 2) * o.to! : u * half, q = this.on(add3(s.flat, side, x)) ?? s; rows[r].push(add3(q.at, q.out, (r === 0 || r === us.length - 1 ? -0.0006 : lift))); }); });
     // A row between two others may have been laid across a fold: it stays, the band simply lies over it.
     out.sheet(rows, (i, _j) => (i === 0 || i === us.length - 1 ? [c[0] * 0.55, c[1] * 0.55, c[2] * 0.55] : c), { round: o.round, flip: true, uv: (i, j) => [us[i] * half, j * 0.008] });

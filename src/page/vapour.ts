@@ -14,8 +14,11 @@ export interface SmokeSpec {
   /** How broad it is at the end, how high it goes. */ width?: number; height?: number;
   /** How far the wind takes it by the time it is up there, in metres to the right (and nearer). */ drift?: number | number[];
   /** 0 a breath, 1 what cannot be seen through. */ thick?: number; color?: string; moves?: boolean;
+  /** How soon light is lost in it, beside smoke at 1: what is white throws it on from drop to drop, and is bright all through. */ dims?: number;
 }
 interface Way { color: string; thick: number; width: number; height: number; /** How broad where it begins, beside its end. */ root: number; /** How torn, 0 to 1. */ torn: number; /** How soon it thins out on its way up. */ thins: number; bank: boolean; rise: number }
+/** Steam and mist are drops of water, white in the sun; smoke is soot. */
+const DIMS: Record<Vapour, number> = { steam: 0.4, breath: 0.4, mist: 0.55, dust: 0.8, smoke: 1 };
 const WAYS: Record<Vapour, Way> = {
   steam: { color: '#f4f6f7', thick: 0.6, width: 1.3, height: 2.2, root: 0.24, torn: 0.62, thins: 0.45, bank: false, rise: 0.8 },
   smoke: { color: '#77777a', thick: 0.6, width: 1.4, height: 4, root: 0.18, torn: 0.55, thins: 0.6, bank: false, rise: 0.9 },
@@ -35,7 +38,7 @@ function lumps(): THREE.Data3DTexture {
   grain = new THREE.Data3DTexture(out, n, n, n); grain.format = THREE.RedFormat; grain.type = THREE.UnsignedByteType; grain.minFilter = grain.magFilter = THREE.LinearFilter; grain.wrapS = grain.wrapT = grain.wrapR = THREE.RepeatWrapping; grain.unpackAlignment = 1; grain.needsUpdate = true; return grain;
 }
 
-const AIR = `uniform highp sampler3D vapLumps; uniform vec3 vapAt, vapGo, vapTint; uniform vec4 vapHow, vapForm; uniform float vapTime, vapSheet; varying vec3 vVap;
+const AIR = `uniform highp sampler3D vapLumps; uniform vec3 vapAt, vapGo, vapTint; uniform vec4 vapHow, vapForm; uniform float vapTime, vapSheet, vapDims; varying vec3 vVap;
 float vapThick(vec3 p) {
   vec3 q = p - vapAt; float up = q.y / vapForm.y, edge;
   if (vapHow.w > 0.5) { vec3 e = q / vec3(vapForm.x, vapForm.y, vapForm.x); e.y = max(e.y, -e.y * 6.0); edge = 1.0 - dot(e, e); edge = clamp(edge * 1.3, 0.0, 1.0); }
@@ -56,7 +59,7 @@ export function vapour(where: string, spec: SmokeSpec, seed: number): Smoke {
   // To whatever draws the scene in another material (what is where, how deep it is) there is nothing here: its corners are only known to its own.
   geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(SHEETS * 12), 3)); geometry.setAttribute('vapC', new THREE.BufferAttribute(pos, 3)); geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(SHEETS * 12).map((_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geometry.setIndex(index); geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), R); geometry.boundingBox = box.clone().translate(mid.clone().negate());
   const lump = Math.max(0.02, Math.min(wide * 1.5, high * 0.8)), u = {
-    vapLumps: { value: lumps() }, vapAt: { value: at.clone() }, vapGo: { value: new THREE.Vector3(wind[0], 0, wind[1]) }, vapTint: { value: new THREE.Color(g.color ?? W.color) }, vapHow: { value: new THREE.Vector4((0.4 + 9 * thick * thick + 2 * thick) / Math.max(0.02, Math.min(wide, W.bank ? high : wide)), 0.7 + W.torn * 0.6, W.thins, W.bank ? 1 : 0) }, vapForm: { value: new THREE.Vector4(wide, high, W.root, lump) }, vapTime: { value: 0 }, vapSheet: { value: (2 * R) / SHEETS }, vapBall: { value: R },
+    vapLumps: { value: lumps() }, vapAt: { value: at.clone() }, vapGo: { value: new THREE.Vector3(wind[0], 0, wind[1]) }, vapTint: { value: new THREE.Color(g.color ?? W.color) }, vapHow: { value: new THREE.Vector4((0.4 + 9 * thick * thick + 2 * thick) / Math.max(0.02, Math.min(wide, W.bank ? high : wide)), 0.7 + W.torn * 0.6, W.thins, W.bank ? 1 : 0) }, vapForm: { value: new THREE.Vector4(wide, high, W.root, lump) }, vapTime: { value: 0 }, vapSheet: { value: (2 * R) / SHEETS }, vapBall: { value: R }, vapDims: { value: 0.8 * (typeof g.dims === 'number' ? g.dims : DIMS[kind]) },
   };
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, metalness: 0, transparent: true, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1 });
   m.onBeforeCompile = s => {
@@ -73,7 +76,7 @@ export function vapour(where: string, spec: SmokeSpec, seed: number): Smoke {
  vec3 normal = normalize( ( viewMatrix * vec4( vapN + 1e-4, 0.0 ) ).xyz ); vec3 nonPerturbedNormal = normal;`)
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
  #if NUM_DIR_LIGHTS > 0
- { vec3 vapL = inverseTransformDirection( directionalLights[ 0 ].direction, viewMatrix ); float vapIn = vapThick( vVap + vapL * vapE * 1.6 ) + vapThick( vVap + vapL * vapE * 3.6 ) + vapThick( vVap + vapL * vapE * 6.5 ), vapLet = exp( - 0.8 * vapIn ); reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, directionalLights[ 0 ].color * RECIPROCAL_PI * diffuseColor.rgb * 0.75, 0.55 ) * vapLet; }
+ { vec3 vapL = inverseTransformDirection( directionalLights[ 0 ].direction, viewMatrix ); float vapIn = vapThick( vVap + vapL * vapE * 1.6 ) + vapThick( vVap + vapL * vapE * 3.6 ) + vapThick( vVap + vapL * vapE * 6.5 ), vapLet = exp( - vapDims * vapIn ); reflectedLight.directDiffuse = mix( reflectedLight.directDiffuse, directionalLights[ 0 ].color * RECIPROCAL_PI * diffuseColor.rgb * 0.75, 0.55 ) * vapLet; }
  #endif`)
       .replace('#include <aomap_fragment>', '');
   };
@@ -81,5 +84,7 @@ export function vapour(where: string, spec: SmokeSpec, seed: number): Smoke {
   const lies = kind === 'mist' ? { at: g.at ? at.toArray() : null, wide: g.width === undefined ? 0 : wide, high, thick, color: g.color ?? null } : null;
   m.customProgramCacheKey = () => 'armature-vapour'; m.userData.armatureLiving = `vapour ${kind} ${seed}`;
   const mesh = new THREE.Mesh(geometry, m); mesh.position.copy(at).add(mid); mesh.renderOrder = 6; mesh.castShadow = false; mesh.receiveShadow = false; if (lies) mesh.userData.armatureBank = lies; const round = (2 * lump) / Math.max(0.02, W.rise * Math.sqrt(Math.max(0.1, high)));
-  return { mesh, round, at: t => { const f = t / round; u.vapTime.value = 2 * (f - Math.floor(f)); u.vapAt.value.copy(mesh.position).sub(mid); } };
+  // It is drawn where the mesh is by then: what it comes out of may have taken it along since its own time was set.
+  mesh.onBeforeRender = () => { u.vapAt.value.setFromMatrixPosition(mesh.matrixWorld).sub(mid); };
+  return { mesh, round, at: t => { const f = t / round; u.vapTime.value = 2 * (f - Math.floor(f)); } };
 }

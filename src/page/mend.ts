@@ -10,6 +10,12 @@ export function mended(text: string): void {
   const kind = text.replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#').slice(0, 90), n = said.get(kind) ?? 0; said.set(kind, n + 1);
   if (!n && said.size <= MOST) tell?.(text);
 }
+/** Does something a second time: what it puts right has been said. */
+export function quiet<T>(f: () => T): T { const was = tell, had = said; tell = null; said = new Map(); try { return f(); } finally { tell = was; said = had; } }
+/** Does what may go wrong: what it puts right is only told when it has come to an end. */
+export function trying<T>(f: () => T): T {
+  const was = tell, had = new Map(said), notes: string[] = []; tell = t => { notes.push(t); }; try { const x = f(); tell = was; for (const n of notes) was?.(n); return x; } catch (e) { tell = was; said = had; throw e; }
+}
 /** How often each was put right, for those said once that happened more often. */
 export const mendedAgain = (): { kind: string; times: number }[] => [...said].filter(([, n]) => n > 1).map(([kind, times]) => ({ kind, times }));
 
@@ -47,6 +53,8 @@ export function itself<T>(x: T): T { const q = x as unknown as { isObject3D?: bo
 export function hued<T>(x: T, key = ''): T {
   if (key === 'real') return x;
   if (typeof x === 'number') return (Number.isInteger(x) && x >= 0x1000 && x <= 0xffffff && !/seed|count|houses|from|to|height|size|weight|mass|^kg$/i.test(key) ? `#${x.toString(16).padStart(6, '0')}` : x) as T;
+  // "#6fa f9d9": a blank in the middle or a figure too many is a slip of the pen, and the colour is still to be read.
+  if (typeof x === 'string' && x.startsWith('#') && x.length < 16 && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(x)) { const f = x.replace(/[^0-9a-f]/gi, ''); if (f.length >= 6) return `#${f.slice(0, 6)}` as T; if (f.length >= 3) return `#${f.slice(0, 3)}` as T; }
   if (Array.isArray(x)) return x.map(v => hued(v, key)) as T;
   const own = itself(x); if (own !== x) return own;
   if (x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype) return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, hued(v, k)])) as T;
