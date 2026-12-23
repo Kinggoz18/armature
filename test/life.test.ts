@@ -60,3 +60,17 @@ test('every line of the book of animals is read as it is written, and is short',
   }
   assert.deepEqual(bad, []);
 });
+test('the page for animals on legs: its own program, and every member and word it names, is read as it is written', () => {
+  const page = readFileSync(new URL('../docs-bodies.txt', import.meta.url), 'utf8'), code = page.slice(page.indexOf('const b = body('), page.indexOf('\n  });') + 6), thing = () => Object.assign(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.05)), { places: {} }), bad: string[] = [];
+  assert.ok(page.length <= 4600, `${page.length} characters`); assert.match(code, /real:[\s\S]*pattern:/);
+  const read = (what: string, spec: unknown) => { told.length = 0; try { beast('beast', spec as never, lent, () => 0); } catch (e) { bad.push(`${what}: ${(e as Error).message}`); } if (told.length) bad.push(`${what}: ${told[0]}`); };
+  told.length = 0; new Function('body', 'log', 'nut', code)((id: string, s: never) => { beast(id, s, lent, () => 0); return {}; }, thing(), thing()); if (told.length) bad.push(`the program: ${told[0]}`);
+  const real = { body: 1.2, height: 0.75, tail: 0.4, weight: 38 }, after = (k: string, to: RegExp) => (to.exec(page.slice(page.indexOf(k)))?.[1] ?? '').replace(/\([^)]*\)/g, ' ').split(/[\s;,]+/).filter(w => /^[a-z-]+$/.test(w) && w !== 'or' && w !== 'and');
+  for (const pose of after("pose: 'stand',", /\/\/ ([\s\S]*?); with/)) read(`pose ${pose}`, { real, pose }); for (const act of ['howl', 'roar', 'yawn', 'call', 'asleep', 'curled', 'curled asleep', 'sit yawn']) read(`pose ${act}`, { real, pose: act });
+  for (const shape of after("ears: { shape: 'pointed'", /\/\/ (.*?), or 'none'/)) read(`ears ${shape}`, { real, ears: { shape } }); for (const shape of after("tail: { shape: 'brush'", /\/\/ (.*?), or 'none'/)) read(`tail ${shape}`, { real, tail: { shape } }); for (const coat of after("coat: 'fur'", /\/\/ (.*)/)) read(`coat ${coat}`, { real, coat });
+  for (const curve of ['out, then up', 'up', 'out', 'back', 'forward', 'down', 'round', 'twisted', 'branched', 'broad']) read(`horns ${curve}`, { real: { ...real, horn: 0.2 }, horns: { curve, color: '#cfc3ab' } }); read('a horn on the nose', { real: { ...real, horn: 0.2 }, horns: { on: 'nose' } });
+  for (const kind of ['hanging', 'upright', 'ruff', 'fringe']) read(`mane ${kind}`, { real, mane: { kind, color: '#3a2a1a' } }); for (const kind of ['scutes', 'plates', 'spines', 'quills', 'shell']) read(`armour ${kind}`, { real, armour: { kind, size: 0.1, color: '#6b5b45', rows: 5 } }); for (const hold of ['spread', 'raised', 'folded']) read(`wings ${hold}`, { real: { ...real, span: 2 }, wings: { hold, color: '#553322' } });
+  for (const kind of ['stripes', 'spots', 'rosettes', 'patches', 'net', 'mottle', 'bands']) read(`pattern ${kind}`, { real, pattern: { kind, color: '#221a12', scale: 0.08, amount: 0.4 } }); for (const part of [{ beard: { color: '#eeeeee' } }, { tusks: { color: '#eeeedd' } }, { udder: true }, { whiskers: true }, { nose: 'disc' }, { nose: 'skin' }, { nose: { hold: 'up' } }, { frill: {} }, { mouth: 'open' }, { mouth: 'wide' }, { mouth: 'closed' }]) read(JSON.stringify(part), { real, ...part });
+  for (const place of after('// by place:', /by place: (.*)/)) read(`paint ${place}`, { real, paint: { [place]: '#8a6a4a' } });
+  assert.deepEqual(bad, []);
+});

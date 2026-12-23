@@ -48,6 +48,8 @@ import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBo
 const deg = THREE.MathUtils.degToRad;
 const fail = (msg: string): never => { throw new Error(msg); };
 const cap = (t: string) => t.charAt(0).toUpperCase() + t.slice(1);
+/** Words for how much there is of a thing, which do not name it: a bunch of fish is fish. */
+const SOME = /^(bunch|pile|stack|heap|group|set|pair|bundle|cluster|school|flock|herd|row|handful)$/;
 /** What was passed, in a few words: an object is shown as its keys, since [object Object] says nothing. */
 const got = (x: unknown): string => (x === undefined ? 'nothing' : x === null ? 'null' : Array.isArray(x) ? `an array of ${x.length}` : typeof x === 'object' ? `an object { ${Object.keys(x as object).slice(0, 4).join(', ').replace(/[^\x20-\x7e]/g, '?').slice(0, 60)} } (pass plain numbers, in order)` : typeof x === 'string' ? `the text "${x.replace(/[^\x20-\x7e]/g, '?').slice(0, 24)}"` : String(x));
 const num = (x: unknown, what: string): number => (typeof x === 'number' && Number.isFinite(x) ? x : fail(`${what} must be a finite number, got ${got(x)}`));
@@ -299,10 +301,10 @@ export class Kit {
   }
   /** What a phrase of a sentence about the scene names: one thing, several of a kind, or a part of one. */
   private named(k: string): Named[] {
-    const one = this.whose(k); if (one) return [one]; const words = (t: string) => t.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 1 && !/^(the|an|her|his|its|two|three|four|both|all|some|old|big|small|large|little|of|with|and)$/.test(w)).map(w => w.replace(/(ss|x|ch|sh)es$/, '$1').replace(/([^s])s$/, '$1')), W = words(k), wholes = this.arm.scene.children.filter(o => WHOLE.has(o) && !(KIN.has(o) && KIN.get(o) !== o)); if (!W.length) return [];
-    const best = (list: { x: Named; name: string }[]): Named[] => { let most = 0; const out: Named[] = []; for (const { x, name } of list) { const N = words(name), n = W.filter(w => N.includes(w)).length; if (!n || (n < W.length && n < N.length) || n < most) continue; if (n > most) { most = n; out.length = 0; } out.push(x); } return out.slice(0, 8); };
+    const one = this.whose(k); if (one) return [one]; const words = (t: string) => t.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 1 && !/^(the|an|her|his|its|two|three|four|both|all|some|old|big|small|large|little|of|with|and)$/.test(w)).map(w => w.replace(/(ss|x|ch|sh)es$/, '$1').replace(/([^s])s$/, '$1')).filter((w, _i, l) => !SOME.test(w) || l.every(q => SOME.test(q))), W = words(k), wholes = this.arm.scene.children.filter(o => WHOLE.has(o) && !(KIN.has(o) && KIN.get(o) !== o)); if (!W.length) return [];
+    const kin = (a: string, b: string): boolean => a.length > 2 && b.length > a.length + 2 && b.endsWith(a), best = (list: { x: Named; name: string }[], loosely = false): Named[] => { let most = 0; const out: Named[] = []; for (const { x, name } of list) { const N = words(name), n = W.filter(w => N.includes(w) || (loosely && N.some(q => kin(w, q) || kin(q, w)))).length; if (!n || (n < W.length && n < N.length) || n < most) continue; if (n > most) { most = n; out.length = 0; } out.push(x); } return out.slice(0, 8); };
     const whole = best(wholes.map(o => ({ x: { o, at: null }, name: o.name }))); if (whole.length) return whole; const somebody = wholes.filter(o => o.userData.armatureHands), alive = wholes.filter(o => LIVES.has(o)); if (somebody.length === 1 && W.some(w => /^(man|woman|girl|boy|person|child|lady|figure|he|she|her|him)$/.test(w))) return [{ o: somebody[0], at: null }]; if (alive.length === 1 && W.some(w => /^(animal|creature|bird|it)$/.test(w))) return [{ o: alive[0], at: null }];
-    return best(wholes.flatMap(o => Object.entries((o as { places?: Record<string, number[]> }).places ?? {}).filter(([q, p]) => Array.isArray(p) && !/-top$/.test(q)).map(([q, p]) => ({ x: { o, at: new THREE.Vector3(...(p as [number, number, number])) }, name: q })))).slice(0, 4);
+    const part = best(wholes.flatMap(o => Object.entries((o as { places?: Record<string, number[]> }).places ?? {}).filter(([q, p]) => Array.isArray(p) && !/-top$/.test(q)).map(([q, p]) => ({ x: { o, at: new THREE.Vector3(...(p as [number, number, number])) }, name: q })))).slice(0, 4); return part.length ? part : best(wholes.map(o => ({ x: { o, at: null }, name: o.name })), true);   // a hazelnut is the nut that somebody speaks of
   }
   /** What the picture is to show, in sentences, and how each of them stands (meant.ts). */
   private toBeSo: Meant[] = [];
@@ -754,7 +756,8 @@ export class Kit {
   private hangUp(): void {
     const box = new THREE.Box3(), ray = new THREE.Raycaster(), n = new THREE.Vector3(); let solid: THREE.Mesh[] | null = null;
     for (const o of this.loose.splice(0)) {
-      if (o.parent !== this.arm.scene) continue; box.setFromObject(o); if (box.isEmpty() || box.min.y < 0.2) continue; const s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+      // What is held hangs from nothing: it is held.
+      if (o.parent !== this.arm.scene || o.userData.armatureHeld || o.userData.armatureHeldBy) continue; box.setFromObject(o); if (box.isEmpty() || box.min.y < 0.2) continue; const s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
       solid ??= (() => { const l: THREE.Mesh[] = []; this.arm.scene.updateMatrixWorld(true); this.arm.scene.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !isBackdropMesh(m) && !GROWN.has(m) && !COUNTRY.has(m) && !STREWN.has(m) && !SCATTER.has(m) && !SOFT.has(m) && !HORIZON.has(m)) l.push(m); }); return l; })(); const own = new Set<THREE.Object3D>(); o.traverse(q => { own.add(q); }); const others = solid.filter(m => !own.has(m));
       const first = (from: THREE.Vector3, way: THREE.Vector3, far: number) => { ray.set(from, way); ray.near = 0; ray.far = far; return ray.intersectObjects(others, false).find(h => !!h.face) ?? null; };
       // On something, or a little over it, where it will be put down: it stands.
