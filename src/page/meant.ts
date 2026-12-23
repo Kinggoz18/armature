@@ -5,7 +5,7 @@
 import * as THREE from 'three';
 import { LIVES } from './marks.ts';
 
-export type How = 'hangs' | 'lands' | 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
+export type How = 'hangs' | 'lands' | 'mouths' | 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
 export interface Meant { said: string; a: string; how: How; b: string }
 /** A whole thing; with `at`, the part of it that was named, by where it is. */
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
@@ -15,6 +15,7 @@ const VERB = '(?:(?:is|are|be|stands?|standing|sits?|sitting|lies|lie|lying|rest
 const WAYS: [How, RegExp, boolean?][] = ([
   ['hangs', '(?:hangs?|hanging|hung|suspended|dangles?|dangling|swings?|swinging) (?:(?:down|upside down|head down|high|low|freely|up)\\s+)*(?:from|under|underneath|below|beneath)'], ['lands', '(?:lands?|landing|descends?|descending|settles?|settling|touch(?:es|ing)? down|com(?:es|ing) down|hovers?|hovering|takes? off|taking off|lifts? off|lifting off|approach(?:es|ing)?) (?:(?:gently|slowly|just|low|down|softly)\\s+)*(?:on(?:to)?|upon|towards?|to|over|above|at|from)'],
   ['holds', '(?:held|carried) (?:by|in the (?:hands?|paws?|mouth|beak|claws?) of)|in the (?:hands?|paws?|mouth|beak|claws?) of', true], ['holds', '(?:holds?|holding|carries|carrying|lifts?|lifting|raises?|raising|grips?|gripping|plays?|playing|has in (?:hand|its paws|its mouth|its beak|her hands?|his hands?))'],
+  ['mouths', '(?:sniffs?|sniffing|smells?|smelling|eats?|eating|feeds?|feeding|drinks?|drinking|licks?|licking|nibbles?|nibbling|pecks?|pecking|gnaws?|gnawing|nuzzles?|nuzzling|bites?|biting|chews?|chewing|laps?|lapping|grazes?|grazing|munch(?:es|ing)?)(?:\\s+(?:at|on|upon|from|out of))?'],
   ['front', 'in front of|before'], ['beside', '(?:to the )?(?:right|left) of'], ['on', '(?:on top of|upon|onto|on|rides?|riding|astride)'], ['in', '(?:inside|into|within|in|through)'], ['behind', 'behind'], ['under', '(?:underneath|beneath|under|below)'], ['over', '(?:above|over)'], ['against', 'against'],
   ['at', '(?:(?:works?|working|waits?|waiting|kneels?|busy) )?at'], ['beside', '(?:beside|next to|close to|alongside|near|by|around|round)'], ['faces', '(?:faces|facing|looks? at|looking at|looks? towards?|turned (?:to|towards?))']] as [How, string, boolean?][]).map(([h, r, back]) => [h, new RegExp(`\\s${VERB}${r}\\s`, 'i'), back]);
 
@@ -64,7 +65,7 @@ export const restsOn = (a: THREE.Object3D, b: THREE.Object3D): boolean => { cons
 export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'viewer', w: Around): { say: string; move?: THREE.Vector3; /** It stands on the edges of what is open on top. */ across?: true } | null {
   const A = box(a), c = mid(A), s = size(A); if (A.isEmpty()) return null; const long = Math.max(s.x, s.y, s.z), B = typeof b === 'string' ? null : box(b); if (B?.isEmpty()) return null;
   if (m.how === 'faces') { const f = a.o.userData.armatureFacing as number | undefined; if (typeof f !== 'number' || b === 'water' || b === 'ground') return null; const to = b === 'viewer' ? w.eye : mid(B!); if (!to) return null; const want = THREE.MathUtils.radToDeg(Math.atan2(to.x - c.x, to.z - c.z)), off = Math.abs(((want - f) % 360 + 540) % 360 - 180); return off < 40 ? null : { say: `it is turned ${n2(Math.round(off))} degrees away; facing: ${Math.round(want)} faces it` }; }
-  if (b === 'viewer') return null;
+  if (b === 'viewer') return null; if (typeof b !== 'string' && a.o.userData.armatureInside === b.o && (m.how === 'in' || m.how === 'on')) return null;   // it was put into it, where it is wide enough
   if (b === 'water') {
     if (m.how === 'on' || m.how === 'in' || m.how === 'under') { const at = [[0, 0], [0.4, 0], [-0.4, 0], [0, 0.4], [0, -0.4]].map(([x, z]) => w.water(c.x + x * s.x, c.z + z * s.z)).find(q => q); if (at) return A.min.y < at.top + 0.12 + 0.1 * s.y ? null : { say: `it is ${n2(A.min.y - at.top)} m over the water` }; const n = w.shore(c.x, c.z); return { say: n ? `there is no water where it is; the nearest is at [${n2(n[0])}, ${n2(n[1])}] (x, z), ${n2(Math.hypot(n[0] - c.x, n[1] - c.z))} m away: put it there, or let the water run where it is` : 'there is no water in this scene: land with water: makes it' }; }
     const n = w.water(c.x, c.z) ? [c.x, c.z] : w.shore(c.x, c.z), far = n ? Math.hypot(n[0] - c.x, n[1] - c.z) : Infinity; return !n ? { say: 'there is no water in this scene: land with water: makes it' } : far < 0.7 * long + 4 ? null : { say: `the nearest water is ${n2(far)} m away, at [${n2(n[0])}, ${n2(n[1])}] (x, z)` };
@@ -96,6 +97,8 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
     case 'beside': { const g = gap(A, B!), most = 0.4 + 0.6 * Math.max(long, S.x, S.y, S.z); return g < most ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'against': { const g = gap(A, B!); return g < 0.12 ? null : { say: `they are ${n2(g)} m apart` }; }
     case 'front': case 'behind': { const e = w.eye, da = e ? Math.hypot(e.x - c.x, e.z - c.z) : -c.z, db = e ? Math.hypot(e.x - C.x, e.z - C.z) : -C.z; return (m.how === 'front' ? da < db : da > db) ? null : { say: `it is ${m.how === 'front' ? 'farther from' : 'nearer to'} the viewer than ${b.o.name}, at [${n2(c.x)}, ${n2(c.z)}] (x, z) with ${b.o.name} at [${n2(C.x)}, ${n2(C.z)}]` }; }
+    // An animal that sniffs at a thing, eats or drinks of it has its mouth there.
+    case 'mouths': { const P = (a.o as { places?: Record<string, number[]> }).places ?? {}, q = P['bill-tip'] ?? P.mouth ?? P.nose; if (!q || !LIVES.has(a.o) || a.o.userData.armatureHands) return null; const far = B!.distanceToPoint(new THREE.Vector3(...(q as [number, number, number]))); return far < 0.05 + 0.08 * long ? null : { say: `its mouth is ${n2(far)} m from it` }; }
     // Coming down on it or lifting off it: over it, and near it.
     case 'lands': { const T = b.at && !/^(?:roof|top|deck|pad|helipad|platform)/i.test(m.b) ? b.at.y : tops(b.o, C.x, C.z)[0] ?? B!.max.y, over = c.x > B!.min.x && c.x < B!.max.x && c.z > B!.min.z && c.z < B!.max.z, up = A.min.y - T; return over && up > -0.02 && up < 1.6 * s.y ? null : { say: over ? `its lowest point is ${n2(up)} m over it` : `it is ${aside(c, B!)}`, move: new THREE.Vector3(over ? 0 : C.x - c.x, T + 0.16 * s.y - A.min.y, over ? 0 : C.z - c.z) }; }
     case 'hangs': { const under = c.x > B!.min.x - 0.1 && c.x < B!.max.x + 0.1 && c.z > B!.min.z - 0.1 && c.z < B!.max.z + 0.1; return under && A.max.y < C.y + 0.5 * S.y && A.max.y > B!.min.y - 1.5 * Math.max(0.4, s.y) ? null : { say: under ? `its top is ${n2(B!.min.y - A.max.y)} m under it` : `it is ${aside(c, B!)}` }; }
