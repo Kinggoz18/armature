@@ -25,7 +25,7 @@ export const CROWN_USUAL: Record<Crown, { wide: number; bare: number; masses: nu
 const unit = (x: number, y: number, z: number): V3 => { const l = Math.hypot(x, y, z) || 1e-9; return [x / l, y / l, z / l]; };
 const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 interface Node { p: V3; d: V3; up: number; run: number; tips: number; r: number }
-class Frame {
+export class Frame {
   readonly n: Node[] = [];
   add(p: V3, up: number): number { const u = this.n[up], d: V3 = u ? unit(p[0] - u.p[0], p[1] - u.p[1], p[2] - u.p[2]) : [0, 1, 0]; this.n.push({ p, d, up, run: u ? u.run + Math.hypot(p[0] - u.p[0], p[1] - u.p[1], p[2] - u.p[2]) : 0, tips: 0, r: 0 }); return this.n.length - 1; }
   /** Boughs to every one of the places, the cheapest first: short, not far from the root, and not turning back. Gives the end of each. */

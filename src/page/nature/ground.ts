@@ -24,7 +24,7 @@ export interface PathSpec { along?: V2[]; wide?: number; kind?: string; color?: 
 const RELIEF_LIKE: Record<string, ReliefKind> = { flat: 'level', plain: 'level', none: 'level', steppe: 'level', gentle: 'rolling', undulating: 'rolling', hilly: 'hills', mountains: 'hills', mountainous: 'hills', dune: 'dunes', canyon: 'gorge', ravine: 'gorge', 'terraced': 'terraces', steps: 'terraces', 'cliff-edge': 'edge', headland: 'edge', precipice: 'edge', wall: 'cliff', hillside: 'slope', incline: 'slope', beach: 'level', shore: 'level', coast: 'level' };
 const WATER_LIKE: Record<string, WaterKind> = { ocean: 'sea', beach: 'sea', coast: 'sea', shore: 'sea', brook: 'stream', creek: 'stream', waterfall: 'fall', falls: 'fall', cascade: 'fall', pool: 'pond', paddy: 'flood', flooded: 'flood', puddle: 'puddles', lagoon: 'lake', tarn: 'lake' };
 /** What each kind of country is like when only its name is given: metres from low to high, metres from one rise to the next. */
-const USUAL: Record<ReliefKind, [number, number]> = { level: [0.5, 26], rolling: [3.5, 55], hills: [16, 130], dunes: [5, 34], valley: [38, 26], gorge: [34, 15], terraces: [30, 46], cliff: [26, 20], edge: [30, 14], slope: [16, 60] };
+const USUAL: Record<ReliefKind, [number, number]> = { level: [0.5, 26], rolling: [3.5, 55], hills: [16, 130], dunes: [5, 34], valley: [38, 26], gorge: [34, 15], terraces: [17, 62], cliff: [26, 20], edge: [30, 14], slope: [16, 60] };
 
 export interface Water {
   kind: WaterKind; /** How high it lies. */ level: number; deep: number; waves: number; clear: number; ice: number; color?: string; /** How far a place is from its edge: below 0 in it. */ edge(x: number, z: number): number; /** The middle line of what flows. */ line: Line | null; half: number; from: number; side: Side; /** Where a fall drops from and to. */ fall?: { x: number; z: number; top: number; bottom: number; wide: number; way: V2 };
@@ -113,8 +113,10 @@ export class Ground {
   }
   /** Where flooded terraces hold their water. */
   floodAt(x: number, z: number): number { if (this.kind !== 'terraces') return this.water!.level + 0.04; const each = Math.max(0.6, this.tall / 14); return each * Math.floor(this.terrace(x, z)) + 0.07; }
+  /** How far up its step a place is, and which step it is. */
+  step(x: number, z: number): { i: number; f: number } { const t = this.terrace(x, z), i = Math.floor(t); return { i, f: t - i }; }
   /** Which step of a terraced valley a place is on: down from where the viewer stands to its floor, and up again beyond. */
-  private terrace(x: number, z: number): number { const [a, b] = this.seen(x, z), D = this.size, q = this.off(this.side, a, b), u = (q - D) / D, H = this.tall / Math.max(0.6, this.tall / 14), v = u < 2.6 ? 0.6 * (u * u - 1) : 3.46 + 1.4 * (u - 2.6), n = this.noise; return H * Math.min(2.2, v + (0.34 * n.at(x / (D * 0.8) + 2, z / (D * 0.8)) + 0.13 * n.at(x / (D * 0.27), z / (D * 0.27) + 7)) * smooth(this.clear, this.clear + 14, Math.hypot(x, z))); }
+  private terrace(x: number, z: number): number { const [a, b] = this.seen(x, z), D = this.size, q = this.off(this.side, a, b), u = (q - D) / D, H = this.tall / Math.max(0.6, this.tall / 14), v = u < 1.7 ? 0.45 * (u * u - 1) : 0.85 + 0.5 * (u - 1.7) / (1 + 0.5 * (u - 1.7)), n = this.noise; return H * (v + (0.34 * n.at(x / (D * 0.8) + 2, z / (D * 0.8)) + 0.13 * n.at(x / (D * 0.27), z / (D * 0.27) + 7)) * smooth(this.clear, this.clear + 14, Math.hypot(x, z))); }
   /** How high the land lies. */
   height(x: number, z: number): number {
     const far = Math.hypot(x, z), soft = Math.max(1.5, Math.min(40, this.kind === 'terraces' ? 1.5 : this.kind === 'cliff' || this.kind === 'edge' || this.kind === 'gorge' || this.kind === 'valley' ? Math.max(1, this.from - this.clear) : Math.max(this.size * 0.42, this.tall * 1.5))), m = smooth(this.clear, this.clear + soft, far);
