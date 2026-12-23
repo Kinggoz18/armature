@@ -88,7 +88,7 @@ const STEP = `You build three.js scenes with Armature, a harness that runs your 
 /** Lines of the guide to programs that a guided build has no use for. */
 const NOT_HERE = /arm_brief|arm_judge|arm_state|arm_research|arm_solve|Free parameters|Every arm_run returns|To change a program/;
 /** Asked to move, not only drawn in a movement or made to be opened: "an animal", "an open car", "turned to the left" do not count. */
-export const MOVING = /\b(animat\w*|animation|moves?|moving|spins?|spinning|rotates?|rotating|walks|walking (cycle|loop)|flies|swings|swinging|clicks?|clicked|hover(s|ed|ing)?|opens|opening and closing|closes|drives (off|away|along|around|past)|loops?|over \d+ seconds|turns (on|round|around|slowly))\b/i;
+export const MOVING = /\b(animat\w*|animation|moves?|moving|spins?|spinning|rotates?|rotating|walks|walking (cycle|loop)|flies|swings|swinging|clicks?|clicked|hover(s|ed|ing)?|opens|opening and closing|closes|drives (off|away|along|around|past)|loops?|over \d+ seconds|turns (on|round|around|slowly)|turning (round|around|slowly)|swims|swimming (about|around|past|along|in circles)|waves (its|his|her|their|a) \w+|waving (its|his|her|their|a) \w+|wagging|flapping (its|his|her|their|slowly)|bounc(es|ing)|sway(s|ing)|blinking|drift(s|ing) (past|by|across|down)|rolling (along|past|down))\b/i;
 
 export interface GuidedContext {
   client: ModelClient; session: Session; brief: string; deep: boolean; budget: Budget;

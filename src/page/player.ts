@@ -123,7 +123,12 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   const resize = () => { renderer.setSize(Math.max(1, container.clientWidth), Math.max(1, container.clientHeight), false); fit(); };
 
   const duration = kit.motion.duration(), hasMotion = kit.motion.motions.length > 0;
+  // What loops goes on for ever, each motion in its own time: starting the clock again at a fixed second broke a walk in the middle of a
+  // step. Only a scene with something that ends (a timeline played once, baked physics) starts again, a second after the end, behind a
+  // short dip to nothing, since its last moment and its first are not the same.
+  const ends = opts.loop !== false && hasMotion && Number.isFinite(duration) && kit.motion.motions.some(m => m.loop === 'once' && (Number.isFinite(m.duration) || kit.motion.declared)) ? duration + 1 : Infinity, DIP = 0.28;
   let playing = opts.autoplay !== false, started = performance.now(), at = 0, raf = 0, disposed = false;
+  const begun = started;
   const draw = (t: number) => {
     const c = arm.cameras.get(active)!.camera as THREE.PerspectiveCamera;
     // Motion sets every animated value from t, the lens included; the window's shape is applied after.
@@ -145,7 +150,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   };
   const frame = () => {
     if (disposed) return;
-    if (playing) { at = (performance.now() - started) / 1000; if (opts.loop !== false && duration > 0 && Number.isFinite(duration) && at > duration + 1) { started = performance.now(); at = 0; } }
+    if (playing) { at = (performance.now() - started) / 1000; if (at > ends) { started = performance.now(); at = 0; } if (ends < Infinity) { const o = at > ends - DIP ? (ends - at) / DIP : started > begun && at < DIP ? at / DIP : 1; if (canvas.style.opacity !== String(o)) canvas.style.opacity = String(o); } }
     draw(at);
     raf = requestAnimationFrame(frame);
   };

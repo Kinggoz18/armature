@@ -254,7 +254,8 @@ function hashNumbers(values: number[]): string {
 function materialNumbers(m: THREE.Material, out: number[]): void {
   for (const [k, v] of Object.entries(m)) {
     if (k === 'id' || k === 'version' || k.startsWith('_')) continue;
-    if (typeof v === 'number') out.push(v); else if (typeof v === 'boolean') out.push(v ? 1 : 0);
+    // three.js's own default for how far light goes into a clear material is without end: that is no fault of the motion.
+    if (typeof v === 'number') out.push(v === Infinity ? Number.MAX_SAFE_INTEGER : v); else if (typeof v === 'boolean') out.push(v ? 1 : 0);
     else if (v instanceof THREE.Color) out.push(v.r, v.g, v.b);
     else if (v instanceof THREE.Texture) out.push(v.offset.x, v.offset.y, v.repeat.x, v.repeat.y, v.rotation, v.center.x, v.center.y);
   }

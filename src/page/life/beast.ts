@@ -9,6 +9,7 @@ import { asPoint, mended, nearest, brief } from '../mend.ts';
 import { bonesOf, POSES, type Bones, type Build, type Feet, type Leg, type Pose, type V3 } from './bones.ts';
 import { chance, locksOf, type Lock } from './hair.ts';
 import { armourOn, tailLine, trunkLine, wingsOf, ARMOURS, WINGS, type Armour } from './extras.ts';
+import { momentOf, moveOf, Rig, type Move, type MoveSpec } from './moves.ts';
 import { headMasses, mouthParts, tipOf, noseMasses, earMasses, eyesOn, measuresOf, EARS, type Ears, type Eyes, type Head } from './head.ts';
 import { onBody, onHead, paintSkin, PLACES, PATTERNS, type Colours, type Pattern, type Place } from './colours.ts';
 
@@ -21,7 +22,7 @@ export interface BeastSpec {
   horns?: { length?: number; thick?: number; curve?: 'up' | 'back' | 'forward' | 'round' | 'branched'; out?: number; color?: string };
   tusks?: { length?: number; color?: string }; mane?: { length?: number; color?: string; kind?: 'hanging' | 'upright' | 'ruff' };
   coat?: (typeof COATS)[number] | { kind?: (typeof COATS)[number]; length?: number; lift?: number };
-  color?: string; colour?: string; paint?: Partial<Record<Place, string>>; pattern?: Partial<Pattern> | Partial<Pattern>[]; shade?: number; whiskers?: boolean | number; mouth?: 'closed' | 'open' | 'wide'; armour?: Partial<Armour> | (typeof ARMOURS)[number]; armor?: Partial<Armour> | (typeof ARMOURS)[number]; wings?: { span?: number; color?: string; hold?: (typeof WINGS)[number] }; material?: THREE.Material;
+  color?: string; colour?: string; paint?: Partial<Record<Place, string>>; pattern?: Partial<Pattern> | Partial<Pattern>[]; shade?: number; whiskers?: boolean | number; mouth?: 'closed' | 'open' | 'wide'; armour?: Partial<Armour> | (typeof ARMOURS)[number]; armor?: Partial<Armour> | (typeof ARMOURS)[number]; move?: MoveSpec | string; wings?: { span?: number; color?: string; hold?: (typeof WINGS)[number] }; material?: THREE.Material;
 }
 export interface Piece { name: string; geometry: THREE.BufferGeometry; kind: 'skin' | 'coat' | 'close' | 'thin' | 'eye' | 'gloss' | 'horn' | 'own'; map?: THREE.Texture }
 /** What the kit lends: the form builder and strands, bound to the run's seed. */
@@ -59,10 +60,10 @@ function foreleg(l: Leg, b: Bones, t: number, H: number, D: number, W: number, L
   ];
 }
 function hindleg(l: Leg, b: Bones, t: number, H: number, D: number, W: number, L: number): Mass[] {
-  const s = l.side, R = l.root, K = l.bend, A = l.ankle, F = l.ball, back = b.ahead.clone().negate(), big = b.build.legs.feet === 'pads', folded = b.pose === 'sit' || b.pose === 'lie', turn = -THREE.MathUtils.radToDeg(Math.atan2(K.y - R.y, -(K.z - R.z)) - Math.PI / 2), hock = A.clone().add(new THREE.Vector3(0, 0.1 * t, -0.55 * t));
+  const s = l.side, R = l.root, K = l.bend, A = l.ankle, F = l.ball, back = b.ahead.clone().negate(), big = b.build.legs.feet === 'pads', folded = b.pose === 'sit' || b.pose === 'lie', hock = A.clone().add(new THREE.Vector3(0, 0.1 * t, -0.55 * t));
   return [
-    { path: [v3(R.clone().addScaledVector(b.up, 0.03 * D)), v3(mix(R, K, 0.45).addScaledVector(back, folded ? 0 : 0.05 * L)), v3(K)], r: [[0.2 * W, 0.28 * D], [0.22 * W, 0.3 * D], [1.4 * t, 1.9 * t]], blend: 0.18 * D },
-    ...(folded ? [{ at: v3(mix(R, K, 0.5).add(new THREE.Vector3(s * 0.05 * W, -0.02 * D, 0))), size: [0.17 * W, 0.26 * D, 0.24 * L] as V3, turn: [turn * 0.4, 0, 0] as V3, blend: 0.08 * D }] : [{ path: [v3(R.clone().addScaledVector(back, 0.1 * L).addScaledVector(b.up, -0.02 * D)), v3(mix(R, K, 0.5).addScaledVector(back, 0.13 * L)), v3(mix(K, A, 0.3).add(new THREE.Vector3(0, 0, -0.9 * t)))], r: [[0.15 * W, 0.2 * D], [0.16 * W, 0.19 * D], [0.75 * t, 1.0 * t]], blend: 0.1 * D } as Mass]),
+    { path: [v3(folded ? mix(R, K, 0.16).addScaledVector(b.up, 0.03 * D) : R.clone().addScaledVector(b.up, 0.03 * D)), v3(mix(R, K, 0.45).addScaledVector(back, folded ? 0 : 0.05 * L)), v3(K)], r: [[0.2 * W, 0.28 * D], [0.22 * W, 0.3 * D], [1.4 * t, 1.9 * t]], blend: 0.18 * D },
+    ...(folded ? [{ path: [v3(mix(R, K, 0.3).add(new THREE.Vector3(s * 0.03 * W, -0.12 * D, 0))), v3(mix(R, K, 0.75).add(new THREE.Vector3(s * 0.05 * W, -0.1 * D, 0)))], r: [[0.17 * W, 0.3 * D], [0.16 * W, 0.2 * D]], blend: 0.1 * D } as Mass, { at: v3(new THREE.Vector3(0, Math.max(0.3 * D, R.y * 0.86), R.z - 0.1 * L)), size: [0.4 * W, 0.3 * D, 0.13 * L] as V3, blend: 0.14 * D }] : [{ path: [v3(R.clone().addScaledVector(back, 0.1 * L).addScaledVector(b.up, -0.02 * D)), v3(mix(R, K, 0.5).addScaledVector(back, 0.13 * L)), v3(mix(K, A, 0.3).add(new THREE.Vector3(0, 0, -0.9 * t)))], r: [[0.15 * W, 0.2 * D], [0.16 * W, 0.19 * D], [0.75 * t, 1.0 * t]], blend: 0.1 * D } as Mass]),
     { at: v3(K.clone().add(new THREE.Vector3(0, 0.2 * t, 0.3 * t))), size: [1.15 * t, 1.5 * t, 1.2 * t], blend: 0.8 * t },
     { path: [v3(K), v3(mix(K, A, 0.32).add(new THREE.Vector3(0, 0, folded ? 0 : -0.5 * t))), v3(mix(K, A, 0.72)), v3(A)], r: big ? [1.5 * t, 1.36 * t, 1.12 * t, 1.05 * t] : [[1.4 * t, 1.75 * t], [1.22 * t, 1.62 * t], [0.74 * t, 0.96 * t], [0.72 * t, 0.98 * t]], blend: 0.7 * t },
     ...(big ? [] : [{ path: [v3(mix(K, A, 0.5).add(new THREE.Vector3(0, 0, folded ? 0 : -0.9 * t))), v3(hock)], r: [0.42 * t, 0.36 * t], blend: 0.5 * t } as Mass, { at: v3(hock), size: [0.62 * t, 0.62 * t, 0.62 * t] as V3, blend: 0.45 * t }]),
@@ -85,12 +86,14 @@ function hooves(b: Bones, t: number, cloven: boolean): Mass[] {
   return b.legs.filter(l => !l.free).flatMap(l => { const { x, y, z } = l.foot, one = (dx: number, w: number): Mass[] => [{ path: [[x + dx * 0.6, y + 1.12 * t, z + 0.52 * t], [x + dx, y + 0.12 * t, z + 1.0 * t]], r: [[0.92 * t * w, 0.94 * t], [1.14 * t * w, 1.26 * t]], blend: 0.12 * t }]; return [...(cloven ? [...one(0.5 * t, 0.54), ...one(-0.5 * t, 0.54)] : one(0, 1)), { at: [x, y - 1.6 * t, z + t], size: [3 * t, 1.6 * t, 3.4 * t], cut: true, square: 1, blend: 0.02 * t } as Mass, { at: [x, y + 2.4 * t, z + 0.3 * t], size: [3 * t, 1.1 * t, 3 * t], cut: true, square: 1, blend: 0.02 * t } as Mass]; });
 }
 
+/** What is part of the head and goes with it whole. */
+const HEAD = /^(head|eye|nose|horns|tusks|whiskers|tongue|teeth)/;
 /** How far the neck goes along with a turned head: hardly for a glance, half the way for a look over the shoulder. */
 const bowOf = (turn: number): number => Math.sign(turn) * Math.min(80, Math.max(0, Math.abs(turn) - 12) * 0.56);
 
 /** The pieces of the animal, where they stand, and the places on it that other things can be put. */
-export function beast(name: string, given: BeastSpec, kit: Lent): { pieces: Piece[]; places: Record<string, V3>; facing: number; bare: boolean; /** A short coat, seen as a sheen and not as hairs. */ close: boolean } {
-  const w = `body "${name}"`, H = held(`${w} height`, given.height, 0.02, 40, 1), poseName = typeof given.pose === 'object' ? given.pose?.name : given.pose, pose = named(`${w} pose`, poseName, POSES, 'stand'), tr = given.trunk ?? {}, nk = given.neck ?? {}, lg = given.legs ?? {}, hd = given.head ?? {};
+export function beast(name: string, given: BeastSpec, kit: Lent): { pieces: Piece[]; places: Record<string, V3>; facing: number; bare: boolean; /** A short coat, seen as a sheen and not as hairs. */ close: boolean; /** What it takes to move it, when it is to move. */ rig: { rig: Rig; move: Move; at(t: number): void } | null } {
+  const w = `body "${name}"`, H = held(`${w} height`, given.height, 0.02, 40, 1), poseName = typeof given.pose === 'object' ? given.pose?.name : given.pose, asked = named(`${w} pose`, poseName, POSES, 'stand'), moving = moveOf(w, given.move, H, (asPoint(given.at) ?? [0, 0, 0]) as V3, typeof given.facing === 'number' ? given.facing : 0, given.legs?.feet === 'pads'), pose = moving && moving.kind !== 'idle' ? 'stand' as const : asked, tr = given.trunk ?? {}, nk = given.neck ?? {}, lg = given.legs ?? {}, hd = given.head ?? {};
   const feet = named(`${w} legs.feet`, lg.feet, FEET, 'paws'), hoofed = feet === 'hooves' || feet === 'cloven', build: Build = {
     height: H, trunk: { length: held(`${w} trunk.length`, tr.length, 0.4, 4, 1.05), deep: held(`${w} trunk.deep`, tr.deep, 0.15, 0.84, 0.46), wide: held(`${w} trunk.wide`, tr.wide, 0.08, 1.2, 0.3), waist: held(`${w} trunk.waist`, tr.waist, 0.4, 1.2, 0.82), rump: held(`${w} trunk.rump`, tr.rump, -0.35, 0.25, 0), hump: held(`${w} trunk.hump`, tr.hump, 0, 0.8, 0), belly: held(`${w} trunk.belly`, tr.belly, 0, 1.5, 0), pitch: held(`${w} trunk.pitch`, tr.pitch, -30, 85, 0) },
     neck: { length: held(`${w} neck.length`, nk.length, 0.03, 2.5, 0.32), thick: held(`${w} neck.thick`, nk.thick, 0.05, 0.8, 0.26), rise: held(`${w} neck.rise`, nk.rise, -70, 88, 42) }, legs: { thick: held(`${w} legs.thick`, lg.thick, 0.02, 0.4, 0.1), feet, sprawl: held(`${w} legs.sprawl`, lg.sprawl, 0, 1, 0), pairs: Math.round(held(`${w} legs.pairs`, lg.pairs, 1, 5, 2)), fore: held(`${w} legs.fore`, lg.fore, 0.1, 1.2, 1) },
@@ -147,7 +150,8 @@ export function beast(name: string, given: BeastSpec, kit: Lent): { pieces: Piec
   tailOf(tail, { H, D, L, long, bare, colours, kit, coatOn, skinned, pieces, armour, body }); maneOf(given, w, b, { H, W, D, nr, end: neckEnd, place, m, kit, pieces, base });
   whiskersOf(given, m, head, H, feet === 'paws' && leather, g => pieces.push({ name: 'whiskers', geometry: turned(g), kind: 'gloss' }), kit);
   const places: Record<string, V3> = { back: v3(b.trunk(0, H + 0.01 * D)), withers: v3(b.trunk(0.26 * L, H + 0.03 * D)), rump: v3(b.trunk(-0.34 * L, H * (1 + build.trunk.rump))), chest: v3(b.trunk(0.46 * L, H - 0.55 * D)), neck: v3(b.neck[2]), head: v3(new THREE.Vector3(0, m.hy, 0).applyMatrix4(place)), nose: v3(new THREE.Vector3(0, noseAt[1], m.nose).applyMatrix4(place)), mouth: v3(new THREE.Vector3(0, noseAt[1] - 0.6 * m.hy * head.snout, m.nose - 0.04 * m.long).applyMatrix4(place)) };
-  for (const l of b.legs) places[`${l.fore ? 'fore' : 'hind'}-foot-${l.side > 0 ? 'left' : 'right'}`] = v3(l.foot); return { pieces, places, bare, close: !bare && !furred, facing: face0 };
+  let rigged: { rig: Rig; move: Move; at(t: number): void } | null = null; if (moving) { const rig = new Rig({ bones: b, tail: tail?.P ?? [], turn: head.turn, nod: head.nod, tilt: head.tilt }, H), bow = bowOf(head.turn); rigged = { rig, move: moving, at: s => rig.at(momentOf(moving, s, build, pose, bow)) }; for (const p of pieces) rig.weigh(p.geometry, HEAD.test(p.name) ? 'head' : /^tail/.test(p.name) && p.name !== 'tail-armour' ? ['tail'] : /^mane/.test(p.name) ? ['neck', 'head'] : /^wing/.test(p.name) ? ['trunk'] : ['trunk', 'neck', 'leg', ...(tail?.shape === 'thick' ? ['tail' as const] : [])]); }
+  for (const l of b.legs) places[`${l.fore ? 'fore' : 'hind'}-foot-${l.side > 0 ? 'left' : 'right'}`] = v3(l.foot); return { pieces, places, rig: rigged, bare, close: !bare && !furred, facing: face0 };
 }
 
 function whiskersOf(given: BeastSpec, m: { wx: number; hy: number; long: number; nose: number }, h: Head, H: number, usual: boolean, put: (g: THREE.BufferGeometry) => void, kit: Lent): void {

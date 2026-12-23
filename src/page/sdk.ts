@@ -489,8 +489,21 @@ export class Kit {
     // A short coat has no hairs to see, only the sheen they give a skin.
     const sleek = (): THREE.Material => { const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.7, sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0) }); return m; };
     const of = (p: BodyPiece): THREE.Material => (bare && p.kind !== 'eye' ? bare : p.kind === 'eye' ? new THREE.MeshPhysicalMaterial({ map: p.map ?? null, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }) : p.kind === 'coat' ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide }) : p.kind === 'close' ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.7, sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0), side: THREE.DoubleSide }) : p.kind === 'skin' ? (made.bare ? this.mat.surface('leather', { color: 0xffffff, relief: 0.8, scale: 1.4 }) : made.close ? sleek() : this.mat.surface('hair', { color: 0xffffff, relief: 0.4 })) : mat.pbr(p.kind === 'gloss' ? { color: 0xffffff, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 } : p.kind === 'horn' ? { color: 0xffffff, roughness: 0.5 } : p.kind === 'thin' ? { color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide } : { color: 0xffffff, roughness: 0.82 }));
-    const parts = made.pieces.map(p => { const g = p.geometry.applyMatrix4(turn); const made = this.part(`${normalId(id)}-${p.name}`, g, of(p), { fixed: true, finish: false }); if (p.kind === 'close') made.traverse(o => { o.castShadow = false; o.userData.armatureFlat = true; }); return made; }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
+    const parts: THREE.Object3D[] = made.pieces.map(p => {
+      const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig ? p.geometry : p.geometry.applyMatrix4(turn), of(p), { fixed: true, finish: false }); let own: THREE.Mesh = mesh;
+      // A body that moves is one skin over a skeleton; its parts stay the parts they were.
+      if (made.rig) { const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); own = s; }
+      if (p.kind === 'close') { own.castShadow = false; own.userData.armatureFlat = true; } return own;
+    }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
+    if (made.rig) {
+      const { rig, move } = made.rig, still = turn.clone(), P = new THREE.Vector3(), W = new THREE.Vector3(); for (const b of rig.bones) group.add(b); turn.decompose(group.position, group.quaternion, group.scale); group.updateMatrixWorld(true); for (const o of parts) (o as THREE.SkinnedMesh).bind(rig.skeleton, new THREE.Matrix4());
+      const height = typeof (spec as { ground?: unknown }).ground === 'function' ? (spec as unknown as { ground: (x: number, z: number) => number }).ground : null;
+      this.motion.animate(`${normalId(id)}-${move.kind}`, t => {
+        made.rig!.at(t); if (!move.path) { still.decompose(group.position, group.quaternion, group.scale); return; }
+        const u = move.closed ? (((t / move.seconds) % 1) + 1) % 1 : Math.max(0, Math.min(1, t / move.seconds)); move.path.getPointAt(u, P); move.path.getTangentAt(u, W); const h = height ? height(P.x, P.z) : at[1]; group.position.set(P.x, Number.isFinite(h) ? h : at[1], P.z); group.rotation.set(0, Math.atan2(W.x, W.z), 0);
+      }, { duration: move.seconds, loop: move.closed ? 'repeat' : 'once', objects: [group] });
+    }
     Object.assign(group.userData, { armatureDescribed: 'subject', armatureFacing: made.facing }); return Object.assign(group, { places });
   };
   figurePoses = () => Object.keys(POSES);

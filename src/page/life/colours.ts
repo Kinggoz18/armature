@@ -24,7 +24,7 @@ export function onBody(b: Bones, H: number, D: number, W: number, tail?: THREE.C
   const hipToFront = b.legs[0].root.clone().setX(0).sub(b.hip).dot(b.ahead);
   const leg0 = (q: number, near: number) => near < T * 1.6 && q > 0.3;
   return (p, n) => {
-    let q = 0, near = Infinity; for (const l of b.legs) { const s = [seg(p, l.root, l.bend), seg(p, l.bend, l.ankle), seg(p, l.ankle, l.foot)]; s.forEach((x, i) => { const d = x.d / (i ? 1 : 1.5); if (d < near) { near = d; q = (i + x.t) / 3; } }); }
+    let q = 0, near = Infinity, haunch = Infinity; for (const l of b.legs) { const s = [seg(p, l.root, l.bend), seg(p, l.bend, l.ankle), seg(p, l.ankle, l.foot)]; if (!l.fore) haunch = Math.min(haunch, s[0].d); s.forEach((x, i) => { const d = x.d / (i ? 1 : 1.5); if (d < near) { near = d; q = (i + x.t) / 3; } }); }
     const rel = p.clone().sub(b.hip), a = rel.dot(b.ahead), h = rel.dot(b.up), s = a / hipToFront, side = Math.abs(p.x) / (W / 2);
     let nk = Infinity, nt = 0; for (let i = 1; i < b.neck.length - 1; i++) { const x = seg(p, b.neck[i], b.neck[i + 1]); if (x.d < nk) { nk = x.d; nt = (i - 1 + x.t) / 2; } }
     const leg = near < T * 2.4 ? smooth(0.3, 0.42, q) : 0, nr = b.build.neck.thick * H * 0.75, neck = (1 - leg) * smooth(0.04, 0.3, nt) * (nk < nr * 1.5 ? 1 : 0), trunk = 1 - Math.max(leg, neck), nu = n.dot(b.up), nf = n.dot(b.ahead), front = smooth(0.86, 1.06, s);
@@ -33,7 +33,7 @@ export function onBody(b: Bones, H: number, D: number, W: number, tail?: THREE.C
     // The neck has a top and an underside of its own, however it is carried.
     const nn = n.dot(b.neckOver);
     return {
-      back: trunk * smooth(0.35, 0.8, nu), belly: trunk * smooth(0.15, 0.6, -nu) * (1 - front), sides: trunk * (1 - smooth(0.35, 0.8, Math.abs(nu))),
+      back: trunk * smooth(0.35, 0.8, nu), belly: trunk * smooth(0.15, 0.6, -nu) * (1 - front) * (1 - smooth(0.34 * D, 0.2 * D, haunch) * smooth(0.3, 0.6, side)), sides: trunk * (1 - smooth(0.35, 0.8, Math.abs(nu))),
       chest: Math.max(trunk * Math.max(front * smooth(-0.1, 0.5, nf - 0.25 * side), smooth(0.7, 0.95, s) * smooth(0.1, 0.55, -nu)), neck * (1 - nt) * smooth(-0.15, 0.45, n.z) * (1 - smooth(0.75, 1.15, side))),
       throat: neck * smooth(0.05, 0.55, -nn), neck, nape: neck * smooth(0.35, 0.8, nn), rump: trunk * smooth(0.22, 0.02, s) * smooth(-0.3, 0.3, h / D + 0.4), shoulders: trunk * smooth(0.7, 0.86, s) * smooth(0.45, 0.8, side), thighs: (1 - leg) * smooth(0.36, 0.16, s) * smooth(0.5, 0.85, side) * smooth(0.25, -0.1, h / D),
       legs: leg, socks: leg * smooth(0.5, 0.62, q), feet: leg * smooth(0.86, 0.92, q), along: leg > 0.5 ? (q - 0.33) * H * 1.1 : a, round: h, under: trunk * smooth(0, 0.7, -nu) + leg * 0.25,
