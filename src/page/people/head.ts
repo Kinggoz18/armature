@@ -9,7 +9,7 @@ export interface Face {
   nose: { length: number; width: number; bridge: number; tip: number; bump: number; size: number };
   lips: number; mouth: number; brow: number;
   eyes: { size: number; color: string; tilt: number; open: number; fold: number; apart: number; deep: number };
-  ears: number; earsOut: number; /** How far the ears run out into a point: 0 round, 1 an elf's. */ earTip?: number; /** One eye in the middle, two, or a third above them. */ count?: 1 | 2 | 3; /** Eye teeth that are long and sharp. */ fangs?: boolean; age: number; woman: number; child: number; fat: number;
+  ears: number; earsOut: number; /** How far the ears run out into a point: 0 round, 1 an elf's. */ earTip?: number; /** One eye in the middle, two, or a third above them. */ count?: 1 | 2 | 3; /** Eye teeth that are long and sharp. */ fangs?: boolean; /** A front tooth is not there. */ gap?: boolean; age: number; woman: number; child: number; fat: number;
   /** What the face is doing, each 0 to 1. */
   smile: number; gape: number; teeth: number; frown: number; press: number; squint: number; lift: number; sad: number; asym: number;
 }
@@ -145,7 +145,7 @@ export function faceOf(f: Face): Features {
   const open = clamp(E.open * (1 - 0.36 * f.squint - 0.1 * sm + 0.24 * f.lift) * mix(1, 0.88, old), 0, 1.6), eh = 16 * big * wide ** 0.5, eyes = ([-1, 1, ...(f.count === 3 ? [1] : [])] as (1 | -1)[]).map((q, nth): Eye => {
     const tilt2 = (E.tilt + mix(3.2, 5, w) - 4 * old - 3 * f.sad) * q, hu = 5.6 * open * big * mix(1, 1.07, w) * mix(1, 1.06, c), hl = (5.4 * (1 - 0.34 * sm - 0.24 * f.squint) - 0.4 + 0.6 * old) * Math.min(1, open * 1.6) * big, bend = (t: number, p: number, r: number) => Math.max(0, Math.sin(Math.PI * clamp(t, 0, 1) ** p)) ** r, u = (x: number) => (x * q + eh) / (2 * eh);
     // The third sits in the brow, its corners alike; a single one between where two would be, and larger.
-    if (nth === 2 || f.count === 1) { const even = (x: number) => Math.max(0, Math.sin(Math.PI * clamp((x + eh) / (2 * eh), 0, 1))) ** 0.68, y0 = f.count === 1 ? 5 : 45; return { side: q, at: [0, y0, front(0, y0, 0)[2] - er + (f.count === 1 ? 1.5 : 2.4)], r: er, half: eh, tilt: 0, mid: y0 - 0.9, upper: x => hu * even(x) - 0.2, lower: x => -hl * even(x) - 0.2, gaze: [0, 0, 1] }; }
+    if (nth === 2 || f.count === 1) { const even = (x: number) => Math.max(0, Math.sin(Math.PI * clamp((x + eh) / (2 * eh), 0, 1))) ** 0.68, y0 = f.count === 1 ? 5 : 45; return { side: q, at: [0, y0, front(0, y0, 0)[2] - er + (f.count === 1 ? 1.5 : 2.4)], r: er, half: eh, tilt: 0, mid: y0 - 0.9, upper: x => 1.2 * hu * even(x) - 0.2, lower: x => -1.15 * hl * even(x) - 0.2, gaze: [0, 0, 1] }; }
     return { side: q, at: [q * eyeX, 0, eyeZ], r: er, half: eh, tilt: tilt2, mid: -0.9, upper: x => hu * bend(u(x), 0.84, 0.64) - 0.2, lower: x => -hl * bend(u(x), 1.2, 0.72) - 0.2, gaze: [0, 0, 1] };
   }) as [Eye, Eye, ...Eye[]]; if (f.count === 1) eyes[0] = eyes[1];
   // An eye where no socket is: the ball under two lids that swell from the brow about it, cut open between them.
