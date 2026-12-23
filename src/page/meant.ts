@@ -11,10 +11,10 @@ export interface Meant { said: string; a: string; how: How; b: string }
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
 export interface Around { /** Water at a place, and the nearest to one. */ water(x: number, z: number): { top: number } | null; shore(x: number, z: number): [number, number] | null; /** What somebody has in hand, paw or mouth. */ holds(o: THREE.Object3D): THREE.Object3D[]; eye: THREE.Vector3 | null }
 
-const VERB = '(?:(?:is|are|be|stands?|standing|sits?|sitting|lies|lie|lying|rests?|resting|hangs?|hanging|leans?|leaning|floats?|floating|swims?|swimming|turns?|turning|perche[sd]|perched|parked|set|placed|kneels?|kneeling|walks?|walking|runs?|running|lands?|landing)\\s+)*';
+const VERB = '(?:(?:is|are|be|stands?|standing|sits?|sitting|lies|lie|lying|rests?|resting|hangs?|hanging|leans?|leaning|floats?|floating|swims?|swimming|turns?|turning|perche[sd]|perched|parked|set|placed|kneels?|kneeling|walks?|walking|runs?|running|lands?|landing|wades?|wading|glides?|gliding|flies|flying|rises?|rising|grows?|growing|mounted|stacked)\\s+)*';
 const WAYS: [How, RegExp, boolean?][] = ([
-  ['holds', '(?:held|carried) (?:by|in the (?:hands?|paws?|mouth|beak|claws?) of)|in the (?:hands?|paws?|mouth|beak|claws?) of', true], ['holds', '(?:holds?|holding|carries|carrying|grips?|gripping|plays?|playing|has in (?:hand|its paws|its mouth|its beak|her hands?|his hands?))'],
-  ['front', 'in front of|before'], ['on', '(?:on top of|upon|onto|on)'], ['in', '(?:inside|into|within|in)'], ['behind', 'behind'], ['under', '(?:underneath|beneath|under|below)'], ['over', '(?:above|over)'], ['against', 'against'],
+  ['holds', '(?:held|carried) (?:by|in the (?:hands?|paws?|mouth|beak|claws?) of)|in the (?:hands?|paws?|mouth|beak|claws?) of', true], ['holds', '(?:holds?|holding|carries|carrying|lifts?|lifting|raises?|raising|grips?|gripping|plays?|playing|has in (?:hand|its paws|its mouth|its beak|her hands?|his hands?))'],
+  ['front', 'in front of|before'], ['beside', '(?:to the )?(?:right|left) of'], ['on', '(?:on top of|upon|onto|on|rides?|riding|astride)'], ['in', '(?:inside|into|within|in|through)'], ['behind', 'behind'], ['under', '(?:underneath|beneath|under|below)'], ['over', '(?:above|over)'], ['against', 'against'],
   ['beside', '(?:beside|next to|close to|alongside|near|by|at|around|round)'], ['faces', '(?:faces|facing|looks? at|looking at|looks? towards?|turned (?:to|towards?))']] as [How, string, boolean?][]).map(([h, r, back]) => [h, new RegExp(`\\s${VERB}${r}\\s`, 'i'), back]);
 
 /** One sentence taken apart, by the word that says how the two stand to each other. */
