@@ -4,7 +4,7 @@ import { mended } from '../mend.ts';
 import { FONTS } from './faces.ts';
 import { held, named, pair, FACES, type Body, type Face, type Maker, type Seat } from './maker.ts';
 import { colour, type Stuff, type StuffSpec } from './stuff.ts';
-import { OUT, type Piece, type V2, type V3 } from './mesh.ts';
+import { finely, moved, OUT, type Piece, type V2, type V3 } from './mesh.ts';
 
 export type Spec = Record<string, unknown>;
 /** What the kit lends. */
@@ -37,13 +37,19 @@ export class Job {
   readonly m: Maker; readonly q: Said; readonly s: Seat; /** Its size on the face in metres. */ readonly w: number; readonly h: number; readonly n: number; readonly count: number; readonly kit: Lent; readonly metal: StuffSpec | undefined; private readonly stand: THREE.Matrix4;
   constructor(m: Maker, q: Said, s: Seat, w: number, h: number, n: number, count: number, kit: Lent, metal?: StuffSpec) { this.m = m; this.q = q; this.s = s; this.w = w; this.h = h; this.n = n; this.count = count; this.kit = kit; this.metal = metal; this.stand = s.m.clone().multiply(OUT); }
   get d(): number { return Math.min(this.w, this.h); }
+  /** On something round it goes round with it: a door in a stove, a plate on a boiler. */
+  follow = false;
+  /** A piece in the seat's frame, bent to the surface behind it. */
+  private bent(p0: Piece): Piece {
+    const b = this.s.on, lim = this.d * 0.14; if (!b) return p0; const p = finely(p0, lim), deep = new Map<string, number>(), M = this.s.m, N = new THREE.Vector3(0, 0, -1).transformDirection(M), far = this.m.size, at = (x: number, y: number): number => { const k = `${Math.round(x / lim * 40)}|${Math.round(y / lim * 40)}`, had = deep.get(k); if (had !== undefined) return had; const o = new THREE.Vector3(x, y, far).applyMatrix4(M), h = b.bvh?.raycastFirst(new THREE.Ray(o, N), THREE.DoubleSide), z = h ? far - h.distance : 0; deep.set(k, z); return z; }, P = new Array<number>(p.P.length), Q = new Array<number>(p.N.length), e = lim * 0.4; for (let i = 0; i < p.P.length; i += 3) { const x = p.P[i], y = p.P[i + 1], z = at(x, y), gx = (at(x + e, y) - at(x - e, y)) / (2 * e), gy = (at(x, y + e) - at(x, y - e)) / (2 * e), s = p.P[i + 2]; P[i] = x - gx * s * 0.8; P[i + 1] = y - gy * s * 0.8; P[i + 2] = z + s; const nx = p.N[i] - gx * p.N[i + 2], ny = p.N[i + 1] - gy * p.N[i + 2], nz = p.N[i + 2] + gx * p.N[i] + gy * p.N[i + 1], l = Math.hypot(nx, ny, nz) || 1; Q[i] = nx / l; Q[i + 1] = ny / l; Q[i + 2] = nz / l; } return { P, N: Q, U: p.U, I: p.I, ...(p.E ? { E: p.E } : {}) };
+  }
   stuff(k: string, d: string): Stuff { return this.m.stuff(this.q.stuff(k), d); }
   /** The metal this thing's fittings are of, unless this one says otherwise. */
   fit(k: string, d: string): Stuff { return this.m.stuff(this.q.stuff(k) ?? this.metal, d); }
   /** A piece that stands on y = 0, set on the face. */
-  up(p: Piece, s: Stuff, x?: THREE.Matrix4, tint?: THREE.Color): void { this.m.lay(p, s, x ? this.stand.clone().multiply(x) : this.stand, tint); }
+  up(p: Piece, s: Stuff, x?: THREE.Matrix4, tint?: THREE.Color): void { if (this.follow) { this.out(p, s, OUT.clone().multiply(x ?? new THREE.Matrix4()), tint); return; } this.m.lay(p, s, x ? this.stand.clone().multiply(x) : this.stand, tint); }
   /** A piece whose front is +Z already. */
-  out(p: Piece, s: Stuff, x?: THREE.Matrix4, tint?: THREE.Color): void { this.m.lay(p, s, x ? this.s.m.clone().multiply(x) : this.s.m, tint); }
+  out(p: Piece, s: Stuff, x?: THREE.Matrix4, tint?: THREE.Color, grain?: 'x' | 'y' | 'z'): void { if (this.follow) { this.m.lay(this.bent(x ? moved(p, x) : p), s, this.s.m, tint, grain); return; } this.m.lay(p, s, x ? this.s.m.clone().multiply(x) : this.s.m, tint, grain); }
   /** A picture on the face, `z` above it. */
   print(t: THREE.Texture, w: number, h: number, z: number, o: { clear?: boolean; rough?: number; metal?: number; bump?: THREE.Texture; round?: boolean; lit?: number; x?: number; y?: number } = {}): void { const mat = printed(t, o); const n = o.round ? 48 : 0, P: number[] = [], N: number[] = [], U: number[] = [], I: number[] = []; if (n) { for (let i = 0; i <= n; i++) { const a = i ? (Math.PI * 2 * i) / n : 0, r = i ? 1 : 0; P.push((Math.cos(a) * r * w) / 2, (Math.sin(a) * r * h) / 2, z); N.push(0, 0, 1); U.push(0.5 + (Math.cos(a) * r) / 2, 0.5 + (Math.sin(a) * r) / 2); if (i) I.push(0, i, i === n ? 1 : i + 1); } } else { P.push(-w / 2, -h / 2, z, w / 2, -h / 2, z, w / 2, h / 2, z, -w / 2, h / 2, z); N.push(0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1); U.push(0, 0, 1, 0, 1, 1, 0, 1); I.push(0, 1, 2, 0, 2, 3); } this.out({ P, N, U, I }, this.m.own('print', mat), o.x || o.y ? new THREE.Matrix4().makeTranslation(o.x ?? 0, o.y ?? 0, 0) : undefined); }
 }
