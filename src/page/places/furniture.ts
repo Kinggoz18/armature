@@ -10,7 +10,7 @@ import { clearGlass } from './openings.ts';
 import { sink, hob, oven } from './basins.ts';
 
 /** A light a piece gives, for the kit to hang there. */
-export interface Glow { at: V3; color: number; power: number; reach: number; /** It also throws a pool this way. */ to?: V3; spread?: number }
+export interface Glow { at: V3; color: number; power: number; reach: number; /** It also throws a pool this way. */ to?: V3; spread?: number; /** One of several that stand for a whole string: kept off walls, which it would burn a spot into. */ loose?: boolean }
 export interface Made { size: V3; places: Record<string, V3>; lights: Glow[]; /** Somewhere to put things: its height and how much room there is. */ top?: { y: number; w: number; d: number; round: boolean; z?: number } }
 const LEGS = ['tapered', 'turned', 'square', 'cabriole', 'bun', 'hairpin', 'block', 'trestle', 'pedestal', 'metal', 'none'] as const; type Leg = (typeof LEGS)[number];
 const LEGS_LIKE: Record<string, Leg> = { tapering: 'tapered', splayed: 'tapered', round: 'turned', baluster: 'turned', spindle: 'turned', straight: 'square', box: 'square', boxy: 'square', curved: 'cabriole', claw: 'cabriole', 'claw-foot': 'cabriole', ball: 'bun', wire: 'hairpin', steel: 'metal', iron: 'metal', tube: 'metal', tubular: 'metal', plinth: 'block', base: 'block', panel: 'block', solid: 'block', 'x-frame': 'trestle', sawhorse: 'trestle', cross: 'trestle', column: 'pedestal', central: 'pedestal', single: 'pedestal', star: 'pedestal', swivel: 'pedestal', feet: 'bun', wood: 'tapered', wooden: 'tapered', false: 'none' };

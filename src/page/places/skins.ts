@@ -138,6 +138,7 @@ export const KINDS: Record<string, Kind> = {
   marble: { tile: [2.2, 2.2], px: [512, 512], rough: 0.2, wander: 0.06, gloss: 0.15, relief: 0, draw: veined },
   glazed: { tile: [0.8, 0.8], px: [256, 256], rough: 0.16, wander: 0.05, gloss: 0.3, relief: 0.6, draw: (w, h, r) => uneven(w, h, r, { lumps: 6, tone: 0.05, height: 0.5, fine: 0 }) },
   china: { tile: [0.5, 0.5], px: [128, 128], rough: 0.14, wander: 0.02, gloss: 0.2, relief: 0.3, coat: 0.6, draw: (w, h, r) => uneven(w, h, r, { lumps: 4, tone: 0.02, height: 0.15, fine: 0 }) },
+  /** Cloth before a window: the same weave, with the light coming through it. */ curtain: { tile: [0.12, 0.12], px: [256, 256], rough: 0.96, wander: 0.05, double: true, draw: (w, h, r) => weave(w, h, r, { across: 40, up: 40, deep: 0.35, tone: 0.2 }) },
   linen: { tile: [0.12, 0.12], px: [256, 256], rough: 0.96, wander: 0.08, double: true, draw: (w, h, r) => weave(w, h, r, { across: 40, up: 40, deep: 0.35, tone: 0.2 }) },
   wool: { tile: [0.16, 0.16], px: [256, 256], rough: 0.98, wander: 0.12, double: true, relief: 1.2, draw: (w, h, r) => weave(w, h, r, { across: 22, up: 22, deep: 1.1, tone: 0.34 }) },
   velvet: { tile: [0.3, 0.3], px: [256, 256], rough: 0.9, wander: 0.16, double: true, sheen: 1, draw: (w, h, r) => strands(w, h, r, { across: 110, along: 60, tone: 0.12, deep: 0.1 }) },
@@ -177,15 +178,17 @@ const STAIN = `
   plOwn = mix(plOwn, plOwn * vec3(0.36, 0.33, 0.285), plK * 0.85);
   float plMoss = plAge.y * smoothstep(0.42, 0.95, plG * 0.95 + (plMid - 0.5) * 0.9 + max(0.0, vPlaceUp.y) * 0.12) * smoothstep(0.02, 0.2, plG); plOwn = mix(plOwn, vec3(0.11, 0.125, 0.045) * (0.6 + plMid), plMoss * 0.75);
   diffuseColor.rgb *= plOwn;`;
+/** Broad soft shadows with sixteen looks at the map in place of five: with five the pattern they are taken in shows as hatching on a plain wall. */
+const SOFTER = THREE.ShaderChunk.shadowmap_pars_fragment.replace(/shadow = \(\s*texture\( shadowMap, vec3\( shadowCoord\.xy \+ vogelDiskSample[\s\S]*?\) \* 0\.2;/, 'shadow = 0.0; for ( int i = 0; i < 16; i ++ ) shadow += texture( shadowMap, vec3( shadowCoord.xy + vogelDiskSample( i, 16, phi ) * radius, shadowCoord.z ) ); shadow *= 0.0625;');
 /** Put into a material what every skin has: colour from the pieces, and age. */
 export function aged<M extends THREE.MeshStandardMaterial>(m: M, o: { joint?: string; wander?: number; moss?: number; gloss?: number }): M {
   const joint = new THREE.Color(o.joint ?? '#b0a694'), age = new THREE.Vector4(o.wander ?? 0.1, o.moss ?? 0, o.gloss ?? 0, 0); m.vertexColors = true;
   m.onBeforeCompile = s => {
     s.uniforms.plJoint = { value: joint }; s.uniforms.plAge = { value: age };
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace, vPlaceUp;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vPlace = (modelMatrix * vec4(transformed, 1.0)).xyz; vPlaceUp = normalize(mat3(modelMatrix) * objectNormal);');
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>${NOISE}`).replace('#include <map_fragment>', '').replace('#include <color_fragment>', STAIN).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (1.0 + plAge.z * (plMid - 0.5) * 2.0) + plK * 0.25, 0.04, 1.0);');
+    s.fragmentShader = s.fragmentShader.replace('#include <shadowmap_pars_fragment>', SOFTER).replace('#include <common>', `#include <common>${NOISE}`).replace('#include <map_fragment>', '').replace('#include <color_fragment>', STAIN).replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = clamp(roughnessFactor * (1.0 + plAge.z * (plMid - 0.5) * 2.0) + plK * 0.25, 0.04, 1.0);').replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n totalEmissiveRadiance += diffuseColor.rgb * plAge.w;');
   };
-  m.customProgramCacheKey = () => 'armature-place'; return m;
+  if (m.userData) m.userData.placeAge = age; m.customProgramCacheKey = () => 'armature-place'; return m;
 }
 const made = new Map<string, THREE.MeshStandardMaterial>();
 /** A skin that thins out to nothing where its pieces say so (their grime is how much of it is gone): worn ground round a house, dust, a puddle's edge. */
@@ -193,7 +196,7 @@ export const fading = (kind: string): string => own(`fade-${kind}`, () => { cons
 /** The material of a skin, made once. */
 export function skin(kind: string, seed: number): THREE.MeshStandardMaterial {
   const key = `${kind}|${seed}`, had = made.get(key); if (had) return had; const k = KINDS[kind] ?? KINDS.plain, p = pictures(kind, k, seed), o: THREE.MeshPhysicalMaterialParameters = { color: 0xffffff, roughness: k.rough, metalness: k.metal ?? 0, side: k.double ? THREE.DoubleSide : THREE.FrontSide, ...(p ? { map: p.map, ...(k.relief === 0 ? {} : { normalMap: p.normal, normalScale: new THREE.Vector2(k.relief ?? 1, k.relief ?? 1) }) } : {}) };
-  const m = aged(k.sheen || k.coat ? new THREE.MeshPhysicalMaterial({ ...o, ...(k.sheen ? { sheen: k.sheen, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.35, 0.33, 0.3) } : {}), ...(k.coat ? { clearcoat: k.coat, clearcoatRoughness: 0.12 } : {}) }) : new THREE.MeshStandardMaterial(o), k); m.userData.place = kind; made.set(key, m); return m;
+  const m = aged(k.sheen || k.coat ? new THREE.MeshPhysicalMaterial({ ...o, ...(k.sheen ? { sheen: k.sheen, sheenRoughness: 0.45, sheenColor: new THREE.Color(0.35, 0.33, 0.3) } : {}), ...(k.coat ? { clearcoat: k.coat, clearcoatRoughness: 0.12 } : {}) }) : new THREE.MeshStandardMaterial(o), k); m.userData.place = kind; if (kind === 'curtain') m.userData.placeVeil = m.userData.placeAge; made.set(key, m); return m;
 }
 /** A skin of a program's own (a painted sign, a rug, a picture): made once under its name. */
 export function own(key: string, make: () => THREE.MeshStandardMaterial): string { if (!made.has(`own|${key}`)) made.set(`own|${key}`, make()); return `own|${key}`; }
