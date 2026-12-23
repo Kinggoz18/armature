@@ -22,8 +22,9 @@ export const FRAMINGS: Record<Framing, { pref: { az: Span; el: Span }; hard: { a
   top: { pref: { az: [0, 0], el: [80, 88] }, hard: { az: [-180, 180], el: [65, 89] }, mirror: false },
 };
 /** The framing's angles, or the ones the program asked for in their place. */
-function framingOf(spec: ShotSpec): (typeof FRAMINGS)[Framing] {
-  const f = FRAMINGS[spec.framing], a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
+function framingOf(spec: ShotSpec, objs: THREE.Object3D[] = []): (typeof FRAMINGS)[Framing] {
+  // A building is looked at from where people stand, not from above it as a cup is: what is made says so itself (degrees above its middle).
+  const seen = objs.length && objs.every(o => Array.isArray(o.userData.armatureSeen)) ? objs[0].userData.armatureSeen as Span : null, base = FRAMINGS[spec.framing], f = seen && spec.framing !== 'high' && spec.framing !== 'low' && spec.framing !== 'top' ? { ...base, pref: { az: base.pref.az, el: seen }, hard: { az: base.hard.az, el: [Math.min(base.hard.el[0], seen[0] - 6), Math.max(20, seen[1] + 10)] as Span } } : base, a = spec.from; if (!a || (a.side === undefined && a.height === undefined)) return f;
   const near = (v: number | undefined, d: number, was: Span): Span => (v === undefined ? was : [v - d, v + d]);
   return { pref: { az: near(a.side, 1, f.pref.az), el: near(a.height, 1, f.pref.el) }, hard: { az: near(a.side, 6, f.hard.az), el: near(a.height, 4, f.hard.el) }, mirror: a.side === undefined && f.mirror };
 }
@@ -164,7 +165,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   const points = silhouettePoints(subject, 1500), P = new Projector(points);
   const box = new THREE.Box3().setFromPoints(points), centre = box.getCenter(new THREE.Vector3());
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
-  const front = frontOf(objs, spec.front), F = framingOf(spec), t = Math.tan(deg(fovFor(spec.lens) / 2));
+  const front = frontOf(objs, spec.front), F = framingOf(spec, objs), t = Math.tan(deg(fovFor(spec.lens) / 2));
   // A camera keeps 5 cm from every surface, or the subject's radius if that is smaller (a ring).
   const room = Math.min(CLEARANCE, radius);
   const all: THREE.Mesh[] = []; arm.scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !isBackdropMesh(o)) all.push(o as THREE.Mesh); });

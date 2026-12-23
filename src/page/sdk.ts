@@ -23,6 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import { beast, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
+import { makePlaces, type Places } from './places/index.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -489,6 +490,19 @@ export class Kit {
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     return Object.assign(group, { places });
   };
+  /** Buildings, streets, rooms and what stands in them, from their descriptions (places/): each comes back as one assembly, with the places on it that other things can be put. */
+  private placed: Places | null = null;
+  private get places(): Places { return (this.placed ??= makePlaces({ part: (id, g, m, o) => this.part(id, g, m, o), assembly: (id, parts) => this.assembly(id, parts), scene: this.arm.scene, seed: this.arm.seed, floating: (id, why) => { this.arm.allow.floating(id, why); }, overlap: (a, b, why) => { this.arm.allow.overlap(a, b, why); }, detached: (id, why) => { this.arm.allow.detached(id, why); }, decal: m => { const on = this.arm.scene.getObjectByName('land'); if (on) this.arm.decal(m, on); }, note: t => { this.arm.notes.push(t); }, heightOn, lands: () => { const l: THREE.Mesh[] = []; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && !HORIZON.has(m) && (m.name === 'land' || provenance(m.geometry)?.op === 'terrain')) l.push(m); }); return l; }, time: () => this.outdoor?.time ?? null, renderer: this.arm.renderer, camera: (name, c) => { this.arm.camera(name, c); }, cameras: this.arm.cameras, backdrop: m => { this.arm.backdrop(m); }, outside: (id, why) => { this.arm.allow.outside(id, why); } })); }
+  building: Places['building'] = (id, spec) => this.places.building(id, spec);
+  room: Places['room'] = (id, spec) => this.places.room(id, spec);
+  seat: Places['seat'] = (id, spec) => this.places.seat(id, spec);
+  table: Places['table'] = (id, spec) => this.places.table(id, spec);
+  shelf: Places['shelf'] = (id, spec) => this.places.shelf(id, spec);
+  bed: Places['bed'] = (id, spec) => this.places.bed(id, spec);
+  lamp: Places['lamp'] = (id, spec) => this.places.lamp(id, spec);
+  rug: Places['rug'] = (id, spec) => this.places.rug(id, spec);
+  hanging: Places['hanging'] = (id, spec) => this.places.hanging(id, spec);
+  potted: Places['potted'] = (id, spec) => this.places.potted(id, spec);
   figurePoses = () => Object.keys(POSES);
   /** A person from a modelled base body (person.ts): scaled, posed by its bones, and baked to ordinary meshes. */
   person = async (id: string, opts: PersonOptions = {}): Promise<THREE.Group & { joints: Record<string, [number, number, number]> }> => {
@@ -865,6 +879,7 @@ export class Kit {
     for (const b of this.arm.backdrops) if (typeof b === 'string') { const o = this.arm.scene.getObjectByName(normalId(b)); if (o) o.userData.armatureBackdrop = true; }
     // Colours a kit geometry carries show whoever made the mesh: a crowd of painted trees put in a plain InstancedMesh came out white.
     this.arm.scene.traverse(o => { const m = o as THREE.Mesh, g = m.geometry; if (m.isMesh && g?.userData?.painted && g.getAttribute('color') && !Array.isArray(m.material) && m.material && !m.material.vertexColors) m.material = withVertexColours(m.material, true, c => this.mat.surface(c.kind, c.opts)); });
+    this.placed?.settle();
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
     for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
     if (this.frozen) return this.applyFrozen(this.frozen);
