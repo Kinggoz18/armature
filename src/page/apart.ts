@@ -55,7 +55,7 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
     // The one the picture is of stays; of two others the smaller goes.
     const order = [a, b].filter(t => !t.fast).sort((x, y) => Number(x.main) - Number(y.main) || bulk(x) - bulk(y)); let done = false;
     for (const t of order) {
-      if (done || (t.main && order.length > 1 && order.some(q => q !== t && !q.main))) continue; const other = t === a ? b : a, list = load(t); if (list.includes(other)) continue; const m = meet(t, other); if (!m) { done = true; continue; } const s = t.box.getSize(new THREE.Vector3()), most = Math.min(1.5, Math.max(0.5, 1.15 * Math.min(s.x, s.z)));
+      if (done || (t.main && order.length > 1 && order.some(q => q !== t && !q.main))) continue; const other = t === a ? b : a, list = load(t); if (list.includes(other)) continue; const m = meet(t, other); if (!m) { done = true; continue; } const s = t.box.getSize(new THREE.Vector3()), os = other.box.getSize(new THREE.Vector3()), most = Math.min(3, Math.max(0.5, 1.15 * Math.min(s.x, s.z), 0.5 * Math.min(s.x, s.z) + 0.7 * Math.min(os.x, os.z)));   // out of a van it has half a van to go
       const ways: P2[] = []; for (let i = 0; i < 16; i++) ways.push([Math.cos((i * Math.PI) / 8), Math.sin((i * Math.PI) / 8)]); const c = t.box.getCenter(new THREE.Vector3()), near = eye ? new THREE.Vector2(eye.x - c.x, eye.z - c.z).normalize() : null;
       // As short a way as may be, and rather to the side or back than towards the viewer.
       const tries = ways.map(u => ({ u, d: clearBy(m[0], m[1], u) + 0.012 })).filter(q => q.d < most).map(q => ({ ...q, cost: q.d * (1 + 0.6 * Math.max(0, near ? q.u[0] * near.x + q.u[1] * near.y : 0)) })).sort((x, y) => x.cost - y.cost);
