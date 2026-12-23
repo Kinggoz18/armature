@@ -63,7 +63,7 @@ test('a build: a program that does not run is mended, a look that is given more 
   assert.match(m.asked[0], /ARMATURE: you write one ES module/); assert.match(m.asked[0], /THE REQUEST: a red cube on the grass/); assert.match(m.asked[1], /It does not run\.[\s\S]*fotograf/);
   // Whoever asked saw each version by itself, once: the first look was given more than what it changed, the second less.
   const s = (await host.harness()).session('build'), now = s.program(s.standing()!); assert.match(now, /#cc2222/); assert.doesNotMatch(now, /#111111/); assert.equal(m.judged.length, 0); assert.equal(m.eyed.length, 3);
-  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 8);
+  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 10, 'two of them ask from which side it is taken'); assert.equal(m.views.length, 2);
   assert.doesNotMatch(m.asked[2], /LIKENESS/); assert.match(m.asked[2], /says:\n1\. Middle: it is too small/);
   // It read the pages it asked for and no others, and is told what is where in the picture it looks at.
   assert.equal(m.planned.length, 1); assert.match(m.planned[0], /nature: the land, near and far/); assert.match(m.asked[0], /\nNATURE: /); assert.doesNotMatch(m.asked[0], /\nVEHICLES: /); assert.match(m.asked[0], /vehicles \(whatever goes on wheels/);
