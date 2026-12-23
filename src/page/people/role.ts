@@ -1,0 +1,107 @@
+// What goes with a deed, or with the name of who does it: whoever skis has skis on the boots, poles in the hands and a ski suit on, a violinist has a violin and
+// plays it. A program often says the one word and leaves the rest out. What it made and what it said comes before anything here; what is missing is made plain.
+
+type Spec = Record<string, unknown>;
+/** Something that is needed for it: how a thing of that kind is called when the program made one, and the word a plain one is made by. */
+export interface Need { is: RegExp; make: string; /** How it is had, beside the hand it is in: where it points as they face (aside, up, ahead), what it is held to. */ points?: [number, number, number]; to?: string; across?: string }
+export interface Role {
+  /** What they do and how they stand, for who is only called so. */ doing?: string; with?: 'right' | 'left' | 'both'; pose?: string; expression?: string;
+  /** What is in the hands. */ right?: Need; left?: Need; both?: Need;
+  /** What is on the boots. */ feet?: 'skis' | 'skates' | 'rollers';
+  /** What they stand or ride on. */ under?: Need & { vehicle?: string };
+  /** What lies or flies before them: a ball at the foot, balls in the air. */ at?: Need;
+  /** What they wear: a list for everybody, or by whether it is a woman and a child. Strict: a shirt and a tie have no place in it. */ wear?: (woman: boolean, child: boolean) => (string | Spec)[]; strict?: boolean;
+}
+const n = (is: RegExp, make: string, more: Omit<Need, 'is' | 'make'> = {}): Need => ({ is, make, ...more }), w = (kind: string, color?: string, more: Spec = {}): Spec => ({ kind, ...(color ? { color } : {}), ...more });
+const snow = (a: string, b: string) => (): (string | Spec)[] => [w('jacket', a, { material: 'nylon', padded: true, collar: 'stand', zip: true }), w('trousers', b, { material: 'nylon', padded: true, fit: 'loose' }), w('boots', '#2b2d33', { height: 0.27, laces: false, bulk: 1.5, material: 'rubber' }), w('gloves', '#22242a'), w('helmet', '#e9e9e4', 'goggles'];
+const team = (a: string, b: string, more: (string | Spec)[] = []) => (): (string | Spec)[] => [w('t-shirt', a, { material: 'nylon' }), w('shorts', b, { material: 'nylon' }), w('socks', a, { length: 'knee' }), w('trainers', '#1f2126'), ...more];
+
+const ROLES: [RegExp, Role][] = [
+  // ----- on snow, on ice, on water and on wheels
+  [/\bcross.?country\b.*\bski|\bski(s|er|ers|ing)?\b(?!.*\bwater)/, { pose: 'skiing', feet: 'skis', right: n(/\bpoles?\b|\bsticks?\b/, 'ski-pole', { points: [-0.2, -0.62, -0.8] }), left: n(/\bpoles?\b|\bsticks?\b/, 'ski-pole', { points: [0.2, -0.62, -0.8] }), wear: snow('#c8322f', '#23262e') }],
+  [/\bsnow.?board/, { pose: 'snowboarding', under: n(/board/, 'snowboard'), wear: snow('#2f7fa8', '#3a3f34') }],
+  [/\bpaddle.?board/, { pose: 'stand', under: n(/board/, 'surfboard'), both: n(/paddle|oar/, 'paddle'), wear: () => [w('shorts', '#2f6fb0', { length: 'knee' }), w('vest', '#e8e6df'), 'barefoot'] }],
+  [/\bsurf(s|er|ers|ing)?\b/, { pose: 'surfing', under: n(/board/, 'surfboard'), wear: () => [w('wetsuit', '#1d2127'), 'barefoot'], strict: true }],
+  [/\bskate.?board/, { pose: 'skateboarding', under: n(/board/, 'skateboard'), wear: () => [w('t-shirt', '#d9a441'), w('jeans', '#3a4658'), w('trainers', '#e9e7e0'), w('cap', '#b3262b')] }],
+  [/\broller.?(skat|blad)|\bin.?line.?skat/, { pose: 'skating', feet: 'rollers', wear: () => [w('t-shirt', '#4f9a94'), w('leggings', '#23262e'), w('boots', '#e9e7e0', { height: 0.2 }), w('helmet', '#d8574c'] }],
+  [/\bice.?hockey/, { pose: 'skating', feet: 'skates', both: n(/stick/, 'hockey-stick'), wear: () => [w('jumper', '#b3262b', { pattern: { kind: 'stripes', color: '#f0efe9' } }), w('trousers', '#1f2430'), w('boots', '#1f2126', { height: 0.22 }), w('gloves', '#1f2126', { material: 'leather' }), w('helmet', '#e9e7e0')] }],
+  [/\bfigure.?skat|\bice.?danc/, { pose: 'arabesque', feet: 'skates', wear: woman => (woman ? [w('dress', '#3f6fb0', { length: 'thigh', sleeves: 'long', material: 'silk' }), w('tights', '#e8cdb8'), w('boots', '#f2f0ea', { height: 0.2 })] : [w('shirt', '#22252d', { material: 'silk' }), w('trousers', '#17181d'), w('boots', '#17181d', { height: 0.2 })]) }],
+  [/\b(ice.?)?skat(e|es|er|ers|ing)\b/, { pose: 'skating', feet: 'skates', wear: woman => [w('jumper', '#c8453a'), w(woman ? 'leggings' : 'trousers', '#23262e'), w('boots', woman ? '#f2f0ea' : '#1f2126', { height: 0.2 }), w('scarf', '#e8dcc0'), w('gloves', '#e8dcc0', { material: 'knit' }), w('beanie', '#e8dcc0')] }],
+  [/\bmotor.?(cycl|bik)|\bbiker\b/, { doing: 'rides the motorcycle', under: { ...n(/motor.?(cycle|bike)|\bbike\b/, 'motorcycle'), vehicle: 'motorcycle' }, wear: () => [w('leather-jacket', '#1d1c1e'), w('jeans', '#2b3340'), w('boots', '#1d1c1e', { height: 0.24 }), w('gloves', '#1d1c1e', { material: 'leather' }), w('helmet', '#1d1c1e')] }],
+  [/\bcycl(ist|ists|ing|es)\b|\bbik(er|ing)\b|\brid(es|ing|e)\b.*\b(bicycle|bike)\b/, { doing: 'rides the bicycle', under: { ...n(/\b(bi|tri)cycle\b|\bbike\b/, 'bicycle'), vehicle: 'bicycle' }, wear: () => [w('t-shirt', '#d8a21f', { material: 'nylon', fit: 'tight', zip: true }), w('leggings', '#1d2026', { length: 'knee' }), w('trainers', '#e9e7e0'), w('helmet', '#e9e7e0'] }],
+  // ----- with a ball, a racket, a club
+  [/\b(table.?tennis|ping.?pong)/, { pose: 'forehand', right: n(/bat|racket|paddle/, 'table-tennis-bat'), at: n(/ball/, 'small-ball'), wear: team('#b3262b', '#1f2430') }],
+  [/\btennis|\bbadminton|\bsquash (player|match|court)|\bracquet|\bforehand|\bbackhand/, { pose: 'forehand', right: n(/rac(k|qu)et/, 'racket'), at: n(/ball/, 'tennis-ball'), wear: woman => [w('polo', '#f2f1ec'), w(woman ? 'skirt' : 'shorts', '#f2f1ec', { length: 'thigh' }), w('trainers', '#f2f1ec'), w('cap', '#f2f1ec')] }],
+  [/\bgoal.?keeper|\bgoalie/, { pose: 'goalkeeper', wear: team('#d8c21f', '#1f2126', [w('gloves', '#e9e7e0', { material: 'rubber' })]) }],
+  [/\b(foot|soccer.?)ball(er|ers)?\b|\bsoccer\b|\bfootballer/, { pose: 'kick', at: n(/ball/, 'football'), wear: team('#b3262b', '#f0efe9') }],
+  [/\bbasket.?ball/, { pose: 'throws a basketball', both: n(/ball/, 'basketball'), wear: () => [w('vest', '#d86a1f'), w('shorts', '#d86a1f', { length: 'knee', fit: 'baggy' }), w('trainers', '#f0efe9')] }],
+  [/\bbase.?ball|\bbatter\b|\bsoft.?ball/, { pose: 'bats', both: n(/bat/, 'bat'), wear: () => [w('t-shirt', '#f0efe9', { buttons: 5 }), w('trousers', '#f0efe9'), w('trainers', '#1f2126'), w('cap', '#27416e'), w('belt', '#1f2126')] }],
+  [/\bcricket|\bbatsman/, { pose: 'bats', both: n(/bat/, 'cricket-bat'), wear: () => [w('shirt', '#f3f1e8'), w('trousers', '#f3f1e8'), w('trainers', '#f3f1e8'), w('cap', '#24324f')] }],
+  [/\bgolf/, { pose: 'golf', both: n(/club|iron|driver|putter/, 'golf-club'), wear: () => [w('polo', '#4f8f6a'), w('chinos', '#d9cba8'), w('shoes', '#f0efe9'), w('cap', '#f0efe9')] }],
+  [/\bfenc(er|ers|es|ing)\b/, { pose: 'fencing', right: n(/foil|sword|epee|sabre|rapier/, 'foil', { points: [0, 0.04, 1] }), wear: () => [w('jacket', '#f1f0ea', { collar: 'stand', zip: true, fit: 'close', material: 'canvas' }), w('breeches', '#f1f0ea'), w('socks', '#f1f0ea', { length: 'knee' }), w('trainers', '#f1f0ea'), w('gloves', '#f1f0ea')] }],
+  [/\barch(er|ers|ery)\b|\b(draw|shoot)\w*\b.*\bbow\b|\bbow and arrows?\b/, { pose: 'draws a bow', left: n(/\bbow\b/, 'drawn-bow'), wear: () => [w('tunic', '#4d5f3a'), w('trousers', '#5a4a36'), w('boots', '#4a3526', { height: 0.25 }), 'belt'] }],
+  [/\bbox(er|ers|ing)\b|\bspar(s|ring)\b/, { doing: 'boxing', expression: 'stern', wear: () => [w('vest', '#e8e6df'), w('shorts', '#b3262b', { material: 'silk' }), w('boxing-gloves', '#b3262b'), w('boots', '#e8e6df', { height: 0.2 })] }],
+  [/\bweight.?lift|\bbar.?bell|\bpower.?lift/, { pose: 'lifts a barbell', both: n(/bar.?bell|weights?/, 'barbell'), expression: 'effort', wear: () => [w('vest', '#b3262b', { fit: 'tight' }), w('shorts', '#1f2126'), w('boots', '#1f2126', { height: 0.12 }), w('belt', '#6b4426', { width: 0.09 })] }],
+  [/\bdumb.?bells?\b/, { right: n(/dumb.?bell|weight/, 'dumbbell'), left: n(/dumb.?bell|weight/, 'dumbbell'), wear: () => [w('vest', '#4f8f97'), w('shorts', '#1f2126'), w('trainers', '#e9e7e0')] }],
+  // ----- with nothing but the body
+  [/\bswim(s|mer|mers|ming)?\b|\bfront crawl|\bbreast.?stroke|\bback.?stroke/, { pose: 'swimming', strict: true, wear: woman => [woman ? w('swimsuit', '#24498a') : w('shorts', '#24498a', { length: 'thigh', fit: 'close', material: 'nylon' }), ...(woman ? [] : [w('vest', '#24498a', { fit: 'tight', material: 'nylon' })]), 'barefoot'] }],
+  [/\bballerina|\bballet/, { pose: 'arabesque', strict: true, wear: woman => (woman ? [w('leotard', '#f1d9d6', { sleeves: 'none' }), w('tutu', '#f6e8e6'), 'tights', 'ballet'] : [w('leotard', '#3a4a6a', { sleeves: 'long' }), w('tights', '#d9d6cf'), 'ballet']) }],
+  [/\bgymnast/, { pose: 'arabesque', strict: true, wear: () => [w('leotard', '#2b56a0', { sleeves: 'long' }), 'barefoot'] }],
+  [/\b(jogger|sprinter|marathon|runner|athlete)s?\b/, { pose: 'run', wear: woman => [w('vest', '#e2574c'), w(woman ? 'leggings' : 'shorts', '#23262e', woman ? { length: 'knee' } : {}), w('trainers', '#f2f2ee')] }],
+  [/\bacrobat|\btrapeze/, { strict: true, wear: () => [w('leotard', '#b3262b', { sleeves: 'long' }), w('tights', '#e8e6df'), 'ballet'] }],
+  [/\b(yoga|pilates)\b/, { wear: () => [w('vest', '#5f8f86'), w('leggings', '#2a3438'), 'barefoot'] }],
+  [/\b(rock.?|mountain.?)?(climber|climbing)\b|\bboulderer|\bmountaineer/, { wear: () => [w('t-shirt', '#e2893c'), w('trousers', '#4a4f45'), w('trainers', '#2b2d33'), w('belt', '#b3262b', { width: 0.05 }), w('helmet', '#e9e7e0'] }],
+  // ----- who plays and who performs
+  [/\bviol(in|a)(ist|ists)?\b|\bfiddl/, { doing: 'plays', left: n(/viol|fiddle/, 'violin', { to: 'chin' }), right: n(/\bbow\b/, 'violin-bow', { across: 'left' }), wear: woman => (woman ? [w('gown', '#20222a'), 'heels'] : [w('tailcoat', '#17181d'), w('shirt', '#f0f0ec'), w('trousers', '#17181d'), w('bow-tie', '#f0f0ec'), 'shoes']) }],
+  [/\bguitar|\bbanjo|\bukulele|\blut(e|ist)\b/, { doing: 'plays', with: 'both', both: n(/guitar|banjo|ukulele|lute/, 'guitar'), wear: () => [w('shirt', '#7b8fa3', { sleeves: 'rolled' }), 'jeans', 'boots'] }],
+  [/\bflaut|\bflute|\bpiper\b|\brecorder\b/, { doing: 'plays', with: 'both', both: n(/flute|pipe|recorder|whistle/, 'flute'), wear: woman => [w(woman ? 'gown' : 'shirt', '#20222a'), ...(woman ? [] : [w('trousers', '#17181d')])] }],
+  [/\btrumpet|\bbugl|\bcornet/, { doing: 'plays', with: 'both', both: n(/trumpet|bugle|cornet|horn/, 'trumpet'), wear: () => [w('suit', '#22304a'), w('shirt', '#f0f0ec'), w('tie', '#8a2a2f'), 'shoes'] }],
+  [/\bjuggl/, { pose: 'juggles', at: n(/\bballs?\b|clubs?|torch/, 'juggling-balls'), expression: 'smile', wear: () => [w('shirt', '#e0a82e', { pattern: { kind: 'stripes', color: '#b3262b' } }), w('trousers', '#2f6f86'), w('waistcoat', '#b3262b'), w('shoes', '#5a2f22'), w('bowler', '#1f2126')] }],
+  [/\bphotograph(er|ers)\b|\btak(es|ing)\b.*\b(photos?|pictures?|photographs?)\b|\bphotographing\b/, { pose: 'takes a photo', both: n(/camera|phone/, 'camera'), wear: () => [w('jacket', '#6d7458'), w('t-shirt', '#e4e2da'), 'jeans', 'trainers'] }],
+  [/\bwait(er|ress|ers|resses)\b/, { left: n(/tray/, 'tray'), wear: woman => [w('shirt', '#f3f2ee'), w('waistcoat', '#1b1c20'), w('bow-tie', '#111111'), w(woman ? 'skirt' : 'trousers', '#1b1c20'), w('apron', '#f3f2ee', { length: 'calf', bib: false }), 'shoes'] }],
+  [/\b(orchestra )?conductor\b(?!.*\b(bus|train|tram))/, { pose: 'conducts', right: n(/baton/, 'baton', { points: [0.25, 0.7, 0.6] }), wear: () => [w('tailcoat', '#17181d'), w('shirt', '#f3f2ee'), w('waistcoat', '#f3f2ee'), w('bow-tie', '#f3f2ee'), w('trousers', '#17181d'), 'shoes'] }],
+  [/\bsinger\b|\bvocalist/, { right: n(/micro|\bmic\b/, 'microphone'), expression: 'singing', wear: woman => (woman ? [w('gown', '#8a1f33'), 'heels'] : [w('suit', '#22252d'), w('shirt', '#f0f0ec'), 'shoes']) }],
+  [/\bmagician|\bconjur|\billusionist/, { right: n(/wand/, 'wand', { points: [0.2, 0.6, 0.75] }), wear: () => [w('tailcoat', '#17181d'), w('shirt', '#f3f2ee'), w('bow-tie', '#b3262b'), w('trousers', '#17181d'), w('cloak', '#17181d', { lining: '#b3262b' }), 'top-hat', 'shoes'] }],
+  [/\bclown/, { expression: 'grin', wear: () => [w('shirt', '#f0c22e', { fit: 'baggy', pattern: { kind: 'dots', color: '#c8322f' } }), w('trousers', '#2f7fa8', { fit: 'baggy' }), w('braces', '#c8322f'), w('bow-tie', '#c8322f'), w('shoes', '#c8322f', { bulk: 1.5 }), w('bowler', '#2f7f4a')] }],
+  // ----- at work: what they have on
+  [/\bplumber|\bmechanic\b|\belectrician|\bjanitor|\bfactory worker|\bengineer\b(?!.*\bsoftware)/, { wear: () => [w('overalls', '#33507a'), w('boots', '#3a2f28'), w('cap', '#33507a')] }],
+  [/\b(construction|building) worker|\bbuilder\b|\bbricklayer|\bscaffold/, { wear: () => [w('shirt', '#5b6f86', { sleeves: 'rolled' }), 'jeans', w('waistcoat', '#e8a21f', { material: 'nylon' }), w('boots', '#8a5a2f'), 'hard-hat'] }],
+  [/\bfire.?(fighter|man|woman)/, { wear: () => [w('coat', '#c9a227', { material: 'canvas', length: 'thigh', collar: 'stand' }), w('trousers', '#c9a227', { material: 'canvas', fit: 'loose' }), w('boots', '#1f2126', { height: 0.3, material: 'rubber', laces: false }), 'fire-helmet', w('gloves', '#5a4632', { material: 'leather' })] }],
+  [/\bpolice|\bconstable|\bcop\b|\bsheriff/, { wear: () => [w('police-uniform', '#232c42'), w('shirt', '#c9d6e6'), w('tie', '#1a2030'), w('belt', '#17181d'), w('shoes', '#17181d'), w('peaked-cap', '#232c42')] }],
+  [/\bsoldier|\binfantry/, { wear: () => [w('uniform', '#5d6348'), w('belt', '#3a3326'), w('boots', '#2b2620', { height: 0.24 }), w('helmet', '#5d6348')] }],
+  [/\bpilot\b|\bsea captain|\bship.?s captain|\bnaval officer|\bcaptain\b/, { wear: () => [w('uniform', '#1f2a44', { collar: 'lapels', double: true }), w('shirt', '#f3f2ee'), w('tie', '#17181d'), w('shoes', '#17181d'), w('peaked-cap', '#f3f2ee')] }],
+  [/\bsailor/, { wear: () => [w('jumper', '#f0efe9', { pattern: { kind: 'stripes', color: '#27416e' } }), w('trousers', '#27416e', { flare: 0.06 }), w('shoes', '#17181d'), w('beanie', '#27416e')] }],
+  [/\bsurgeon|\bsurgery/, { wear: () => [w('scrubs', '#4f8f97'), w('beanie', '#4f8f97', { material: 'cotton' }), w('gloves', '#cfe0e6', { material: 'rubber' }), w('trainers', '#e9e7e0')] }],
+  [/\bnurse/, { wear: () => [w('scrubs', '#5b8fb0'), w('trainers', '#f0efe9')] }],
+  [/\bdentist|\bdoctor\b|\bphysician|\bscientist|\bchemist|\blab(oratory)? (worker|technician)|\bpharmacist|\bvet(erinar\w*)?\b/, { wear: () => [w('lab-coat', '#f3f4f3'), w('shirt', '#b9cfe0'), w('trousers', '#3b414d'), 'shoes'] }],
+  [/\bchef\b|\bcook\b|\bbaker\b|\bpizza/, { wear: () => [w('chef-jacket', '#f4f4f0'), w('trousers', '#3a3d44', { pattern: { kind: 'checks', color: '#c9ccd0' } }), w('apron', '#f4f4f0', { bib: false }), 'toque', 'clogs'] }],
+  [/\bbutcher|\bfishmonger|\bgrocer|\bgreengrocer|\bbarista|\bflorist|\bshopkeeper/, { wear: () => [w('shirt', '#e8ecef', { sleeves: 'rolled' }), w('trousers', '#3a3d44'), w('apron', '#3f6b52'), 'shoes'] }],
+  [/\bgardener|\bfarmer|\bfarm (hand|worker)|\bharvest/, { wear: () => [w('shirt', '#b0563f', { pattern: { kind: 'checks', color: '#e8dcc0' }, sleeves: 'rolled' }), w('dungarees', '#4f6280'), w('boots', '#4a5a3a', { height: 0.3, material: 'rubber', laces: false }), 'straw-hat'] }],
+  [/\b(portrait |landscape )?painter\b|\bartist\b|\bsculptor/, { wear: () => [w('smock', '#d8d2c2'), w('trousers', '#4b4f58'), w('beret', '#2b3550'), 'shoes'] }],
+  [/\bjudge\b/, { wear: () => [w('robe', '#17181d', { sleeves: 'long' }), w('shirt', '#f3f2ee'), 'shoes'] }],
+  [/\bninja\b/, { strict: true, wear: () => [w('tunic', '#1b1d22'), w('trousers', '#1b1d22'), w('belt', '#1b1d22'), w('hood', '#1b1d22'), w('boots', '#1b1d22', { laces: false })] }],
+  [/\bsuper.?(hero|man|woman|girl|boy)/, { strict: true, wear: () => [w('leotard', '#2b56a0', { sleeves: 'long' }), w('leggings', '#2b56a0'), w('cloak', '#b3262b'), w('boots', '#b3262b', { height: 0.3, laces: false }), w('belt', '#e0a82e')] }],
+];
+
+/** What goes with a few words, the name of somebody or what they are said to do; null for words that ask for nothing. */
+export function roleOf(words: string): Role | null { const t = words.toLowerCase().replace(/[_]+/g, ' ').trim(); return t ? ROLES.find(([re]) => re.test(t))?.[1] ?? null : null; }
+
+const PLACES: [string, RegExp][] = [
+  ['whole', /suit(?!case)|overalls|dress(?!ing)|robe|gown|dungarees|leotard|kimono|cassock|habit|costume|armou?r|uniform|tunic|scrubs|pyjama|smock/], ['over', /jacket|coat|blazer|cardigan|cloak|cape|parka|anorak|waistcoat|gilet/], ['top', /shirt|jumper|vest|top$|blouse|polo|hoodie|sweater|jersey|bodice|camisole/],
+  ['legs', /trousers|jeans|shorts|skirt|leggings|pants|breeches|chinos|kilt|joggers|slacks|tights|tutu/], ['feet', /shoe|boot|trainer|sandal|heel|slipper|barefoot|clogs|ballet|sneaker|plimsoll/], ['head', /hat|cap$|helmet|beanie|beret|toque|bowler|hood|crown|bonnet|headscarf/], ['hands', /glove|mitten/], ['eyes', /goggles|glasses/], ['neck', /tie$|scarf|necklace|collar/], ['waist', /belt|apron|sash/], ['socks', /sock|stocking/],
+];
+const kindOf = (x: unknown): string => String((x as { kind?: unknown } | null)?.kind ?? x ?? '').toLowerCase().trim().replace(/[\s_]+/g, '-'), placeOf = (x: unknown): string | null => { const k = kindOf(x); return PLACES.find(([, re]) => re.test(k))?.[0] ?? null; };
+const OFFICE = /^(shirt|blouse|blazer|suit|tie|shoes|dress-shoes|loafers|brogues|oxfords|trousers|slacks|chinos|jeans|jacket|waistcoat|skirt|heels|cardigan|t-shirt|jumper)$/;
+
+/** What somebody wears who has a part to play: what the program said, and what goes with the part where it said nothing: boots on a skier who was given a jacket only. Null when nothing is to be changed. */
+export function dressFor(role: Role, given: unknown, woman: boolean, child: boolean): unknown[] | null {
+  if (!role.wear || given === false) return null; const own = role.wear(woman, child), said = given === undefined || given === null ? [] : Array.isArray(given) ? given : [given]; if (!said.length) return own;
+  const keep = role.strict ? said.filter(x => !OFFICE.test(kindOf(x))) : said, out: unknown[] = [...keep], has = new Set(keep.map(placeOf)), whole = has.has('whole'); let new2 = keep.length !== said.length;
+  for (const o of own) {
+    const p = placeOf(o), k = kindOf(o); if (whole && (p === 'top' || p === 'legs' || p === 'over' || p === 'whole')) continue; if (p === 'whole' && (has.has('top') && has.has('legs'))) continue;
+    // The same garment said in one word is the one that goes with it: a skier's jacket is padded and closed up to the chin.
+    const i = keep.findIndex(x => placeOf(x) === p && (kindOf(x) === k || kindOf(x).split('-').at(-1) === k)); if (i >= 0) { const at = out.indexOf(keep[i]), mine = keep[i]; if (typeof o === 'object') { out[at] = { ...o, ...(typeof mine === 'object' && mine ? mine as Spec : {}), kind: k }; new2 = true; } continue; }
+    if (p !== null && has.has(p) || (p === 'top' && has.has('over') && !has.has('top') && false)) continue; out.push(o); new2 = true;
+  }
+  return new2 ? out : null;
+}
