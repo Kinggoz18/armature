@@ -23,7 +23,7 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint, hued, itself } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import type { Develop } from './darkroom.ts';
-import { beast, sleek, hide, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
+import { beast, carry, fleece, sleek, hide, type BeastSpec, type Piece as BodyPiece } from './life/index.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec } from './nature/index.ts';
 import { makePlaces, type Places } from './places/index.ts';
 import { human, type HumanSpec } from './people/index.ts';
@@ -506,14 +506,17 @@ export class Kit {
     const has = (...k: string[]) => spec && typeof spec === 'object' && k.some(x => x in spec); if (has('wheels', 'axles', 'bumper', 'grille', 'boiler', 'chassis')) { mended(`body() makes animals; "${id}" has wheels, so vehicle() makes it`); return this.vehicle(id, spec as VehicleSpec); } if (has('beam', 'hull', 'sheer')) { mended(`body() makes animals; "${id}" has a hull, so boat() makes it`); return this.boat(id, spec as BoatSpec); } if (has('parts')) { mended(`body() makes animals; "${id}" is put together from parts, so thing() makes it`); return this.thing(id, spec as ThingSpec); }
     { const other = this.meant('body', spec); if (other) return other(id, spec as never); }
     { const tall = typeof spec?.height === 'number' ? spec.height : 0.6; spec = this.sited('body', id, spec, [tall * 0.45, tall, tall * 1.5]); }
-    const made = beast(String(id), spec && typeof spec === 'object' ? spec : {}, { form: (m, o) => this.geo.form(m, o), strands: (l, o) => this.geo.strands(l, o), seed: this.arm.seed }, this.underneath(spec?.on, (asPoint(spec?.at) ?? [0, 0, 0])[1], typeof spec?.height === 'number' ? spec.height : 1)), at: [number, number, number] = [made.at[0], made.base, made.at[2]], turn = new THREE.Matrix4().makeRotationY(deg(made.facing)).setPosition(at[0], at[1], at[2] ?? 0), bare = spec?.material instanceof THREE.Material ? spec.material : null;
+    const made = beast(String(id), spec && typeof spec === 'object' ? spec : {}, { form: (m, o) => this.geo.form(m, o), strands: (l, o) => this.geo.strands(l, o), seed: this.arm.seed }, this.underneath(spec?.on, (asPoint(spec?.at) ?? [0, 0, 0])[1], typeof spec?.height === 'number' ? spec.height : 1)), lake = made.floats === null ? null : this.natureInstance?.waterAt(made.at[0], made.at[2]) ?? null, at: [number, number, number] = [made.at[0], lake ? lake.top - made.floats! : made.base, made.at[2]], turn = new THREE.Matrix4().makeRotationY(deg(made.facing)).setPosition(at[0], at[1], at[2] ?? 0).multiply(made.flip), bare = spec?.material instanceof THREE.Material ? spec.material : null, over = made.flip.elements[5] < 0.5;
+    if (made.floats !== null && !over && !lake) mended(`body "${id}": it swims, and there is no water at [${brief(at[0])}, ${brief(at[2])}]; land({ water: ... }) before it lays some`);
     // A short coat has no hairs to see, only the sheen they give a skin.
-    const of = (p: BodyPiece): THREE.Material => (bare && p.kind !== 'eye' ? bare : p.kind === 'eye' ? new THREE.MeshPhysicalMaterial({ map: p.map ?? null, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }) : p.kind === 'coat' ? new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.88, side: THREE.DoubleSide }) : p.kind === 'close' ? new THREE.MeshPhysicalMaterial({ color: 0xffffff, roughness: 0.7, sheen: 0.16, sheenRoughness: 0.4, sheenColor: new THREE.Color(0xfff1e0), side: THREE.DoubleSide }) : p.kind === 'skin' ? (made.bare ? hide(made.tall, made.scaled) : made.close ? sleek(made.tall, !!p.geometry.getAttribute('lie')) : this.mat.surface('hair', { color: 0xffffff, relief: 0.4 })) : mat.pbr(p.kind === 'gloss' ? { color: 0xffffff, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 } : p.kind === 'horn' ? { color: 0xffffff, roughness: 0.5 } : p.kind === 'thin' ? { color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide } : { color: 0xffffff, roughness: 0.82 }));
+    const of = (p: BodyPiece): THREE.Material => (bare && p.kind !== 'eye' ? bare : p.kind === 'eye' ? new THREE.MeshPhysicalMaterial({ map: p.map ?? null, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }) : p.kind === 'coat' ? fleece(false, !!p.geometry.getAttribute('uv')) : p.kind === 'close' ? fleece(true) : p.kind === 'skin' ? (made.bare ? hide(made.tall, made.scaled) : made.close || p.geometry.getAttribute('lie') ? sleek(made.tall, !!p.geometry.getAttribute('lie'), !made.close) : this.mat.surface('hair', { color: 0xffffff, relief: 0.4 })) : mat.pbr(p.kind === 'gloss' ? { color: 0xffffff, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 } : p.kind === 'horn' ? { color: 0xffffff, roughness: 0.5 } : p.kind === 'thin' ? { color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide } : { color: 0xffffff, roughness: 0.82 }));
     const parts: THREE.Object3D[] = made.pieces.map(p => {
-      const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig ? p.geometry : p.geometry.applyMatrix4(turn), of(p), { fixed: true, finish: false }); let own: THREE.Mesh = mesh;
+      const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig ? p.geometry : carry(p.geometry, turn), of(p), { fixed: true, finish: false }); let own: THREE.Mesh = mesh;
       // A body that moves is one skin over a skeleton; its parts stay the parts they were.
       if (made.rig) { const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); own = s; }
-      if (p.kind === 'close') { own.castShadow = false; own.userData.armatureFlat = true; } if (['coat', 'close', 'own', 'thin'].includes(p.kind)) SOFT.add(own); return own;
+      // Hairs let light through and pass it on: to the sky's light a coat is as open as the skin it grows from (darkroom.ts).
+      // Nor does it throw hard shadows on itself, which made holes in it: the body under it throws the animal's.
+      if (p.kind === 'close' || p.kind === 'coat') { own.castShadow = false; own.userData.armatureFlat = true; } if (['coat', 'close', 'own', 'thin'].includes(p.kind)) SOFT.add(own); return own;
     }), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     const lifted = { by: 0 };
@@ -526,12 +529,20 @@ export class Kit {
         const u = move.closed ? (((t / move.seconds) % 1) + 1) % 1 : Math.max(0, Math.min(1, t / move.seconds)); move.path.getPointAt(u, P); move.path.getTangentAt(u, W); const h = height ? height(P.x, P.z) : at[1] + lifted.by; group.position.set(P.x, Number.isFinite(h) ? h : at[1] + lifted.by, P.z); group.rotation.set(0, Math.atan2(W.x, W.z), 0);
       }, { duration: move.seconds, loop: move.closed ? 'repeat' : 'once', objects: [group] });
     }
+    if (lake) this.arm.allow.floating(group, 'it swims'); else if (made.aloft) this.arm.allow.floating(group, 'it leaps');
     this.putDown.push({ group, again: () => {
+      if (made.aloft || lake) return;
       // What has come under its feet since it was made (a rock it was said to stand on, a path laid over the grass) bears it now.
-      const under = this.underneath(spec?.on, at[1], made.tall, group), feet = Object.entries(places).filter(([k]) => /-foot-/.test(k)).map(([, p]) => { const h = under(p[0], p[2], p[1]); return h === null ? null : h - p[1]; }).filter((h): h is number => h !== null); if (!feet.length) return; const by = Math.max(...feet); if (Math.abs(by) < 0.002 || (made.stands && by < 0)) return;
+      const under = this.underneath(spec?.on, at[1], made.tall, group), feet = (over ? [['', [at[0], group.position.y + (made.rig ? 0 : at[1]), at[2]]] as [string, [number, number, number]]] : Object.entries(places).filter(([k]) => /-foot-/.test(k))).map(([, p]) => { const h = under(p[0], p[2], p[1]); return h === null ? null : h - p[1]; }).filter((h): h is number => h !== null); if (!feet.length) return; const by = Math.max(...feet); if (Math.abs(by) < 0.002 || (made.stands && by < 0)) return;
       lifted.by = by; group.position.y += by; for (const p of Object.values(places)) p[1] += by; for (const list of [group.userData.armatureWay, group.userData.armatureTurns] as (THREE.Vector3[] | undefined)[]) for (const p of list ?? []) p.y += by; group.updateMatrixWorld(true);
     } });
-    this.whole(group, made.facing, !bare, null, places); return Object.assign(group, { places });
+    this.whole(group, made.facing, !bare, null, places);
+    // What it holds comes to where its paws or its teeth are, crosswise when it is long, and goes with them.
+    for (const h of made.holds) {
+      const o = h.thing, box = new THREE.Box3().setFromObject(o), s = box.getSize(new THREE.Vector3()), long = Math.max(s.x, s.z) > 1.5 * Math.min(s.x, s.z), yaw = deg(made.facing) - (s.x >= s.z ? 0 : Math.PI / 2), c = box.getCenter(new THREE.Vector3()), to = new THREE.Vector3(...places[h.at]), m = new THREE.Matrix4().makeTranslation(to).multiply(new THREE.Matrix4().makeRotationY(long ? yaw : 0)).multiply(new THREE.Matrix4().makeTranslation(-c.x, -c.y, -c.z));
+      o.updateWorldMatrix(true, false); m.multiply(o.matrixWorld); if (o.parent) m.premultiply(o.parent.matrixWorld.clone().invert()); m.decompose(o.position, o.quaternion, o.scale); o.updateMatrixWorld(true); this.arm.allow.overlap(o, group, 'held'); this.arm.allow.floating(o, 'held'); this.arm.allow.detached(o, 'held'); if (made.rig) { const bone = made.rig.rig.bones[made.rig.rig.names.indexOf(h.at === 'mouth' ? 'head' : 'chest')]; bone?.attach(o); }
+    }
+    return Object.assign(group, { places });
   };
   /** What is under a place, for whatever is put down to stand: of all the tops there the one nearest to the height it was given, with room above it
    * to stand in. A model says a goat is on a boulder and not how high the boulder is, and when it does say it is wrong as often as not. */
@@ -561,7 +572,35 @@ export class Kit {
     const cold = kind === 'snow', bare = kind === 'sand' || kind === 'rock'; this.nature.land({ relief: 'rolling', cover, far: { kind: bare ? 'mesas' : 'hills' } }); if (!bare) this.nature.trees('trees-beyond', { leaf: cold ? 'needle' : 'broad', height: [8, 14], where: 'behind', from: 38, to: 170, amount: 0.34, ...(cold ? { snow: 0.5 } : {}) });
     mended('nothing was said of the place: the ground goes on to the horizon, with trees far off (land() and trees() say it your own way)');
   }
-  settleDown(): void { this.carryOn(); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); }
+  settleDown(): void { this.carryOn(); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.hangUp(); } }
+  /** What was put a step behind the wall of the room that everything else is in stands in the room, with its back to that wall. */
+  private comeIn(): void {
+    const room = this.within(); if (!room) return; const R = room.getSize(new THREE.Vector3()), box = new THREE.Box3();
+    for (const o of this.arm.scene.children) {
+      if (!WHOLE.has(o) || KIN.has(o) && KIN.get(o) !== o || !o.userData.armatureDescribed || o.userData.armatureLodOf) continue; let grown = false, shell = false; o.traverse(m => { grown ||= GROWN.has(m) || COUNTRY.has(m); shell ||= !!m.userData.armatureShell; }); if (grown || shell) continue; box.setFromObject(o); if (box.isEmpty()) continue;
+      const s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3()), by = new THREE.Vector3(); if (s.x > R.x || s.z > R.z || c.y > room.max.y) continue; for (const k of ['x', 'z'] as const) { const low = room.min[k] - box.min[k], high = box.max[k] - room.max[k]; if (c[k] < room.min[k] && low < 2.2 + s[k]) by[k] = low + 0.004; else if (c[k] > room.max[k] && high < 2.2 + s[k] && k === 'x') by[k] = -high - 0.004; }
+      if (by.lengthSq() < 1e-8) continue; o.position.add(by); o.updateMatrixWorld(true); mended(`${o.name}: it stood ${brief(by.length())} m behind the wall of the room; it is moved in, against that wall`);
+    }
+  }
+  /** What stands on nothing: with its back a hand's breadth from a wall it is fixed there, and a lamp under a ceiling hangs from it by a cord. */
+  private readonly loose: THREE.Object3D[] = [];
+  private hangUp(): void {
+    const box = new THREE.Box3(), ray = new THREE.Raycaster(), n = new THREE.Vector3(); let solid: THREE.Mesh[] | null = null;
+    for (const o of this.loose.splice(0)) {
+      if (o.parent !== this.arm.scene) continue; box.setFromObject(o); if (box.isEmpty() || box.min.y < 0.2) continue; const s = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
+      solid ??= (() => { const l: THREE.Mesh[] = []; this.arm.scene.updateMatrixWorld(true); this.arm.scene.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh && !isBackdropMesh(m) && !GROWN.has(m) && !COUNTRY.has(m) && !STREWN.has(m) && !SCATTER.has(m) && !SOFT.has(m) && !HORIZON.has(m)) l.push(m); }); return l; })(); const own = new Set<THREE.Object3D>(); o.traverse(q => { own.add(q); }); const others = solid.filter(m => !own.has(m));
+      const first = (from: THREE.Vector3, way: THREE.Vector3, far: number) => { ray.set(from, way); ray.near = 0; ray.far = far; return ray.intersectObjects(others, false).find(h => !!h.face) ?? null; };
+      // On something, or a little over it, where it will be put down: it stands.
+      if ([[0, 0], [-0.4, -0.4], [0.4, -0.4], [-0.4, 0.4], [0.4, 0.4]].some(([x, z]) => first(new THREE.Vector3(c.x + x * s.x, box.min.y + 0.03, c.z + z * s.z), new THREE.Vector3(0, -1, 0), 0.03 + Math.min(0.3, 0.6 * s.y)))) continue;
+      let best: { d: number; u: THREE.Vector3; on: THREE.Object3D } | null = null; for (const u of [new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1)]) {
+        const deep = Math.abs(u.x) * s.x + Math.abs(u.z) * s.z, wide = Math.abs(u.z) * s.x + Math.abs(u.x) * s.z; if (deep > 0.62 || deep > 1.3 * Math.max(wide, s.y)) continue; const side = new THREE.Vector3(u.z, 0, -u.x), hits = [[0, 0], [-0.35, 0.3], [0.35, 0.3], [-0.35, -0.3], [0.35, -0.3]].map(([a, b]) => first(c.clone().addScaledVector(side, a * wide).add(new THREE.Vector3(0, b * s.y, 0)), u, deep / 2 + 0.4)).filter(h => { if (!h) return false; n.copy(h.face!.normal).transformDirection(h.object.matrixWorld); const b = new THREE.Box3().setFromObject(h.object).getSize(new THREE.Vector3()); return Math.abs(n.dot(u)) > 0.85 && b.y > 1.2; }) as THREE.Intersection[];
+        if (hits.length < 3) continue; const d = Math.min(...hits.map(h => h.distance)) - deep / 2; if (!best || d < best.d) best = { d, u, on: hits[0].object };
+      }
+      if (best) { o.position.addScaledVector(best.u, best.d - 0.0004); o.updateMatrixWorld(true); this.arm.allow.floating(o, 'its back is on the wall, and it is fixed there'); this.arm.allow.overlap(o, best.on, 'fixed to it'); if (best.d > 0.02) mended(`${o.name}: ${brief(best.d)} m from the wall behind it, with nothing under it; it is fixed to that wall`); continue; }
+      let lit = /lamp|light|shade|pendant|lantern|chandelier|bulb/i.test(o.name); o.traverse(q => { lit ||= (q as THREE.Light).isLight === true; }); if (!lit) continue; const up = first(new THREE.Vector3(c.x, box.max.y - 0.005, c.z), new THREE.Vector3(0, 1, 0), 4); if (!up || up.distance < 0.02) continue;
+      const cord = this.part(`${o.name}-cord`, this.geo.cylinder(0.0035, up.distance + 0.01), mat.pbr({ color: 0x1c1a18, roughness: 0.7 }), { at: [c.x, box.max.y - 0.005 + up.distance / 2, c.z], fixed: true, finish: false }); WHOLE.add(cord); KIN.set(cord, o); cord.userData.armatureDescribed = 'setting'; this.arm.allow.floating(o, 'it hangs from the ceiling by its cord'); this.arm.allow.floating(cord, 'it hangs from the ceiling'); this.arm.allow.overlap(cord, up.object, 'fixed to it'); this.arm.allow.overlap(cord, o, 'it holds it'); mended(`${o.name}: with nothing under it, it hangs from what is over it by a cord`);
+    }
+  }
   /** A place in nature (nature/site.ts): the ground out to the horizon, and what grows, lies and flows there. What is said is kept, and made when the camera is known. */
   private natureInstance: Nature | null = null;
   private get nature(): Nature {
@@ -602,13 +641,13 @@ export class Kit {
   hanging: Places['hanging'] = (id, spec) => this.together('setting', () => this.places.hanging(id, spec));
   potted: Places['potted'] = (id, spec) => this.together('setting', () => this.places.potted(id, spec));
   /** Something made, put together from parts by their names and places: vessels, cases, castings, and what is fitted to them (things/thing.ts). */
-  thing = (id: string, spec: ThingSpec = {}) => this.standing(id, thing(String(id), this.bare(spec), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), false, 'thing', spec);
+  thing = (id: string, spec: ThingSpec = {}) => { const air = (spec as { air?: unknown } | null)?.air === true, made = this.standing(id, thing(String(id), this.bare(spec), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), air, 'thing', spec); if (air) this.arm.allow.floating(made, 'said to be in the air'); else this.loose.push(made); return made; };
   /** Whatever goes on wheels, from its measures, its side line, its wheels and what it carries (things/vehicle.ts). */
   vehicle = (id: string, spec: VehicleSpec = {}) => { const g = this.railed(spec); return this.standing(id, vehicle(String(id), this.bare(g), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }), false, 'vehicle', g === spec ? spec : { ...g, rails: true }); };
   /** A tram put into a street runs on the rails in its road, which are laid if there were none, and not on some of its own. */
   private railed(spec: VehicleSpec): VehicleSpec { const g = spec && typeof spec === 'object' ? spec as Record<string, unknown> : {}, wheels = [g.wheels, ...(Array.isArray(g.axles) ? g.axles : [])].map(w => (w && typeof w === 'object' ? (w as { rim?: unknown }).rim : w)); if (!this.placed || !wheels.includes('rail')) return spec; const r = this.placed.railsFor(g); return r ? { ...spec, rails: false, track: r.gauge + 0.06, ...(Array.isArray(g.axles) ? { axles: g.axles.map(a => (a && typeof a === 'object' ? { ...a, track: r.gauge + 0.06 } : a)) } : {}) } as VehicleSpec : spec; }
   /** Without the words that say where in a street it goes. */
-  private bare<S>(spec: S): S { if (!spec || typeof spec !== 'object' || !('in' in spec || 'street' in spec)) return spec; const { in: _i, street: _s, along: _a, side: _d, ...rest } = spec as Record<string, unknown>; void _i; void _s; void _a; void _d; return rest as S; }
+  private bare<S>(spec: S): S { if (!spec || typeof spec !== 'object' || !('in' in spec || 'street' in spec || 'air' in spec)) return spec; const { in: _i, street: _s, along: _a, side: _d, air: _f, ...rest } = spec as Record<string, unknown>; void _i; void _s; void _a; void _d; void _f; return rest as S; }
   /** Whatever floats, from its hull, its houses and its rig (things/boat.ts): afloat where there is water, on chocks where there is none. */
   boat = (id: string, spec: BoatSpec = {}) => { let water = spec?.afloat === true; this.arm.scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m && !Array.isArray(m) && m.userData?.armatureSurface?.kind === 'water') water = true; }); return this.standing(id, boat(String(id), this.bare(spec), { form: (m, o) => this.geo.form(m, o), seed: this.arm.seed }, water), water, 'boat', spec); };
   /** Whatever flies on wings (things/aircraft.ts): on its wheels or floats, or with `flying`, so many metres up. */
@@ -703,7 +742,7 @@ export class Kit {
     spec = this.seated(spec); if (typeof (spec as { seat?: unknown } | null)?.seat !== 'object') spec = this.sited('human', id, spec, [0.62, 1.7, 0.5]);
     const on = this.seatOf(id, spec), real = globalThis as { __armatureRealNow?: () => number; __armatureSays?: (text: string) => void }, made = human(String(id), on ? { ...spec, seat: on.height, ...(on.front === null ? {} : { seatFront: on.front }) } as HumanSpec : spec && typeof spec === 'object' ? spec : {}, { seed: this.arm.seed, ...(real.__armatureSays ? { clock: real.__armatureRealNow, log: real.__armatureSays } : {}) }), at = asPoint(spec?.at) ?? [0, 0, 0], turn = new THREE.Matrix4().makeRotationY(deg(Number(spec?.facing) || 0)).setPosition(at[0], at[1], at[2] ?? 0), places: Record<string, [number, number, number]> = {};
     const parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(turn), p.material, { fixed: true, finish: false }));
-    for (const p of parts) this.arm.allow.detached(p.name, 'worn on the body');
+    for (const p of parts) { this.arm.allow.detached(p.name, 'worn on the body'); if (/-(hair|beard|brows?|lashes|stubble|moustache)/.test(p.name)) p.userData.armatureFlat = true; }
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     const held: (THREE.Object3D | string)[] = []; for (const q of made.grips) {
       const it = q.thing as THREE.Object3D & THREE.BufferGeometry, o = it?.isBufferGeometry ? this.part(`${normalId(id)}-held-${q.side}`, it, mat.pbr({ color: 0x8a7a66, roughness: 0.6 })) : it?.isObject3D ? it : null; if (!o) { mended(`human "${id}": hold.${q.side} takes a part, an assembly or a geometry; nothing is held`); continue; }

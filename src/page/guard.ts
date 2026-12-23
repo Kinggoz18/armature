@@ -184,7 +184,7 @@ const FOR: [string, RegExp][] = [['room', /^(?=.*\bwalls\b)(?=.*\b(floor|windows
 export function forgotten(source: string): string[] {
   const text = stripComments(String(source).slice(0, SCAN_MAX)), out: string[] = [];
   for (const m of text.matchAll(/(?:const|let|var)\s{1,8}([A-Za-z_$][\w$]{0,40})\s{0,8}=\s{0,8}\{/g)) {
-    const name = m[1], n = name.replace(/[$]/g, '\\$&'); if ((text.match(new RegExp(`(?<![\\w$.])${n}(?![\\w$])`, 'g')) ?? []).length > 1) continue;
+    const name = m[1], n = name.replace(/[$]/g, '\\$&'); if ((text.match(new RegExp(`(?:(?<![\\w$.])|(?<=\\.\\.\\.))${n}(?![\\w$])`, 'g')) ?? []).length > 1) continue;
     let i = m.index + m[0].length, deep = 1, own = ''; const keys: string[] = []; for (; i < text.length && deep > 0; i++) { const c = text[i]; if ('{[('.includes(c)) deep++; else if ('}])'.includes(c)) deep--; else if (deep === 1) { if (c === ':') { const k = /([A-Za-z_$][\w$]*)\s*$/.exec(own)?.[1]; if (k) keys.push(k); own = ''; } else own += c; } }
     if (keys.length < 3) continue; const call = FOR.find(([, r]) => r.test(keys.join(' ')))?.[0]; out.push(`"${clean(name)}" is written down and never used, so nothing of it is in the scene${call ? `; ${call}(${call === 'room' || call === 'land' ? '' : `'${clean(name)}', `}${clean(name)}) makes it` : ''}`); if (out.length >= 4) break;
   }
