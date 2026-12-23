@@ -71,3 +71,11 @@ function apart(tri: Float64Array, from: number, to: number): [Float64Array, numb
   const heaps = new Map<number, number[]>(); for (let t = 0; t < n; t++) { const r = find(t); (heaps.get(r) ?? heaps.set(r, []).get(r)!).push(t); } const big = [...heaps.values()].filter(h => h.length > 0.12 * n); if (big.length < 2 || big.length > 4) return [[tri.slice(9 * from, 9 * to), n]];
   return big.map(h => { const a = new Float64Array(9 * h.length); h.forEach((t, i) => a.set(tri.subarray(9 * (from + t), 9 * (from + t) + 9), 9 * i)); return [a, h.length]; });
 }
+/** Bars at the ends of a thing by which it is pushed, as high as hands are: what juts out furthest there is as thin as a rail and runs across. Its back first, then its front and its sides. */
+export function railsOf(S: Shape, facing: number, low: number, high: number, k: number): Shape['handles'] {
+  const T = S.tri, out: Shape['handles'] = []; for (const a of [180, 0, 90, -90]) {
+    const r = ((facing + a) * Math.PI) / 180, d: V3 = [Math.sin(r), 0, Math.cos(r)], x: V3 = [d[2], 0, -d[0]], at = (i: number, w: V3) => T[i] * w[0] + T[i + 2] * w[2]; let far = -Infinity; for (let i = 0; i < T.length; i += 3) if (T[i + 1] > low && T[i + 1] < high) far = Math.max(far, at(i, d)); if (far === -Infinity) continue;
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (let i = 0; i < T.length; i += 3) if (at(i, d) > far - 0.02 * k) { const u = at(i, x); x0 = Math.min(x0, u); x1 = Math.max(x1, u); y0 = Math.min(y0, T[i + 1]); y1 = Math.max(y1, T[i + 1]); }
+    const thick = y1 - y0, long = x1 - x0; if (thick > 0.07 * k || long < 0.16 * k || y0 < low) continue; const q = Math.min(0.02 * k, thick / 2), m = (x0 + x1) / 2; out.push({ at: [d[0] * (far - q) + x[0] * m, (y0 + y1) / 2, d[2] * (far - q) + x[2] * m], way: x, long, r: Math.max(0.006 * k, q) });
+  } return out;
+}

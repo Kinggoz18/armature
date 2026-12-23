@@ -1,15 +1,13 @@
 // Armour of plates, for whoever wears it. Every plate is laid round the limb or the trunk it covers, as that stands and as thick as it is, a finger's
 // breadth off it; each has a rolled edge, and where a joint bends one plate slides under the next. What is under it is mail, worn as other clothes are.
 import * as THREE from 'three';
-import { add3, cross3, dot3, field, lerp3, mix, smooth, sub3, unit3, type Solid, type Turn, type V3 } from './field.ts';
+import { add3, cross3, dot3, lerp3, mix, smooth, sub3, unit3, type Solid, type Turn, type V3 } from './field.ts';
 import { rgb, times, type RGB } from './paint.ts';
-import { piece, spine, tube, type Dressed } from './extras.ts';
+import { girth, piece, spine, tube, type Dressed } from './extras.ts';
 import { Sewn } from './sew.ts';
 import type { Piece, WearSpec } from './clothes.ts';
 
 type Rows = { p: V3; out: V3 }[][];
-/** How far the surface of some flesh is from a line, going in from outside. */
-const girth = (on: Solid[], at: V3, out: V3, most: number): number => { let r = most; for (let i = 0; i < 16 && r > 0.012; i++) { const p = add3(at, out, r), e = field(on, p[0], p[1], p[2]); if (e < 0.0008) break; r -= Math.max(0.0008, e * 0.92); } return r; };
 
 export function armour(s: WearSpec, d: Dressed, flesh: { trunk: Solid[]; arms: Solid[][]; legs: Solid[][] }): Piece[] {
   const { b, u } = d, H = b.size.height, t0 = b.size.shoulderUp / (0.283 * H), plate = new Sewn(), edge = new Sewn(), W: RGB = [1, 1, 1];
