@@ -99,12 +99,12 @@ function clothOver(b: Bench, R: RoofSpec, H: RoofShape, S: Paints): void {
   for (const s of H.slopes) b.within({ yaw: s.yaw }, () => {
     const wide = s.round ? 2 * Math.PI * H.D : s.R(0) - s.L(0), each = 0.27 * Math.max(1, Math.sqrt(wide / 5)), n = cs.length > 1 ? cs.length * Math.max(1, Math.round(wide / (cs.length * each))) : Math.max(2, Math.round(wide / 0.8)), nv = Math.max(5, Math.min(12, Math.round(s.len / 0.22))), sag = Math.min(0.1, 0.03 * s.len), at = (u: number, v: number, up: number): V3 => s.at(s.L(v) + (s.R(v) - s.L(v)) * u, v, up), lip = 0.13 + Math.min(0.12, wide * 0.012);
     for (let i = 0; i < n; i++) {
-      b.grid(P(i), s.round ? 3 : 2, nv, (u, v) => at((i + u) / n, v, 0.03 - sag * Math.sin(Math.PI * v)), { both: true });
-      b.grid(P(i), 6, 2, (u, v) => { const p = at((i + u) / n, 0, 0.03); return [p[0], p[1] - v * lip * (0.78 + 0.3 * Math.sin(Math.PI * u)), p[2] + (s.round ? 0 : 0.012 * v)]; }, { both: true });
+      b.grid(P(i), s.round ? 3 : 1, nv, (u, v) => at((i + u) / n, v, 0.03 - sag * Math.sin(Math.PI * v)), { both: true });
+      b.grid(P(i), 5, 1, (u, v) => { const p = at((i + u) / n, 0, 0.03); return [p[0], p[1] - v * lip * (0.78 + 0.3 * Math.sin(Math.PI * u)), p[2] + (s.round ? 0 : 0.012 * v)]; }, { both: true });
     }
     if (s.open) for (const q of [0, 1]) b.grid(P(q ? n - 1 : 0), nv, 1, (u, v) => { const p = at(q, u, 0.03 - sag * Math.sin(Math.PI * u)); return [p[0] + (q ? 0.004 : -0.004), p[1] - v * lip * 0.7, p[2]]; }, { both: true });
     // What it is stretched over.
-    const pole = { ...S.timber, vary: 0.05 }; if (!s.round) { b.beam(pole, at(0.01, 0.01, -0.03), at(0.99, 0.01, -0.03), 0.035, 0.035, { r: 0.005 }); } const m = s.round ? Math.max(6, Math.round(wide / 1.6)) : 1 + Math.max(1, Math.round(wide / 1.6)); for (let i = 0; i < m; i++) { const u = s.round ? i / m : 0.012 + (0.976 * i) / (m - 1); b.beam(pole, at(u, 0.01, -0.035 - sag), at(u, 0.98, -0.035 - sag), 0.03, 0.035, { r: 0.004 }); }
+    const pole = { ...S.timber, vary: 0.05 }; if (!s.round) { b.beam(pole, at(0.01, 0.01, -0.03), at(0.99, 0.01, -0.03), 0.035, 0.035, { r: 0 }); } const m = s.round ? Math.max(6, Math.round(wide / 1.6)) : 1 + Math.max(1, Math.round(wide / 1.6)); for (let i = 0; i < m; i++) { const u = s.round ? i / m : 0.012 + (0.976 * i) / (m - 1); b.beam(pole, at(u, 0.01, -0.035 - sag), at(u, 0.98, -0.035 - sag), 0.03, 0.035, { r: 0 }); }
   });
   if (H.ridge) b.beam({ ...S.timber, vary: 0.05 }, [H.ridge[0][0], H.ridge[0][1] - 0.05, H.ridge[0][2]], [H.ridge[1][0], H.ridge[1][1] - 0.05, H.ridge[1][2]], 0.045, 0.05, { r: 0.005 }); if (R.finial !== 'none') finial(b, R.finial, H.ridge ? H.ridge[0] : [0, H.top, 0], S);
 }

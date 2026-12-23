@@ -875,7 +875,7 @@ export class Kit {
     const has = (...k: string[]) => k.some(n => this.kinds.has(n)), out = has('land', 'trees', 'rocks', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'body', 'bird', 'insect');
     if (has('fish') && !out) this.look.underwater(); else if (out) this.look.outdoor(); else this.look.studio(); mended(`nothing was said of the light: ${has('fish') && !out ? 'look.underwater()' : out ? 'look.outdoor()' : 'look.studio()'} is used`);
   }
-  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.lightIfNone(); if (this.describes()) this.comeAboard(); this.openWater(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) { this.placed?.hills(q => { this.natureInstance!.hill(q); }); this.placed?.bridges(b => { this.natureInstance!.cross(b); }); } this.toGround(); this.placed?.beyond(); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.caught(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
+  settleDown(): void { if (this.waits.length) { this.wake(); this.wake(true); } this.lightIfNone(); if (this.describes()) this.comeAboard(); this.openWater(); this.giveWater(); this.carryOn(); if (this.natureInstance?.landed) { this.placed?.hills(q => { this.natureInstance!.hill(q); }); this.placed?.bridges(b => { this.natureInstance!.cross(b); }); } this.toGround(); if (!this.shots.some(q => !q.solved)) this.placed?.beyond(); for (const p of this.putDown.splice(0)) if (p.group.parent) p.again(); if (this.describes()) { this.comeIn(); this.makeSo(); this.caught(); this.hangUp(); for (const aim of this.aims.values()) aim(); } }
   /** Out of doors everything stands on what is under it: a piece that was given a height with nothing there to bear it (a model gives how high a seat is where its feet are asked for) comes down with what is on
    * it, before anybody takes their place; a rock in the place of a bench or a vehicle goes aside; puddles in a street are the street's own. */
   private toGround(): void {
@@ -1871,6 +1871,8 @@ export class Kit {
       if (spec === this.shots[0] && this.natureInstance?.turn(spec.camera)) spec.solved = solve();
       done.push(`shot "${spec.name}"`);
     }
+    // The town round a paved place is laid when it is known where the picture is taken from: laid before, it stood in the way, and the camera went round it into one of its houses.
+    this.placed?.beyond();
     for (const rig of this.rigs) if (!pendingOnly || !rig.solved) {
       const at = this.cameraFor(rig.shot, 'light.rig');
       let replaced = 0;
