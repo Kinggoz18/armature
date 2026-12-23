@@ -101,8 +101,10 @@ export function stanceOf(s: Shape, pose: Pose, on: 'ground' | 'perch' | 'water' 
   }
   const middle = end.clone().sub(nape.clone().applyQuaternion(face)), neck = strung(base, out, end, into, whole), r1 = s.neck.thick / 2, r0 = Math.max(r1 * 1.15, lerp(0.42, 0.34, long) * Math.min(D, W * 1.1)), r2 = Math.min(r1, 0.44 * Hd * Math.min(s.head.wide, s.head.deep));
   const thick = (q: number) => { const k = smooth(0, lerp(0.95, 0.4, long), q); return lerp(lerp(r0, r1, k), r2, smooth(0.55, 1, q)); };
-  // The tail carries the line of the back on, but not into what the bird stands on.
-  let hang = s.tail.hold; if (on === 'ground' || on === 'perch') for (let i = 0; i < 40; i++) { const a = deg(hang), w = A.clone().negate().multiplyScalar(Math.cos(a)).addScaledVector(U, Math.sin(a)), r = trunk(0.02, 0.05 * D); let hit = false; for (let q = 0.2; q <= 1.001 && !hit; q += 0.1) { const p = r.clone().addScaledVector(w, q * (o.tail ?? 0.7)), h = o.top ? o.top(p.x, p.z) : on === 'ground' ? 0 : null; hit = h !== null && p.y < h + 0.02 && p.y > h - 1.5; } if (!hit) break; hang += 3; }
+  // The tail carries the line of the back on, but not into what the bird stands on; its outer feathers slope down and reach lower than its middle.
+  let hang = s.tail.hold, stuck = false; if (on === 'ground' || on === 'perch') for (let i = 0; i < 40; i++) { const a = deg(hang), w = A.clone().negate().multiplyScalar(Math.cos(a)).addScaledVector(U, Math.sin(a)), r = trunk(0.02, 0.05 * D); let hit = false; for (let q = 0.2; q <= 1.001 && !hit; q += 0.1) { const p = r.clone().addScaledVector(w, q * (o.tail ?? 0.7)), h = o.top ? o.top(p.x, p.z) : on === 'ground' ? 0 : null; hit = h !== null && p.y < h + 0.02 + 0.15 * q * (o.tail ?? 0.7) && p.y > h - 1.5; } if (!hit) break; if (hang > s.tail.hold + 24 && s.upright > 24 && P.legs !== 'none') { stuck = true; break; } hang += 3; }
+  // Not even bent up does it clear that: the whole bird leans further forward.
+  if (stuck) return stanceOf({ ...s, upright: s.upright - 4 }, pose, on, o);
   const tail = deg(hang), tailWay = A.clone().negate().multiplyScalar(Math.cos(tail)).addScaledVector(U, Math.sin(tail)), tailUp = U.clone().multiplyScalar(Math.cos(tail)).addScaledVector(A, Math.sin(tail));
   void from; return { shape: s, pose, A, U, X, C, top, bottom, half, trunk, neck, thick, head: new THREE.Matrix4().compose(middle, face, new THREE.Vector3(1, 1, 1)), face, middle, legs, tailRoot: trunk(0.02, 0.05 * D), tailWay, tailUp, floor };
 }

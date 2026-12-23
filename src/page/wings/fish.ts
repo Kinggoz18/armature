@@ -8,6 +8,7 @@ import { chance, clamp, curve, deg, inShares, lerp, mixed, none, reader, rgb, sm
 import { BOOK, gillAt, paintHide, placesAt, type Hide, type Mark, type Place, type SwimPlan, type WebLook } from './hide.ts';
 import { Blades, FINS, FORM, Webs, type FinShape } from './fins.ts';
 import { glintOf, irisOf } from './face.ts';
+import { fishFacts } from './facts.ts';
 import { join, paint } from './bill.ts';
 import { tube } from './feet.ts';
 import { named } from './places.ts';
@@ -15,6 +16,7 @@ import { named } from './places.ts';
 type Loose<T> = { [K in keyof T]?: T[K] };
 export interface FinSpec { at: number; length: number; height: number; shape: string; lean: number }
 export interface FishSpec {
+  /** What a reference book says of it: how long it is with its tail, what it weighs, how deep it is ... in metres and kilograms. */ real?: Record<string, unknown>;
   length?: number; at?: V3; facing?: number; pitch?: number; roll?: number; pose?: string; bend?: number; on?: unknown;
   body?: Loose<{ deep: number; wide: number; full: number; belly: number; hump: number; root: number; taper: number; rings: number; spikes: number }>; head?: Loose<{ length: number; snout: number; beak: number; beakDeep: number }>;
   mouth?: Loose<{ at: string; size: number; open: number; teeth: number; barbels: number; barbelLength: number; color: string }>; eyes?: Loose<{ size: number; color: string; high: number; ring: string }>; gills?: string;
@@ -34,9 +36,10 @@ export function readFish(name: string, g: FishSpec): Read {
   const fg = (g.fins && typeof g.fins === 'object' ? g.fins : {}) as Record<string, unknown>, solid = typeof fg.solid === 'boolean' ? fg.solid : bare && (['crescent', 'fluke', 'whip'].includes(tail0) || Object.values(fg).some(f => /blade|wing|shark|triang|flipper/.test(String(f && typeof f === 'object' ? (f as { shape?: unknown }).shape : f)))), fins: Partial<Record<FinName, Fin>> = {}, D0: Record<FinName, Fin | null> = { dorsal: { at: solid ? 0.4 : 0.34, length: solid ? 0.15 : 0.34, height: solid ? 0.13 : 0.12, shape: solid ? 'blade' : 'rounded', lean: null }, dorsal2: null, anal: solid ? null : { at: 0.66, length: 0.17, height: 0.1, shape: 'rounded', lean: null }, pectoral: { at: hl + 0.025, length: solid ? 0.13 : 0.05, height: solid ? 0.22 : 0.17, shape: solid ? 'blade' : 'rounded', lean: null }, pelvic: solid ? null : { at: hl + 0.16, length: 0.05, height: 0.12, shape: 'rounded', lean: null } };
   const LIKE: Record<string, FinName> = { back: 'dorsal', top: 'dorsal', 'first-dorsal': 'dorsal', 'second-dorsal': 'dorsal2', back2: 'dorsal2', adipose: 'dorsal2', under: 'anal', bottom: 'anal', chest: 'pectoral', pectorals: 'pectoral', side: 'pectoral', sides: 'pectoral', wings: 'pectoral', flippers: 'pectoral', belly: 'pelvic', pelvics: 'pelvic', ventral: 'pelvic' }, said: Record<string, unknown> = {}; for (const [k, v] of Object.entries(fg)) { const q = k.toLowerCase().replace(/[\s_]+/g, '-').replace(/-?fins?$/, ''), n = (FIN_NAMES as readonly string[]).includes(q) ? q : LIKE[q]; if (n) said[n] = v; else if (!['solid', 'color'].includes(k)) r.part('fins', { [k]: v }, [...FIN_NAMES, 'solid']); }
   if (!none(g.fins)) for (const n of FIN_NAMES) { const s = said[n]; if (n in said && none(s)) continue; const base = D0[n] ?? (n in said ? { at: n === 'dorsal2' ? 0.72 : n === 'anal' ? 0.74 : hl + 0.2, length: 0.09, height: 0.07, shape: solid ? 'blade' : 'rounded', lean: null } as Fin : null); if (!base) continue; const f = r.part<Record<string, unknown>>(`fins.${n}`, s, ['at', 'length', 'height', 'shape', 'lean', 'color'], { string: 'shape', number: 'height' }), paired = n === 'pectoral' || n === 'pelvic', shape = r.word<FinShape | 'wing'>(`fins.${n}.shape`, f.shape, [...FINS, 'wing'], base.shape, { round: 'rounded', fan: 'rounded', triangle: 'blade', triangular: 'blade', shark: 'blade', flipper: 'blade', solid: 'blade', spines: 'spiny', spined: 'spiny', tall: 'sail', long: n === 'pectoral' ? 'pointed' : 'ribbon', low: 'ribbon', flowing: 'veil', wings: 'wing', disc: 'wing', sickle: 'pointed', swept: 'pointed' }); fins[n] = { at: r.num(`fins.${n}.at`, f.at, 0, 1, shape === 'wing' ? 0.04 : base.at), length: r.num(`fins.${n}.length`, f.length, 0.01, 1, shape === 'wing' ? 0.78 : shape === 'ribbon' ? 0.6 : base.length), height: r.num(`fins.${n}.height`, f.height, 0.01, 2, shape === 'wing' ? 0.6 : shape === 'ribbon' ? 0.06 : base.height), shape, lean: typeof f.lean === 'number' ? r.num(`fins.${n}.lean`, f.lean, -30, 88, 45) : null }; void paired; }
+  const facts = g.real && typeof g.real === 'object' && !Array.isArray(g.real) ? fishFacts(what, g.real, typeof g.length === 'number' ? g.length : undefined) : null;
   const beak0 = r.num('head.beak', hd.beak, 0, 1.2, 0), root = r.num('body.root', bd.root, 0.004, 0.6, Math.max(0.012, Math.min(deep * 0.36, 0.11))), open0 = r.num('mouth.open', mo.open === true ? 1 : mo.open || undefined, 0, 60, 0);
-  return {
-    length: r.num('length', g.length, 0.005, 40, 0.3), pose, bend: r.num('bend', g.bend, -1, 1, pose === 'still' || pose === 'lying' ? 0.06 : pose === 'turning' ? 0.6 : pose === 'leaping' ? 0.6 : 0.3), pitch: r.num('pitch', g.pitch, -90, 90, 0), roll: r.num('roll', g.roll, -180, 180, 0),
+  const read: Read = {
+    length: facts?.length ?? r.num('length', g.length, 0.005, 40, 0.3), pose, bend: r.num('bend', g.bend, -1, 1, pose === 'still' || pose === 'lying' ? 0.06 : pose === 'turning' ? 0.6 : pose === 'leaping' ? 0.6 : 0.3), pitch: r.num('pitch', g.pitch, -90, 90, 0), roll: r.num('roll', g.roll, -180, 180, 0),
     body: { deep, wide, full: r.num('body.full', bd.full, 0.12, 0.8, 0.36), belly: r.num('body.belly', bd.belly, -0.6, 1.5, 0), hump: r.num('body.hump', bd.hump, -0.4, 1.5, 0), root, taper: r.num('body.taper', bd.taper, 0, 1, 0), rings: Math.round(r.num('body.rings', bd.rings, 0, 80, 0)), spikes: r.num('body.spikes', bd.spikes, 0, 0.5, 0) }, head: { length: hl, snout: r.num('head.snout', hd.snout, 0, 1, 0.4), beak: beak0, beakDeep: r.num('head.beakDeep', hd.beakDeep, 0.004, 0.5, Math.max(0.012, Math.min(0.3 * deep, 0.4 * beak0))) },
     mouth: { at: r.word('mouth.at', mo.at, MOUTHS, 'front', { terminal: 'front', end: 'front', upturned: 'up', superior: 'up', top: 'up', inferior: 'under', below: 'under', underside: 'under', underslung: 'under', bottom: 'under' }), size: r.num('mouth.size', mo.size, 0, 1, 0.34), open: open0 <= 1 ? open0 * 34 : open0, teeth: r.num('mouth.teeth', mo.teeth === true ? 0.6 : mo.teeth, 0, 1, 0), barbels: Math.round(r.num('mouth.barbels', mo.barbels === true ? 4 : mo.barbels, 0, 8, 0)), barb: r.num('mouth.barbelLength', mo.barbelLength, 0.05, 3, 0.3), color: r.color('mouth.color', mo.color, '#b0605a') },
     eyes: { size: r.num('eyes.size', ey.size, 0, 4, 1), color: r.color('eyes.color', ey.color, '#c8a850'), high: r.num('eyes.high', ey.high, 0, 1, wide > deep * 1.6 ? 0.85 : 0.42), ring: ey.ring ? r.color('eyes.ring', ey.ring, '#202020') : null },
@@ -44,16 +47,34 @@ export function readFish(name: string, g: FishSpec): Read {
     tail: { length: tail0 === 'none' ? 0 : r.num('tail.length', tl.length, 0.02, 3, { forked: 0.22, crescent: 0.2, rounded: 0.2, square: 0.2, pointed: 0.2, veil: 0.55, fluke: 0.16, whip: 0.9, none: 0 }[tail0]), height: r.num('tail.height', tl.height, 0.02, 3, { forked: 0.34, crescent: 0.42, rounded: 0.26, square: 0.26, pointed: 0.14, veil: 0.6, fluke: 0.34, whip: 0.02, none: 0 }[tail0]), shape: tail0, upper: r.num('tail.upper', tl.upper, 0.3, 3, 1) },
     scale: bare || solid ? 0 : r.num('scales.size', (sc as { size?: unknown }).size, 0, 0.3, 0.03), shine: r.num('scales.shine', (sc as { shine?: unknown }).shine, 0, 1, bare || solid ? 0.2 : 0.55), plan: BOOK.planOf(what, r, r.color('color', g.color ?? g.colour, '#8c9aa0'), g.paint, g.pattern),
   };
+  if (facts) fit(read, facts, typeof bd.deep === 'number' ? bd.deep : null, typeof bd.wide === 'number' ? bd.wide : null, typeof bd.root === 'number'); return read;
+}
+/** A body as thick as what it weighs asks, in water that it is about as heavy as: of what was said of it only how deep it is for its breadth is kept. */
+function fit(b: Read, f: { weight?: number; depth?: number; span?: number }, deep: number | null, wide: number | null, rooted: boolean): void {
+  const tl = b.tail, whole = 1 + tl.length * (tl.shape === 'forked' || tl.shape === 'crescent' ? 0.95 : 1), s = b.length / whole, B = b.body;
+  // A shark is as round as a barrel, a perch half as broad as it is deep, and what is deeper than half its length is a disc.
+  const slim = (d: number) => (wide !== null && deep !== null ? clamp(deep / wide, 0.08, 9) : b.solid ? 1.15 : 1.15 + 0.55 * smooth(0.07, 0.34, d) + 3.6 * smooth(0.42, 0.85, d)), set = (d: number) => { B.deep = clamp(d, 0.02, 1.4); B.wide = clamp(d / slim(d), 0.02, 1.4); if (!rooted) B.root = Math.max(0.012, Math.min(B.deep * 0.36, 0.11)); };
+  if (f.depth !== undefined) { set(f.depth / s); if (f.weight !== undefined) { const v = formOf(b).volume() * s ** 3 * 1020; B.wide = clamp(B.wide * clamp(f.weight / v, 0.55, 1.8), 0.02, 1.4); } }
+  else if (f.weight !== undefined) { let a = 0.02, c = 1.4; for (let i = 0; i < 26; i++) { const m = (a + c) / 2; set(m); if (formOf(b).volume() * s ** 3 * 1020 < f.weight) a = m; else c = m; } set(clamp((a + c) / 2, deep === null ? 0.02 : 0.6 * deep, deep === null ? 1.4 : 1.6 * deep)); }
+  if (f.span !== undefined && b.fins.pectoral?.shape === 'wing') b.fins.pectoral.height = clamp(f.span / s / 2 - B.wide * 0.35, 0.05, 2);
 }
 
 export interface FishPiece { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }
 export interface FishMade { pieces: FishPiece[]; places: Record<string, V3>; pose: string; /** Half its thickness as it lies on its side. */ half: number }
-/** `coarse`: drawn small, one of many. */
-export function buildFish(name: string, g: FishSpec, seed: number, coarse = false): FishMade {
-  const b = readFish(name, g), { deep: D, wide: W, full: F, root } = b.body, HL = b.head.beak > 0 ? (b.head.beak + b.head.length) / (1 + b.head.beak) : b.head.length, plan = b.plan, tl = b.tail, whole = 1 + tl.length * (tl.shape === 'forked' || tl.shape === 'crescent' ? 0.95 : 1), scale = b.length / whole, up3 = new THREE.Vector3(0, 1, 0);
-  // The form: how far it reaches over, under and beside its line, from the nose (0) to the root of the tail (1).
+/** How far a body reaches over, under and beside its line, from the nose (0) to the root of the tail (1): its own length is 1. */
+function formOf(b: Pick<Read, 'body' | 'head' | 'tail' | 'mouth'>) {
+  const { deep: D, wide: W, full: F, root } = b.body, tl = b.tail;
   const q0 = lerp(1.3, 3.2, b.head.snout), e0 = lerp(0.05, 0.36, b.head.snout), bk = b.head.beak / (1 + b.head.beak), form = (t0: number, r: number, f0: number, bh = 0): number => { if (bk > 0) { const n = t0 < bk ? bh * lerp((t0 / bk) ** 0.7, 0.62 + 0.38 * (t0 / bk) ** 2, b.head.snout) * smooth(-0.004, 0.012, t0) + 0.02 * bh : 0; if (t0 < bk) return n; const x = (t0 - bk) / (1 - bk), m = form1(x, r, f0); return m + bh * (1 - m) * (1 - smooth(0, f0, x)); } return form1(t0, r, f0); }, form1 = (t: number, r: number, f: number): number => { if (t < f) { const x = clamp(t / f); return Math.min(1, 1 - (1 - x) ** q0 + e0 * Math.sqrt(x) * (1 - x) ** 2.4); } const x = clamp((t - f) / (1 - f)); return r + (1 - r) * Math.max(0, 1 - x ** lerp(1.75, 0.62, b.body.taper)) ** lerp(1.3, 2.4, b.body.taper); }, bell = (t: number, m: number, w: number) => Math.exp(-(((t - m) / w) ** 2));
   const top = (t: number) => D * 0.5 * form(t, root / D, F, b.head.beakDeep / D) * (1 + b.body.hump * bell(t, F * 0.72, 0.13)), bottom = (t: number) => D * 0.5 * form(t, root / D, F, b.head.beakDeep / D) * (1 + b.body.belly * bell(t, Math.max(0.42, F), 0.2)), half = (t: number) => W * 0.5 * form(t, Math.min(1, (root * (tl.shape === 'fluke' || tl.shape === 'whip' ? 0.8 : 0.3)) / W), F * 0.86, b.head.beakDeep / W), lens = smooth(1.5, 3, W / D), rise = (t: number) => (b.mouth.at === 'up' ? 0.22 : b.mouth.at === 'under' ? 0.06 : 0) * D * (1 - clamp(t / F)) ** 2;
+  /** What it holds, by the rings it is made of. */
+  const volume = () => { let v = 0; for (let i = 0; i < 80; i++) { const t = (i + 0.5) / 80; v += (Math.PI / 2) * (top(t) + bottom(t)) * half(t) / 80; } return v; };
+  return { bk, bell, top, bottom, half, lens, rise, volume };
+}
+/** `coarse`: drawn small, one of many. */
+export function buildFish(name: string, g: FishSpec, seed: number, coarse = false): FishMade {
+  const b = readFish(name, g), { deep: D, wide: W, root } = b.body, HL = b.head.beak > 0 ? (b.head.beak + b.head.length) / (1 + b.head.beak) : b.head.length, plan = b.plan, tl = b.tail, whole = 1 + tl.length * (tl.shape === 'forked' || tl.shape === 'crescent' ? 0.95 : 1), scale = b.length / whole, up3 = new THREE.Vector3(0, 1, 0);
+  // The form: how far it reaches over, under and beside its line, from the nose (0) to the root of the tail (1).
+  const { bk, bell, top, bottom, half, lens, rise } = formOf(b);
   // Its line, bent sideways as a fish drives itself, or up and down as a whale does; an upright one hangs from its head and curls its tail.
   const level = tl.shape === 'fluke', B = b.bend, waves = lerp(1.7, 0.95, smooth(0.05, 0.16, D)), turn = (t: number): [number, number] => {
     if (b.pose === 'upright') { const k = smooth(0.1, 0.3, t); return [0, 0.12 + 1.5 * k + (0.35 * bell(t, 0.45, 0.14)) - 0.1 + (t > 0.58 ? 7.2 * ((t - 0.58) / 0.42) ** 1.9 : 0)]; }
