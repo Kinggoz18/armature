@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { absent, edited, happenings, storyOf, telling, wanted } from '../src/host/described.ts';
-import { falseOf, meaning, meanings, saidOf } from '../src/page/meant.ts';
+import { falseOf, meaning, meanings, workplace, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
 
@@ -85,4 +85,9 @@ test('whoever does something to a thing stands at it, and what they put there is
   assert.deepEqual(of('A baker puts loaves on a shelf'), ['baker | at | shelf', 'loaves | on | shelf']); assert.deepEqual(of('A boy writing on a blackboard'), ['boy | at | blackboard']); assert.deepEqual(of('A stonemason in medieval clothes chiselling a face into a block')[0], 'stonemason | at | block');
   // What one stands on to do it stays what one stands on, and whoever only sits there does.
   assert.deepEqual(of('A man painting a window frame on a ladder'), ['man | on | ladder']); assert.deepEqual(of('A girl flying a kite on a hill'), ['girl | on | hill']); assert.deepEqual(of('A cat sitting on a wall'), ['cat | on | wall']);
+});
+
+test('somebody at their trade is in the room of it, where no place is said', () => {
+  assert.deepEqual(workplace('A butcher in a striped apron tying up a joint of meat.'), { who: 'butcher', room: 'butcher-shop' }); assert.equal(workplace('A nurse taking the blood pressure of an old man')?.room, 'hospital-ward'); assert.equal(workplace('A chef tasting soup')?.room, 'restaurant-kitchen');
+  for (const s of ['A portrait of a butcher', 'A toy chef', 'A baker selling bread at the market', 'A pianist on the beach', 'A brown dog on a chair']) assert.equal(workplace(s), null, s);
 });

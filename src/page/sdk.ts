@@ -50,7 +50,7 @@ import { lying, standsIn } from './things/lies.ts';
 import { flutter, fluttered } from './flutter.ts';
 import { shine, shines, type ShineSpec } from './flame.ts';
 import { planet as makeWorld, worldOf as worldWord, type Planet, type PlanetSpec } from './planet.ts';
-import { saidOf, aloft, WATER as IN_WATER, GROUND, VIEWER, falseOf, meanings, restsOn, tops, type Around, type Meant, type Named } from './meant.ts';
+import { saidOf, aloft, WATER as IN_WATER, GROUND, VIEWER, falseOf, meanings, workplace, restsOn, tops, type Around, type Meant, type Named } from './meant.ts';
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { soak } from './wet.ts';
@@ -1136,6 +1136,7 @@ export class Kit {
     return false;
   }
   /** A room that the picture tells of and the program does not make: "in the kitchen", "in his office". */
+  /** The photograph as it was last asked for. */ private lastPhoto: [string, PhotoOptions] | null = null;
   private roomSaid(): void {
     // "A recording studio with a big mixing desk": what is asked for is a room, and things by themselves before a plain ground are none.
     if (!this.lined && !this.built && !this.outdoor && !this.rigs.length && this.arm.hands && this.describes() && !this.natureInstance?.landed && !['land', 'trees', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'rocks', 'branch'].some(k => this.kinds.has(k))) {
@@ -1145,8 +1146,14 @@ export class Kit {
         if (Math.max(s.x, s.z) > 1.1 && s.y < 5) { if (this.lit) { removeStudio(this.arm, this.lit); this.lit = null; } this.exposures.length = 0; const adjectives = m[0].replace(/^\s*(?:an?|the|her|his|my|our)\s+/i, '').toLowerCase().replace(/[^a-z ]+/g, ' ').trim().replace(/\s+/g, '-'); this.room(this.ids.has(adjectives) ? `${what}-room` : adjectives.slice(0, 40), { width: +Math.max(4.2, s.x + 2.2).toFixed(1), depth: +Math.max(4, s.z + 2.6).toFixed(1), ...(top > 2.5 || s.y > 2.5 ? { height: +Math.min(6, Math.max(top, s.y + 0.2)).toFixed(2) } : {}) } as never); mended(`"${m[0].trim()}" is a room, and the program made only what stands in it: it is made round it (room('${what}', { ... }) says it your own way)`); return; }
       }
     }
-    if (this.placed || this.outdoor || this.lit || this.rigs.length || !this.arm.hands || !this.describes() || this.natureInstance?.landed || ['land', 'trees', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'rocks', 'branch'].some(k => this.kinds.has(k)) || !this.arm.scene.children.some(o => o.userData.armatureHands)) return;
-    const m = /\bin(?:side)? (?:a|an|the|his|her|their|my|our)(?: [a-z-]+){0,2}? (kitchen|office|living room|bedroom|bathroom|study|studio|workshop|classroom|hospital|surgery|shop|caf[eé]|restaurant|bar|pub|gym|church|museum|theatre|theater|laboratory|garage|nursery|bakery|hall|attic|cellar)\b/i.exec(this.said.join(' . ')); if (!m) return; const what = m[1].toLowerCase().replace(/é/g, 'e'); this.room(what.replace(/\s+/g, '-'), {} as never); mended(`nothing was said of the place in the calls, and "${m[0]}" in what the picture tells: it is in one (room('${what}', { ... }) says it your own way)`);
+    if (this.placed || this.outdoor || this.rigs.length || !this.arm.hands || !this.describes() || this.natureInstance?.landed || ['land', 'trees', 'building', 'street', 'fence', 'way', 'vehicle', 'boat', 'aircraft', 'rocks', 'branch'].some(k => this.kinds.has(k)) || !this.arm.scene.children.some(o => o.userData.armatureHands)) return;
+    const m = /\bin(?:side)? (?:a|an|the|his|her|their|my|our)(?: [a-z-]+){0,2}? (kitchen|office|living room|bedroom|bathroom|study|studio|workshop|classroom|hospital|surgery|shop|caf[e\u00e9]|restaurant|bar|pub|gym|church|museum|theatre|theater|laboratory|garage|nursery|bakery|hall|attic|cellar)\b/i.exec(this.said.join(' . '));
+    // Somebody at their trade is where that trade is done: a butcher before a plain ground is a doll. Not a portrait, and not a figure of one.
+    const trade = m || this.shots[0]?.photo?.crop ? null : workplace(this.said[0] ?? ''); if (!m && !trade) return; const what = m ? m[1].toLowerCase().replace(/\u00e9/g, 'e').replace(/\s+/g, '-') : trade!.room, last = this.lastPhoto;
+    const box = new THREE.Box3(); for (const o of this.arm.scene.children) if (o.userData.armatureDescribed) box.expandByObject(o); const s = box.isEmpty() ? new THREE.Vector3(1, 2, 1) : box.getSize(new THREE.Vector3()); if (s.y > 5 || Math.max(s.x, s.z) > 9) return;
+    if (this.lit) { removeStudio(this.arm, this.lit); this.lit = null; this.exposures.length = 0; } this.room(this.ids.has(what) ? `${what}-room` : what, { ...(Math.max(s.x, s.z) > 3.2 ? { width: +(s.x + 2.4).toFixed(1), depth: +(s.z + 2.8).toFixed(1) } : {}) } as never);
+    // The picture is of them, as it was asked for, and not of the room.
+    if (last) { { const i = this.shots.findIndex(q => q.name === last[0]); if (i >= 0) this.shots.splice(i, 1); } this.arm.cameras.delete(last[0]); this.photoOf = []; this.photo(last[0], last[1]); } mended(m ? `nothing was said of the place in the calls, and "${m[0]}" in what the picture tells: it is in one (room('${what}', { ... }) says it your own way)` : `nothing was said of the place, and "${trade!.who}" in what the picture tells: it goes on in a ${what.replace(/-/g, ' ')} (room('${what}', { ... }) says it your own way; look.studio() with a portrait, crop: 'bust', keeps the plain ground)`);
   }
   /** How far off the streets round about begin: outside all that was built. */
   /** A town begins behind whoever takes the picture, who stands about twice as far off as what is there is wide; where they stand in a lane it begins at its end. */
@@ -2293,7 +2300,7 @@ export class Kit {
     mended(`${w} height: ${view} degrees looks down on the top of it; 20 is used (height: 'above' if that is meant)`); return 20;
   }
   photo = (name: string | PhotoOptions = 'hero', given: PhotoOptions = {}): THREE.PerspectiveCamera => {
-    if (this.waits.length) { this.wake(); this.wake(true); } if (typeof name === 'object' && name) { given = name; name = 'hero'; } given = this.real(given) as PhotoOptions; const w = `photo "${name}"`, o = { ...(given && typeof given === 'object' ? given : {}) } as PhotoOptions & Record<string, unknown>, main = this.arm.scene.children.length ? this.described() : [];
+    if (this.waits.length) { this.wake(); this.wake(true); } if (typeof name === 'object' && name) { given = name; name = 'hero'; } given = this.real(given) as PhotoOptions; if (name === 'hero' || !this.lastPhoto) this.lastPhoto = [name, given]; const w = `photo "${name}"`, o = { ...(given && typeof given === 'object' ? given : {}) } as PhotoOptions & Record<string, unknown>, main = this.arm.scene.children.length ? this.described() : [];
     const near = (p: number[]): THREE.Object3D | null => { let best: THREE.Object3D | null = null, d = Infinity; const at = new THREE.Vector3(p[0], p[1], p[2] ?? 0); for (const m of main.length ? main : [...this.arm.assemblies.keys()].filter((x): x is THREE.Object3D => x instanceof THREE.Object3D)) { const x = new THREE.Box3().setFromObject(m).distanceToPoint(at); if (x < d) { d = x; best = m; } } return best; };
     const street = (x: unknown): boolean => (typeof x === 'string' && !!this.placed?.isStreet(x)) || (!!x && typeof x === 'object' && !(x instanceof THREE.Object3D) && Array.isArray((x as { houses?: unknown }).houses)), said0 = o.of ?? o.subject, given0 = street(said0) ? undefined : Array.isArray(said0) && said0.some(street) ? said0.filter(x => !street(x)) : said0, asked = Array.isArray(given0) ? given0.map(x => itself(x)) : itself(given0), all = asked === undefined || asked === null ? [] : Array.isArray(asked) && !asked.every(x => typeof x === 'number') ? (asked as unknown[]).flat(2) : [asked], found = all.map(x => (x instanceof THREE.Object3D ? x : typeof x === 'string' ? this.arm.scene.getObjectByName(normalId(x)) ?? null : Array.isArray(x) && x.length > 1 && x.every(q => typeof q === 'number') ? near(x) : null)).filter((x): x is THREE.Object3D => !!x),
       // The land reaches to the horizon and smoke has no outline: neither says how far off to stand where something else is named with it, and of smoke alone the picture is of what it rises from.

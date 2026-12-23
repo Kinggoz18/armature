@@ -127,3 +127,16 @@ export function falseOf(m: Meant, a: Named, b: Named | 'water' | 'ground' | 'vie
   }
   return null;
 }
+
+/** Who works where: the word for somebody, and the room their work is done in, as room() knows it by name. */
+const TRADES: [RegExp, string][] = [
+  [/\bbutchers?\b/i, 'butcher-shop'], [/\bflorists?\b/i, 'florist-shop'], [/\b(?:bakers?|pastry (?:chef|cook)s?)\b/i, 'bakery'], [/\b(?:barbers?|hairdressers?|hair ?stylists?)\b/i, 'barber-shop'], [/\b(?:tailors?|seamstress(?:es)?|dressmakers?|milliners?|weavers?)\b/i, 'tailor-shop'],
+  [/\b(?:cobblers?|shoemakers?|carpenters?|joiners?|cabinet ?makers?|luthiers?|watchmakers?|clockmakers?|woodcarvers?|toymakers?|glassblowers?|basket ?makers?|bookbinders?)\b/i, 'workshop'], [/\bmechanics?\b/i, 'garage'], [/\b(?:chefs?|cooks?)\b(?=\s+(?:is |are )?\w+(?:ing|s)\b|,|\s+(?:in|with|at)\b)/i, 'restaurant-kitchen'], [/\b(?:waiters?|waitress(?:es)?|sommeliers?)\b/i, 'restaurant'], [/\b(?:baristas?)\b/i, 'cafe'], [/\b(?:bartenders?|bar(?:man|maid)|publicans?)\b/i, 'pub'], [/\bdjs?\b/i, 'nightclub'],
+  [/\b(?:doctors?|physicians?|dentists?|opticians?)\b/i, 'doctors-surgery'], [/\b(?:nurses?|surgeons?|midwives|midwife|patients?)\b/i, 'hospital-ward'], [/\b(?:vets?|veterinarians?)\b/i, 'vet-surgery'], [/\bpharmacists?\b/i, 'pharmacy'], [/\b(?:school ?)?teachers?\b/i, 'classroom'], [/\b(?:scientists?|chemists?|lab technicians?|biologists?)\b/i, 'laboratory'], [/\b(?:judges?|barristers?|jury)\b/i, 'courtroom'],
+  [/\b(?:pianists?|violinists?|cellists?|harpists?|flautists?|flutists?|conductors?|orchestras?|string quartet|opera singers?|magicians?|illusionists?|comedians?|actors?|actress(?:es)?|ventriloquists?)\b/i, 'theatre-stage'], [/\b(?:ballerinas?|ballet dancers?)\b/i, 'dance-studio'], [/\b(?:painters?|sculptors?|portraitists?)\b/i, 'art-studio'], [/\b(?:secretar(?:y|ies)|accountants?|office workers?|programmers?|typists?|clerks?)\b/i, 'office'], [/\b(?:shopkeepers?|cashiers?|grocers?|fishmongers?|greengrocers?)\b/i, 'shop'], [/\b(?:calligraphers?|scholars?|writers?|poets?|novelists?|translators?)\b/i, 'study'],
+];
+/** Where what a sentence tells goes on, when all it says is who does it: at their trade somebody is in the room of it. Nothing for a portrait or a figure of one, nor where a place is said. */
+export function workplace(said: string): { who: string; room: string } | null {
+  if (/\b(?:portrait|bust|statue|statuette|figurine|doll|toy|mannequin|puppet|costume|plain background|white background|isolated|outside|outdoors|street|market|beach|park|garden|field|forest|roof|bridge|boat|ship|tent|mountains?|snow|desert|river|lake|station|train|bus)\b/i.test(said)) return null;
+  for (const [re, room] of TRADES) { const q = re.exec(said); if (q) return { who: q[0], room }; } return null;
+}
