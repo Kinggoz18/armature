@@ -13,7 +13,8 @@ import { lookAdvice } from '../shared/quality.ts';
 import { criticLine } from './critic.ts';
 import { DOCS, DOC_TOPICS, searchDocs } from '../shared/docs.ts';
 import { withSection } from '../shared/plan.ts';
-import { guided } from './guided.ts';
+import { guided, kindsAbout, MOVING } from './guided.ts';
+import { described, DEEP, ORDINARY } from './described.ts';
 import { callTool, createTools, PROGRAM_GUIDE, type Host, type Tool, type ToolResult } from './tools.ts';
 
 export type Tier = 'T0' | 'T1' | 'T2' | 'T3';
@@ -257,6 +258,9 @@ export interface DriveOptions {
   /** Deep build: every part rebuilt by itself and looked at large, and many more rounds, each kept only if the picture is
    * judged the better. Costs about twice an ordinary build; off unless asked for. Needs a model that sees. */
   deep?: boolean;
+  /** How a scene is built in the app's way of working. 'described': the model says what the scene is in the kit's describing calls and
+   * betters it a few lines at a time (described.ts). 'rounds': it models every part by itself, section by section (guided.ts), which costs ten times as much. */
+  flow?: 'described' | 'rounds';
   /** Write the user's words into the production brief's request before the run (the app does; an evaluation's
    * condition is left as it is). */
   seedRequest?: boolean;
@@ -412,8 +416,8 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
   if (o.tier === 'T0') await describe(budget, false);
   else {
     // A new scene for a model that sees, in the app's way of working, is built in rounds (guided.ts); so is the second half of a deep change.
-    const canSee = o.tier === 'T2' || o.tier === 'T3', ours = o.coach !== false && hands && !!o.finishLook, isGuided = ours && canSee && !o.change && !s.revisions().length;
-    if (o.deep && !(ours && canSee)) log({ event: 'note', text: 'A deep build needs a model that can see pictures and the SDK\'s solver; this is an ordinary build.' });
+    const canSee = o.tier === 'T2' || o.tier === 'T3', ours = o.coach !== false && hands && !!o.finishLook, isDescribed = ours && (o.flow ?? 'described') === 'described', isGuided = ours && !isDescribed && canSee && !o.change && !s.revisions().length;
+    if (o.deep && !canSee) log({ event: 'note', text: 'A deep build needs a model that can see pictures; this is an ordinary build.' });
     const { defs, allowed } = toolsFor(tools, o.tier, [...(o.without ?? []), ...(hands ? [] : ['arm_solve'])], !!o.research);
     // Without the hands, the rules that send a model to the solver are replaced by what it must do itself.
     const workflow = (hands ? WORKFLOW : WORKFLOW.replace('never guess a camera position (declare a shot, or picture() when there is a reference picture); never type a position a relation can solve; ', '') + `\n${NO_HANDS}`).replace('The user is not available for questions: take sensible defaults and say which.', o.user || o.ask ? WITH_USER : 'The user is not available for questions: take sensible defaults and say which.');
@@ -460,7 +464,18 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
         execute: async (call, picture) => (!few.some(t => t.name === call.name) ? { parts: [{ type: 'text', text: `there is no tool "${call.name.slice(0, 40)}" in this step; answer with ${few.map(t => t.name).join(' or ')}` }], isError: true } : o.around ? o.around(() => run(call, picture)) : run(call, picture)), gaveUp: () => stepDown, fresh: () => { same = 0; lastSig = ''; noProgress = ''; }, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput });
     };
     let r: { stop: Stop; usage: Usage; error?: string };
-    if (isGuided) { r = await rounds(false, budget); kept = true; }
+    if (isDescribed) {
+      const deep = !!o.deep && canSee, stands = !!cur0 || (!o.change && !!state().cur), asks = !stands && (o.user || o.ask) && allowed.has('arm_brief');
+      // What only the user can say is asked before anything is made, as a build in rounds does it.
+      const told = asks ? await (async () => { const kinds = kindsAbout(about), had = s.brief()?.subjects.length, q = await run({ id: 'ask', name: 'arm_brief', args: had || !kinds.length ? {} : { set: { subjects: kinds.slice(0, 2).map(kind => ({ id: kind, kind })) } } }); return /^The user was asked/.test((q.parts[0] as { text?: string }).text ?? '') ? (q.parts[0] as { text: string }).text.split('\n\n')[0] : ''; })().catch(() => '') : '';
+      const words = `${o.brief}${o.change && !cur0 && !carryOn ? `\nThey have added since: ${o.change}` : ''}${told ? `\n${told}` : ''}`;
+      s.assist = true;
+      try {
+        r = await described({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : deep ? DEEP.drafts : ORDINARY.drafts, looks: cur0 && !carryOn ? (deep ? 3 : 1) : deep ? DEEP.looks : ORDINARY.looks, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
+          pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
+      } finally { s.assist = false; }
+      kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }
+    } else if (isGuided) { r = await rounds(false, budget); kept = true; }
     else r = await agentLoop({
       client: o.client, system, user: [{ type: 'text', text: firstMessage + refNote }, ...(sees ? pics.map(png => ({ type: 'image' as const, png })) : [])], tools: defs, budget, log, contextTokens: o.contextTokens, maxOutput: o.maxOutput, retryWaits: o.retryWaits, shouldStop: () => stepDown || !!noProgress || !!o.shouldStop?.(),
       async execute(call) { return o.around ? o.around(() => run(call)) : run(call); },
@@ -507,7 +522,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
         return st.cur ? `Not finished: revision ${st.cur} fails ${st.failing.map(g => g.gate).join(', ')}.\n${st.failing.slice(0, 4).map(g => ` ${g.gate}: ${(g.message ?? '').slice(0, 300)}`).join('\n')}\nFix these and run again. If a failure is intended, declare the exception with its reason.` : 'Nothing has been run yet. Write the program and call arm_run.';
       },
     });
-    if (o.deep && ours && canSee && !isGuided && r.stop === 'complete' && state().passes) {
+    if (o.deep && ours && canSee && !isGuided && !isDescribed && r.stop === 'complete' && state().passes) {
       const u = r.usage, more = await rounds(true, { maxTurns: budget.maxTurns - u.turns, maxMinutes: budget.maxMinutes - u.minutes, maxTokens: budget.maxTokens - u.input - u.output }); kept = true;
       for (const k of Object.keys(u) as (keyof Usage)[]) more.usage[k] += u[k]; r = more;
     }

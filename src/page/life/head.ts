@@ -15,7 +15,7 @@ export interface Head {
   /** Degrees: turned to its left, nose up, leaning over. */
   turn: number; nod: number; tilt: number;
 }
-export const EARS = ['pointed', 'round', 'leaf', 'long', 'hanging', 'none'] as const;
+export const EARS = ['pointed', 'round', 'leaf', 'long', 'hanging', 'fan', 'none'] as const;
 export interface Ears { shape: (typeof EARS)[number]; length: number; wide: number; /** Degrees out from upright. */ out: number }
 export interface Eyes { size: number; color: string; pupil: 'round' | 'slit' | 'bar' | 'all'; /** Where they look, in degrees from straight ahead: 25 for a hunter, 75 for what is hunted. */ side: number }
 export interface Measures { wx: number; hy: number; skull: number; long: number; nose: number; H: number }
@@ -82,6 +82,16 @@ export function earMasses(e: Ears, m: Measures, inside: number): Mass[] {
   if (e.shape === 'hanging') {
     const way: V3[] = [[x0 * 0.9, y0 * 0.9, z0], [x0 + 0.24 * L + w * 0.3, y0 + 0.02 * L, z0 + 0.06 * L], [x0 + 0.34 * L + w * 0.35, y0 - 0.38 * L, z0 + 0.14 * L], [x0 + 0.26 * L + w * 0.3, y0 - 0.86 * L, z0 + 0.16 * L]];
     return [{ path: way, r: [[thick * 1.8, w * 0.7], [thick * 1.5, w * 0.95], [thick, w * 1.05], [thick * 0.7, w * 0.5]], up: [0, 0.3, 1], mirror: true, blend: thick * 1.6 }];
+  }
+  if (e.shape === 'fan') {
+    // A sheet of skin as tall as the head and more, hung along the side of it: straight along the top, full in the middle, drawn down to a lobe. `out`: how far it stands off, 90 straight to the side.
+    const W = e.wide * m.H, D = new THREE.Vector3(sx, 0, -Math.max(0, cy)).normalize(), N = new THREE.Vector3(-D.z, 0, D.x), P = (f: number, y: number, n = 0): V3 => [0.74 * m.wx + D.x * W * f + N.x * W * n, 0.34 * m.hy + y * L, z0 + D.z * W * f + N.z * W * n], t = Math.max(0.018 * L, m.long * 0.012), up = N.toArray() as V3;
+    return [
+      { path: [P(-0.12, -0.02), P(0.1, 0.01, 0.03), P(0.3, 0.03, 0.06), P(0.5, 0.04, 0.07), P(0.7, 0.02, 0.05), P(0.87, -0.03, 0), P(1, -0.09, -0.06)], r: [[0.22 * L, t * 1.9], [0.31 * L, t * 1.6], [0.39 * L, t * 1.3], [0.43 * L, t], [0.4 * L, t * 0.9], [0.3 * L, t * 0.8], [0.12 * L, t * 0.8]], up, mirror: true, blend: t * 2 },
+      { path: [P(0.42, -0.1, 0.06), P(0.42, -0.28, 0.07), P(0.38, -0.44, 0.07), P(0.32, -0.58, 0.06), P(0.26, -0.69, 0.05)], r: [[0.4 * W, t * 1.1], [0.36 * W, t], [0.27 * W, t], [0.16 * W, t * 0.9], [0.05 * W, t * 0.8]], up, mirror: true, blend: 0.16 * W },
+      // The upper rim, turned over forwards.
+      { path: [P(0.02, 0.24, 0.05), P(0.4, 0.44, 0.09), P(0.78, 0.33, 0.05), P(0.97, 0.05, -0.04)], r: [t * 1.3, t * 1.7, t * 1.5, t], mirror: true, blend: t * 1.5 },
+    ];
   }
   const wide: Record<string, number[]> = { pointed: [0.8, 1, 0.66, 0.08], round: [0.85, 1.08, 1.02, 0.5], leaf: [0.5, 0.96, 0.84, 0.12], long: [0.5, 0.9, 1, 0.3] }, k = wide[e.shape], stops = [-0.12, 0.3, 0.68, 1];
   const out: Mass[] = [{ path: stops.map(f => at(f, 0, f < 0 ? 0 : -L * 0.05 * f)), r: k.map((q, i) => [w * q, thick * [2.2, 1.5, 1.05, 0.7][i]] as [number, number]), up: [0, 0, 1], mirror: true, blend: thick * 1.4 }];

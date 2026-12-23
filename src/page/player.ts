@@ -77,12 +77,14 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
 
   const names = [...arm.cameras.keys()];
   let active = opts.camera && arm.cameras.has(opts.camera) ? opts.camera : names[0];
-  let controls: OrbitControls | null = null;
+  let controls: OrbitControls | null = null, gone: THREE.Vector3 | null = null, begunOnce = false;
   const fovOf = new Map<THREE.Camera, number>();
   for (const e of arm.cameras.values()) if ((e.camera as THREE.PerspectiveCamera).isPerspectiveCamera) fovOf.set(e.camera, (e.camera as THREE.PerspectiveCamera).fov);
   const deg = THREE.MathUtils.degToRad;
   const useCamera = (name: string) => {
     const e = arm.cameras.get(name); if (!e) throw new Error(`no camera named ${name}; cameras: ${names.join(', ')}`);
+    // Back to the start before anything is taken as the start: a camera changed in the middle of a movement took where things were just then for where they begin.
+    if (controls && gone) { arm.cameras.get(active)!.camera.position.sub(gone); } gone = null; if (begunOnce) kit.motion.renderAt(0); begunOnce = true;
     active = name; controls?.dispose(); controls = null;
     // A camera with a declared orbit range can be turned within it; others stay where they were solved,
     // unless the viewer is exploring, when any camera turns about the middle of what the scene holds.
@@ -133,6 +135,8 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
     const c = arm.cameras.get(active)!.camera as THREE.PerspectiveCamera;
     // Motion sets every animated value from t, the lens included; the window's shape is applied after.
     if (hasMotion) { kit.motion.renderAt(t); if (c.isPerspectiveCamera && !controls) fovOf.set(c, c.fov); fit(); }
+    // A camera the viewer turns goes along with what travels too: it and the point it turns about are moved by as much.
+    if (controls) { const d = kit.motion.gone(c); if (d) { const by = d.clone().sub(gone ?? new THREE.Vector3()); c.position.add(by); controls.target.add(by); gone = d.clone(); } }
     controls?.update();
     const seen = arm.cameras.get(active)!.camera, size = renderer.getDrawingBufferSize(new THREE.Vector2());
     // Drawn as the harness draws (passes.ts): the whole frame as light, then the exposure and the film curve once over all of it. Straight to the screen, three.js

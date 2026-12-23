@@ -81,7 +81,8 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
 export function sceneBox(arm: Arm): THREE.Box3 {
   arm.scene.updateMatrixWorld(true);
   const box = new THREE.Box3(), one = new THREE.Box3();
-  arm.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh || isBackdropMesh(m) || !m.geometry || m.userData.armatureHorizon) return; const of = m.parent?.userData.armatureLodOf; if (of && of !== m) return;   // a lower level of detail follows its part only at a render
+  arm.scene.traverse(o => { if (Array.isArray(o.userData.armatureWay)) for (const p of o.userData.armatureWay as THREE.Vector3[]) box.expandByPoint(p);   // and all the places it goes to
+    const m = o as THREE.Mesh; if (!m.isMesh || isBackdropMesh(m) || !m.geometry || m.userData.armatureHorizon) return; const of = m.parent?.userData.armatureLodOf; if (of && of !== m) return;   // a lower level of detail follows its part only at a render
     if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const im = m as THREE.InstancedMesh; if (im.isInstancedMesh) im.computeBoundingBox(); box.union(one.copy(im.isInstancedMesh ? im.boundingBox! : m.geometry.boundingBox!).applyMatrix4(m.matrixWorld)); });
   return box;
 }

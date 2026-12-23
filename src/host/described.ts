@@ -16,10 +16,18 @@ export interface DescribedContext {
   moving: boolean;
   /** A change the user asked for, to the scene that stands. */
   change?: string;
+  /** Carry on from the scene that stands, with no change asked for. */
+  stands?: boolean;
+  /** Pictures that came with the request (PNG, base64), where the session does not keep them itself. */
+  pictures?: string[];
   /** The model sees pictures; one that does not mends what the checks say and no more. */
   sees: boolean;
   log(event: Record<string, unknown>): void; shouldStop(): boolean; retryWaits?: number[]; maxOutput?: number; seed?: number;
+  /** Wraps every run (the app reads the session between them, never during one), and is told when one has ended. */
+  around?: <T>(work: () => Promise<T>) => Promise<T>; passed?(): void;
 }
+/** First versions made and looks at the best of them, in an ordinary and in a deep build. */
+export const ORDINARY = { drafts: 1, looks: 2 }, DEEP = { drafts: 3, looks: 4 };
 const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: string): Part => ({ type: 'image', png });
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
 
@@ -50,7 +58,7 @@ interface Standing { code: string; rev: number; png: string | null; failing: str
 export async function described(c: DescribedContext): Promise<{ stop: Stop; usage: Usage; error?: string }> {
   const s = c.session, total = noUsage(), started = Date.now(), minutes = () => (Date.now() - started) / 60000, system = `${SYSTEM}\n\n${book()}${c.moving ? `\n\n${MOVES_TOO}` : ''}`; let error: string | undefined;
   const over = (): Stop | null => (c.shouldStop() ? 'stopped' : total.turns >= c.budget.maxTurns ? 'turns' : minutes() >= c.budget.maxMinutes ? 'time' : total.input + total.output >= c.budget.maxTokens ? 'tokens' : null);
-  const refs = s.references(), size = s.referenceSize(), shape = s.shape ?? (size ? size.width / size.height : 1.5); s.shape = shape; const refPart: Part[] = refs.length && c.sees ? [...refs.slice(-4).map(f => picture(readFileSync(f).toString('base64')))] : [];
+  const refs = s.references(), size = s.referenceSize(), shape = s.shape ?? (size ? size.width / size.height : 1.5); s.shape = shape; const refPart: Part[] = !c.sees ? [] : (refs.length ? refs.slice(-4).map(f => readFileSync(f).toString('base64')) : c.pictures ?? []).map(picture);
   const reply = async (kind: string, sys: string, messages: Message[]): Promise<string | null> => {
     if (over()) return null; let t: Turn; try { t = await chatWithRetry(c.client, { system: sys, messages, ...(c.maxOutput ? { maxTokens: c.maxOutput } : {}) }, { waits: c.retryWaits, log: c.log, shouldStop: c.shouldStop }); } catch (e) { error = String((e as Error)?.message ?? e); c.log({ event: kind, error: error.slice(0, 200) }); return null; }
     count(total, t); c.log({ event: 'turn', n: total.turns, about: kind, text: t.text, calls: [], stop: t.stop, usage: t.usage }); return t.stop === 'refusal' ? null : t.text;
@@ -60,8 +68,8 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
   /** The picture that would be handed over, in its own shape. */
   const shoot = async (wide = 1000): Promise<string | null> => { try { const p = await s.ensurePage(), h = Math.round(60 / shape), r = await p.call('referenceFrame', refs.length ? readFileSync(refs.at(-1)!).toString('base64') : WHITE, 60, Math.max(8, h), wide); return r.png.replace(/^data:image\/png;base64,/, ''); } catch { return null; } };
   const run = async (code: string): Promise<{ ran: boolean; st: Standing; said: string }> => {
-    const r = await s.run(code, { seed: c.seed ?? 1 }), failing = r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`), put = r.notes.filter(n => n.startsWith('put right')).slice(0, 6), own = s.program(r.revision);
-    c.log({ event: 'tool', name: 'arm_run', isError: !r.facts, text: r.digest.slice(0, 6000), images: 0, revision: r.revision });
+    const r = await (c.around ?? (<T>(w: () => Promise<T>) => w()))(() => s.run(code, { seed: c.seed ?? 1 })), failing = r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`), put = r.notes.filter(n => n.startsWith('put right')).slice(0, 6), own = s.program(r.revision);
+    c.log({ event: 'tool', name: 'arm_run', isError: !r.facts, text: r.digest.slice(0, 6000), images: 0, revision: r.revision }); c.passed?.();
     return { ran: !!r.facts, st: { code: own, rev: r.revision, png: r.facts && c.sees ? await shoot() : null, failing }, said: [...failing.map(f => `FAIL ${f}`), ...put].join('\n') };
   };
 
@@ -101,6 +109,9 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
       const r = await run(next); if (r.ran) changed = r.st; else talk.push({ role: 'user', parts: [text(`It does not run now.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
     if (!changed) { await s.revert(rev); return ended('gave-up'); } now = changed;
+  } else if (c.stands && s.standing()) {
+    const rev = s.standing()!, code = s.program(rev); now = { code, rev, png: c.sees ? await shoot() : null, failing: s.record(rev).gates.filter(g => !g.ok).map(g => `${g.gate}: ${(g.message ?? '').slice(0, 420)}`) };
+    talk = [{ role: 'user', parts: [text(`A scene stands, not finished. It was asked for so: ${c.brief}\n\nIts program:\n\`\`\`js\n${code}\n\`\`\``), ...(refPart.length ? [text('Sent with the request:'), ...refPart] : [])] }, { role: 'assistant', text: 'I know it now.', calls: [] }];
   } else {
     // ---------- first versions, and the best of them ----------
     const first = await draft(1); if (!first) return ended('gave-up'); now = first.st; talk = first.talk;

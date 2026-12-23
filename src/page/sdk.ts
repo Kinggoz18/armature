@@ -202,7 +202,7 @@ function withVertexColours(m: THREE.Material, painted: boolean, again: (s: { kin
 
 /** The SDK bound to one run. */
 /** What photo() takes. */
-export interface PhotoOptions { of?: unknown; /** The same, for a program that says it as shot() does. */ subject?: unknown; /** The share of the picture it fills. */ fill?: number; lens?: number; /** Degrees the viewer walks round it, to the right. */ side?: number; height?: View; /** Where in the picture its middle is: across and down, 0 to 1. */ at?: [number, number] }
+export interface PhotoOptions { of?: unknown; /** The same, for a program that says it as shot() does. */ subject?: unknown; /** The share of the picture it fills. */ fill?: number; lens?: number; /** Degrees the viewer walks round it, to the right. */ side?: number; height?: View; /** Where in the picture its middle is: across and down, 0 to 1. */ at?: [number, number]; /** Go along with what travels (true when it goes far), or stay and see it come and go. */ follow?: boolean }
 export class Kit {
   readonly shapes = shapes;
   /** Materials: presets and plain colours, and surfaces that carry a pattern and relief sized in metres (surface.ts). */
@@ -499,7 +499,7 @@ export class Kit {
     const lifted = { by: 0 };
     if (made.rig) {
       const { rig, move } = made.rig, still = turn.clone(), P = new THREE.Vector3(), W = new THREE.Vector3(); for (const b of rig.bones) group.add(b); turn.decompose(group.position, group.quaternion, group.scale); group.updateMatrixWorld(true); for (const o of parts) (o as THREE.SkinnedMesh).bind(rig.skeleton, new THREE.Matrix4());
-      if (move.path) { const box = new THREE.Box3(); for (const o of parts) { const g = (o as THREE.Mesh).geometry; if (!g.boundingBox) g.computeBoundingBox(); box.union(g.boundingBox!); } const way: THREE.Vector3[] = []; for (let i = 0; i <= 24; i++) { const p = move.path.getPointAt(i / 24), w = move.path.getTangentAt(i / 24), m = new THREE.Matrix4().makeRotationY(Math.atan2(w.x, w.z)).setPosition(p.x, at[1], p.z); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) way.push(new THREE.Vector3(x, y, z).applyMatrix4(m)); } group.userData.armatureWay = way; }
+      if (move.path) { const box = new THREE.Box3(); for (const o of parts) { const g = (o as THREE.Mesh).geometry; if (!g.boundingBox) g.computeBoundingBox(); box.union(g.boundingBox!); } const way: THREE.Vector3[] = [], turns: THREE.Vector3[] = [], first = move.path.getPointAt(0); for (let i = 0; i <= 24; i++) { const p = move.path.getPointAt(i / 24), w = move.path.getTangentAt(i / 24), m = new THREE.Matrix4().makeRotationY(Math.atan2(w.x, w.z)).setPosition(p.x, at[1], p.z); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const c = new THREE.Vector3(x, y, z).applyMatrix4(m); way.push(c); turns.push(new THREE.Vector3(c.x - p.x + first.x, c.y, c.z - p.z + first.z)); } } group.userData.armatureWay = way; group.userData.armatureTurns = turns; }
       const height = typeof (spec as { ground?: unknown }).ground === 'function' ? (spec as unknown as { ground: (x: number, z: number) => number }).ground : null;
       this.motion.animate(`${normalId(id)}-${move.kind}`, t => {
         made.rig!.at(t); if (!move.path) { still.decompose(group.position, group.quaternion, group.scale); group.position.y += lifted.by; return; }
@@ -509,7 +509,7 @@ export class Kit {
     if (!made.stands) this.putDown.push({ group, again: () => {
       // Nothing was under it when it was made: the lowest of its feet decides now, on what has come since.
       const under = this.underneath(spec?.on, at[1], made.tall, group), hs = Object.entries(places).filter(([k]) => /-foot-/.test(k)).map(([, p]) => under(p[0], p[2])).filter((h): h is number => h !== null); if (!hs.length) return; const by = Math.max(...hs) - at[1]; if (Math.abs(by) < 1e-4) return;
-      lifted.by = by; group.position.y += by; for (const p of Object.values(places)) p[1] += by; if (group.userData.armatureWay) for (const p of group.userData.armatureWay as THREE.Vector3[]) p.y += by; group.updateMatrixWorld(true);
+      lifted.by = by; group.position.y += by; for (const p of Object.values(places)) p[1] += by; for (const list of [group.userData.armatureWay, group.userData.armatureTurns] as (THREE.Vector3[] | undefined)[]) for (const p of list ?? []) p.y += by; group.updateMatrixWorld(true);
     } });
     WHOLE.add(group); if (!bare) LIVES.add(group); Object.assign(group.userData, { armatureDescribed: 'subject', armatureFacing: made.facing }); return Object.assign(group, { places });
   };
@@ -839,6 +839,11 @@ export class Kit {
     if (all.length > list.length) mended(`${w}: of is what a call returned, or its id; ${all.length - list.length} of what was given is none of these, so ${list.length ? 'the rest is' : main.length ? `${main.map(m => m.name).slice(0, 3).join(' and ')} is` : 'the whole scene is'} its subject`);
     const living = list.filter(o => o.userData.armatureDescribed === 'subject'), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(list)] : main, view = o.height ?? 'eye', shape = this.arm.shape, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : 0, height: View = typeof view === 'number' && Number.isFinite(view) ? Math.max(-20, Math.min(85, view)) : oneOf(w, 'height', String(view), ['eye', 'low', 'high', 'above'] as const);
     const camera = this.shot(name, { ...(subject.length ? { subject } : {}), framing: 'front', fill: o.fill === undefined ? 0.66 : o.fill, lens: o.lens === undefined ? 60 : o.lens, from: { side } }), spec = this.shots.at(-1)!, face = subject.length === 1 ? subject[0].userData.armatureFacing as number | undefined : undefined;
+    // What goes further than it is long is gone along with: framed with its whole way it was a dot on the horizon.
+    const goer = subject.length === 1 && Array.isArray(subject[0].userData.armatureWay) ? subject[0] : null; if (goer) {
+      const span = (l: THREE.Vector3[]) => { const s = new THREE.Box3().setFromPoints(l).getSize(new THREE.Vector3()); return Math.hypot(s.x, s.z); }, far = o.follow === undefined ? span(goer.userData.armatureWay as THREE.Vector3[]) > 1.35 * span(goer.userData.armatureTurns as THREE.Vector3[]) : !!o.follow;
+      if (far) { goer.userData.armatureFollowed = true; this.motion.follow(camera, goer); }
+    }
     // What looks to one side has more room on that side; a thing on the ground stands a little below the middle.
     const at = Array.isArray(o.at) && o.at.length === 2 && o.at.every(n => typeof n === 'number' && Number.isFinite(n)) ? [2 * Math.max(0.1, Math.min(0.9, o.at[0])) - 1, 1 - 2 * Math.max(0.1, Math.min(0.9, o.at[1]))] as [number, number] : [face === undefined ? 0 : -0.1 * Math.sin(deg(face - side)), -0.05] as [number, number];
     spec.photo = { view: height, shape, lead: at }; return camera;
