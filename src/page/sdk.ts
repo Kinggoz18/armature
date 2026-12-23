@@ -613,7 +613,10 @@ export class Kit {
     if (on) holdOn(z); if (!perch && wet !== null) at.y = z.on === 'water' ? wet : wet - (z.read.pose === 'wading' || z.read.pose === 'one-leg' ? 0.34 : 0.12) * legs; else if (!perch && there?.y != null && z.on !== 'water') at.y = there.y;
     // Across what it holds, on the side that is seen, unless it was told which way to look.
     const across = perch?.along ? THREE.MathUtils.radToDeg(Math.atan2(perch.along.z, -perch.along.x)) : 30, facing = typeof g.facing === 'number' && Number.isFinite(g.facing) ? g.facing : perch?.along ? (Math.cos(deg(across)) < 0 ? across + 180 : across) + 40 : 30, place = new THREE.Matrix4().makeRotationY(deg(facing)).setPosition(at); aimHead(z, facing, at);
-    const made = buildBird(String(id), z, perch ? m => perch.to(place.clone().multiply(m)) : null, this.arm.seed), parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
+    const made = buildBird(String(id), z, perch ? m => perch.to(place.clone().multiply(m)) : null, this.arm.seed);
+    // One that comes down on something has its feet a hand's breadth over it, not its middle in it.
+    if (z.read.pose === 'landing' && put) { const top = footing(this.arm.scene, put, said, z.scale, m => isBackdropMesh(m)), low = Math.min(...['foot-left', 'foot-right'].map(k => made.places[k]?.[1] ?? 0)); if (top.y !== null) place.setPosition(at.x, top.y + 0.14 * z.scale - low, at.z); }
+    const parts = made.pieces.map(p => this.part(`${normalId(id)}-${p.name}`, p.geometry.applyMatrix4(place), p.material, { fixed: true, finish: false })), group = this.assembly(id, parts), places: Record<string, [number, number, number]> = {};
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(place).toArray() as [number, number, number];
     if (made.aloft) this.arm.allow.floating(group, 'it is in the air'); for (const o of new Set([on, put])) if (o && z.on !== 'air') this.arm.allow.overlap(group, o, 'its toes hold it'); this.whole(group, facing, true, /feather|down|plume/, places); return Object.assign(group, { places });
   };
