@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { apart } from '../openness.ts';
 import { Heap, clamp, lerp, lin, mixed, seeded, smooth, times, type V2, type V3 } from './tools.ts';
+import { drift, iceSkin, ledge, rimSkin } from './floes.ts';
 import type { Stage } from './place.ts';
 import type { Fall, Water } from './ground.ts';
 import { AIR, AIR_PARS, HASH, inAir } from './shade.ts';
@@ -45,7 +46,7 @@ vCrest = uv.x; if ( wSea.x > 0.5 ) { float f = fract( uv.x + wSea.y * gTime.z ),
   float deep = D.r * D.r * 8.0, edge = ( D.g - 0.75 ) * 32.0, far = length( vViewPosition ), W = wHow.x, sea = wKind.x; vec3 G = normalize( cross( dFdx( vAt ), dFdy( vAt ) ) ); if ( G.y < 0.0 ) G = - G; G = mix( vec3( 0.0, 1.0, 0.0 ), G, sea * smoothstep( 90.0, 30.0, far ) );
   vec2 w; if ( gTime.w < 0.5 ) w = wSlope( p * 7.0 ) * exp( - far * 0.16 ) * 0.5 + wSlope( p * 2.3 + 7.0 ) * exp( - far * 0.035 ) * 0.9 + wSlope( p * vec2( 0.62, 0.8 ) + 3.0 ) * exp( - far * 0.008 ) + wSlope( p * vec2( 0.13, 0.19 ) + 9.0 ) * 0.9;
   else { vec2 go = ( D.ba - 0.5 ) * 2.0; float runs = step( 0.3, length( go ) ); go = mix( gWind.xy * ( 0.35 + 1.1 * gWind.z ), normalize( go + 1e-5 ) * 1.1, runs ); w = wRun( p * 7.0, go * 2.6, 12.0 ) * exp( - far * 0.16 ) * 0.5 + wRun( p * 2.3 + 7.0, go * 1.7, 8.0 ) * exp( - far * 0.035 ) * 0.9 + wRun( p * vec2( 0.62, 0.8 ) + 3.0, go * 1.6, 4.0 ) * exp( - far * 0.008 ) + wRun( p * vec2( 0.13, 0.19 ) + 9.0, go * 0.7, 2.0 ) * 0.9; }
-  w *= 0.018 + 0.34 * W; wIce = wHow.w;
+  w *= ${s.ground.cave ? '0.0025' : '0.018'} + 0.34 * W; wIce = wHow.w;   // no wind comes into a cave
   float splash = 0.0; if ( wSplash.w > 0.0 ) { vec2 to = p - wSplash.xy; float d = length( to ), q = d / wSplash.z; splash = exp( - q * q * 0.55 ); float ring = sin( d * 4.6 - 50.265 * gTime.z + ( gN( p * 0.9 ) - 0.5 ) * 3.0 ) * exp( - q * 0.42 ) + 0.5 * sin( d * 9.7 - 100.53 * gTime.z + 2.0 + ( gN( p * 1.7 ) - 0.5 ) * 3.0 ) * exp( - q * 0.9 ); w += to / max( d, 0.1 ) * ring * 0.11; w += wSlope( p * 4.0 ) * splash * 0.35; }
   float wTurn = 6.2832 * 4.0 * gTime.z;${RINGS}
   if ( wIce > 0.0 ) w *= 0.04; wN = normalize( vec3( G.x - w.x * 2.0, G.y, G.z - w.y * 2.0 ) ); vec3 V = normalize( cameraPosition - vAt ); wF = 0.03 + 0.97 * pow( 1.0 - max( dot( wN, V ), 0.0 ), 4.2 ); wF = min( wF, 1.0 - 0.35 * W );
@@ -65,7 +66,7 @@ vCrest = uv.x; if ( wSea.x > 0.5 ) { float f = fract( uv.x + wSea.y * gTime.z ),
 #include <opaque_fragment>`).replace('#include <fog_fragment>', AIR);
     (q.uniforms.wKind.value as THREE.Vector4).w = w.level;
   };
-  m.customProgramCacheKey = () => 'armature-land-water'; return m;
+  m.customProgramCacheKey = () => `armature-land-water${s.ground.cave ? '-still' : ''}`; return m;
 }
 /** The scene as the water shows it: drawn once more from under its surface, without the grass, just before the water is. */
 function mirrored(mesh: THREE.Mesh, level: number, target: THREE.WebGLRenderTarget, toPicture: THREE.Matrix4, leave: () => THREE.Object3D[]): void {
@@ -78,15 +79,18 @@ function mirrored(mesh: THREE.Mesh, level: number, target: THREE.WebGLRenderTarg
     try { renderer.setRenderTarget(target); if (renderer.autoClear === false) renderer.clear(); apart(() => renderer.render(scene, eye)); } finally { scene.background = back; out.forEach(o => { o.visible = true; }); renderer.shadowMap.autoUpdate = auto; renderer.toneMapping = tone; renderer.setRenderTarget(was); busy = false; }
   };
 }
-export interface Flow { name: string; geometry: THREE.BufferGeometry; material: THREE.Material; water: boolean; /** Done once the mesh is there. */ after?: (m: THREE.Mesh) => void }
+export interface Flow { name: string; geometry: THREE.BufferGeometry; material: THREE.Material; water: boolean; /** Done once the mesh is there. */ after?: (m: THREE.Mesh) => void; casts?: boolean }
 /** All the water of the land. `leave` names what its mirror need not show. */
-export function waters(s: Stage, ice: number, leave: () => THREE.Object3D[]): Flow[] {
-  const g = s.ground, w = g.water; if (!w) return []; const goes = s.goes, out: Flow[] = [], flood = w.kind === 'flood', level = flood ? (x: number, z: number) => g.floodAt(x, z) : () => w.level, e = s.eye, size = clamp(Math.hypot(e.at[0], e.at[2]) * 2.4 + 50, 60, 220), mid = [e.at[0] + e.way[0] * size * 0.36, e.at[2] + e.way[1] * size * 0.36], big = 1600, nearAt: V3 = [mid[0] - size / 2, mid[1] - size / 2, 1 / size], farAt: V3 = [e.at[0] - big / 2, e.at[2] - big / 2, 1 / big], n = g.noise;
+export function waters(s: Stage, frozen: number, leave: () => THREE.Object3D[], most = 40_000): Flow[] {
+  const g = s.ground, w = g.water; if (!w) return []; const part = frozen > 0 && frozen < 0.95 && !w.fall && w.kind !== 'flood' && w.kind !== 'puddles', ice = part ? 0 : frozen; const goes = s.goes, out: Flow[] = [], flood = w.kind === 'flood', level = flood ? (x: number, z: number) => g.floodAt(x, z) : () => w.level, e = s.eye, size = clamp(Math.hypot(e.at[0], e.at[2]) * 2.4 + 50, 60, 220), mid = [e.at[0] + e.way[0] * size * 0.36, e.at[2] + e.way[1] * size * 0.36], big = 1600, nearAt: V3 = [mid[0] - size / 2, mid[1] - size / 2, 1 / size], farAt: V3 = [e.at[0] - big / 2, e.at[2] - big / 2, 1 / big], n = g.noise;
   // Waves come in side by side, rise where it grows shallow, lean over and break.
   const H = seaHigh(w.waves), run = goes && w.kind === 'sea' && w.waves >= 0.12, wave = (x: number, z: number, q: number): { y: number; crest: number; phase?: number } => { if (w.kind !== 'sea' || w.waves < 0.12 || q > 0.4) return { y: q > 0 ? /* it dips under the beach, but not under the flats of a low tide, where it stands in the hollows */ -0.09 * Math.max(0, q - (w.flats ?? 0)) : 0, crest: 0, ...(run ? { phase: 0, y: 0 } : {}) }; const d = -q, along = n.at(x / 26 + 3, z / 26) * 3.2 + n.at(x / 7, z / 7 + 5) * 0.7, L = lerp(6.5, 15, smooth(4, 60, d)), t = (d + along) / L, f = t - Math.floor(t), rise = smooth(1.0, 9, d) * lerp(1, 0.42, smooth(12, 40, d)) * (0.55 + 0.6 * smooth(-0.35, 0.4, n.at(x / 17 + Math.floor(t) * 3.1, z / 17))) * lerp(1, 0.4, smooth(100, 400, d)), shape = f < 0.3 ? smooth(0, 0.3, f) : (1 - smooth(0.3, 1, f)) ** 1.7; if (run) return { phase: t, crest: 0, y: H * smooth(0.6, 9, d) * lerp(1, 0.42, smooth(12, 40, d)) * (0.55 + 0.6 * smooth(-0.35, 0.4, n.at(x / 17, z / 17))) * lerp(1, 0.4, smooth(100, 400, d)) }; return { y: H * rise * (shape - 0.22), crest: d < 24 ? smooth(0.5, 0.98, shape) * smooth(0.52, 0.86, rise) * smooth(0.42, 0.2, Math.abs(f - 0.24)) : 0 }; };
   const drop = w.fall ? falling(s, w) : null; if (drop) w.fall!.lands = drop.lands;
   const h = sheet(s, w, level, w.kind === 'sea' || w.kind === 'shallows' ? 5200 : Math.min(2600, 220 + (w.half + w.from) * 3), wave); if (!h.triangles) return out; const target = new THREE.WebGLRenderTarget(768, 768, { type: THREE.HalfFloatType, samples: 4 }), toPicture = new THREE.Matrix4(), m = waterMaterial(s, w, depths(s, w, 512, nearAt[0], nearAt[1], size, level, goes && !!w.line), depths(s, w, 256, farAt[0], farAt[1], big, level, goes && !!w.line), nearAt, farAt, target.texture, toPicture, ice, ice > 0.5 ? null : s.waterline());
-  out.push({ name: 'land-water', geometry: h.geometry(), material: m, water: true, after: mesh => mirrored(mesh, flood ? Math.min(w.level, e.at[1] - 0.3) : w.level, target, toPicture, leave) }); if (drop) out.push(...drop.flows); return out;
+  out.push({ name: 'land-water', geometry: h.geometry(), material: m, water: true, after: mesh => mirrored(mesh, flood ? Math.min(w.level, e.at[1] - 0.3) : w.level, target, toPicture, leave) }); if (drop) out.push(...drop.flows);
+  const brim = g.ends === 'ice' && g.kind !== 'headland' && !g.cave && !w.flats && !w.made && !w.fall && frozen < 0.95 && !['flood', 'puddles', 'shallows'].includes(w.kind);
+  if (part || brim) { const { ice: plates, rims } = part ? drift(s, frozen, most) : { ice: new Heap(), rims: new Heap() }; if (brim) ledge(s, w.kind === 'sea' ? 0.32 : 0.12, plates, rims); if (plates.triangles) out.push({ name: 'land-ice', geometry: plates.geometry(), material: iceSkin(s.air, s.seed, w.level), water: false, casts: true }); if (rims.triangles) out.push({ name: 'land-ice-rims', geometry: rims.geometry(), material: rimSkin(s.air), water: false }); }
+  return out;
 }
 /** What drops down a face: it leaps from the lip, strikes the ledges that stand in its way and leaps again, in ropes and threads that part and join; a second, thinner
  * veil goes before it. It comes from a step further back, and mist hangs where it lands. `lands` is how far out from the lip that is. */
