@@ -39,6 +39,7 @@ import { surface, isSurface, farGround, metricUV, SURFACES, type SurfaceOptions 
 import { WATER as IN_WATER, GROUND, VIEWER, falseOf, meaning, type Around, type Meant, type Named } from './meant.ts';
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
+import { soak } from './wet.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { ROUND, WIND, calm, cloudsGo, setMoment, windOf } from './wind.ts';
 import { makeOutdoor, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
@@ -274,7 +275,7 @@ export class Kit {
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
     // Whatever describes a thing takes its colours as numbers too.
     const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing', 'smoke']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => {
-      const l = a.map(x => hued(x)), make = (): unknown => { const q = l.map(x => this.real(x)); q[1] = this.called(q[1]); if (['thing', 'body', 'human', 'vehicle'].includes(n)) q[1] = this.upon(n, String(q[0]), q[1]); return f(...q); }, need = this.missing(n, l[1]);
+      const l = a.map(x => hued(x)), make = (): unknown => { const q = l.map(x => this.real(x)); q[1] = this.called(q[1]); if (n === 'street' || n === 'way' || n === 'land') { const i = n === 'land' ? 0 : 1; q[i] = this.wetIn(q[i]); if (n === 'land') this.coverSaid = ((q[0] as { cover?: unknown } | undefined)?.cover as unknown[] | undefined) ?? []; } if (['thing', 'body', 'human', 'vehicle'].includes(n)) q[1] = this.upon(n, String(q[0]), q[1]); return f(...q); }, need = this.missing(n, l[1]);
       if (need.length) { this.kinds.add(n); const shell = Object.assign(new THREE.Group(), { places: new Proxy({} as Record<string, number[]>, { get: (o, k) => (typeof k === 'string' ? [0, 1, 0] : Reflect.get(o, k)) }) }); shell.name = normalId(String(l[0])); this.waits.push({ shell, need, call: n, spec: l[1], make }); return shell; }
       this.kinds.add(n); const made = make(); if (this.waits.length) this.wake(); return made;
     }; }
@@ -303,6 +304,8 @@ export class Kit {
   }
   /** What the picture is to show, in sentences, and how each of them stands (meant.ts). */
   private toBeSo: Meant[] = [];
+  /** The same in the program's own words, whatever they say. */
+  private readonly said: string[] = []; private coverSaid: unknown = [];
   private round(): Around {
     const nature = this.natureInstance, cam = this.arm.cameras.values().next().value?.camera as THREE.Camera | undefined, water = (x: number, z: number) => nature?.waterAt(x, z) ?? null;
     return { water, shore: (x, z) => { if (!nature) return null; for (let r = 0.25; r < 60; r *= 1.22) for (let k = 0; k < 24; k++) { const a = (k / 24) * 2 * Math.PI, X = x + r * Math.cos(a), Z = z + r * Math.sin(a); if (water(X, Z)) return [X + 0.6 * Math.cos(a), Z + 0.6 * Math.sin(a)]; } return null; }, holds: o => this.arm.scene.children.filter(q => q.userData.armatureHeldBy === o), eye: cam ? cam.getWorldPosition(new THREE.Vector3()) : null };
@@ -700,6 +703,21 @@ export class Kit {
     const at = new THREE.Box3().setFromObject(alone ?? birds[0]), mid = at.getCenter(new THREE.Vector3()), long = at.getSize(size).length(); if (alone && Math.max(size.x, size.z) > 0.7) return false; const word = String(season?.season ?? '').toLowerCase(), when = (SEASONS as readonly string[]).includes(word) ? word as Season : /fall|autumn/.test(word) ? 'autumn' : /snow|winter|bare|dead/.test(word) || this.groundKind === 'snow' ? 'winter' : 'summer', own = (season?.own ?? []).flatMap(c => { try { const q = new THREE.Color(c); return [[q.r, q.g, q.b].map(v => v ** (1 / 2.2)) as [number, number, number]]; } catch { return []; } });
     const land = this.arm.scene.getObjectByName('land'); if (land && HORIZON.has(land)) { land.removeFromParent(); this.ids.delete('land'); } const m = leavesBehind({ time: day.time, azimuth: day.azimuth, season: when, own, seed: this.arm.seed, radius: Math.max(6, 14 * long) }); m.position.copy(mid); m.userData.armatureOutdoor = true; this.arm.scene.add(m); this.arm.backdrop(m); if (!season) this.arm.allow.floating(top, 'a branch that goes on out of the picture');
     mended(`nothing was said of the place: behind ${season?.flower ? alone ? 'a flower' : 'what sits on a flower' : 'what sits on a branch'} there are ${when} leaves ${({ golden: 'in evening light', overcast: 'under a grey sky', morning: 'in morning light', night: 'at night', dusk: 'at dusk' } as Record<string, string>)[day.time] ?? 'in daylight'}, far out of focus (land() and trees() say it your own way)`); return true;
+  }
+  /** How wet the ground is, where somebody said so: of the street, the land or the day, or of what the picture is to show. */
+  private soaked = 0;
+  private wetIn(spec: unknown): unknown {
+    if (!spec || typeof spec !== 'object' || Array.isArray(spec) || (spec as THREE.Object3D).isObject3D) return spec; const g = { ...(spec as Record<string, unknown>) }; let any = false; const say = (v: unknown): void => { this.soaked = Math.max(this.soaked, v === true || typeof v === 'string' ? 0.65 : typeof v === 'number' && Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 0); };
+    for (const k of ['wet', 'rain', 'wetness', 'puddles']) if (k in g) { say(g[k]); delete g[k]; any = true; }
+    for (const [k, v] of Object.entries(g)) { if (typeof v === 'string' && /\b(wet|rainy|rain-?soaked)\b/i.test(v)) { g[k] = v.replace(/\b(wet|rainy|rain-?soaked)\b[\s-]*/gi, '').trim() || true; say(true); any = true; } else if (v && typeof v === 'object' && !Array.isArray(v) && (k === 'ground' || k === 'road' || k === 'path' || k === 'pavement')) { const w = this.wetIn(v); if (w !== v) { g[k] = w; any = true; } } }
+    return any ? g : spec;
+  }
+  /** The ground takes the rain in: the road, the paving, the land round what is looked at. */
+  private wetGround(): void {
+    if (!this.arm.hands || !this.outdoor) return; let amount = this.soaked; if (this.natureInstance?.rains) amount = Math.max(amount, 0.75); if (!amount && this.said.some(s => /\b(wet|puddles?|after (?:the )?rain|rain-?(?:soaked|slick|washed)|glisten\w*)\b/i.test(s) && /\b(road|street|ground|paving|pavement|cobble\w*|tarmac|asphalt|path|square|yard|quay|deck|reflect\w*)\b/i.test(s))) amount = 0.65; if (!amount) return;
+    const ground: THREE.Mesh[] = []; this.arm.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh && m.visible && !WATER.has(m) && (LAID.has(m) || HORIZON.has(m))) ground.push(m); }); if (!ground.length) return;
+    const main = this.photographed()[0], c = main ? new THREE.Box3().setFromObject(main).getCenter(new THREE.Vector3()) : new THREE.Vector3(), ray = new THREE.Raycaster(new THREE.Vector3(c.x, c.y + 300, c.z), new THREE.Vector3(0, -1, 0)), hit = ray.intersectObjects(ground, false).sort((a, b) => b.point.y - a.point.y)[0], level = hit?.point.y ?? 0;
+    const soft = (m: THREE.Mesh): boolean => m === this.arm.scene.getObjectByName('land') && !/^(mud|sand|earth|gravel|rock|pebbles|stones|cobbles|paving|concrete|shingle)/.test(String([this.coverSaid].flat()[0] ?? 'grass')); for (const m of ground) soak(this.arm.scene, m, { amount, level }, !soft(m));
   }
   /** What was described, by the calls that did it. */
   private readonly kinds = new Set<string>();
@@ -1226,7 +1244,7 @@ export class Kit {
     studio: (opts: StudioOptions = {}) => { if (typeof opts === 'string') opts = { background: opts }; this.darken(); this.lit = makeStudio(this.arm, opts); },
     outdoor: (opts: OutdoorOptions & { /** Wind for all that grows, for water and what falls: a strength from 0 to 1, a word, or { power, from } with where it comes from in degrees as the sun has it. The scene moves with it. */ wind?: number | string | { power?: number; from?: number } } = {}) => {
       if (opts && typeof opts === 'object') { const g = opts.ground as { kind?: unknown; water?: unknown } | string | undefined, kind = String((typeof g === 'object' && g ? g.kind : g) ?? ''), wet = /^(water|lake|pond|river|stream|sea|ocean|canal|shallows|flood|puddles|marsh|swamp)$/i.test(kind), w = (opts as { water?: unknown }).water ?? (typeof g === 'object' && g ? g.water : undefined) ?? (wet ? { kind: /^water$/i.test(kind) ? 'lake' : kind.toLowerCase() } : undefined); if (w && w !== true) { this.wetness = w as LandSpec['water']; const { water: _w, ...rest } = opts as Record<string, unknown>; void _w; if (wet) delete rest.ground; opts = rest as typeof opts; } this.groundKind = typeof opts.ground === 'string' ? opts.ground : opts.ground?.kind ?? null; }
-      if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {};
+      if (typeof opts === 'string') opts = { time: opts }; if (opts === null || typeof opts !== 'object') opts = {}; opts = this.wetIn(opts) as typeof opts;
       this.darken();
       const { ground, wind, ...rest } = opts, power = windOf(wind); this.windSaid = power === null ? null : { power, from: typeof (wind as { from?: unknown } | undefined)?.from === 'number' ? (wind as { from: number }).from : null }; calm(); this.outdoor = makeOutdoor(this.arm, rest, fail);
       // A ground nobody has heard of ("meadow", "tarmac", "heather") is the nearest there is, and not the end of the program.
@@ -1386,7 +1404,7 @@ export class Kit {
     if (all.length > list.length) mended(`${w}: of is what a call returned, or its id; ${all.length - list.length} of what was given is none of these, so ${list.length ? 'the rest is' : main.length ? `${main.map(m => m.name).slice(0, 3).join(' and ')} is` : 'the whole scene is'} its subject`);
     const living = this.uppermost(w, list.filter(o => o.userData.armatureDescribed === 'subject')), subject = living.length ? [...new Set(living)] : list.length ? [...new Set(this.uppermost(w, list))] : main, view = o.height ?? 'eye', shape = this.arm.shape, ahead = subject.length === 1 && !LIVES.has(subject[0]) ? subject[0].userData.armatureFacing as number | undefined : undefined, side = typeof o.side === 'number' && Number.isFinite(o.side) ? Math.max(-180, Math.min(180, o.side)) : this.brought ? 0 : (subject.length === 1 ? subject[0].userData.armatureAside as number | undefined : undefined) ?? (ahead !== undefined && Math.abs(ahead) < 18 ? 35 : subject.length === 1 ? this.besideWay(subject[0]) : 0),   // a car or a chest met head on is a flat front: walked round a little, unless it was turned already
       height: View = typeof view === 'number' && Number.isFinite(view) ? Math.max(-20, Math.min(85, view)) : oneOf(w, 'height', String(view), ['eye', 'low', 'high', 'above'] as const);
-    if (o.shows !== undefined) this.toBeSo.push(...(Array.isArray(o.shows) ? o.shows : typeof o.shows === 'string' ? o.shows.split(/[;,\n]+/) : []).filter((x): x is string => typeof x === 'string').map(x => meaning(x)).filter((x): x is Meant => !!x).slice(0, 14));
+    if (o.shows !== undefined) this.said.push(...[o.shows].flat().filter((x): x is string => typeof x === 'string').slice(0, 20)); if (o.shows !== undefined) this.toBeSo.push(...(Array.isArray(o.shows) ? o.shows : typeof o.shows === 'string' ? o.shows.split(/[;,\n]+/) : []).filter((x): x is string => typeof x === 'string').map(x => meaning(x)).filter((x): x is Meant => !!x).slice(0, 14));
     if (name === 'hero' || !this.photoOf.length) this.photoOf = subject; const crop = this.cropOf(w, o.crop, subject);
     // A street and a room were given their view when they were made. A picture of the place, or of a chair in it, is that view; of somebody in the
     // room, it is taken from there with a few steps towards them: a camera put anywhere else stands behind a wall.
@@ -1535,7 +1553,7 @@ export class Kit {
       placeRig(rig, at.camera, subject); this.rigShadows(rig);
       balanceRig(this.arm, this.meter, rig, at.camera, subject, at.name, replaced); done.push('light rig');
     }
-    this.natureInstance?.grow(); this.skies();
+    this.natureInstance?.grow(); this.skies(); this.wetGround();
     if (this.lit?.preset && (this.rigs.length || (this.arm.scene.environment && this.arm.scene.environment !== this.lit.env))) this.darken();
     if (this.lit) fitStudio(this.arm, this.lit);
     if (this.outdoor && this.shots.length) fitOutdoor(this.arm, this.outdoor);   // the haze starts behind the subject as the solved cameras see it
@@ -1590,7 +1608,7 @@ export class Kit {
       const position = spec.camera.position.clone(), aim = c.aim ? new THREE.Vector3(...c.aim) : position.clone().add(spec.camera.getWorldDirection(new THREE.Vector3()));
       spec.solved = { az: 0, el: 0, distance: position.distanceTo(aim), fill: spec.fill, coverage: 1, occlusion: 0, occluders: [], cropped: 0, clearance: 0, evaluations: 0, problems: [], lines: [], cost: 0, position, aim };
     }
-    this.natureInstance?.grow(); this.skies();
+    this.natureInstance?.grow(); this.skies(); this.wetGround();
     for (const rig of this.rigs) {
       const at = this.cameraFor(rig.shot, 'light.rig');
       for (const o of [...this.arm.scene.children]) if (o.userData.armatureLook && (o as THREE.Light).isLight) this.arm.scene.remove(o);

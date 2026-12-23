@@ -4,7 +4,7 @@
 // foot under a table is under it and not in it.
 import * as THREE from 'three';
 import type { Arm } from './arm.ts';
-import type { Body, Facts } from './sense.ts';
+import { type Body, type Facts, isLand } from './sense.ts';
 import type { Moved } from './assist.ts';
 import { exceptions } from './gates.ts';
 import { COUNTRY, GROWN, HORIZON, LAID, LIVES, SCATTER, SOFT, STREWN, wholeOf } from './marks.ts';
@@ -82,8 +82,11 @@ export function putDown(arm: Arm, facts: Facts, bodies: Body[]): { moved: Moved[
     const box = new THREE.Box3(); for (const b of own) box.union(b.box); const tall = box.max.y - box.min.y, touches = facts.contacts.some(c => ids.has(c.a) !== ids.has(c.b)), airy = FLIES.test(top.name) || top.userData.armatureHung;
     // Thin against a wall it is fixed there; what belongs in the air, or lives and leaps, comes down only where it was all but there.
     if (touches && (airy || LIVES.has(top) || Math.min(box.max.x - box.min.x, box.max.z - box.min.z) < 0.16)) continue; const most = airy || LIVES.has(top) ? Math.min(0.45, Math.max(0.1, 1.3 * tall)) : 30, low: THREE.Vector3[] = [], v = new THREE.Vector3(); for (const b of own) { if (b.box.min.y > box.min.y + 0.03) continue; const p = b.geometry.getAttribute('position'), step = Math.max(1, Math.floor(p.count / 4000)); for (let i = 0; i < p.count; i += step) { v.fromBufferAttribute(p, i).applyMatrix4(b.matrix); if (v.y < box.min.y + 0.012 + 0.02 * tall) low.push(v.clone()); } }
-    let drop = facts.stage.ground && box.min.y > 0 ? box.min.y : Infinity, on = 'the ground'; for (let i = 0; i < low.length; i += Math.max(1, Math.floor(low.length / 50))) for (const t of bodies) { if (!t.finite || t.backdrop || ids.has(t.id) || SOFT.has(t.mesh) || t.box.max.y < low[i].y - most || t.box.min.y > low[i].y || low[i].x < t.box.min.x || low[i].x > t.box.max.x || low[i].z < t.box.min.z || low[i].z > t.box.max.z) continue; const inv = new THREE.Matrix4().copy(t.matrix).invert(), hit = t.bvh.raycastFirst(new THREE.Ray(low[i].clone().applyMatrix4(inv), down.clone().transformDirection(inv)), THREE.DoubleSide); if (hit) { const d = hit.point.clone().applyMatrix4(t.matrix).distanceTo(low[i]); if (d < drop) { drop = d; on = t.id; } } }
+    let drop = facts.stage.ground && box.min.y > 0 ? box.min.y : Infinity, on = 'the ground', soft = false; const feet: number[] = []; for (let i = 0; i < low.length; i += Math.max(1, Math.floor(low.length / 50))) { let own = Infinity, land = false; for (const t of bodies) { if (!t.finite || t.backdrop || ids.has(t.id) || SOFT.has(t.mesh) || t.box.max.y < low[i].y - most || t.box.min.y > low[i].y || low[i].x < t.box.min.x || low[i].x > t.box.max.x || low[i].z < t.box.min.z || low[i].z > t.box.max.z) continue; const inv = new THREE.Matrix4().copy(t.matrix).invert(), hit = t.bvh.raycastFirst(new THREE.Ray(low[i].clone().applyMatrix4(inv), down.clone().transformDirection(inv)), THREE.DoubleSide); if (hit) { const d = hit.point.clone().applyMatrix4(t.matrix).distanceTo(low[i]); if (d < own) { own = d; land = isLand(t.mesh); } if (d < drop) { drop = d; on = t.id; soft = isLand(t.mesh); } } } if (land) feet.push(own); }
+    // On grass, sand or earth that is not level every foot goes down until it bears: the others sink in by as much.
+    if (soft && feet.length > 1) drop = Math.min(Math.max(...feet), drop + Math.min(0.07, 0.12 * tall));
     if (drop > 5e-4 && drop <= most) { const step = new THREE.Vector3(0, -drop, 0); moved.push({ path: pathOf(top), by: step.toArray() as Moved['by'] }); shift(top, step); lines.push(`${top.name} ${(drop * 100).toFixed(1)} cm down, onto ${on}`); }
+    else if (airy && drop > most) { arm.allow.floating(top, 'it belongs in the air'); lines.push(`${top.name} stays in the air, ${drop === Infinity ? '' : `${drop.toFixed(1)} m `}over ${drop === Infinity ? 'everything' : on}, where such a thing belongs`); }
   }
   return { moved, lines };
 }

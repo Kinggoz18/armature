@@ -328,7 +328,7 @@ export class Nature implements Stage {
     const up = this.raise(), g = this.ground as Ground | undefined; if (!g || !this.mesh || !this.about().length || !['valley', 'gorge', 'terraces', 'cliff', 'edge', 'headland', 'slope'].includes(g.kind)) return false; const e = this.eyeOf(c), to = Math.atan2(-e.way[0], -e.way[1]), by = Math.abs(((to - g.turned + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); const b = reachOf(this.about()); if (!up && by < 0.12 && !(g.kind === 'headland' && this.spec.clear === undefined && Math.abs(this.room4(this.middle(e, b)) - g.clear) > 0.3)) return false;
     this.facing(e, b); this.things = new Things(); for (const o of this.others()) this.things.add(o); this.meet(); const old = this.mesh.geometry; this.mesh.geometry = stamp(groundMesh((x, z) => g.height(x, z), { ...e, at: [0, 3, 0] }, { fine: 0.09, most: 9000 }), 'terrain', { painted: false }, this.seed); old.dispose(); return true;
   }
-  /** What falls from it, if anything does. */ private sky: Falling | null = null;
+  /** What falls from it, if anything does. */ private sky: Falling | null = null; /** Whether it rains. */ get rains(): boolean { return this.sky?.kind === 'rain'; }
   private going = false; get goes(): boolean { return this.going; }
   /** Whether there is wind or anything else that moves; if so all that grows gives to it, together with what is drawn of it elsewhere. What an insect or a bird
    * sits on holds still for it. Without either nothing of this is there. */

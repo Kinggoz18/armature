@@ -471,7 +471,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
       const words = `${o.brief}${o.change && !cur0 && !carryOn ? `\nThey have added since: ${o.change}` : ''}${told ? `\n${told}` : ''}`;
       s.assist = true;
       try {
-        r = await described({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(deep, keen).drafts, looks: cur0 && !carryOn ? (deep ? 3 : 1) : effort(deep, keen).looks, keen, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
+        r = await described({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
           pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
       } finally { s.assist = false; s.described = false; }
       kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }

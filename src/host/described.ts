@@ -30,8 +30,8 @@ export interface DescribedContext {
   around?: <T>(work: () => Promise<T>) => Promise<T>; passed?(): void;
 }
 /** First versions made and looks at the best of them. A model that sees what is better in its own picture makes one version and looks at it: two looks took Sonnet 4.6 from 3.9 to 4.7 of 10. One
- * that does not gains nothing by looking (Haiku 4.5: 3.5 before, 3.6 after) and more by choosing: it makes three versions, keeps the best, and mends what was measured in it. */
-export const effort = (deep: boolean, keen: boolean): { drafts: number; looks: number } => (keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 2 } : { drafts: 3, looks: 1 });
+ * that does not gains nothing by looking (Haiku 4.5: 3.5 before, 3.6 after) and more by choosing: it makes three versions, keeps the best, and mends what was measured in it. One that sees nothing makes one, and mends what was measured. */
+export const effort = (deep: boolean, keen: boolean, sees = true): { drafts: number; looks: number } => (!sees ? { drafts: 1, looks: deep ? 4 : 2 } : keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 2 } : { drafts: 3, looks: 1 });
 const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: string): Part => ({ type: 'image', png });
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
 

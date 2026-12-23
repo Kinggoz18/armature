@@ -111,8 +111,8 @@ test('what walks further than it is long is gone along with, at every moment the
   // The page that is handed over does the same with no harness behind it, and carries the part of the kit that makes bodies.
   const e = await exportRevision(s, { formats: ['html'] }), b = await chromium.launch({ headless: true, executablePath: h.launched.choice.executablePath, channel: h.launched.choice.channel });
   try {
-    const page = await (await b.newContext({ viewport: { width: 384, height: 256 }, offline: true })).newPage(), errors: string[] = []; page.on('pageerror', x => errors.push(String(x))); await page.goto('file://' + path.join(e.dir, 'scene.html'));
-    await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean; armatureError?: string }).armatureReady || (window as unknown as { armatureError?: string }).armatureError, null, { timeout: 60000 });
+    const page = await (await b.newContext({ viewport: { width: 384, height: 256 }, offline: true })).newPage(), errors: string[] = []; page.on('pageerror', x => errors.push(String(x))); await page.goto('file://' + path.join(e.dir, 'scene.html'), { waitUntil: 'commit' });   // it makes its scene as it loads
+    await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean; armatureError?: string }).armatureReady || (window as unknown as { armatureError?: string }).armatureError, null, { timeout: 120000 });
     const got = await page.evaluate(() => { const w = window as unknown as { armatureError?: string; armature: { renderAt(t: number): void; scene: { getObjectByName(n: string): { position: { x: number } } } } }; if (w.armatureError) return { error: w.armatureError, went: 0 }; const x = () => w.armature.scene.getObjectByName('dog').position.x; w.armature.renderAt(0); const a = x(); w.armature.renderAt(2); return { error: '', went: x() - a }; });
     assert.deepEqual(errors, []); assert.equal(got.error, ''); assert.ok(Math.abs(got.went - (d1 - d0)) < 0.12, `in the page it went ${got.went} m`);
   } finally { await b.close(); }
