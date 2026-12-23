@@ -1,5 +1,6 @@
 // One part being made: what was said of it, where it sits, and how to lay pieces there.
 import * as THREE from 'three';
+import { reading } from './safe.ts';
 import { mended } from '../mend.ts';
 import { FONTS } from './faces.ts';
 import { held, named, pair, FACES, type Body, type Face, type Maker, type Seat } from './maker.ts';
@@ -13,21 +14,22 @@ export interface Lent { form(m: { path?: V3[]; r?: number | (number | [number, n
 export class Said {
   readonly where: string; readonly o: Spec; private used = new Set<string>(['part', 'kind', 'id', 'on', 'face', 'at', 'size', 'mm', 'turn', 'roll', 'row', 'rows', 'gap', 'around', 'ring', 'mirror', 'square', 'tilt', 'sink', 'hang', 'inset']);
   constructor(where: string, o: Spec) { this.where = where; this.o = o; }
-  has(k: string): boolean { this.used.add(k); return this.o[k] !== undefined && this.o[k] !== null && this.o[k] !== false && this.o[k] !== 'none'; }
-  raw(k: string): unknown { this.used.add(k); return this.o[k]; }
-  num(k: string, lo: number, hi: number, d: number): number { this.used.add(k); return held(`${this.where} ${k}`, this.o[k], lo, hi, d); }
+  private read(k: string): void { this.used.add(k); reading.where = this.where; reading.key = k; }
+  has(k: string): boolean { this.read(k); return this.o[k] !== undefined && this.o[k] !== null && this.o[k] !== false && this.o[k] !== 'none'; }
+  raw(k: string): unknown { this.read(k); return this.o[k]; }
+  num(k: string, lo: number, hi: number, d: number): number { this.read(k); return held(`${this.where} ${k}`, this.o[k], lo, hi, d); }
   /** A length that is a share of the part's own size, or metres: whichever of the two is nearer to what such a part has. */
-  tall(k: string, lo: number, hi: number, d: number, own: number): number { this.used.add(k); const x = Number(this.o[k]); if (this.o[k] === undefined || this.o[k] === null || !Number.isFinite(x) || x <= 0) return d; const m = x / Math.max(own, 1e-9), off = (r: number) => (r < lo * 0.5 || r > hi * 1.5 ? 9 : Math.abs(Math.log(r / d))); return held(`${this.where} ${k}`, off(m) <= off(x) ? m : x, lo, hi, d); }
-  word<T extends string>(k: string, all: readonly T[], d: T): T { this.used.add(k); const x = this.o[k]; return typeof x === 'object' ? d : named(`${this.where} ${k}`, x, all, d); }
-  text(k: string, d = ''): string { this.used.add(k); const x = this.o[k]; return typeof x === 'string' || typeof x === 'number' ? String(x).slice(0, 200) : d; }
-  yes(k: string, d: boolean): boolean { this.used.add(k); const x = this.o[k]; return x === undefined || x === null ? d : x !== false && x !== 'none' && x !== 'no' && x !== 0; }
-  col(k: string, d: string): THREE.Color { this.used.add(k); return colour(`${this.where} ${k}`, this.o[k], d); }
+  tall(k: string, lo: number, hi: number, d: number, own: number): number { this.read(k); const x = Number(this.o[k]); if (this.o[k] === undefined || this.o[k] === null || !Number.isFinite(x) || x <= 0) return d; const m = x / Math.max(own, 1e-9), off = (r: number) => (r < lo * 0.5 || r > hi * 1.5 ? 9 : Math.abs(Math.log(r / d))); return held(`${this.where} ${k}`, off(m) <= off(x) ? m : x, lo, hi, d); }
+  word<T extends string>(k: string, all: readonly T[], d: T): T { this.read(k); const x = this.o[k]; return typeof x === 'object' ? d : named(`${this.where} ${k}`, x, all, d); }
+  text(k: string, d = ''): string { this.read(k); const x = this.o[k]; return typeof x === 'string' || typeof x === 'number' ? String(x).slice(0, 200) : d; }
+  yes(k: string, d: boolean): boolean { this.read(k); const x = this.o[k]; return x === undefined || x === null ? d : x !== false && x !== 'none' && x !== 'no' && x !== 0; }
+  col(k: string, d: string): THREE.Color { this.read(k); return colour(`${this.where} ${k}`, this.o[k], d); }
   /** The colour of a dial's or a screen's face: `paper`, or `face` where that is a colour and not a side. */
   paper(d: string): THREE.Color { const f = this.o.face; return this.has('paper') || typeof f !== 'string' || (FACES as readonly string[]).includes(f) ? this.col('paper', d) : this.col('face', d); }
-  pair(k: string, d: V2): V2 { this.used.add(k); return pair(this.o[k], d); }
-  points(k: string, dims: 2 | 3): number[][] { this.used.add(k); const x = this.o[k]; if (!Array.isArray(x)) return []; const good = x.map(p => (Array.isArray(p) && p.length === 2 && dims === 3 ? [...p, 0] : p && typeof p === 'object' && !Array.isArray(p) && 'x' in p ? [(p as { x: number }).x, (p as unknown as { y: number }).y, (p as { z?: number }).z ?? 0] : p)).filter((p): p is number[] => Array.isArray(p) && p.length >= dims && p.slice(0, dims).every(q => typeof q === 'number' && Number.isFinite(q))); if (good.length < x.length) mended(`${this.where} ${k}: a point is ${dims} numbers; ${x.length - good.length} of ${x.length} are left out`); return good.map(p => p.slice(0, dims)); }
-  list(k: string): unknown[] { this.used.add(k); const x = this.o[k]; return Array.isArray(x) ? x : x === undefined || x === null ? [] : [x]; }
-  stuff(k: string): StuffSpec | undefined { this.used.add(k); if ((this.o[k] as { isMaterial?: boolean } | undefined)?.isMaterial) return this.o[k] as StuffSpec; this.used.add('color'); this.used.add('colour'); this.used.add('wear'); this.used.add('finish'); const x = this.o[k] as StuffSpec | undefined; if (k !== 'material') return x === undefined || typeof x === 'string' || typeof x === 'object' ? x ?? undefined : undefined; const c = this.o.color ?? this.o.colour, w = this.o.wear, f = this.o.finish; return x === undefined && c === undefined && w === undefined && f === undefined ? undefined : { ...(typeof x === 'object' && x ? x : { material: typeof x === 'string' ? x : undefined }), ...(c !== undefined ? { color: c as string } : {}), ...(typeof w === 'number' ? { wear: w } : {}), ...(typeof f === 'string' ? { finish: f } : {}) }; }
+  pair(k: string, d: V2): V2 { this.read(k); return pair(this.o[k], d); }
+  points(k: string, dims: 2 | 3): number[][] { this.read(k); const x = this.o[k]; if (!Array.isArray(x)) return []; const good = x.map(p => (Array.isArray(p) && p.length === 2 && dims === 3 ? [...p, 0] : p && typeof p === 'object' && !Array.isArray(p) && 'x' in p ? [(p as { x: number }).x, (p as unknown as { y: number }).y, (p as { z?: number }).z ?? 0] : p)).filter((p): p is number[] => Array.isArray(p) && p.length >= dims && p.slice(0, dims).every(q => typeof q === 'number' && Number.isFinite(q))); if (good.length < x.length) mended(`${this.where} ${k}: a point is ${dims} numbers; ${x.length - good.length} of ${x.length} are left out`); return good.map(p => p.slice(0, dims)); }
+  list(k: string): unknown[] { this.read(k); const x = this.o[k]; return Array.isArray(x) ? x : x === undefined || x === null ? [] : [x]; }
+  stuff(k: string): StuffSpec | undefined { this.read(k); if ((this.o[k] as { isMaterial?: boolean } | undefined)?.isMaterial) return this.o[k] as StuffSpec; this.used.add('color'); this.used.add('colour'); this.used.add('wear'); this.used.add('finish'); const x = this.o[k] as StuffSpec | undefined; if (k !== 'material') return x === undefined || typeof x === 'string' || typeof x === 'object' ? x ?? undefined : undefined; const c = this.o.color ?? this.o.colour, w = this.o.wear, f = this.o.finish; return x === undefined && c === undefined && w === undefined && f === undefined ? undefined : { ...(typeof x === 'object' && x ? x : { material: typeof x === 'string' ? x : undefined }), ...(c !== undefined ? { color: c as string } : {}), ...(typeof w === 'number' ? { wear: w } : {}), ...(typeof f === 'string' ? { finish: f } : {}) }; }
   font(d: keyof typeof FONTS): string { this.used.add('font'); return FONTS[named(`${this.where} font`, this.o.font, Object.keys(FONTS), String(d))] ?? FONTS.sans; }
   /** Members the part does not have are said once: a silent one teaches nothing. */
   rest(all: string): void { const over = Object.keys(this.o).filter(k => !this.used.has(k)); if (over.length) mended(`${this.where}: it has no ${over.slice(0, 5).map(k => `"${k.slice(0, 24)}"`).join(', ')}${all ? ` (it has ${all})` : ''}`); }
