@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { everything } from '../scripts/cookbook.ts';
 import { Harness } from '../src/host/harness.ts';
 import { openRunPage } from '../src/host/page.ts';
 
@@ -62,4 +63,13 @@ test('who moves: a foot that is down stays where it is, a round closes without a
     const broom = part('broom', geo.cylinder(.012, 1.4)), s = human('sweeper', { at: [3, 0, 3], doing: { what: 'sweep', with: broom, at: [3.7, 0, 3.4] }, move: true }), P = last().duration, ends = () => [-.7, .7].map(y => broom.localToWorld(new THREE.Vector3(0, y, 0))); out.hands = []; out.tool = []; for (let q = 0; q < 6; q++) { at((q / 6) * P); const [a, b] = ends(); out.hands.push(Math.max(...['left', 'right'].map(k => off(bone(s, 'hand-' + k), a, b)))); out.tool.push(a.toArray()); }`);
   assert.ok(o.slides.every((d: number) => d < 0.0015), `feet that are down slide by ${o.slides}`); assert.ok(o.went.at(-1) > 2 && o.went[0] < 0.6, `it goes from ${o.went[0]} to ${o.went.at(-1)}`); assert.ok(o.skirt.every((d: number) => d > 0.05), `the skirt is as near to the bone of a thigh as ${o.skirt}`);
   assert.ok(o.jump < 0.002, `from the end to the beginning it jumps ${o.jump}`); assert.ok(o.moves > 0.02 && o.same < 1e-5, `it moves by ${o.moves}, and the same moment is the same to ${o.same}`); assert.ok(o.hands.every((d: number) => d < 0.13), `the wrists are ${o.hands} from the broom`); assert.ok(Math.max(...o.tool.map((p: number[]) => Math.hypot(p[0] - o.tool[0][0], p[1] - o.tool[0][1], p[2] - o.tool[0][2]))) > 0.05, 'the broom moves');
+});
+
+const LINES = everything().filter(r => r.family === 'people');
+for (let k = 0; k < 4; k++) test(`every line of the book of people runs as it is written, with nothing to put right, within the cost of a person (${k + 1} of 4)`, async () => {
+  for (const { name, code } of LINES.filter((_, i) => i % 4 === k)) {
+    const ids = [...code.matchAll(/\bhuman\('([^']+)'/g)].map(m => m[1]), o = await inPage(`const { thing, seat, vehicle, body, bird } = arm.sdk; ${code}; out.who = ${JSON.stringify(ids)}.map(id => { const m = arm.scene.getObjectByName(id), b = box(m); return { id, low: b.min.y, high: b.max.y, triangles: triangles(m) }; });`);
+    assert.deepEqual(o.notes.filter((t: string) => /put right/.test(t)), [], `${name} has something to put right`); assert.ok(o.who.length > 0, `${name} has nobody in it`);
+    for (const w of o.who) { assert.ok(Number.isFinite(w.low) && w.high - w.low > 0.4, `${name}: ${w.id} is ${w.high - w.low} m high`); assert.ok(w.low > -0.025, `${name}: ${w.id} reaches ${-w.low} m into the ground`); if (!/\bon:/.test(code)) assert.ok(w.low < 0.03, `${name}: ${w.id} is ${w.low} m above the ground`); assert.ok(w.triangles < 150_000, `${name}: ${w.id} has ${w.triangles} triangles`); }
+  }
 });
