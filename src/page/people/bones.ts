@@ -208,7 +208,8 @@ function bodyPlace(word: string, side: 1 | -1, s: Size, b: Where): { wrist: V3; 
   if (/^(elbows?|crossed|arms?|cross|folded-?arms?|crossedarms?)$/.test(w)) return side > 0 ? at(Q([-0.04 * H, -0.004 * H, s.chestD + 0.094 * H + pt * 1.8]), C([0.15, -0.1, -1]), C([-1, 0.12, -0.42]), C([0.6, -0.9, 0.4])) : at(Q([-0.022 * H, -0.034 * H, s.chestD + 0.035 * H + pt]), C([0, 0, -1]), C([-1, 0.3, -0.1]), C([0.6, -0.9, 0.2]));
   if (/^shoulders?$/.test(w)) return at(Q([-s.sx * 0.78, 0.075 * H + pt * 0.7, s.chestD * 0.75 + pt]), C([0, -0.8, -0.6]), C([-0.75, 0.3, -0.5]), C([0.1, -0.8, 0.6]));
   if (/^(chin|jaw|beard)$/.test(w)) return at(D([0.012 * H, -0.62 * hh, 0.36 * hh]), D2(b, [0, 0.75, -0.6]), D2(b, [-0.2 * side, 0.85, -0.05]), C([0.35, -1, 0.35]));
-  if (/^(cheeks?|face)$/.test(w)) return at(D([0.3 * hh, -0.62 * hh, 0.22 * hh]), D2(b, [-side, 0.15, -0.35]), D2(b, [0, 1, -0.06]), C([0.7, -1, 0.35]));
+  // Fists up before the chin, one further out than the other, the elbows by the ribs: the face is seen between them.
+  if (/^(guard|fists?|boxing|fight)$/.test(w)) return at(Q([0.062 * H, (side > 0 ? 0.118 : 0.142) * H, s.chestD + (side > 0 ? 0.155 : 0.085) * H + pt * 0.5]), C([-0.85, 0, -0.5]), C([-0.12, 1, 0.16]), C([0.38, -1, -0.05])); if (/^(cheeks?|face)$/.test(w)) return at(D([0.3 * hh, -0.62 * hh, 0.22 * hh]), D2(b, [-side, 0.15, -0.35]), D2(b, [0, 1, -0.06]), C([0.7, -1, 0.35]));
   if (/^(mouth|lips|nose)$/.test(w)) return at(D([0.11 * hh, -0.6 * hh, 0.52 * hh]), D2(b, [-0.35 * side, 0.3, -1]), D2(b, [-0.35 * side, 0.9, -0.1]), C([0.6, -0.9, 0.5]));
   if (/^(brow|forehead|eyes?|salute)$/.test(w)) return at(D([0.52 * hh, 0.14 * hh, 0.3 * hh]), D2(b, [-0.2 * side, -0.9, -0.35]), D2(b, [-side, 0.22, 0.1]), C([1, 0.05, 0.1]));
   if (/^(head|hair|crown|hat|top)$/.test(w)) return at(D([0.42 * hh, 0.4 * hh, 0.02 * hh]), D2(b, [-0.7 * side, -0.7, 0]), D2(b, [-0.75 * side, 0.45, 0.1]), C([1, 0.35, 0.1]));

@@ -103,7 +103,10 @@ export function faceOf(f: Face): Features {
   // The floor of the mouth, from under the chin to the throat.
   s.push(limb([J(0, -107, 66), J(0, -106, 48), J(0, -108, 30)], [[13, 5], [19, 7.5], [22, 11]].map(r => [r[0] * mix(1, 0.85, w) * mix(1, 0.76, c), r[1] * mix(1, 0.8, c)]) as [number, number][], { k: 14, up: [0, 0.4, 1] }));
   // On the young, and on a woman, the chin runs into the cheeks without a hollow between them.
-  const even = Math.max(w * (1 - old), c); if (even > 0.05) two(q => [soft(J(q * 23, -84, 63), [mix(11, 13, c) * even ** 0.5 * mix(1, 0.8, c), 14, 12.5], 16), soft(J(q * mix(35.5, 37, c), -72, 40), [mix(7, 9, c) * even ** 0.5, 16, 14], 15)]);
+  // Where there is less of that it lies deeper; made narrower it stood beside the chin like a blade.
+  const even = Math.max(w * (1 - old), c), sunk = 1 - Math.min(1, even) ** 0.6; if (even > 0.05) two(q => [soft(J(q * (23 - 5 * sunk), -84 + 2 * sunk, 63 - 12 * sunk), [mix(11, 13, c) * mix(1, 0.8, c), 14, 12.5], 16), soft(J(q * (mix(35.5, 37, c) - 8 * sunk), -72, 40 - 5 * sunk), [mix(7, 9, c), 16, 14], 15)]);
+  // The flesh of the cheek between the bone and the jaw: without it everybody is gaunt.
+  { const flesh = clamp((0.9 * Math.max(w, c) + 0.55 * (1 - w)) * (1 - 0.75 * old) + 0.5 * full + 0.5 * (f.cheeks - 1), 0, 1.5); if (flesh > 0.05) two(q => [swell([[q * 57, -30], [q * 50, -47], [q * 40, -63]], [10, 13, 11], 2.3 * flesh, 19)]); }
   if (old > 0.05 || full > 0.2) two(q => [soft(J(q * 33, -87 - 3 * old, 53), [9, 11, 12], 14, turned(0, 0, q * 20)), ...(old > 0.3 ? [soft(F(q * 37, -52, 68), [8 + 2 * old, 11, 8], 14)] : [])]);
 
   // The nose. Its ridge is a line from between the eyes to the tip; the wings sit beside it with a crease round them.
@@ -133,7 +136,7 @@ export function faceOf(f: Face): Features {
 
   // The fold from the nose to the corner of the mouth, with the cheek standing over it: a hint in the young, a furrow in the old and in a smile.
   const fold = clamp(0.05 + 0.7 * worn ** 1.3 * mix(1, 0.72, w) + 0.95 * sm * mix(1, 0.7, w * (1 - old)) * (1 - 0.75 * c) + 0.5 * f.press - 0.1 * c, 0, 1.4); two(q => {
-    if (sm > 0.05) s.push(soft(F(q * 40, -31 + 4 * sm, 72 + 1.5 * sm), [12.5, 9.5 + 1.5 * sm, 7.5 + 3.6 * sm], 11, turned(0, q * 24, q * 26))); if (fold < 0.05) return [];
+    if (sm > 0.05) s.push(soft(F(q * 40, -31 + 4 * sm, 70 + 1.5 * sm), [13.5, 10.5 + 1.5 * sm, 7.5 + 3.4 * sm], 17, turned(0, q * 24, q * 26))); if (fold < 0.05) return [];
     const a: [number, number] = [q * (wx + 6.2 * ns), wingY + 3.6], b: [number, number] = [q * (half * 0.62 + 12.4 + 2.5 * sm), my + 15 + 2.6 * sm], d: [number, number] = [q * (half + 6.6 + 3 * sm), my + 1 + lift * 0.8];
     return [swell([[a[0] + q * 5, a[1] - 0.5], [b[0] + q * 5.5, b[1] + 0.5], [d[0] + q * 5, d[1] + 1]], [4.5, 6, 4.5], 0.1 + 2.7 * fold, 9), crease([a, b, d], 2 + 0.9 * fold, 0.1 + mix(1.25, 1.75, old) * fold, mix(6, 3.6, old), 0.6)];
   });
