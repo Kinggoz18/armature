@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
+import { LOOKS } from './darkroom.ts';
 import { pictured } from './pictured.ts';
 import './tone.ts';
 import { Arm, PROFILES } from './arm.ts';
@@ -279,7 +280,7 @@ const api = {
   /** The first camera's picture at w by h, and a reference picture (PNG, base64) scaled to the same size, both as raw
    * RGBA for the host to compare. The browser reads the PNG, whatever kind it is. A tall frame widens the lens so
    * what a square frame shows across still fits, as an exported scene does in a tall window. */
-  async referenceFrame(reference: string, w: number, h: number, show: number, looks = 32) {
+  async referenceFrame(reference: string, w: number, h: number, show: number, looks = LOOKS) {
     const s = need(), entry = s.arm.cameras.values().next().value; if (!entry) throw new Error('no camera is registered');
     const c = entry.camera as THREE.PerspectiveCamera, was = { aspect: c.aspect, fov: c.fov };
     // Twice: small for the score, and `show` pixels wide for a model to look at beside the reference at the same size.
