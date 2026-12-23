@@ -26,12 +26,15 @@ export function meaning(said: string): Meant | null {
   const clean = (t: string) => t.trim().split(/\s*[,;:]\s*/)[0].replace(/^(?:the|a|an|her|his|its|their|both|all)\s+/i, ''), a = clean(s.slice(0, h.m.index).replace(h.how === 'hangs' ? /^.*\bwith\b/i : /^$/, '').replace(/(\S)\s+(?:is |are )?(?:\w{2,}ing)\s+(?:a|an|the|his|her|its|their|some|two|three)\s.*$/i, '$1') /* a girl flying a kite on a hill: it is the girl who is on it */), b = clean(s.slice(h.m.index + h.m[0].length)); return a && b ? { said: said.trim().slice(0, 80), a: h.back ? b : a, how: h.how, b: h.back ? a : b } : null;
 }
 /** What a sentence says of those in it who live, each with the rest of what is said: "father's arms open, waiting to catch her" says of the father "arms open, waiting to catch her". `alive` finds them by one word. */
-export function saidOf(said: string, alive: (word: string) => THREE.Object3D[]): { who: THREE.Object3D; rest: string }[] {
-  const out: { who: THREE.Object3D; rest: string }[] = []; let now: THREE.Object3D[] = [];
+export function saidOf(said: string, alive: (word: string) => THREE.Object3D[], thing: (word: string) => boolean = () => false): { who: THREE.Object3D; rest: string }[] {
+  // "hits the bag while her coach holds it": what "it" is was said in an earlier clause.
+  const out: { who: THREE.Object3D; rest: string }[] = []; let now: THREE.Object3D[] = [], last = '';
   // Clause by clause: one that begins with somebody is about them, any other goes on about whoever came before.
   for (const part of said.trim().replace(/[.!;]+$/, '').split(/\s*[,;:]\s+|\s+(?:and|while|as|but|who|which|that)\s+/i)) {
-    const words = part.split(/\s+/); let at = -1; for (let i = 0; i < Math.min(words.length, 5) && at < 0; i++) { if (i && /^(?:of|on|in|at|to|with|for|from|by|onto|into|over|under|beside|behind|towards?|her|his|its)$/i.test(words[i - 1])) break; const who = alive(words[i]); if (who.length) { now = who; at = i; } }
-    const rest = words.slice(at + 1).join(' ').trim(); if (now.length && rest) for (const who of now) out.push({ who, rest });
+    const words = part.replace(/^(?:and|while|as|but|then)\s+/i, '').split(/\s+/); let at = -1; for (let i = 0; i < Math.min(words.length, 5) && at < 0; i++) { if ((i && /^(?:of|on|in|at|to|with|for|from|by|onto|into|over|under|beside|behind|towards?)$/i.test(words[i - 1])) || (i > 1 && /^(?:her|his|its|their)$/i.test(words[i - 1]))) break; const who = alive(words[i]); if (who.length) { now = who; at = i; } }
+    // A clause that begins with a thing is about that: "the kite flies high" says nothing of whoever holds its line.
+    if (at < 0 && ((last && /^it$/i.test(words[0])) || thing(words[0]) || (/^(?:the|a|an|its|their|her|his)$/i.test(words[0]) && words.slice(1, 4).some(w => thing(w))))) { now = []; for (const w of words) if (thing(w)) last = w.replace(/[^\w-]+$/, ''); continue; }
+    const tail = words.slice(at + 1), known = last, rest = tail.map((w, i) => (known && /^it[,.]?$/i.test(w) && !tail.slice(0, i).some(q => thing(q)) ? `the ${known}` : w)).join(' ').trim(); for (const w of tail) if (thing(w)) last = w.replace(/[^\w-]+$/, ''); if (now.length && rest) for (const who of now) out.push({ who, rest });
   }
   return out;
 }

@@ -33,6 +33,9 @@ test('a sentence says of whom it speaks: clause by clause, by one word, and what
   assert.deepEqual(said("Father's arms open, waiting to catch her."), ['father: arms open', 'father: waiting to catch her']);
   assert.deepEqual(said('The little girl runs to her father and laughs, while the dog sleeps'), ['girl: runs to her father', 'girl: laughs', 'dog: sleeps']);
   assert.deepEqual(said('Golden light on the girl'), []); assert.deepEqual(said('A picture of the girl'), []);
+  // "Her father" at the head of a clause is who it is about; "it" is the thing the clause before spoke of.
+  const with2 = (s: string) => saidOf(s, who, w => /^(bag|kite)$/i.test(w.replace(/[^a-z]/gi, ''))).map(x => `${x.who.name}: ${x.rest}`);
+  assert.deepEqual(with2('The girl hitting a heavy bag while her father holds it'), ['girl: hitting a heavy bag', 'father: holds the bag']); assert.deepEqual(with2('The girl strokes her dog'), ['girl: strokes her dog']); assert.deepEqual(with2('The girl runs, the red kite flies high, and dips'), ['girl: runs']); assert.deepEqual(with2('The girl lets go of the kite, and it flies'), ['girl: lets go of the kite']);
 });
 
 test('what hangs from something and what comes down on something are taken apart, and the nearest before it is what hangs', () => {
