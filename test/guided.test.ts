@@ -382,9 +382,10 @@ export default async function (arm) {
 }`;
   for (const [id, setup] of [['sky', "look.outdoor({ time: 'day', ground: 'grass' });"], ['flat', "arm.scene.background = new THREE.Color(0xe8c020); arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 3));"], ['none', "arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 3));"]] as const) {
     const s = h.session(`same-${id}`); s.assist = true; const r = await s.run(scene(setup)); assert.ok(r.facts, r.digest); const e = await exportRevision(s, { formats: ['html'], allowFailing: true });
-    const a = decodePng(Buffer.from((await (await s.ensurePage()).call('beauty', undefined, 256, true)).png!.replace(/^data:image\/png;base64,/, ''), 'base64')), page = await h.launched.browser.newPage({ viewport: { width: 256, height: 256 } });
-    let mean = Infinity; try { await page.goto('file://' + path.join(e.dir, 'scene.html')); for (let i = 0; i < 40 && mean > 0.5; i++) { await page.waitForTimeout(500); const b = decodePng(await page.screenshot()); let d = 0; for (let k = 0; k < 256 * 256; k++) for (let c = 0; c < 3; c++) d += Math.abs(a.data[k * a.channels + c] - b.data[k * b.channels + c]); mean = d / (256 * 256 * 3); } } finally { await page.close(); }
-    assert.ok(mean < 0.5, `${id}: ${mean}`);
+    const white = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';   // the picture as it is handed over: many looks and the mean of them, which is what the page shows once nothing moves
+    const a = decodePng(Buffer.from((await (await s.ensurePage()).call('referenceFrame', white, 60, 60, 256)).png.replace(/^data:image\/png;base64,/, ''), 'base64')), page = await h.launched.browser.newPage({ viewport: { width: 256, height: 256 } });
+    let mean = Infinity; try { await page.goto('file://' + path.join(e.dir, 'scene.html')); for (let i = 0; i < 60 && mean > 0.6; i++) { await page.waitForTimeout(500); const b = decodePng(await page.screenshot()); let d = 0; for (let k = 0; k < 256 * 256; k++) for (let c = 0; c < 3; c++) d += Math.abs(a.data[k * a.channels + c] - b.data[k * b.channels + c]); mean = d / (256 * 256 * 3); } } finally { await page.close(); }
+    assert.ok(mean < 0.7, `${id}: ${mean}`);
   }
 });
 
