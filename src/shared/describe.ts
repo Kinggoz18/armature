@@ -37,7 +37,7 @@ export const PAGES: Record<string, Page> = {
     pattern: { kind: 'spots', color: '#221a12', scale: 0.08, amount: 0.4 },   // stripes spots rosettes patches net mottle bands, or a list; scale: from one to the next, in heights; on: ['back'] only there; { kind: 'bands', on: 'tail' } rings a tail
   });
 Only where it has them: horns: { curve: 'out, then up', color } (up out back forward down round (a ram's) twisted branched (antlers) broad (a moose's); or on: 'nose'); tusks: { color }; mane: { kind: 'ruff', color } (hanging upright ruff (a lion's) fringe (over the eyes)); beard: { color }; udder: true; whiskers: true; nose: 'disc' (a pig's), 'skin' (none of leather), or { hold: 'up' } for one that hangs; frill: {} (of bone); armour: { kind: 'scutes', size: 0.1, color, rows: 5 } (scutes plates spines (a row down the back) quills (all over, a hedgehog's) shell); wings: { hold: 'raised', color } (of skin; spread raised folded).
-b.places.back, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z]. A statue or a toy: material: mat.pbr({...}), coat: 'bare'.` },
+b.places.back, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z]. made: 'bronze', 'oak', 'white marble' is a statue of it; 'painted wood', 'plush' keep its colours, a toy; stand: 'plinth', 'disc' or 'pole'.` },
 
   people: { about: 'people, dressed, in any pose: standing, sitting, at work, or a head and shoulders', calls: ['human'], text: `PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. Say what you know of them; what you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
 AT WORK: what somebody does with a thing goes in doing, not in arms. Make the tool and what it is done to first:
@@ -66,7 +66,7 @@ WHO:
   });
 TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer blazer coat raincoat chef-jacket scrubs dress gown robe leotard overalls dungarees spacesuit (with its helmet, gloves, boots, pack) apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet barefoot socks; hat straw-hat cap flat-cap beanie toque hard-hat hood headscarf; glasses; belt braces tie bow-tie scarf shawl gloves; bag backpack.
 Any may have color, material (cotton wool tweed denim knit silk velvet leather canvas nylon), pattern (stripes hoops check tartan dots flowers), fit (tight close regular loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim.
-m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z].
+m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z]. made: 'white marble', stand: 'plinth' is a statue.
 A PORTRAIT: photo({ of: m, crop: 'bust' }) for head and shoulders, 'half' to the hips: the person is whole, the picture's edge cuts it.
 At most three people in a scene.` },
 
