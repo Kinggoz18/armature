@@ -77,7 +77,8 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
     // The broad colours, then the pattern over them, then the small places, which a pattern leaves alone.
     for (const [k, v] of order) { const t = depth(k) ? 0 : w[k] ?? 0; if (t > 0) mix(v, smooth(0.28, 0.62, t)); }
     for (const s of c.patterns) {
-      const on = s.on?.length ? Math.max(...s.on.map(k => w[k] ?? 0)) : 1 - 0.9 * w.under; if (on < 0.02) continue; const k = 1 / (s.scale * H); if (whole && s.kind !== 'stripes' && s.kind !== 'bands') p.applyMatrix4(whole); const wv = warp(p.x * k * 0.7, p.y * k * 0.7, p.z * k * 0.7); let t = 0;
+      // Patches go round under the jaw as they do round the neck behind it; other markings leave the underside clear.
+      const on = s.on?.length ? Math.max(...s.on.map(k => w[k] ?? 0)) : whole && s.kind === 'patches' ? 1 : 1 - 0.9 * w.under; if (on < 0.02) continue; const k = 1 / (s.scale * H); if (whole && s.kind !== 'stripes' && s.kind !== 'bands') p.applyMatrix4(whole); const wv = warp(p.x * k * 0.7, p.y * k * 0.7, p.z * k * 0.7); let t = 0;
       if (s.kind === 'stripes' || s.kind === 'bands') { const u = w.along * k + wv * (s.kind === 'bands' ? 0.12 : 0.75) + (s.kind === 'stripes' ? 0.18 * Math.sin(p.y * k * 2.1) : 0), v = Math.abs((((u % 1) + 1) % 1) - 0.5) * 2, half = s.amount * (0.75 + 0.5 * warp(p.x * k * 2 + 9, p.y * k * 2, p.z * k * 2)); t = 1 - smooth(half - 0.12, half + 0.12, v); }
       else if (s.kind === 'spots' || s.kind === 'rosettes') { const [d] = nearest(p.x * k + wv * 0.25, p.y * k, p.z * k), r = 0.26 + 0.34 * s.amount; t = s.kind === 'spots' ? 1 - smooth(r - 0.08, r + 0.05, d) : (1 - smooth(r, r + 0.09, d)) * smooth(r * 0.42, r * 0.6, d) * smooth(-0.42, -0.18, warp(p.x * k * 3, p.y * k * 3 + 5, p.z * k * 3)) + 0.32 * (1 - smooth(r * 0.42, r * 0.6, d)); }
       else if (s.kind === 'patches') { const v = warp(p.x * k * 0.9 + 3, p.y * k * 0.9, p.z * k * 0.9); t = smooth(-0.03, 0.03, v - (0.5 - s.amount) * 0.9); }
@@ -99,5 +100,5 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
   }
   const total = pos.length / 3; for (let i = 0; i < total; i++) { const k = held ? smooth(0.3, 0.7, held[i]) : 0; for (let q = 0; q < 3; q++) col[3 * i + q] = Math.max(0, (0.013 + 0.987 * col[3 * i + q]) * lit[i]) * was[3 * i + q] * (1 - k) + was[3 * i + q] * k; }
   const put = (name: string, a: number[]) => g.setAttribute(name, new THREE.BufferAttribute(Float32Array.from(a), 3)); put('position', pos); put('normal', nor); put('color', col); g.setIndex(new THREE.BufferAttribute(Uint32Array.from(idx), 1)); if (g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(2 * total), 2)); g.boundingBox = null; g.boundingSphere = null;
-  g.deleteAttribute('own'); g.userData.painted = true;
+  if (held) g.setAttribute('inner', new THREE.BufferAttribute(Float32Array.from(held), 1)); g.deleteAttribute('own'); g.userData.painted = true;
 }
