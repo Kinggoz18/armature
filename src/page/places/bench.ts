@@ -39,7 +39,7 @@ export interface SweepOptions { closed?: boolean; /** The way out of the plane t
 
 /** How something goes by itself, from the time alone, in seconds: turned about a line through the middle of the frame it is made in, by degrees; moved along; or, cloth and fire,
  * each place of it shifted. It is where it was made when the time is nought. */
-export type Go = { about: V3; turn(t: number): number; seconds: number; /** It goes on for ever and does not come round. */ on?: boolean } | { slide: V3; by(t: number): number; seconds: number } | { /** `i` is which corner it is of what was made with one skin. */ shift(p: THREE.Vector3, t: number, to: THREE.Vector3, i: number, skin: string): void; seconds: number };
+export type Go = { about: V3; turn(t: number): number; seconds: number; /** It goes on for ever and does not come round. */ on?: boolean } | { slide: V3; by(t: number): number; seconds: number } | { /** It stands still, and is a thing of its own all the same: it can be named, looked at and turned. */ still: true; seconds: number } | { /** `i` is which corner it is of what was made with one skin. */ shift(p: THREE.Vector3, t: number, to: THREE.Vector3, i: number, skin: string): void; seconds: number };
 export interface Mover { name: string; bench: Bench; frame: THREE.Matrix4; go: Go }
 export class Bench {
   readonly bags = new Map<string, Bag>();
