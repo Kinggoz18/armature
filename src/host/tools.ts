@@ -236,7 +236,8 @@ export function createTools(host: Host): Tool[] {
           }
           // Taken before anything is waited for, so that two calls at once do not both begin.
           const pic = s.references().at(-1), b: Led = { line: null!, reader: null, box: null, stop: false, asking: false, over: false, log: [] };
-          b.line = bridge('the caller', m => putTo(b, m)); all.set(a.session, b); const { drive } = await import('./driver.ts');
+          // What had been asked already when the build was ended is not handed out any more.
+          b.line = bridge('the caller', m => { if (b.stop) queueMicrotask(() => b.line.answer({ text: '' })); else putTo(b, m); }); all.set(a.session, b); const { drive } = await import('./driver.ts');
           const budget = { maxTurns: a.limits?.turns ?? 120, maxMinutes: a.limits?.minutes ?? 180, ...(a.limits?.tokens ? { maxTokens: a.limits.tokens } : {}) }, short = a.deep ? tooSmall(budget.maxTokens ?? 2_000_000, budget.maxTurns) : ''; if (short) b.log.push(short);
           void drive({ host, client: b.line.client, brief: a.request, tier: 'T2', session: a.session, deep: a.deep, finishLook: true, seedRequest: true, budget, images: pic ? [readFileSync(pic).toString('base64')] : [], shouldStop: () => b.stop })
             .then(r => putTo(b, r), e => putTo(b, { session: a.session, tier: 'T2', model: 'the caller', stop: 'error', error: String((e as Error)?.message ?? e), revision: null, passes: false, failing: [], revisions: 0, firstPassingTurn: null, usage: { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, toolCalls: 0, malformedCalls: 0, looks: 0, minutes: 0 } }));
