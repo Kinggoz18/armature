@@ -39,6 +39,21 @@ const SYSTEM = 'You are an experienced 3D artist who builds finished, realistic 
 /** Whoever asked for the picture, and has not seen how it was made: eyes that know the program see what it means and not what is there. A small model that was asked
  * to look at its own work found it good; asked like this, of a picture alone, it named the faults a person names. */
 export const CRITIC = 'You are the art director who asked for a picture. You are exact, fair and hard to please, and you say only what you see.';
+/** The sentences of a request and of a plan that say what goes on: "Father's arms open, waiting to catch her." Long ones are left out: they tell of a mood, not of who does what. */
+export function happenings(brief: string, plan: string): string[] {
+  const tidy = (s: string): string => s.replace(/[*_`#]+/g, '').replace(/^\s*(?:[-•]|\(?\d+[.)])\s*/, '').replace(/\s+/g, ' ').trim(), cut = (s: string): string[] => s.split(/(?<=[.!?;])\s+|\n+/).map(tidy).flatMap(l => (/^\W*(?:photo\W+)?shows?\b/i.test(l) && /['"“‘]/.test(l) ? [...l.matchAll(/['"“‘]([^'"“”‘’]{6,120})['"”’]/g)].map(m => m[1]) : [l])).map(l => l.replace(/[.!?;:,]+$/, '')).filter(l => { const n = l.split(' ').length; return n >= 3 && n <= 18 && !/[{}=:]|=>|\b(?:camera|photo|viewers?|fill|lens)\b/i.test(l); });
+  const goes = /\bHAPPENING\b[^A-Za-z0-9]*([\s\S]*?)(?=\n\s*[*#]*\s*(?:THINGS|LIGHT|VIEW|CLOSE UP|MEASURES|KNOWN BY|BASE|CAMERA)\b|\n\s*```|\n\s*---|$)/.exec(plan)?.[1] ?? '';
+  return [...cut(brief).slice(0, 4), ...cut(goes).slice(0, 6)];
+}
+/** A program with those sentences as the story of its picture, where it does not say them itself: a small model has them right in its plan and leaves them out of the program, and what is said there is held against the scene (src/page/meant.ts). */
+export function telling(code: string, says: string[]): string {
+  const call = /\bphoto\(\s*\{/.exec(code); if (!call || !says.length) return code; const words = (s: string): Set<string> => new Set(s.toLowerCase().match(/[a-z]{3,}/g)?.filter(w => !/^(the|and|with|her|his|its|their|from|into|onto|for|are|has)$/.test(w)) ?? []);
+  /** Where a bracket closes that opens at `i`, past strings and comments. */
+  const closes = (i: number): number => { let deep = 0; for (let k = i; k < code.length; k++) { const c = code[k]; if (c === '/' && code[k + 1] === '/') { k = code.indexOf('\n', k); if (k < 0) return -1; } else if (c === '"' || c === "'" || c === '`') { for (k++; k < code.length && code[k] !== c; k++) if (code[k] === '\\') k++; } else if ('{[('.includes(c)) deep++; else if ('}])'.includes(c) && !--deep) return k; } return -1; };
+  const from = call.index + call[0].length - 1, to = closes(from); if (to < 0) return code; const inside = code.slice(from, to); if (/\bstory\s*:/.test(inside)) return code;
+  const had = [...inside.matchAll(/(['"`])((?:\\.|(?!\1).)*)\1/g)].map(q => q[2]), out: string[] = []; for (const s of says) { const w = words(s); if (!w.size || [...had, ...out].some(h => { const q = words(h); return [...w].filter(x => q.has(x)).length >= 0.75 * w.size; })) continue; out.push(s); }
+  return out.length ? `${code.slice(0, to).replace(/[\s,]+$/, '')}, story: [${out.map(s => `'${s.replace(/\\/g, '').replace(/'/g, "\\'")}'`).join(', ')}] ${code.slice(to)}` : code;
+}
 export const FAULTS = `Name what is wrong with it, at most six faults, the one that costs the picture most first, one short line each. Go through these in turn: (1) what you asked for that is not there or not happening (who does what with what); (2) the features by which anybody knows such a thing, that are missing or wrong in shape or marking; (3) proportion: which part is too large, small, long, short, thick or thin beside the others, and by about how much; (4) what is broken, floats, goes through something else or is held by nobody; (5) what is plain where a close look at the real one shows detail; (6) what is turned away, cut off, too small, too dark or bare. For each say where in the picture it is and what should be there instead. No praise, and nothing you are not sure to see.
 
 Then four marks from 0 to 10, each on a line of its own, beside what a good professional would have handed over:
@@ -119,12 +134,13 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     return [{ role: 'user', parts: [text(`THE REQUEST: ${c.brief}${refPart.length ? `\n\nThe picture${refPart.length > 1 ? 's' : ''} that came with it ${refPart.length > 1 ? 'are' : 'is'} below${refPart.length > 1 ? '; the last is the one to match' : ''}: make what it shows, seen from where it was taken, with its proportions, colours and light.` : ''}${unseen}${other}\n\nFirst a plan, in at most ${built.length ? 260 : 230} words. KNOWN BY: the four or five things by which anybody knows the main subject at a glance (its build, its markings and colours, the parts nothing else has), each with the member of the call that makes it. ${built.length ? 'BASE: the line of the reference book the main subject starts from, and what you change in it so that it becomes this one, part by part and with the numbers; then the lines the other things start from. ' : ''}MEASURES: how large the real one is, in metres, as a reference book or a shop gives it, and how large its main parts are beside the whole; the numbers in the program follow from these. CLOSE UP: five small things that a close look at the real one shows, and what makes each. HAPPENING: what goes on, and how it is seen: who does what with what, what is on, in or against what (each of these goes into photo's shows). THINGS: every other thing, one line each: the call that makes it, how large, where it stands (x right, z nearer to the viewer, minus z farther away). Then the light, and from where it is seen. After it the whole program in one \`\`\`js block that does what the plan says, and nothing more.`), ...refPart] }];
   };
   const draft = async (talk: Message[], opening: string | null): Promise<{ st: Standing; talk: Message[] } | null> => {
+    let says: string[] = [];
     for (let k = 0; k < 4; k++) {
       const said = k || opening === null ? await reply(k ? 'mend' : 'first', system, talk) : opening; if (said === null) return null; talk.push({ role: 'assistant', text: said, calls: [] });
       const last = k && s.revisions().length ? s.program(s.revisions().at(-1)!) : '', code = programIn(said) ?? (last ? (e => (e.done ? e.code : null))(applyEdits(last, said)) : null), page = turned(said, code);
       if (page) { talk.push({ role: 'user', parts: [text(`${newly()}Now answer with the whole program in one \`\`\`js block.`)] }); continue; }
       if (!code) { talk.push({ role: 'user', parts: [text('There is no program in that. Answer with the whole program in one ```js block.')] }); continue; }
-      const r = await run(code); if (r.ran) return { st: r.st, talk };
+      if (!k) says = happenings(c.brief, said); const r = await run(telling(code, says)); if (r.ran) return { st: r.st, talk };
       talk.push({ role: 'user', parts: [text(`${newly()}It does not run.\n${r.said}\n\nPut that right. ${EDITS}`)] });
     }
     return null;

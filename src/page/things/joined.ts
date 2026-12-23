@@ -4,12 +4,12 @@
 import * as THREE from 'three';
 import { mended } from '../mend.ts';
 import { Said, type Job, type Lent } from './job.ts';
-import { pair, type Maker } from './maker.ts';
+import { pair, type Body, type Maker } from './maker.ts';
 import { colour, type Stuff, type StuffSpec } from './stuff.ts';
 import { a3, at, ball, bent, circle, clamp, coil, drum, ease, facing, grid, limb, mix, moved, ring, slab, soft, tube, turn, turnAt, v, way, type Piece, type V2, type V3 } from './mesh.ts';
 import { bag } from './soft.ts';
 
-export interface Bench { m: Maker; q: Said; M: THREE.Matrix4; id: string; kit: Lent; metal?: StuffSpec; own?: StuffSpec; /** What the part it is on is of. */ host?: Stuff }
+export interface Bench { m: Maker; q: Said; M: THREE.Matrix4; id: string; kit: Lent; metal?: StuffSpec; own?: StuffSpec; /** What the part it is on is of. */ host?: Stuff; /** What it lies on or in, on which face, and how large that is. */ on?: Body; face?: string; room?: V2 }
 /** What a part is of: what it was said to be, what the whole is, what the part it is on is, or what such a part mostly is. */
 export const madeOf = ({ q, m, own, host }: Bench, usual: string): Stuff => { const given = q.stuff('material'), part = given && typeof given === 'object' && !(given as { isMaterial?: boolean }).isMaterial && (given as { material?: unknown }).material === undefined ? given as Record<string, unknown> : null, /* a colour alone changes the colour, and not what it is of */ whole = own === undefined ? { material: host && !host.glass ? host.name : 'paint' /* nothing but a colour, for all there is: it is painted */ } : typeof own === 'string' ? { material: own } : own as object, said = part ? { ...whole, ...Object.fromEntries(Object.entries(part).filter(([, x]) => x !== undefined)) } as StuffSpec : given ?? own; return said === undefined && host && !host.glass ? host : m.stuff(said, usual); };
 const plain = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), TAU = Math.PI * 2;

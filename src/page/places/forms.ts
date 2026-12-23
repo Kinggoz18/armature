@@ -38,7 +38,7 @@ const SEATS: Form[] = [
   ['wing chair', /\bwing ?(back|ed)? ?(arm ?)?chair\b|\bwing ?back\b/, { width: 0.8, depth: 0.84, made: 'velvet', arms: 'rolled', back: { shape: 'wing', height: 0.72 } }],
   ['club chair', /\b(club|cigar) ?chair\b/, { width: 0.88, depth: 0.88, made: 'leather', arms: 'rolled', back: { shape: 'square', height: 0.4 } }],
   ['tub chair', /\b(tub|bucket|barrel|shell) ?chair\b/, { width: 0.72, depth: 0.7, made: 'velvet', back: { shape: 'tub', height: 0.36 } }],
-  ['cinema seat', /\b(cinema|theat(re|er)|auditorium|movie) ?(seat|chair)s?\b/, { width: 0.56, depth: 0.56, height: 0.45, made: 'velvet', color: '#8a1f2a', arms: 'slim', legs: 'none', back: { shape: 'square', height: 0.56 } }],
+  ['cinema seat', /\b(cinema|theat(re|er)|auditorium|movie|opera) ?(seat|chair)?(s|ing)?\b/, { width: 0.56, depth: 0.56, height: 0.45, made: 'velvet', color: '#8a1f2a', arms: 'slim', legs: 'none', back: { shape: 'square', height: 0.56 } }],
   ['barber chair', /\b(barber'?s?|hair ?dresser'?s?|salon|dentist'?s?|tattoo) ?(chair|seat)\b/, { width: 0.66, depth: 0.74, height: 0.5, made: 'leather', color: '#a3262a', legs: 'pedestal', arms: 'rolled', footrest: true, back: { shape: 'square', height: 0.5 } }],
   ['armchair', /\b(arm ?chair|easy ?chair|lounge ?chair|recliner|reading ?chair|fireside ?chair|nursing ?chair)\b/, n => ({ width: 0.86, depth: 0.88, made: 'velvet', arms: /lounge|nursing/.test(n) ? 'wood' : 'rolled', back: { shape: 'square', height: 0.5 } })],
   ['office chair', /\b(office|swivel|task|gaming|computer|executive|conference) ?chair\b/, { width: 0.62, depth: 0.58, height: 0.48, made: 'leather', color: '#22252a', legs: 'castors', arms: 'slim', back: { shape: 'square', height: 0.58 } }],
@@ -61,6 +61,9 @@ const STUFFED = /^(chesterfield|sofa|booth|throne|piano stool|foot stool|cushion
 
 // ---------- tables ----------
 const TABLES: Form[] = [
+  // What is sold there stands on it, under its canvas.
+  ['market stall', /\b(market|fruit|vegetable|flower|bread|cheese|fish|food|spice|sweet|street|trading|farmers?'?s?|lemonade) ?(stalls?|stands?|booths?|tables?)\b|(?<!(horse|stable|shower|toilet|cow) ?)\bstalls?\b/, n => ({ width: 2.2, depth: 0.86, height: 0.8, made: 'planks', legs: 'trestle', awning: true, cloth: { color: '#e4dbc6', hang: 0.62 }, holds: /flower/.test(n) ? ['flowers', 'baskets', 'flowers'] : /bread|bak/.test(n) ? ['bread', 'baskets', 'bread', 'cake'] : /cheese/.test(n) ? ['cheese', 'jars', 'cheese'] : /spice|sweet|lemonade/.test(n) ? ['jars', 'bowls', 'bottles'] : ['crates', 'fruit', 'baskets', 'scales'] })],
+  ['display case', /\b(display|glass|museum|show|exhibit\w*|specimen|jewel\w*|viewing) ?(case|counter|table|box)s?\b|\b(vitrine|show ?case)s?\b/, { vitrine: true }],
   ['picnic table', /\bpicnic\b/, { legs: 'picnic', made: 'planks', width: 1.8, depth: 0.76, height: 0.74, color: '#a9825a' }],
   ['kitchen island', /\b(kitchen )?island\b/, { width: 1.9, depth: 0.95, height: 0.92, made: 'marble', front: true }],
   ['high table', /\b(bar|high|poseur|standing) ?table\b/, { shape: 'round', width: 0.62, height: 1.08, legs: 'pedestal' }],

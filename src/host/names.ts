@@ -65,9 +65,16 @@ function statementAt(code: string, place: number): number {
   return start;
 }
 /** What the kit has (arm.sdk), so that a program that forgot to take one of them out of it still means it. */
-const KIT = new Set('body human bird fish insect land trees plants rocks branch building street fence way stairs basin room seat table shelf bed lamp rug hanging potted vehicle boat aircraft thing photo part shapes geo sdf mat assembly attach socket rel solve shot light look scatter picture param objective pose timeline animate clip bake mover plan blockout state onClick claim feature duration'.split(' '));
+const KIT = new Set('body human bird fish insect land trees plants rocks branch flower smoke building street fence way stairs basin monument room seat table shelf bed lamp rug hanging potted vehicle boat aircraft thing photo part shapes geo sdf mat assembly attach socket rel solve shot light look scatter picture param objective pose timeline animate clip bake mover plan blockout state onClick claim feature duration'.split(' '));
 /** What three.js keeps beside its core, by the file it is in. */
 const ADDONS: Record<string, string> = { mergeGeometries: 'utils/BufferGeometryUtils.js', mergeVertices: 'utils/BufferGeometryUtils.js', toCreasedNormals: 'utils/BufferGeometryUtils.js', BufferGeometryUtils: 'utils/BufferGeometryUtils.js', RoundedBoxGeometry: 'geometries/RoundedBoxGeometry.js', ParametricGeometry: 'geometries/ParametricGeometry.js', ConvexGeometry: 'geometries/ConvexGeometry.js', DecalGeometry: 'geometries/DecalGeometry.js', ImprovedNoise: 'math/ImprovedNoise.js', SimplexNoise: 'math/SimplexNoise.js', MeshSurfaceSampler: 'math/MeshSurfaceSampler.js' };
+/** "arm.solve()" and "arm.photo({...})": calls of the kit asked of arm itself. */
+const OWN = new Set(['assembly', 'claim', 'backdrop', 'decal', 'scene', 'camera', 'cameras', 'renderer', 'rng', 'allow', 'notes', 'sdk', 'stage', 'frame', 'seed', 'hands', 'random']);
+export function sdkOf(code: string): { code: string; moved: string[] } {
+  const m = /export\s+default\s+(?:async\s+)?(?:function\s*[\w$]*\s*)?\(\s*([\w$]+)\s*\)/.exec(code), arm = m?.[1]; if (!arm) return { code, moved: [] }; const tk = tokens(code), at: { at: number; name: string }[] = [];
+  for (let i = 0; i + 2 < tk.length; i++) if (tk[i].t === 'id' && tk[i].s === arm && tk[i - 1]?.s !== '.' && tk[i + 1].s === '.' && KIT.has(tk[i + 2].s) && !OWN.has(tk[i + 2].s) && tk[i + 3]?.s === '(') at.push({ at: tk[i].end, name: tk[i + 2].s });
+  for (const q of at.reverse()) code = `${code.slice(0, q.at)}.sdk${code.slice(q.at)}`; return { code, moved: [...new Set(at.map(q => q.name))] };
+}
 /** The names a program uses and never makes: taken from the kit or from three.js where they are its, or else fetched from the
  * programs it was made from, each set before its first use. */
 export async function fetchMissing(code: string, sources: string[] = []): Promise<{ code: string; fetched: string[]; missing: string[] }> {
@@ -140,7 +147,8 @@ export function tidy(code: string): { code: string; signs: number } {
 }
 /** A program as it was meant, as far as its text alone can tell, and what was changed in it, in words. */
 export async function putRight(code: string): Promise<{ code: string; said: string[] }> {
-  const said: string[] = [], a = tidy(code), q = quoted(a.code), b = apart(q.code), f = forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), w = worded(c.code, c.missing);
+  const said: string[] = [], a = tidy(code), own = sdkOf(a.code), q = quoted(own.code), b = apart(q.code), f = forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), w = worded(c.code, c.missing);
+  if (own.moved.length) said.push(`${own.moved.slice(0, 5).map(n => `arm.${n}`).join(', ')}: ${own.moved.length > 1 ? 'they are calls' : 'it is a call'} of arm.sdk, which is used`);
   if (q.quotes) said.push(`${q.quotes} quote${q.quotes > 1 ? 's' : ''} left out in the program ${q.quotes > 1 ? 'are' : 'is'} put in`);
   if (f.early.length) said.push(`${f.early.slice(0, 5).join(', ')}: used before ${f.early.length > 1 ? 'they are' : 'it is'} made; the call waits for ${f.early.length > 1 ? 'them' : 'it'}`);
   if (w.words.length) said.push(`${w.words.slice(0, 5).join(', ')}: never made in the program; looked for by ${w.words.length > 1 ? 'these names' : 'that name'}`);

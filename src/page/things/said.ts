@@ -1,5 +1,6 @@
 // What is said of a part in other words than the kit's own: a radius for a width, "made" for what it is of, a cylinder for something turned, a handle a
 // metre long for a pole. Each is put under the name it has here, without a word about it, since nothing is lost by it.
+import * as THREE from 'three';
 import type { Maker } from './maker.ts';
 import type { Spec } from './job.ts';
 import type { StuffSpec } from './stuff.ts';
@@ -16,6 +17,8 @@ const STYLE_AS: Record<string, Record<string, string>> = {
 };
 export const styled = (kind: string, p: Spec): void => { const as = typeof p.style === 'string' ? STYLE_AS[kind]?.[p.style.toLowerCase().trim()] : undefined; if (as) p.style = as; };
 
+/** Too dark for dark words on it. */
+const dark = (c: unknown): boolean => { try { const q = new THREE.Color(c as string); return q.r * 0.3 + q.g * 0.59 + q.b * 0.11 < 0.2; } catch { return false; } };
 /** The part as it is called here, and what was said of it under our names. */
 export function inOurWords(m: Maker, p: Spec, said0: string): string {
   let said = said0; const move = (a: string, b: string): void => { if (p[a] === undefined) return; if (p[b] === undefined) p[b] = p[a]; delete p[a]; }, drop = (...l: string[]): void => { for (const k of l) delete p[k]; }, tone = (): string | undefined => { try { return `#${m.stuff(p.material as StuffSpec, 'paint').color.getHexString()}`; } catch { return undefined; } };
@@ -32,7 +35,9 @@ export function inOurWords(m: Maker, p: Spec, said0: string): string {
     if (said === 'case' || said === 'box') drop('solid', 'hollow');
   } else if (round && /^(cylinder|cylindrical|round|drum|tube|disc|disk)$/.test(shape)) drop('shape'); else if (round && /^(cone|conical|tapered|taper)$/.test(shape)) { p.profile ??= /^tap/.test(shape) ? [[1, 0], [0.7, 1]] : [[1, 0], [0.04, 1]]; drop('shape'); } if (said === 'vessel' && p.hollow !== undefined) drop('hollow');
   // What lettering, ornament and stitches are of is their colour; a label of metal is a plate, and what is written on it stays.
-  if (said === 'label') { move('color', 'ink'); if (METALS.test(String(p.material ?? ''))) said = 'plate'; else if (p.material !== undefined) { p.paper ??= tone(); drop('material'); } } else if ((said === 'ornament' || said === 'stitch') && p.material !== undefined) { p.color ??= tone(); drop('material'); } else if (said === 'window') move('material', 'frame');
+  // Whatever has words on it and is no dial, sign or screen of its own is printed: a badge, an ornament or a disc with PARIS on it is a sticker, in the colour that was said.
+  if (typeof p.text === 'string' && p.text.trim() && (/(^|-)(sticker|decal|stamp|badge|poster|patch|ticket)(-|\d|$)/.test(`${String(p.id ?? '')} ${said}`.toLowerCase().replace(/ /g, '-')) ? !['text', 'dial', 'screen', 'keys'].includes(said) : ['ornament', 'disc', 'pad', 'grille', 'button', 'stitch', 'ring'].includes(said))) { if (!(said === 'plate' && METALS.test(String(p.material ?? '')) && p.color === undefined)) { said = 'sticker'; drop('style', 'screws', 'tall', 'corner', 'depth', 'thick'); if (few(p.size).length > 2) p.size = few(p.size).slice(0, 2); if (p.color === undefined && p.material !== undefined && !/paper|vinyl|cloth|felt|canvas|enamel|leather|plastic|card/.test(String(p.material))) { p.color = tone(); drop('material'); } } }
+  if (said === 'label') { if (p.paper !== undefined || p.material !== undefined) move('color', 'ink'); else move('color', 'paper'); if (p.paper !== undefined && p.ink === undefined && dark(p.paper)) p.ink = '#f4ecd8'; if (METALS.test(String(p.material ?? ''))) said = 'plate'; else if (p.material !== undefined) { p.paper ??= tone(); drop('material'); } } else if ((said === 'ornament' || said === 'stitch') && p.material !== undefined) { p.color ??= tone(); drop('material'); } else if (said === 'window') move('material', 'frame');
   if (said === 'drawer' && plain(p.count)) move('count', 'rows'); if (said === 'wheel' && typeof p.rim === 'string') move('rim', 'material'); if (said === 'ring' && plain(p.count) && p.count > 1 && p.copies === undefined) { p.copies = p.count; p.by ??= [0, 2.4 * (few(p.size ?? p.width)[0] ?? 0.01), 0]; drop('count'); }
   return said;
 }

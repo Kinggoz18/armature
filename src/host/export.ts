@@ -103,7 +103,7 @@ export function mount(container, options) { return play(program, frozen, contain
       if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]index\.ts$/ }, () => ({ contents: NO_GEO, loader: 'js' }));
       // What is described rather than modelled (animals, people, places) goes in by families, those the program calls on.
       b.onLoad({ filter: /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/ }, a => {
-        const family = path.basename(path.dirname(a.path)); if (frozen.geo && (FAMILIES[family] ?? []).some(n => new RegExp(`\\b${n}\\b`).test(program))) return undefined;
+        const family = path.basename(path.dirname(a.path)); if ((FAMILIES[family] ?? []).some(n => new RegExp(`\\b${n}\\b`).test(program))) return undefined;
         const source = readFileSync(a.path, 'utf8'), names = [...new Set([...[...source.matchAll(/^export \{([^}]*)\}/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type ')), ...[...source.matchAll(/^export (?:async )?(?:const|let|function|class) (\w+)/gm)].map(m => m[1])])];
         return { contents: `const no = () => { throw new Error('this export was made without the part of the kit that describes it'); };\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' };
       });
