@@ -3,7 +3,7 @@ PLACES. Whatever has walls or a roof is one building() call, never boxes. c: a c
 INDOORS: room() first; it brings light, view and camera: no look, no photo. Its name says what it is for.
   room('kitchen', { size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',   // wide, deep, high; viewer at +z; morning golden dusk night; rain snow; hills sea street city
     floor: { made: 'boards', color: c, holds: ['toys'] },   // parquet tiles stone carpet mats; colors: [c, c] chequers
-    walls: { made: 'plaster', color: c, lower: { made, color } },   // paper panels boards brick stone tiles framed logs metal shoji drapes; 'glass': a glasshouse with beds to plant
+    walls: { made: 'plaster', color: c, lower: { made, color } },   // paper panels boards brick stone tiles framed logs metal shoji drapes; 'glass': a glasshouse, with plant beds
     ceiling: 'plaster', trim: c,   // beams boards coffers; attic: true: under the roof
     windows: [{ wall: 'left', along: 0, width, height, sill, kind, curtains: c }],   // along -1 to 1; wall: 'roof'; curtains 'none'
     door: { wall, along }, fireplace: { wall, made: 'stone' }, alcove: { wall, along } })   // brick marble; iron: a stove
@@ -27,7 +27,7 @@ OUTDOORS, with look.outdoor and photo:
     door: { at: 0, made: 'panels', color: c, porch: 'hood' },   // boards glass barn portcullis; gable columns veranda
     roof: { kind: 'gable', made: 'slate', color: c, pitch: 42, gables: 'sides' },   // hip gambrel mansard shed flat battlements spire cone dome onion pagoda; tiles shingles straw metal
     trim: c, age: 0.35, green: 0.35, ground: 'grass',   // green: 0.7 ivy; earth gravel paving snow
-    wheel: { side: 'left' },   // a water wheel in its race; sails: true
+    wheel: { side: 'left' },   // a mill's, in its race; sails: true
     plan: 'round', dormers, chimneys, smoke, balcony, clock, bridge, snow: 0.7, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })
   street(id, { houses: 10, sides: 2, house: {...}, colors: [c], road: 'cobbles', width: 5,
     rails: true, washing: 3, bunting: 4, trees: 4, parked: 2, end: {...} })   // brings its camera; sides: 2 runs along z; width: 22, end: a square; road: 'water': a canal
@@ -35,4 +35,4 @@ What stands in it takes in: its id, along and side, -1 to 1: vehicle('tram', { i
   fence(id, { points: [[x, z], ...], made: 'stone', height, gate: 0.5 })   // brick pickets boards rails iron hedge
   way(id, { points, made: 'cobbles', width: 2 })   // flags rails; arches: 2 a bridge
   basin(id, { kind: 'pool', size: [5, 10], depth: 1.5, shape: 'kidney', tiles: c, edge: 'boards' })   // sunk in; lanes: 4; 'fountain': width, tiers, jets; 'well' 'trough'
-moves: true on any of these, a door, a gate: it moves.
+moves: true on these, a door, a gate: it moves.
