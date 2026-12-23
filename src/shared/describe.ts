@@ -27,7 +27,7 @@ export const PAGES: Record<string, Page> = {
     eyes: { color: '#8a5a1c', size: 1, pupil: 'round', side: 38 },   // size 1 for a dog, 1.6 for a cat, 0.7 for a bear; round slit bar all (all dark); side: 25 looks ahead like a hunter, 75 sideways like prey
     legs: { thick: 0.09, feet: 'paws', pairs: 2, fore: 1, sprawl: 0 },   // paws hooves cloven pads claws; pairs: 1 to 5; fore: 0.3 gives small arms, and the animal walks on its hind legs with its torso level (pitch 0 to 15), balanced by a thick tail; sprawl: 1 puts them out sideways like a lizard's
     tail: { length: 0.5, thick: 0.1, shape: 'brush', hold: 'down' }, // thin brush tuft hair stub thick (as heavy as the body it grows from), or 'none'; hold: down level up curled round (round: about the feet of one that sits)
-    coat: { kind: 'fur', length: 0.05 },                             // fur (long) hair (short, close, as on a horse) wool bare scales
+    coat: { kind: 'fur', length: 0.05 },                             // fur (long) hair (short, close, as on a cow) wool bare scales
     color: '#9a7b52',
     paint: { belly: '#e8dcc6', back: '#5a4630' },                    // colours by place: back sides belly chest throat neck nape rump shoulders thighs legs socks (lower legs) feet tail tail-tip tail-under face crown forehead bridge muzzle chin cheeks eyes ears ear-tips ear-insides nose hooves claws
     pattern: { kind: 'spots', color: '#221a12', scale: 0.08, amount: 0.45 },   // stripes spots rosettes patches net mottle bands; or a list; on: ['back', 'sides'] keeps it to places
@@ -38,7 +38,7 @@ export const PAGES: Record<string, Page> = {
     nose: 'leather',                                                 // leather, skin, or one that hangs, as an elephant's: { length: 0.9, thick: 0.14, hold: 'down' }
   });
 b is one assembly; b.places.back, .withers, .head, .nose, .mouth, .neck, .chest, .rump, ['fore-foot-left'] ... are [x, y, z] where other things can be put. For a statue or a toy give material: mat.pbr({...}) with coat: 'bare'.
-Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.45, head 0.35, legs 0.085; a cat torso 1.3, deep 0.4, a short round head 0.32 with muzzle 0.35; cattle torso 1.25, deep 0.55, wide 0.42; a horse torso 1.02, deep 0.45, neck 0.5, head 0.4, legs 0.075; deer legs 0.05, neck 0.45, a stag's antlers horns curve 'branched', length 0.6; heavy beasts deep 0.6, legs 0.16.` },
+Real proportions, to start from: a dog-like hunter has torso length 1.1, deep 0.45, head 0.35, legs 0.085; a cat torso 1.3, deep 0.4, a short round head 0.32 with muzzle 0.35; cattle torso 1.25, deep 0.55, wide 0.42; deer legs 0.05, neck 0.45, a stag's antlers horns curve 'branched', length 0.6; heavy beasts deep 0.6, legs 0.16.` },
 
   birds: { about: 'birds', calls: ['bird'], text: `BIRDS: bird(id, spec), not body(), makes anything with feathers. It knows no species: your numbers and colours make it one. Only length and height are in metres: every other measure is a share of its BODY (breast to root of the tail; 0.4 is four tenths of it). Leave out what this bird does not have.
   const b = bird('bird', {
