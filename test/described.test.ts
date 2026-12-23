@@ -5,7 +5,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyEdits, marksOf, programIn, trouble } from '../src/host/described.ts';
+import { applyEdits, marksOf, programIn, trouble, soundly } from '../src/host/described.ts';
+import { lacking, remedies, stem } from '../src/shared/remedy.ts';
 import { createHost, type Host } from '../src/host/tools.ts';
 import { keenEyes, makeClient, parseModel } from '../src/host/models.ts';
 import { drive } from '../src/host/driver.ts';
@@ -37,11 +38,11 @@ after(async () => { await host.stop(); rmSync(work, { recursive: true, force: tr
 type Body = { messages: { role: string; content: unknown }[]; tools?: unknown[] };
 const said = (b: Body) => b.messages.map(m => (typeof m.content === 'string' ? m.content : (m.content as { type: string; text?: string }[] ?? []).map(p => p.text ?? `<${p.type}>`).join('\n'))).join('\n');
 /** A stand-in behind an OpenAI-style endpoint; it judges two pictures as `better` says and gives one the mark `marks` says, asks for the pages `needs` names, and answers everything else in the order given. */
-function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'PAGES: nature\nLOOK UP: none', marks: (n: number) => number = () => 5, model = 'm') {
+function scripted(replies: string[], better: (n: number) => 1 | 2, needs = 'PAGES: nature\nLOOK UP: none', marks: (n: number) => number = () => 5, model = 'm', fault = 'Middle: it is too small.') {
   const asked: string[] = [], judged: string[] = [], planned: string[] = [], eyed: string[] = []; let k = 0;
   const fetcher = (async (_u: unknown, init?: RequestInit) => {
     const b = JSON.parse(String(init!.body)) as Body, t = said(b); assert.ok(!b.tools?.length, 'a described build has no tools'); let a: string;
-    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else if (/art director who asked for a picture/.test(t)) { eyed.push(t); const v = marks(eyed.length); a = `1. Middle: it is too small.\n\nLIKENESS: ${v}\nTHERE: ${v}\n**SOUND:** ${v}/10\nPICTURE: ${v}`; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
+    if (/You judge pictures of 3D scenes/.test(t)) { judged.push(t); a = `${better(judged.length)}. It is.`; } else if (/These pages say how to describe things/.test(t)) { planned.push(t); a = needs; } else if (/art director who asked for a picture/.test(t)) { eyed.push(t); const v = marks(eyed.length); a = `${/Of an earlier version of it you said/.test(t) ? 'RIGHT 1: yes\n\n1. Sky: it is plain.' : `1. ${fault}`}\n\nLIKENESS: ${v}\nTHERE: ${v}\n**SOUND:** ${v}/10\nPICTURE: ${v}`; } else { asked.push(t); a = replies[k++] ?? 'DONE'; }
     return new Response(JSON.stringify({ choices: [{ message: { role: 'assistant', content: a }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } }), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
   return { asked, judged, planned, eyed, client: makeClient(parseModel(`openai:${model}@http://127.0.0.1:9/v1`), { fetch: fetcher }) };
@@ -80,6 +81,17 @@ test('a first version that was given much needs no rivals, and what was given mu
   const one = scripted([js(scene('#aa3333')), js(scene('#22aa33')), js(scene('#3333aa'))], () => 1, undefined, () => 7, 'little:4b'), events: Record<string, unknown>[] = [], r = await drive({ host, client: one.client, ...order, session: 'enough', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));
   assert.equal(one.asked.length, 1); assert.ok(events.some(e => e.event === 'enough')); assert.match((await host.harness()).session('enough').program(1), /#aa3333/);
   const keen = scripted([js(scene('#aa3333')), edit("{ color: '#aa3333' }", "{ color: '#111111' }")], () => 1, undefined, () => 7), k = await drive({ host, client: keen.client, ...order, session: 'enough-keen' }); assert.equal(k.stop, 'complete', k.error); assert.equal(keen.asked.length, 1); assert.equal(keen.eyed.length, 1);
+});
+test('what somebody misses in the picture is looked up in the pages and the book, and a look that brings it is kept', async () => {
+  // The words of the fault find the lines that make such a thing, whatever endings they have; how long a leg should be, and what floats, is no question of words.
+  const l = lacking('1. **No roses round the door** — bare walls.\n2. The legs are too long, about twice.\n3. The pot floats above the shelf, not on it.\n4. The windows are not lit.'); assert.equal(l.length, 2); assert.match(l[0], /No roses/); assert.match(l[1], /not lit/);
+  const r0 = remedies(['No rowing boat on the water.', 'The sail is not raised.'], 'a boat on a lake'); assert.match(r0[0].found[0].text, /boat/); assert.ok(r0.every(x => x.found.length <= 2)); assert.equal(stem('fanned'), stem('fans')); assert.equal(stem('roses'), stem('rose')); assert.deepEqual(remedies(['No zorblax on the frumious bandersnatch.'], 'a zorblax'), []);
+  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333')), js(scene('#22aa33')), js(scene('#3333aa')), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), 'DONE'], () => 1, undefined, () => 3, 'little:4b', 'No bench beside it - the cube stands alone.');
+  const r = await drive({ host, client: m.client, ...order, session: 'missing', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); const s = (await host.harness()).session('missing'); assert.match(s.program(s.standing()!), /#cc2222/, 'it is given no more than before, and what was missing is there');
+  assert.match(m.asked[3], /says:\n1\. No bench beside it/); assert.match(m.asked[3], /For "No bench beside it":\n[\s\S]*seat\(/); assert.match(m.eyed[3], /Of an earlier version of it you said:\n1\. No bench beside it/); assert.ok(events.some(e => e.event === 'part' && Array.isArray(e.help)));
+});
+test('an edit that would break the program is left out, and the others are made', async () => {
+  const was = scene('#aa3333'), e = await soundly(was, `${edit("{ color: '#aa3333' }", "{ color: '#cc2222' }")}\n${edit('  await solve();', '  await solve(;')}\n${edit('fill: 0.5', 'fill: 0.6')}`); assert.equal(e.done, 2); assert.match(e.code, /#cc2222/); assert.match(e.code, /fill: 0\.6/); assert.match(e.code, /await solve\(\);/); assert.equal(e.lost.length, 1);
 });
 test('what is measured wrong in a version makes one number', () => {
   const none = trouble({ failing: [], seen: ["cube (what photo() is of): 40% of the picture's width, 60% of its height, its middle 50% across and 50% down; seen from the front"] }); assert.equal(none, 0); assert.ok(trouble({ failing: ['supported: x'], seen: [] }) > trouble({ failing: [], seen: ['NOT SO: "cup on table": it is 0.3 m left of it'] })); assert.ok(trouble({ failing: [], seen: ['cup (what photo() is of): NOT IN THE PICTURE, it is behind the viewer'] }) > trouble({ failing: [], seen: ['cup: NOT IN THE PICTURE, it is behind the viewer'] }));
