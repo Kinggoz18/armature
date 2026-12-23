@@ -69,6 +69,7 @@ export class MotionSystem {
 
   /** Cameras that go along with something that travels: the view stays as it was composed and the ground goes by. */
   private along = new Map<THREE.Camera, { of: THREE.Object3D; from: THREE.Vector3 | null; by: THREE.Vector3 }>();
+  /** `of` may say where its foot is on it (armaturePivot): what was built away from the origin swings about that when it turns. */
   follow(camera: THREE.Camera, of: THREE.Object3D): void { this.along.set(camera, { of, from: null, by: new THREE.Vector3() }); }
   /** How far what a camera goes along with is, at the time last shown, from where it was at the start; null for a camera that stays. */
   gone(camera: THREE.Camera): THREE.Vector3 | null { return this.along.get(camera)?.by ?? null; }
@@ -106,7 +107,7 @@ export class MotionSystem {
     if (this.loads.size) this.takeAlong();
     this.scene.updateMatrixWorld(true);
     for (const [c, f] of this.along) {
-      const at = f.of.getWorldPosition(new THREE.Vector3()); if (!f.from) { f.from = at.clone(); }
+      const own = f.of.userData.armaturePivot as THREE.Vector3 | undefined, at = own ? own.clone().applyMatrix4(f.of.matrixWorld) : f.of.getWorldPosition(new THREE.Vector3()); if (!f.from) { f.from = at.clone(); }
       f.by.copy(at).sub(f.from); if (this.camBase.has(c)) { c.position.add(f.by); c.updateMatrixWorld(true); }
     }
   }
