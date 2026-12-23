@@ -163,7 +163,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
         if (still > 2) { taking ??= room!.begin(arm.scene, p, size.x, size.y, { samples: LOOKS, ...kit.developing(p) }); taking.look(); }
       } finally { renderer.setRenderTarget(null); if (plain) { arm.scene.background = plain; delete arm.scene.userData.armaturePlain; } }
       const much = taking ? THREE.MathUtils.smoothstep(taking.done(), 3, 20) : 0, shutter = renderer.toneMappingExposure, shows = much ? taking!.light(frameOf.texture, much) : frameOf; dark = much; if (much) { if ([4, 9, 16, 26, LOOKS].includes(taking!.done())) open = taking!.gain(); renderer.toneMappingExposure = shutter * open ** much; }
-      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer, !plain); try { light.render(renderer, frameOf, shows, 0, false); } finally { renderer.toneMappingExposure = shutter; }
+      light.under(plain ? plain.getHex(THREE.SRGBColorSpace) : null, renderer, !plain, arm.scene.userData.armatureSweep ? canvas.width / Math.max(1, canvas.height) : 0); try { light.render(renderer, frameOf, shows, 0, false); } finally { renderer.toneMappingExposure = shutter; }
     } else { renderer.setClearColor(0x000000, 1); renderer.render(arm.scene, seen); }
     if (creases) { creases.draw(arm.scene, seen as THREE.PerspectiveCamera, null, size.x, size.y, frozen.creases! * (1 - 0.65 * dark)); }
   };
