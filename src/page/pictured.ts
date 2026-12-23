@@ -13,8 +13,10 @@ const pc = (v: number): string => `${Math.max(1, Math.round(100 * v))}%`;
 export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, number>, subject: THREE.Object3D[], shape: number, most = 8): { things: Seen[]; light: { middle: number; dark: number; bright: number; subject: number | null; round: number | null }; lines: string[] } {
   const entry = arm.cameras.values().next().value, c = entry?.camera as THREE.PerspectiveCamera | undefined; if (!c?.isPerspectiveCamera) return { things: [], light: { middle: 0, dark: 0, bright: 0, subject: null, round: null }, lines: [] };
   const w = shape >= 1 ? 192 : Math.max(48, Math.round(192 * shape)), h = Math.max(48, Math.round(w / shape)), was = { aspect: c.aspect, fov: c.fov }; c.aspect = w / h; c.fov = lensAt(c, was.fov, w / h); c.updateProjectionMatrix();
+  // Smoke, mist and the light of a lamp hide nothing: one sees through them.
+  const veils = [...idOf.keys()].filter(m => m.userData.armatureAir && m.visible);
   try {
-    arm.scene.updateMatrixWorld(true); c.updateMatrixWorld(true);
+    arm.scene.updateMatrixWorld(true); c.updateMatrixWorld(true); for (const m of veils) m.visible = false;
     const main = new Set(subject), top = (m: THREE.Object3D): THREE.Object3D => { const own = wholeOf(m); if (own) return own; let p = m; while (p.parent && p.parent !== arm.scene) p = p.parent; return p; }, meshes = [...idOf.keys()].filter(m => shown(m));
     const things = new Map<THREE.Object3D, THREE.Mesh[]>(), land = (m: THREE.Object3D): boolean => isBackdropMesh(m) || COUNTRY.has(m) || LAID.has(m) || GROWN.has(m) || STREWN.has(m); for (const m of meshes) if (!land(m)) { const t = top(m); if (t.name) things.set(t, [...(things.get(t) ?? []), m as THREE.Mesh]); }
     const full = passes.ids(arm.scene, c, idOf, w, h), of = new Map<number, THREE.Object3D>(); { const list = [...idOf].sort((a, b) => a[1] - b[1]); list.forEach(([m, id], i) => { const n = (m as THREE.InstancedMesh).isInstancedMesh ? (m as THREE.InstancedMesh).count : 1; void i; for (let k = 0; k < Math.min(n, 200_000); k++) of.set(id + k, m); }); }
@@ -51,12 +53,12 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
     const round = [...things.keys()].find(t => box(t).containsPoint(eye) && !is(t)) ?? [...things.keys()].find(t => box(t).containsPoint(eye)); let empty = 0; for (const id of full) { const m = id ? of.get(id) : undefined; if (!m || isBackdropMesh(m) || COUNTRY.has(m) || LAID.has(m) || (round && top(m) === round)) empty++; }
     const bare = { share: empty / full.length, inside: !!round };
     // Light, as the eye takes it: the middle tone, what is lost in the dark or burnt out, and how the subject stands off from what is round it.
-    const px = passes.beauty(arm.scene, c, w, h).rgba, lum = new Float32Array(w * h); for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * px[4 * i] + 0.7152 * px[4 * i + 1] + 0.0722 * px[4 * i + 2]) / 255;
+    for (const m of veils) m.visible = true; const px = passes.beauty(arm.scene, c, w, h).rgba, lum = new Float32Array(w * h); for (let i = 0; i < lum.length; i++) lum[i] = (0.2126 * px[4 * i] + 0.7152 * px[4 * i + 1] + 0.0722 * px[4 * i + 2]) / 255;
     const sorted = [...lum].sort((a, b) => a - b), mean = (f: (i: number) => boolean): number | null => { let s = 0, k = 0; for (let i = 0; i < lum.length; i++) if (f(i)) { s += lum[i]; k++; } return k > 12 ? s / k : null; };
     const near = (i: number): boolean => { if (cover[i]) return false; const x = i % w, y = (i / w) | 0; for (const [a, b] of [[-7, 0], [7, 0], [0, -7], [0, 7], [-5, -5], [5, -5], [-5, 5], [5, 5]]) { const X = x + a, Y = y + b; if (X >= 0 && X < w && Y >= 0 && Y < h && cover[Y * w + X]) return true; } return false; };
     const light = { middle: sorted[sorted.length >> 1], dark: sorted.filter(v => v < 0.05).length / sorted.length, bright: sorted.filter(v => v > 0.975).length / sorted.length, subject: mean(i => cover[i] === 1), round: mean(near) };
     return { things: out, light, lines: [...told(out, light, bare), ...(lost.length ? [`NOT TO BE SEEN at all: ${lost.slice(0, 8).join(', ')}${lost.length > 8 ? ` and ${lost.length - 8} more` : ''} (behind something, outside the walls or outside the picture)`] : []), ...hands.slice(0, 3)] };
-  } finally { c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); }
+  } finally { for (const m of veils) m.visible = true; c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); }
 }
 
 function told(things: Seen[], light: { middle: number; dark: number; bright: number; subject: number | null; round: number | null }, bare: { share: number; inside: boolean }): string[] {
