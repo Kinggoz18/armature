@@ -12,4 +12,5 @@ export const vehicle = (id: string, given: VehicleSpec, kit: Lent): Built => saf
 export const boat = (id: string, given: BoatSpec, kit: Lent, water: boolean): Built => safely(`boat "${id}"`, asSaid(given), x => floating(id, x as BoatSpec, kit, water));
 export const aircraft = (id: string, given: AircraftSpec, kit: Lent): Built => safely(`aircraft "${id}"`, asSaid(given), x => flying(id, x as AircraftSpec, kit));
 export { pullsOf } from './vehicle.ts';
+export { draggedUp } from './craftkinds.ts';
 export type { ThingSpec, Built, VehicleSpec, BoatSpec, AircraftSpec };

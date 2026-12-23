@@ -12,8 +12,8 @@ export interface Laid { id: string; host: string | null; at: Map<string, [number
 /** A part's own triangles, nine numbers each, and a tree to find the nearest of them. */
 interface Lump { id: string; free: boolean; P: number[]; box: THREE.Box3; tree(): MeshBVH }
 
-const lump = (m: Maker, l: Laid): Lump => {
-  const P: number[] = [], box = new THREE.Box3(), a = new THREE.Vector3(); for (const [k, [from, to]] of l.at) { const t = m.trays.get(k)!; for (let j = from; j < to; j++) { const v = 3 * t.I[j]; P.push(t.P[v], t.P[v + 1], t.P[v + 2]); box.expandByPoint(a.set(t.P[v], t.P[v + 1], t.P[v + 2])); } }
+const lump = (m: Maker, l: Laid, L: THREE.Matrix4 | null): Lump => {
+  const P: number[] = [], box = new THREE.Box3(), a = new THREE.Vector3(); for (const [k, [from, to]] of l.at) { const t = m.trays.get(k)!; for (let j = from; j < to; j++) { const v = 3 * t.I[j]; a.set(t.P[v], t.P[v + 1], t.P[v + 2]); if (L) a.applyMatrix4(L); P.push(a.x, a.y, a.z); box.expandByPoint(a); } }
   let had: MeshBVH | null = null; return { id: l.id, free: l.host === null, P, box, tree: () => { if (!had) { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); had = new MeshBVH(g, { indirect: true }); } return had; } };
 };
 const hit = { point: new THREE.Vector3(), distance: 0, faceIndex: 0 }, A = new THREE.Vector3(), E = new THREE.Vector3(), ray = new THREE.Ray();
@@ -37,9 +37,9 @@ export function grounded(m: Maker, where: string): { go: Map<string, V3>; flip: 
   if (words.length) mended(`${where}: ${words.slice(0, 3).join('; ')}`); else mended(`${where}: "${low[0].id}" reaches ${brief(-low[0].box.min.y)} m under the ground that "${stands[0].id}" stands on; it ends in it`); return out;
 }
 /** How far each part that is apart from the rest has to go, by its id; nothing when it is all one. */
-export function together(m: Maker, where: string, say = true): Map<string, V3> {
+export function together(m: Maker, where: string, /** How the whole of it is laid down in the end. */ L: THREE.Matrix4 | null = null, say = true): Map<string, V3> {
   const go = new Map<string, V3>(), laid = m.laid.filter(l => l.at.size), root = laid.map((_, i) => i), top = (x: number): number => { while (root[x] !== x) x = root[x] = root[root[x]]; return x; }, of = new Map(laid.map((l, i) => [l.id, i])); laid.forEach((l, i) => { if (l.host === null) return; const h = of.get(l.host) ?? of.get(l.host.replace(/-\d+$/, '')) ?? 0; if (h !== i) root[top(i)] = top(h); });
-  const several = (): boolean => new Set(laid.map((_l, i) => top(i))).size > 1; if (!several()) return go; const lumps = laid.map(l => lump(m, l)), all = lumps.reduce((b, l) => b.union(l.box), new THREE.Box3()), size = all.getSize(new THREE.Vector3()).length(), near = Math.max(0.0025, size * 0.0018), n = lumps.length;
+  const several = (): boolean => new Set(laid.map((_l, i) => top(i))).size > 1; if (!several()) return go; const back = L ? L.clone().invert() : null, lumps = laid.map(l => lump(m, l, L)), all = lumps.reduce((b, l) => b.union(l.box), new THREE.Box3()), size = all.getSize(new THREE.Vector3()).length(), near = Math.max(0.0025, size * 0.0018), n = lumps.length;
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j && top(i) !== top(j) && lumps[i].box.clone().expandByScalar(near).intersectsBox(lumps[j].box) && reaches(lumps[i], lumps[j], near)) root[top(i)] = top(j);
   if (!several()) return go; interface Group { ids: string[]; of: Lump[]; box: THREE.Box3 } const groups = new Map<number, Group>(); lumps.forEach((l, i) => { const r = top(i), g = groups.get(r) ?? groups.set(r, { ids: [], of: [], box: new THREE.Box3() }).get(r)!; g.ids.push(l.id); g.of.push(l); g.box.union(l.box); });
   // What the rest goes to is the lowest of what is large: a tower and not the wheel on it.
@@ -53,9 +53,9 @@ export function together(m: Maker, where: string, say = true): Map<string, V3> {
   for (const g of left) {
     const by = new THREE.Vector3(), low = floor - g.box.min.y; if (Math.abs(low) < even) { joined.push(...g.of); continue; } // it stands beside it, by itself
     if (low > even) { // Lower than the foot: up to the floor first, and if it is then inside what stands there, a little out of its front.
-      by.y = low; const b = g.box.clone().translate(by), M = main.box; if (M.containsBox(b)) by.z = M.max.z - b.max.z + Math.max(0.012 * size, (b.max.z - b.min.z) * 0.12); else if (!M.intersectsBox(b)) { const v = shortest(g, by); if (v) by.add(v); }
+      by.y = low; const b = g.box.clone().translate(by), M = main.box; if (M.containsBox(b)) by.z = M.max.z - b.max.z + Math.max(0.012 * size, (b.max.z - b.min.z) * 0.12);
     } else { const v = shortest(g, by); if (!v) continue; const l = v.length(); if (-low < l) by.y = low; else by.copy(v).multiplyScalar(l > 1e-9 ? (l + near * 0.4) / l : 1); } // down to the floor, where that is nearer than anything else
-    for (const l of g.of) { if (l.free) go.set(l.id, by.toArray() as V3); joined.push({ ...l, P: l.P.map((x, i) => x + by.getComponent(i % 3)), box: l.box.clone().translate(by) }); } for (const l of joined.slice(-g.of.length)) { let had: MeshBVH | null = null; l.tree = () => { if (!had) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(l.P, 3)); had = new MeshBVH(geo, { indirect: true }); } return had; }; }
+    for (const l of g.of) { if (l.free) go.set(l.id, (back ? by.clone().transformDirection(back).multiplyScalar(by.length()) : by).toArray() as V3); joined.push({ ...l, P: l.P.map((x, i) => x + by.getComponent(i % 3)), box: l.box.clone().translate(by) }); } for (const l of joined.slice(-g.of.length)) { let had: MeshBVH | null = null; l.tree = () => { if (!had) { const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(l.P, 3)); had = new MeshBVH(geo, { indirect: true }); } return had; }; }
     if (by.length() > Math.max(0.012, size * 0.02)) lines.push(`"${g.ids[0]}"${g.ids.length > 1 ? ` and ${g.ids.length - 1} more` : ''} ${low > even ? `lay ${brief(low)} m under what it stands on` : `touched nothing, ${brief(by.length())} m from the rest`}; it is moved by [${by.toArray().map(x => brief(+x.toFixed(3))).join(', ')}]`);
   }
   if (say && lines.length) mended(`${where}: ${lines.slice(0, 3).join('; ')}`); return go;

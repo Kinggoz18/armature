@@ -35,7 +35,7 @@ export function facing(p: V3 | THREE.Vector3, way: V3 | THREE.Vector3, up: V3 = 
 export const OUT = new THREE.Matrix4().makeBasis(new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, -1, 0));
 
 /** The corners of a line rounded: each point may bring its own radius as a third number. Ends of an open line stay. */
-export function soft(line: (V2 | V3)[], r: number, closed = false, fine = 24): V2[] {
+export function soft(line: (V2 | V3)[], r: number, closed = false, fine = edges.full ? 24 : 34): V2[] {
   const n = line.length, out: V2[] = [];
   line.forEach((b, i) => {
     const own = b.length > 2 ? b[2]! : r; if ((!closed && (i === 0 || i === n - 1)) || own <= 0) { out.push([b[0], b[1]]); return; }
@@ -51,7 +51,7 @@ export function soft(line: (V2 | V3)[], r: number, closed = false, fine = 24): V
 export function flow(line: V2[], steps = 6): V2[] {
   if (line.length < 3) return line; const c = new THREE.CatmullRomCurve3(line.map(p => new THREE.Vector3(p[0], p[1], 0)), false, 'centripetal'); return c.getPoints((line.length - 1) * steps).map(p => [p.x, p.y] as V2);
 }
-export const rect = (w: number, h: number, r = 0): V2[] => soft([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], Math.min(r, Math.min(w, h) * 0.4999), true, r > Math.min(w, h) * 0.2 ? 10 : 22);
+export const rect = (w: number, h: number, r = 0): V2[] => soft([[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]], Math.min(r, Math.min(w, h) * 0.4999), true, edges.full ? (r > Math.min(w, h) * 0.2 ? 10 : 22) : r > Math.min(w, h) * 0.3 ? 24 : 45);
 export const circle = (r: number, n = 32, ry = r): V2[] => Array.from({ length: n }, (_, i) => [r * Math.cos((TAU * i) / n), ry * Math.sin((TAU * i) / n)] as V2);
 /** A toothed or fluted round: `n` teeth, `deep` deep, square 0 (waves) to 1 (blocks). */
 export function toothed(r: number, n: number, deep: number, square = 0.5): V2[] {
@@ -160,7 +160,7 @@ export const coil = (r: number, h: number, turns: number, per = 18, r2 = r): V3[
 export function hang(a: V3, b: V3, slack: number, floor = -Infinity, n = 24): V3[] { const l = Math.hypot(b[0] - a[0], b[2] - a[2]), d = Math.hypot(l, b[1] - a[1]) * slack; return Array.from({ length: n + 1 }, (_, i) => { const t = i / n; return [mix(a[0], b[0], t), Math.max(floor, mix(a[1], b[1], t) - 4 * d * t * (1 - t)), mix(a[2], b[2], t)] as V3; }); }
 /** A cast or carved arm along a way: at each place as wide and as high as is said, round (square 0) or blocky (1) in section, its ends rounded over. With `wall` it is a pipe, open at both ends. */
 export function limb(path: V3[], sizes: V2[], o: { square?: number; up?: V3; round?: number; wall?: number; sides?: number; per?: number; /** Which ends one can look into, and how thick the wall is there. */ hollow?: [boolean, boolean]; lip?: number } = {}): Piece {
-  const n = Math.max(6, (path.length - 1) * (o.per ?? 9)), L = way(path, n), k = o.sides ?? 32, e = mix(1, 0.24, clamp(o.square ?? 0.3, 0, 1)), wide = (t: number, c: 0 | 1) => { const f = t * (sizes.length - 1), i = Math.min(sizes.length - 2, Math.floor(f)), u = f - i; if (sizes.length < 2) return sizes[0][c]; const p = sizes.map(s => s[c]), a = p[Math.max(0, i - 1)], b = p[i], d = p[i + 1], g = p[Math.min(p.length - 1, i + 2)], m1 = (d - a) / 2, m2 = (g - b) / 2, u2 = u * u, u3 = u2 * u; return Math.max(Math.min(b, d) * 0.92, Math.min(Math.max(b, d) * 1.08, (2 * u3 - 3 * u2 + 1) * b + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * d + (u3 - u2) * m2)); };
+  const n = Math.max(6, (path.length - 1) * (o.per ?? (edges.full ? 9 : 6))), L = way(path, n), k = o.sides ?? (edges.full ? 32 : 18), e = mix(1, 0.24, clamp(o.square ?? 0.3, 0, 1)), wide = (t: number, c: 0 | 1) => { const f = t * (sizes.length - 1), i = Math.min(sizes.length - 2, Math.floor(f)), u = f - i; if (sizes.length < 2) return sizes[0][c]; const p = sizes.map(s => s[c]), a = p[Math.max(0, i - 1)], b = p[i], d = p[i + 1], g = p[Math.min(p.length - 1, i + 2)], m1 = (d - a) / 2, m2 = (g - b) / 2, u2 = u * u, u3 = u2 * u; return Math.max(Math.min(b, d) * 0.92, Math.min(Math.max(b, d) * 1.08, (2 * u3 - 3 * u2 + 1) * b + (u3 - 2 * u2 + u) * m1 + (-2 * u3 + 3 * u2) * d + (u3 - u2) * m2)); };
   const T = L.map((_, i) => L[Math.min(n, i + 1)].clone().sub(L[Math.max(0, i - 1)]).normalize()), up = o.up ? v(o.up) : Math.abs(T[0].y) > 0.85 ? new THREE.Vector3(0, 0, 1) : new THREE.Vector3(0, 1, 0), B = up.clone(), rows: THREE.Vector3[][] = [], tips: [number, THREE.Vector3][] = [], ups = L.map((_, i) => B.addScaledVector(T[i], -B.dot(T[i])).normalize().clone());
   const row = (i: number, s: number, off: number) => { const p = L[i].clone().addScaledVector(T[i], off), X = ups[i].clone().cross(T[i]), w = (wide(i / n, 0) / 2) * s, h = (wide(i / n, 1) / 2) * s; rows.push(Array.from({ length: k }, (_, j) => { const q = (TAU * j) / k, c = Math.cos(q), d = Math.sin(q); return p.clone().addScaledVector(X, w * Math.sign(c) * Math.abs(c) ** e).addScaledVector(ups[i], h * Math.sign(d) * Math.abs(d) ** e); })); };
   // Open like a boot's top or a sleeve: over the lip and down the inside, to a floor no longer seen.

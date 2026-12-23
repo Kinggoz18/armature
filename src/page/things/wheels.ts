@@ -10,7 +10,7 @@ const soft = (line: (V2 | V3)[], r: number, closed = false, fine = 45): V2[] => 
 
 export const RIMS = ['steel', 'alloy', 'wire', 'wood', 'solid', 'rail'] as const;
 export const TYRES = ['road', 'lugs', 'smooth', 'whitewall', 'studs', 'none'] as const;
-export interface Wheel { d: number; w: number; rim: (typeof RIMS)[number]; tyre: (typeof TYRES)[number]; /** The rim's own diameter as a share of the wheel's. */ hub: number; spokes: number; color?: StuffSpec; cap: boolean; crank?: number; twin?: boolean }
+export interface Wheel { /** The inner one of a pair: nobody sees more of it than its tyre. */ inner?: boolean; d: number; w: number; rim: (typeof RIMS)[number]; tyre: (typeof TYRES)[number]; /** The rim's own diameter as a share of the wheel's. */ hub: number; spokes: number; color?: StuffSpec; cap: boolean; crank?: number; twin?: boolean }
 /** What is said of the wheels of a vehicle, or of one axle's. */
 export function wheelOf(where: string, said: Spec, d: Partial<Wheel>): Wheel {
   const q = new Said(where, said), rim = q.word('rim', RIMS, d.rim ?? 'steel'), D = q.num('diameter', 0.02, 6, d.d ?? 0.64), thin = rim !== 'rail' && rim !== 'wood' && q.num('width', 0.005, 3, d.w ?? D * 0.29) < D * 0.1;
@@ -20,20 +20,21 @@ export function wheelOf(where: string, said: Spec, d: Partial<Wheel>): Wheel {
 export function wheel(m: Maker, k: Wheel, M: THREE.Matrix4, seed = 0): void {
   // A diameter is measured over the lugs: that is where it stands.
   const R = k.d / 2 / (k.rim === 'rail' || k.rim === 'wood' ? 1 : k.tyre === 'lugs' ? 1.0595 : k.tyre === 'studs' ? 1.033 : 1), W = k.w, h = W / 2, n = m.round(R, 40, 96), rubber = m.stuff('rubber', 'rubber'), up = (p: ReturnType<typeof turn>, s: Stuff, x?: THREE.Matrix4) => m.lay(p, s, x ? M.clone().multiply(OUT).multiply(x) : M.clone().multiply(OUT)), out = (p: ReturnType<typeof turn>, s: Stuff, x?: THREE.Matrix4) => m.lay(p, s, x ? M.clone().multiply(x) : M), dark: Stuff = { ...rubber, color: new THREE.Color('#0a0a0b') }, steel = m.stuff('chrome', 'chrome');
-  if (k.rim === 'rail') { rail(m, k, R, W, n, up, out); return; } if (k.rim === 'wood') { wooden(m, k, R, W, n, up, out); return; }
+  if (k.rim === 'rail') { rail(m, k, R, W, k.spokes < 1 ? Math.min(n, 30) : n, up, out); return; } if (k.rim === 'wood') { wooden(m, k, R, W, n, up, out); return; }
   const r = k.tyre === 'none' ? R : R * k.hub, wall = R - r, thin = W < R * 0.2;
   // ---------- the tyre ----------
   if (k.tyre !== 'none') {
     const tread = thin ? 0.35 : 0.78, bulge = thin ? 0 : 0.02, g = Math.min(0.009, W * 0.045), deep = Math.min(0.009, wall * 0.09), side = (s: number): V2[] => [[r * 0.985, s * h * 0.8], [r + wall * 0.1, s * h * 0.9], [r + wall * 0.42, s * h * (1 + bulge)], [r + wall * 0.74, s * h * 0.97], [R - wall * 0.075, s * h * (tread + 0.1)], [R - wall * 0.015, s * h * tread]], mid: (V2 | V3)[] = []; const grooves = k.tyre === 'road' || k.tyre === 'whitewall' ? (thin ? 0 : W > 0.24 ? 4 : 3) : 0;
     if (thin) mid.push([R, -h * 0.2], [R * 1.002, 0], [R, h * 0.2]); else for (let i = 0; i < grooves; i++) { const y = mix(-1, 1, (i + 1) / (grooves + 1)) * h * tread; mid.push([R, y - g, 0], [R - deep, y - g * 0.7, 0], [R - deep, y + g * 0.7, 0], [R, y + g, 0]); }
     const line = [...side(-1), ...mid, ...side(1).reverse()], l2 = soft(line, wall * 0.16, false, 60); up(turn(l2, n), rubber);
-    if (!thin) for (const f of [0.3, 0.86]) up(ring(r + wall * f, wall * 0.018, n, 6), rubber, at(0, h * (f > 0.8 ? 0.93 : 0.985), 0));
+    if (!thin && !k.inner) for (const f of [0.3, 0.86]) up(ring(r + wall * f, wall * 0.018, n, 6), rubber, at(0, h * (f > 0.8 ? 0.93 : 0.985), 0));
     if (k.tyre === 'whitewall') up(turn([[r + wall * 0.62, h * 1.0], [r + wall * 0.5, h * 1.022], [r + wall * 0.34, h * 1.022], [r + wall * 0.22, h * 0.985]], n), m.stuff({ material: 'plastic', color: '#eae6da', wear: 0.2 }, 'plastic'));
     if ((k.tyre === 'road' || k.tyre === 'whitewall') && !thin) { // Short dark cuts over the shoulders: what tells a tyre from a hoop.
       const c = clamp(Math.round((TAU * R) / 0.042), 24, 72), P: number[] = [], N: number[] = [], I: number[] = []; for (let i = 0; i < c; i++) for (const s of [-1, 1]) { const a0 = (TAU * i) / c, a1 = a0 + (TAU / c) * 0.3, y0 = s * h * tread * 0.62, y1 = s * h * (tread + 0.075), o = P.length / 3, skew = (TAU / c) * 0.35; for (const [a, y, r] of [[a0, y0, R + 0.0006], [a1, y0, R + 0.0006], [a1 + skew, y1, R - wall * 0.05], [a0 + skew, y1, R - wall * 0.05]] as const) { P.push(Math.cos(a) * r, Math.sin(a) * r, y); N.push(Math.cos(a), Math.sin(a), 0); } if (s > 0) I.push(o, o + 1, o + 2, o, o + 2, o + 3); else I.push(o, o + 2, o + 1, o, o + 3, o + 2); } out({ P, N, U: new Array((P.length / 3) * 2).fill(0), I }, { ...rubber, color: new THREE.Color('#050505') }); }
     if (k.tyre === 'lugs' || k.tyre === 'studs') { const c = k.tyre === 'lugs' ? clamp(Math.round(R * 26), 14, 26) : clamp(Math.round(TAU * R / 0.05), 24, 60), t = R * (k.tyre === 'lugs' ? 0.062 : 0.035); for (let i = 0; i < c; i++) for (const s of [-1, 1]) { const a = (TAU * (i + (s > 0 ? 0.5 : 0))) / c, X = new THREE.Matrix4().makeRotationZ(a).multiply(at(R + t * 0.32, 0, s * h * 0.46)); if (k.tyre === 'lugs') { // Bars from the middle out over the shoulder, slanting back, each lying on the tyre all its length.
       const l = [[0.02, 0.3, 0], [0.42, 0.34, 0.5], [0.8, 0.1, 1], [0.98, -wall * 0.2 / t, 1.22], [1.03, -wall * 0.42 / t, 1.3]].map(([y, up, back]) => { const g = a - (back * h * 0.9) / R, r = R + up * t; return [Math.cos(g) * r, Math.sin(g) * r, s * y * h] as V3; }); out(tube(l, 1, { section: [[-t * 0.62, -t * 0.7], [t * 0.62, -t * 0.7], [t * 0.4, t * 0.62], [-t * 0.4, t * 0.62]], up: [Math.cos(a), Math.sin(a), 0], ends: 'flat' }), rubber); } else out(block(t * 1.6, t * 1.2, h * 0.5, 0), rubber, X); } }
   }
+  if (k.inner) { up(moved(drum(r * 0.97, h * 0.4, 0, 28), at(0, -h * 0.2, 0)), dark); return; }
   // ---------- the rim ----------
   const paint = m.stuff(k.color, k.rim === 'steel' ? 'silver paint' : k.rim === 'solid' ? 'paint' : k.rim === 'wire' ? 'chrome' : 'satin aluminium'), chrome = m.stuff('chrome', 'chrome'), lip = Math.min(wall * 0.12, r * 0.07) || r * 0.04, z = h * 0.74;
   if (k.rim === 'solid') { up(turn(soft([[0, -h * 0.6], [r * 0.99, -h * 0.6], [r * 0.99, h * 0.6], [r * 0.9, h * 0.66], [r * 0.82, h * 0.4], [r * 0.4, h * 0.3], [r * 0.34, h * 0.62], [0, h * 0.62]], r * 0.03), n), paint); up(drum(r * 0.16, h * 0.9, r * 0.02, 24), steel); return; }

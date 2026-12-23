@@ -26,3 +26,64 @@ FARM, ROADWORKS AND GOODS
   crane lorry/mobile crane (telescopic boom, hook): vehicle('crane-lorry',{kind:'lorry',length:8,paint:'#e0a21a',bed:{from:.44,sides:0},arm:{tool:'hook',at:.35,boom:9,raise:52,drop:3}})
   dustcart/garbage truck (ribbed box, mouth at the back): vehicle('dustcart',{kind:'dustcart',paint:'white',second:'#2f7d43',box:{from:.275,to:.85,style:'ribs',tail:'hopper'}})
   milk float (low, open sides, crates under a roof): vehicle('milk-float',{kind:'milk float',paint:'cream',second:'sky blue',parts:[{part:'case',on:'bed top',size:[.42,.3,.34],row:3,rows:7,open:true,material:'red plastic'}]})
+
+CARS AND VANS FROM HOME
+  family car/hatchback (short, two doors, big rear window): vehicle('hatchback',{kind:'hatchback',paint:'#2f6fb0',length:3.8})
+  old saloon/car of the fifties (round wings, chrome, two colours): vehicle('old-saloon',{kind:'saloon',length:4.5,height:1.52,paint:'#7fb5ae',second:'cream',split:{at:.62,side:'above'},body:{round:.8,soft:.75,wings:.45},strip:true,wheels:{tyre:'whitewall'}})
+  vintage car (upright, wings with running boards, wire wheels): vehicle('vintage-car',{kind:'vintage car',paint:'#5a1420',second:'black',trim:'brass'})
+  estate car with a caravan (loaded roof, towing): vehicle('estate',{kind:'estate',paint:'#8a2b22',load:'luggage',tows:{kind:'caravan',second:'sage green'}})
+  camper van (flat front, two colours, curtains): vehicle('camper',{kind:'camper',paint:'burnt orange',second:'cream',curtains:'cream cotton'})
+  jeep/off-road car (square, spare wheel, studded tyres): vehicle('jeep',{kind:'jeep',paint:'#59633f',wear:.35,dirt:.4})
+  pickup with sacks and crates (open bed behind the cab): vehicle('pickup',{kind:'pickup',paint:'#6f8f7a',wear:.4,load:['sacks','crates']})
+
+ON RAILS
+  steam train (engine, two carriages): vehicle('steam-train',{kind:'steam engine',paint:'dark green',trim:'brass',tows:[{kind:'railway carriage'},{kind:'railway carriage'}]})
+  steam engine (boiler, chimney, coupled wheels, cab): vehicle('steam-engine',{kind:'steam engine',length:9,paint:'#7a1420',trim:'brass',boiler:{from:.03,to:.66,diameter:1.45},rods:true})
+  diesel engine with goods wagons (flat face, long bonnet of louvres): vehicle('diesel',{kind:'diesel',paint:'#1f4e8c',second:'grey',tows:[{kind:'goods wagon'},{kind:'goods wagon',paint:'worn grey'}]})
+  old tram/streetcar (two colours, trolley pole, big front lamp): vehicle('tram',{kind:'tram',length:11,paint:'dark red',second:'cream',sign:'5  STATION',pole:true})
+  underground train/metro (long, flat front, many doors): vehicle('metro',{kind:'railway carriage',length:15,height:3.4,paint:'#d9d6cc',second:'#c8201f',split:.36,body:{waist:.44,nose:.42,bonnet:.44,screen:[0,.015],round:.4,soft:.35},windows:{panes:8,front:true},doors:[{at:.16,width:1.2},{at:.5,width:1.2},{at:.84,width:1.2}],gangway:false,sign:'CIRCLE'})
+
+ON TWO WHEELS AND THREE
+  lady's bicycle (low frame, basket in front, sprung saddle): vehicle('bicycle',{kind:'bicycle',frame:'step',paint:'#2f6f63',bars:'swept',saddle:'sprung',basket:true,mudguards:true,trim:'chrome'})
+  racing bicycle (diamond frame, dropped bars): vehicle('racing-bicycle',{kind:'bicycle',frame:'diamond',paint:'#c8201f',bars:'drop',saddle:'racing'})
+  penny-farthing (huge front wheel, tiny one behind): vehicle('penny-farthing',{kind:'bicycle',length:1.75,height:1.6,frame:'spine',paint:'black',cranks:'front',bars:'swept',saddle:'sprung',axles:[{at:.38,diameter:1.3},{at:.88,diameter:.42}]})
+  child's tricycle (pedals on the front wheel, step behind): vehicle('tricycle',{kind:'tricycle',length:.86,paint:'#d3281f'})
+  motor scooter (leg shield, small wheels, long seat): vehicle('scooter',{kind:'scooter',paint:'mint green',trim:'chrome',saddle:{style:'long',material:'brown leather'}})
+  motorcycle (engine between the wheels, tank, chrome pipes): vehicle('motorcycle',{kind:'motorcycle',paint:'#1b1c1e',engine:'vee',trim:'chrome'})
+
+CARTS AND CARRIAGES
+  handcart with pumpkins (two wooden wheels, shafts): vehicle('handcart',{kind:'cart',material:'worn oak',load:'pumpkins'})
+  covered wagon (canvas on hoops, wooden wheels): vehicle('covered-wagon',{kind:'wagon',box:{from:.05,to:.96,style:'canvas',material:'cream canvas',height:2.7},seat:{at:[.06,1.6],style:'planks'}})
+  carriage/coach for a wedding (closed, lamps, tall wheels): vehicle('carriage',{kind:'carriage',paint:'black lacquer',trim:'brass'})
+
+BOATS WITH OARS AND SAILS
+  rowing boat (planks, three seats, oars): boat('rowing-boat',{kind:'rowing boat',hull:'white paint',inside:'varnished oak',rail:'teak'})
+  rowing boat on the beach (on its side, oars in it): boat('beached-boat',{kind:'rowing boat',hull:'worn blue paint',inside:'worn oak',beached:true})
+  canoe (narrow, both ends alike): boat('canoe',{kind:'canoe',length:5,hull:'#7a2a1e',inside:'varnished beech'})
+  sailing dinghy (one mast, two sails, leaning): boat('dinghy',{kind:'dinghy',hull:'white paint',stripe:'#c8201f',heel:12})
+  yacht (white hull, low cabin, tall white sails): boat('yacht',{kind:'yacht',length:10,hull:'white paint',stripe:'dark blue paint',heel:10})
+  sailing ship/tall ship (three masts, square sails): boat('tall-ship',{kind:'sailing ship',length:42,hull:'black paint',stripe:'cream paint'})
+  longship/viking ship (one square sail, a row of oars): boat('longship',{kind:'longship',sails:{style:'square',material:'#b9402e'},oars:16})
+  gondola (black, high curved ends, two seats): boat('gondola',{kind:'gondola',hull:'black lacquer'})
+
+BOATS WITH ENGINES
+  narrowboat/canal boat (long low cabin in two colours): boat('narrowboat',{kind:'narrowboat',length:15,hull:'#1c3d2e',cabin:{material:'#8a1f1b',windows:6},name:'ROSIE'})
+  trawler/fishing boat (wheelhouse, winch, nets, mast): boat('trawler',{kind:'trawler',hull:'#1f4e6e',stripe:'white paint',gear:['winch','net','boxes']})
+  tug (high bow, funnel, tyres along its sides): boat('tug',{kind:'tug',hull:'black paint',stripe:'#c8201f',fenders:'tyres'})
+  car ferry (white decks, funnel, rows of windows): boat('ferry',{kind:'ferry',length:34,hull:'#1f3f77',name:'ISLE OF WREN'})
+  steamer/ocean liner (black hull, decks, tall funnel): boat('steamer',{kind:'steamer',length:60,funnel:[{at:.42,height:9,band:'red paint'},{at:.6,height:9,band:'red paint'}]})
+  motor launch (varnished wood, small cabin): boat('launch',{kind:'motorboat',hull:'varnished mahogany',rail:'chrome'})
+  barge with coal (flat, long hold): boat('barge',{kind:'barge',length:20,hull:'#4a1e18',load:'coal'})
+
+WHAT FLIES
+  biplane (two wings, struts, open seat, wooden propeller): aircraft('biplane',{kind:'biplane',paint:'#c8281f',second:'cream',flying:6,bank:12})
+  light aircraft/bush plane (wing on top, fixed wheels): aircraft('light-plane',{kind:'bush plane',paint:'white paint',second:'#d8641c',stripe:true})
+  propeller plane/racing monoplane (low wing, bubble of glass): aircraft('monoplane',{kind:'monoplane',paint:'polished aluminium',second:'#c8201f',flying:8,bank:-15})
+  glider (very long wings, no engine): aircraft('glider',{kind:'glider',flying:10,bank:14})
+  seaplane (floats, wing on top): aircraft('seaplane',{kind:'seaplane',paint:'#f0c02c',second:'dark blue paint'})
+  airliner (swept wings, two engines, rows of windows): aircraft('airliner',{kind:'airliner',length:36,second:'#1f4e8c',flying:14,pitch:6})
+  old airliner (two propellers, bare metal, tail down): aircraft('old-airliner',{kind:'old airliner',paint:'polished aluminium',second:'#c8201f'})
+  hot-air balloon (gores in colours, ropes, wicker basket): thing('balloon',{material:'cloth',parts:[{part:'turned',id:'envelope',at:[0,5,0],width:15,height:17,crisp:false,solid:true,profile:[[.17,0],[.4,.13],[.8,.38],[1,.66],[.86,.87],[.45,.98],[0,1]],stripes:['#c8201f','#f2c230','#1f5aa8'],count:24},{part:'case',id:'basket',size:[1.5,1.15,1.2],open:true,material:'wicker'},{part:'frame',bars:[[[.7,1.1,.55],[1,5.2,.8]],[[.7,1.1,-.55],[1,5.2,-.8]]],thick:.035,mirror:true,material:'rope'},{part:'tube',path:[[.8,2.45,.63],[-.8,2.45,-.63]],thick:.05,material:'steel'},{part:'turned',at:[0,2.45,0],width:.5,height:.5,material:'steel'}]})
+  airship (long hull, gondola, fins, engines): thing('airship',{air:true,at:[0,30,0],material:'silver cloth',parts:[{part:'turned',id:'hull',at:[0,2.5,0],lie:'front',width:13,height:60,crisp:false,solid:true,profile:[[.02,0],[.5,.1],[.88,.3],[1,.55],[.85,.82],[.45,.96],[.02,1]],stripes:['#c9ccd0','#b9bdc2'],count:32},{part:'case',id:'gondola',at:[0,.7,12],size:[3,2.4,9],corner:.4,material:'white paint'},{part:'case',id:'fin',at:[0,12,-24],size:[.4,6,7],shape:'taper',top:.6,material:'red paint'},{part:'case',id:'wing',at:[6,8.8,-24],size:[7,.4,7],mirror:true,material:'red paint'}]})
+  helicopter (glass front, tail boom, rotor, skids): thing('helicopter',{metal:'steel',material:'#c8201f paint',parts:[{part:'cast',id:'body',path:[[0,1.45,1.3],[0,1.55,0],[0,1.75,-1.2]],thick:[1.4,1.65,.7]},{part:'ball',at:[0,.72,.95],width:1.6,material:'black glass'},{part:'cast',id:'boom',path:[[0,1.8,-1],[0,2,-3],[0,2.15,-5.2]],thick:[.55,.36,.22]},{part:'case',at:[0,2.05,-5.2],size:[.08,1.1,.6],shape:'taper',top:.6},{part:'turned',id:'mast',at:[0,2.3,0],width:.2,height:.6},{part:'blades',style:'rotor',on:'mast top',size:9.6,count:3},{part:'frame',bars:[[[.95,.06,1.6],[.95,.06,-1.4]],[[.95,.06,.8],[.5,.95,.6]],[[.95,.06,-.7],[.5,1,-.6]]],thick:.09,mirror:true}]})
+  rocket (pointed nose, fins, red and white): thing('rocket',{material:'white paint',parts:[{part:'turned',id:'body',at:[0,1.1,0],width:2,height:11,crisp:false,solid:true,profile:[[.82,0],[1,.12],[1,.55],[.8,.78],[.4,.94],[.02,1]]},{part:'ring',style:'stripe',on:'body front',at:[0,.42],size:.7,material:'red paint'},{part:'case',at:[1.5,0,0],size:[1.5,3,.14],outline:[[-1,.35],[.2,0],[1,0],[1,.35],[-1,1]],turn:-90,around:4,material:'red paint'},{part:'turned',at:[0,.35,0],width:1.3,height:.9,profile:[[1,0],[.6,1]],material:'gunmetal'},{part:'lens',on:'body front',at:[0,.12],size:.6}]})
