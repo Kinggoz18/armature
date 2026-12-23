@@ -25,7 +25,7 @@ test('a name the SDK does not have is answered with what to use, and the program
   assert.match(digest, /\n {4}at Module\.default \(\/[^)]*:3:\d+\)/); assert.doesNotMatch(digest, /runtime\.js/);
   // A name asked of arm.sdk itself, and one with no ready answer: the nearest real names and the full list.
   const a = await run('  camera();', 'part, camera');
-  assert.match(a.runs, /^the program failed: Error: camera does not exist\. Use shot\('hero', \{ subject \}\), or arm\.camera\(name, camera\)\. arm\.sdk has: shapes, mat, .*\bpart, .*\bassembly, attach, rel, solve, look, .*shot, light/);
+  assert.match(a.runs, /^the program failed: Error: camera does not exist\. Use shot\('hero', \{ subject \}\), or arm\.camera\(name, camera\)\. arm\.sdk has: body, .*\bpart, assembly, attach, geo, mat, shapes, .*\brel, look, photo, shot, picture, light, solve, animate/);
   const b = await run("  part('a', shapes.cylindre(1, 1), mat.preset('oak'));");
   assert.match(b.runs, /shapes\.cylindre does not exist\. Did you mean shapes\.cylinder\? shapes has: shapes\.box\(width, height, depth\); shapes\.cylinder\(radius, height, segments\?\); /);
 });

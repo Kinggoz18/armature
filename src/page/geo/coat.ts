@@ -8,7 +8,8 @@ import { MeshBVH } from 'three-mesh-bvh';
 import { fail, geometry, int, num, options, vec3 } from './check.ts';
 import { seeded } from './noise.ts';
 
-export type CoatKind = 'fur' | 'feathers';
+/** `hair` is a short, close coat: flat strokes that lie on the skin and have its colour, so that light runs over the body as it does over a horse. */
+export type CoatKind = 'fur' | 'hair' | 'feathers';
 export interface CoatOptions {
   /** Longest strand, in metres (default: from how thick the body is). */
   length?: number;
@@ -22,8 +23,12 @@ export interface CoatOptions {
   vary?: number;
   /** Places without a coat, such as round an eye: a middle and a radius each. */
   bare?: { at: [number, number, number]; r: number }[];
+  /** As long where it begins as elsewhere: for a body whose head has a coat of its own. */
+  even?: boolean;
+  /** How far from its beginning it is at its full length, as a share of the way to the far end (default 0.26): a face is short-haired up to the cheeks. */
+  face?: number;
 }
-const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare'];
+const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare', 'even', 'face'];
 const MOST = 60_000;
 
 /** The nearest first, for the walk over the skin. */
@@ -73,8 +78,8 @@ const smooth = (a: number, b: number, x: number) => { const t = Math.min(1, Math
 export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOptions, seed: number, where = 'geo.coat'): THREE.BufferGeometry {
   options(where, opts as Record<string, unknown>, KNOWN); const g = target.index ? target : (() => { const c = target.clone(); c.setIndex(Array.from({ length: c.getAttribute('position').count }, (_, i) => i)); return c; })();
   if (!g.getAttribute('normal')) g.computeVertexNormals();
-  const from = opts.from === undefined ? undefined : vec3(where, 'from', opts.from) as [number, number, number], lie = lieOf(g, from), P = g.getAttribute('position'), N = g.getAttribute('normal'), K = g.getAttribute('color'), I = g.index!.array, feathers = kind === 'feathers';
-  const longest = opts.length === undefined ? lie.broad * (feathers ? 0.24 : 0.2) : num(where, 'length', opts.length, 1e-4, 5), lift = opts.lift === undefined ? (feathers ? 0.1 : 0.3) : num(where, 'lift', opts.lift, 0, 1), vary = opts.vary === undefined ? (feathers ? 0.16 : 0.2) : num(where, 'vary', opts.vary, 0, 1), bare = (opts.bare ?? []).map((b, i) => ({ at: new THREE.Vector3(...(vec3(`${where} bare ${i + 1}`, 'at', b.at) as [number, number, number])), r: num(`${where} bare ${i + 1}`, 'r', b.r, 1e-5, 10) }));
+  const from = opts.from === undefined ? undefined : vec3(where, 'from', opts.from) as [number, number, number], lie = lieOf(g, from), P = g.getAttribute('position'), N = g.getAttribute('normal'), K = g.getAttribute('color'), I = g.index!.array, feathers = kind === 'feathers', close = kind === 'hair';
+  const longest = opts.length === undefined ? lie.broad * (feathers ? 0.24 : close ? 0.05 : 0.2) : num(where, 'length', opts.length, 1e-4, 5), lift = opts.lift === undefined ? (feathers ? 0.1 : close ? 0.03 : 0.3) : num(where, 'lift', opts.lift, 0, 1), vary = opts.vary === undefined ? (feathers ? 0.16 : close ? 0.09 : 0.2) : num(where, 'vary', opts.vary, 0, 1), bare = (opts.bare ?? []).map((b, i) => ({ at: new THREE.Vector3(...(vec3(`${where} bare ${i + 1}`, 'at', b.at) as [number, number, number])), r: num(`${where} bare ${i + 1}`, 'r', b.r, 1e-5, 10) }));
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), tris = I.length / 3, sums = new Float64Array(tris); let area = 0;
   for (let t = 0; t < tris; t++) { a.fromBufferAttribute(P, I[3 * t]); b.fromBufferAttribute(P, I[3 * t + 1]); c.fromBufferAttribute(P, I[3 * t + 2]); area += b.sub(a).cross(c.sub(a)).length() / 2; sums[t] = area; }
   // Strands overlap several times over, or the skin shows between them.
@@ -88,15 +93,16 @@ export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOpt
     if (bare.some(z => z.at.distanceToSquared(p) < z.r * z.r)) continue;
     n.normalize(); d.addScaledVector(n, -d.dot(n)); if (d.lengthSq() < 1e-10) continue; d.normalize();
     // Short on the face, growing towards the neck; short on what is thin.
-    const face = 0.16 + 0.84 * smooth(0.02, 0.26, away / lie.furthest), L = Math.min(longest, thick * (feathers ? 0.55 : 0.42)) * face * (0.72 + 0.56 * rnd()); if (L < longest * 0.02) continue;
+    const face = opts.even ? 1 : 0.16 + 0.84 * smooth(0.02 + 0.2 * Math.max(0, (opts.face ?? 0.26) - 0.26), opts.face ?? 0.26, away / lie.furthest), L = Math.min(longest, thick * (feathers ? 0.55 : 0.42)) * face * (0.72 + 0.56 * rnd()); if (L < longest * 0.02) continue;
     const spread = feathers ? 0.16 : 0.3; d.x += (rnd() - 0.5) * spread; d.y += (rnd() - 0.5) * spread; d.z += (rnd() - 0.5) * spread; d.addScaledVector(n, -d.dot(n)).normalize(); side.crossVectors(d, n).normalize();
-    const W0 = feathers ? L * 0.46 : Math.max(L * 0.05, longest * 0.012), up = lift * (0.6 + 0.8 * rnd()) + (feathers ? 0.02 : 0.04), tone = 1 + (rnd() - 0.5) * 2 * vary, first = pos.length / 3;
-    const put = (along: number, across: number, high: number, shade: number, belly = 0) => { q.copy(p).addScaledVector(d, L * along).addScaledVector(side, across).addScaledVector(n, L * high - belly - L * 0.02); pos.push(q.x, q.y, q.z); t1.copy(n).addScaledVector(d, feathers ? 0.1 : 0.18).addScaledVector(side, feathers ? across / Math.max(W0, 1e-9) * 0.35 : 0).normalize(); nor.push(t1.x, t1.y, t1.z); col.push(R * tone * shade, G * tone * shade, B * tone * shade); };
+    const W0 = feathers ? L * 0.46 : close ? L * 0.085 : Math.max(L * 0.05, longest * 0.012), up = lift * (0.6 + 0.8 * rnd()) + (feathers ? 0.02 : 0.04), tone = 1 + (rnd() - 0.5) * 2 * vary, first = pos.length / 3;
+    const put = (along: number, across: number, high: number, shade: number, belly = 0) => { q.copy(p).addScaledVector(d, L * along).addScaledVector(side, across).addScaledVector(n, L * high - belly + L * (close ? 0.1 : -0.02)); pos.push(q.x, q.y, q.z); t1.copy(n).addScaledVector(d, feathers ? 0.1 : close ? 0.05 : 0.18).addScaledVector(side, feathers ? across / Math.max(W0, 1e-9) * 0.35 : 0).normalize(); nor.push(t1.x, t1.y, t1.z); col.push(R * tone * shade, G * tone * shade, B * tone * shade); };
     if (feathers) {
       // A feather: a rounded blade, a little hollow across, darker where the one above lies on it.
       put(0, 0, 0, 0.62); for (const [f, wide, sh] of [[0.32, 0.9, 0.8], [0.68, 1, 1], [0.9, 0.62, 1.08]] as const) { put(f, -W0 * wide / 1, up * f, sh, W0 * 0.12); put(f, W0 * wide / 1, up * f, sh, W0 * 0.12); } put(1, 0, up, 1.14);
       index.push(first, first + 2, first + 1); for (let k = 0; k < 2; k++) { const o = first + 1 + 2 * k; index.push(o, o + 1, o + 3, o, o + 3, o + 2); } index.push(first + 5, first + 6, first + 7);
-    } else { put(0, -W0, 0, 0.74); put(0, W0, 0, 0.74); put(0.55, -W0 * 0.7, up * 0.72, 1); put(0.55, W0 * 0.7, up * 0.72, 1); put(1, 0, up - 0.1, 1.2); index.push(first, first + 1, first + 3, first, first + 3, first + 2, first + 2, first + 3, first + 4); }
+    } else if (close) { put(0, 0, 0, 0.95); put(0.45, -W0, up * 0.6, 1); put(0.45, W0, up * 0.6, 1); put(1, 0, up, 1.05); index.push(first, first + 2, first + 1, first + 1, first + 2, first + 3); }
+    else { put(0, -W0, 0, 0.74); put(0, W0, 0, 0.74); put(0.55, -W0 * 0.7, up * 0.72, 1); put(0.55, W0 * 0.7, up * 0.72, 1); put(1, 0, up - 0.1, 1.2); index.push(first, first + 1, first + 3, first, first + 3, first + 2, first + 2, first + 3, first + 4); }
 
   }
   if (!index.length) fail(`${where}: nothing of the skin is left for a coat; check bare, length and count`);

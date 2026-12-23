@@ -87,7 +87,8 @@ export class Meter {
 /** Every shown mesh under the given objects (each object itself included). */
 export function meshesUnder(objs: THREE.Object3D[]): Set<THREE.Object3D> {
   const out = new Set<THREE.Object3D>();
-  for (const o of objs) o.traverse(c => { if ((c as THREE.Mesh).isMesh && shown(c)) out.add(c); });
+  // A backdrop is not what a shot is of, even where it belongs to the group that is: worn ground round a house does not make the house smaller.
+  for (const o of objs) o.traverse(c => { if ((c as THREE.Mesh).isMesh && shown(c) && (c === o || c.userData.armatureBackdrop !== true)) out.add(c); });
   return out;
 }
 
@@ -95,6 +96,8 @@ export function meshesUnder(objs: THREE.Object3D[]): Set<THREE.Object3D> {
  * in all (evenly strided); instanced and skinned meshes contribute their box corners. */
 export function silhouettePoints(meshes: Iterable<THREE.Object3D>, cap = 3000): THREE.Vector3[] {
   const list = [...meshes] as THREE.Mesh[];
+  // What goes somewhere is framed with all the places it goes to, unless the camera goes with it: then with every way it turns.
+  const ways = new Set<THREE.Vector3[]>(); for (const m of list) for (let p: THREE.Object3D | null = m; p; p = p.parent) if (Array.isArray(p.userData.armatureWay)) ways.add((p.userData.armatureFollowed ? p.userData.armatureTurns : p.userData.armatureWay) as THREE.Vector3[]); if (ways.size) { const rest = list.filter(m => { for (let p: THREE.Object3D | null = m; p; p = p.parent) if (p.userData.armatureWay) return false; return true; }); return [...[...ways].flat(), ...(rest.length ? silhouettePoints(rest, cap) : [])]; }
   const total = list.reduce((s, m) => s + (m.geometry?.attributes.position?.count ?? 0), 0);
   const stride = Math.max(1, Math.ceil(total / cap));
   const out: THREE.Vector3[] = [];

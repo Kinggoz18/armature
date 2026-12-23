@@ -3,7 +3,7 @@
 // and leans when it only touches neighbours from the side. Assemblies held from below get a
 // settle test; groups must be one connected piece.
 import * as THREE from 'three';
-import { HORIZON, SCATTER } from './marks.ts';
+import { HORIZON, SCATTER, LIVES, SOFT, wholeOf } from './marks.ts';
 import type { Arm } from './arm.ts';
 import { type Body, type Facts, CONTACT, nearestOf, wayTo, isClosed, isLand, isWater } from './sense.ts';
 import type { GateResult } from './gates.ts';
@@ -236,7 +236,9 @@ export function staticWorld(R: Rapier, arm: Arm, statics: Body[], opts: { slidin
   const ground = arm.stageOptions.ground !== false;
   for (const b of statics) {
     if (opts.sliding && ground && b.box.max.y <= 1e-3) continue;
-    world.createCollider((thinBox(R, b, opts.solidBoxes) ?? R.ColliderDesc.trimesh(worldVerts(b), indices(b))).setFriction(0.8), fixed);
+    const thin = thinBox(R, b, opts.solidBoxes);
+    // A mesh the engine will not take (nothing but slivers) bears as the box it fills.
+    try { world.createCollider((thin ?? R.ColliderDesc.trimesh(worldVerts(b), indices(b))).setFriction(0.8), fixed); } catch { const c = b.box.getCenter(new THREE.Vector3()), s = b.box.getSize(new THREE.Vector3()); world.createCollider(R.ColliderDesc.cuboid(Math.max(1e-3, s.x / 2), Math.max(1e-3, s.y / 2), Math.max(1e-3, s.z / 2)).setTranslation(c.x, c.y, c.z).setFriction(0.8), fixed); }
   }
   // The stage ground sits 0.1 mm low: a floor mesh and the ground with exactly coplanar tops
   // made a crate on the floor's diagonal slide 15 cm (either alone holds it still), and 1 mm low
@@ -272,6 +274,8 @@ async function settleTest(arm: Arm, facts: Facts, bodies: Body[], byAsm: Map<str
     // A scatter is many separate things in one mesh, each stood on the ground where it was placed. Dropped as one
     // rigid hull it would be a slab over everything between its copies, which is not what is there.
     if (members.some(m => SCATTER.has(m.mesh))) continue;
+    // An animal in mid-stride or on its hind legs holds itself up. That it touches what bears it was measured above.
+    if (members.every(m => { const w = wholeOf(m.mesh); return !!w && LIVES.has(w); })) continue;
     const statics = staticsFor(fact, byId, members);
     const tris = statics.reduce((s, b) => s + b.tris, 0);
     if (tris > MAX_STATIC_TRIS) { notes.push(`supported: ${asm} was not settle-tested; its supports have ${tris} triangles (limit ${MAX_STATIC_TRIS}). Its gap to them was checked.`); continue; }
@@ -284,7 +288,7 @@ async function settleTest(arm: Arm, facts: Facts, bodies: Body[], byAsm: Map<str
     // setting alone serves both. More solver iterations or a 1/240 s step did not help.
     const extent = new THREE.Box3(); for (const m of members) extent.union(m.box);
     const sz = extent.getSize(new THREE.Vector3()), unit = Math.min(1, Math.max(sz.x, sz.y, sz.z, 1e-3));
-    const hulls = hullsOf(members);
+    const firm = members.filter(m => !SOFT.has(m.mesh)), hulls = hullsOf(firm.length ? firm : members);
     // A ball rolls instead of tipping, and a flat body (a coin, a ring, a plate, a book lying down)
     // cannot topple, only slide or drop: both are judged on drop and slide only. A 3 cm ball
     // "tipped" 52 degrees while rolling 13 mm, and a coin jittered 4.5 degrees (found in review).
@@ -349,7 +353,7 @@ async function settleTest(arm: Arm, facts: Facts, bodies: Body[], byAsm: Map<str
         let best: { drop: number; tipDeg: number } | null = null;
         for (const pw of worlds) {
           const pushed = pw.createRigidBody(dynamicDesc(R).setCanSleep(false).setCcdEnabled(true));
-          for (const h of hulls) { const d = R.ColliderDesc.convexHull(coarse(h)); if (d) pw.createCollider(d.setFriction(0.8).setRestitution(0), pushed); }
+          for (const h of hulls) { const d = R.ColliderDesc.convexHull(coarse(h)); if (d) try { pw.createCollider(d.setFriction(0.8).setRestitution(0), pushed); } catch { /* no shape, as above */ } }
           const n = { drop: 0, tipDeg: 0 };
           for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
             pushed.setTranslation({ x: 0, y: 0, z: 0 }, true); pushed.setRotation({ x: 0, y: 0, z: 0, w: 1 }, true);
@@ -471,10 +475,12 @@ export function connectedGate(facts: Facts, bodies: Body[], allowed: Allowed): G
     // A scatter is hundreds of separate things (a trunk layer and a crown layer): nothing joins them, or should.
     if (members.length < 2 || members.every(m => SCATTER.has(m.mesh))) continue;
     const ids = new Set(members.map(m => m.id)), seen = new Set<string>(), parts: string[][] = [];
+    // What the kit made as one thing is one piece, however many meshes it has.
+    const made = new Map<string, string[]>(); { const by = new Map<unknown, string[]>(); for (const m of members) { const w = wholeOf(m.mesh); if (w) (by.get(w) ?? by.set(w, []).get(w)!).push(m.id); } for (const l of by.values()) for (const id of l) made.set(id, l); }
     for (const m of members) {
       if (seen.has(m.id)) continue;
       const part: string[] = [], stack = [m.id]; seen.add(m.id);
-      while (stack.length) { const id = stack.pop()!; part.push(id); for (const n of linked.get(id) ?? []) if (ids.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); } }
+      while (stack.length) { const id = stack.pop()!; part.push(id); for (const n of [...(linked.get(id) ?? []), ...(made.get(id) ?? [])]) if (ids.has(n) && !seen.has(n)) { seen.add(n); stack.push(n); } }
       parts.push(part);
     }
     if (parts.length < 2) continue;

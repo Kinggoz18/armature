@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { onMend, mendedAgain } from './mend.ts';
 import { lensAt } from './picture.ts';
+import { pictured } from './pictured.ts';
 import './tone.ts';
 import { Arm, PROFILES } from './arm.ts';
 import { freezeState, type Frozen } from './sdk.ts';
@@ -110,6 +111,8 @@ export interface LoadOptions { hands?: boolean; after?: string;
   calibration?: boolean;
   /** The size of the user's reference picture, if there is one: picture() takes its shape from it. */
   reference?: { width: number; height: number } | null;
+  /** Width over height of the picture that will be shown, when that is known: photo() fills that shape. */
+  shape?: number | null;
   /** A guided build: what the harness puts right itself after the program has run (assist.ts). Kept with the revision. */
   assist?: AssistOptions | null }
 const runAfter = async (arm: Arm, code: string) => { await (new Function('arm', `return (async () => { ${code}\n})();`) as (a: Arm) => Promise<void>)(arm); };
@@ -125,6 +128,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   if (profile && PROFILES[profile]) { arm.stageOptions = { ...arm.stageOptions, budget: { ...PROFILES[profile] } }; arm.profile = profile; arm.budgetFrom = 'profile'; }
   if (opts.calibration) Object.defineProperty(arm, 'loadReference', { value: (id: string) => loadReference(id), writable: false, enumerable: false });
   if (opts.reference) arm.reference = opts.reference;
+  const shape = opts.shape ?? (opts.reference ? opts.reference.width / opts.reference.height : null); if (shape && Number.isFinite(shape)) arm.shape = Math.min(4, Math.max(0.25, shape));
   if (opts.delivery?.length) arm.delivery = opts.delivery.map(String);
   if (opts.tier) { arm.tier = opts.tier; arm.tierSubjects = (opts.subjects ?? []).map(String); }
   // The geometry helpers are ordinary calls, so what they need (the solid kernel, the simplifier) starts before the program does.
@@ -144,6 +148,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
     const stack = String(err && err.stack || err), head = String(err?.name && err?.message !== undefined ? `${err.name}: ${err.message}` : stack.split('\n')[0]);
     return { ok: false, error: `${head}${also}\n${stack.split('\n').filter(l => /^\s+at /.test(l) && !/\/runtime\//.test(l)).slice(0, 3).join('\n')}`.slice(0, 4000), ms: realNow() - t0, objects: 0, cameras: [], autoCamera: false };
   }
+  if (!arm.cameras.size) arm.usedKit()?.photoIfNone();
   arm.scene.updateMatrixWorld(true);
   const { idOf, byId, dupes } = register(arm.scene);
   for (const m of mendedAgain().slice(0, 3)) { const i = arm.notes.findIndex(n => n.replace(/^put right: /, '').replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#').startsWith(m.kind)); if (i >= 0) arm.notes[i] += ` (${m.times} times in all)`; }
@@ -152,7 +157,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   if (arm.cameras.size === 0) { arm.camera('auto', autoCamera(arm.scene)); auto = true; }
   // Shots, rigs, exposure and parameters that no solve() covered are solved now, so a
   // camera never stays at its starting guess unnoticed.
-  const level3 = arm.usedKit();
+  const level3 = arm.usedKit(); level3?.settleDown();
   if (level3) {
     try {
       // Attachments the plan names and nothing has made yet.
@@ -449,6 +454,8 @@ const api = {
     const mid = [0, 1, 2].map(k => at.map(i => d[i + k]).sort((a, b) => a - b)[at.length >> 1]), off = at.filter(i => [0, 1, 2].some(k => Math.abs(d[i + k] - mid[k]) > 24)).length / at.length;
     return off > 0.3 ? null : `#${mid.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
   },
+  /** What is where in the delivered picture, in words (pictured.ts). */
+  pictured(shape: number) { const s = need(); return pictured(s.arm, s.passes, s.idOf, s.arm.usedKit()?.photographed() ?? [], shape); },
   /** Pixel count and pixel centroid per object from one camera; instances keyed name#i. */
   coverage(camera: string | undefined, size: number) {
     const s = need(), ids = s.passes.ids(s.arm.scene, cam(camera), s.idOf, size);

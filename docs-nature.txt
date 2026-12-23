@@ -1,0 +1,31 @@
+NATURE: land, trees, plants and rocks make a place out to the horizon, round a subject or as the subject. Take them from arm.sdk. They stand on the land, clear of the subject and of the view to it, and bring their own foam and pebbles. No species by name: your numbers and colours make it. Every member has a default: a few words make a place. Add look.outdoor.
+  const ground = land({
+    relief: 'rolling',               // level rolling hills dunes valley gorge terraces (size: how wide a step is) cliff (a wall) edge (you stand at the brink) slope; or { kind, height, size, side, from }: metres high, metres from rise to rise, on which side (behind left right both), where it begins
+    cover: ['grass', 'stones'],      // one, or two in patches: grass meadow (flowers in it) lawn heath moss leaves (fallen) needles earth mud sand snow gravel stones rock; or { kind: 'meadow', color: ['#667b38', '#8f944c'], height: 0.36, amount: 0.5, flowers: ['#fff', '#f2c832'], dry: 0 }   (amount: of the second one)
+    rock: '#8b857b', bands: 0.25,    // steep places: a colour or two, how banded
+    path: { wide: 1.5, kind: 'earth' },   // true, or along: [[x, z], ...]
+    water: { kind: 'lake', side: 'behind', from: 9, wide: 90, waves: 0.1, clear: 0.5, color: '#1d4147' },   // lake pond river stream sea fall (with its cliff, pool and stream; height: 13) flood (terraces under water) puddles; waves: 0.6 breaks as surf; ice: true; from: metres from the middle to its edge; side: 'middle' for a pool to look at
+    far: { kind: 'mountains', height: 620, from: 1300, snow: 0.4, forest: 0.3 },   // mountains hills mesas cliffs islands; snow and forest: shares of the height
+  });
+  trees('wood', {                    // a tree if at is given, else a wood
+    leaf: 'broad',                   // broad needle palm bare
+    crown: 'round',                  // round oval spreading flat (umbrella) column cone weeping open
+    height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1,   // bare: share of the height without branches
+    trunk: 0.4, stems: 1, bark: 'furrowed', barkColor: '#7a6754',     // metres thick; furrowed smooth papery (white, peeling) plates ringed
+    season: 'summer',                // spring summer autumn winter; or color: '#5f8430' or a list
+    leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', snow: 0, moss: 0,   // oval round long lobed hand heart
+    where: 'behind', from: 12, to: 90, amount: 0.6,
+  });
+  plants('reeds', {
+    form: 'reed',                    // flower tuft (grass, corn, rice) reed (stalks with leaves) fern bush mushroom (flower: the colour of its spots) cactus rosette (agave) pads (on water) vine (on: part, climbs it)
+    height: [1.5, 2.3], width: 0.7, stems: 13, density: 0.6, droop: 0.2, color: ['#76863f', '#98914f'],
+    head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14,   // daisy cup bell spike (lavender) ball umbel plume ear (wheat) club none; flower is its colour; cactus: arms: 2, ribs: 13
+    rows: 1.6,                       // metres between rows, for a field
+    where: 'shore', each: 0.5,
+  });
+  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.4, tall: 0.7, layers: 0.3, color: '#8b857b', moss: 0.3, snow: 0, stack: 1, where: 'around', from: 3, to: 60 });   // boulder slab spire (a tower) columns (basalt: six-sided pillars; along a line, a wall of them); sharp: 0 worn round, 1 broken; stack: 5 piles them up
+WHERE, for the three: at: [x, z] (or a list) sets single ones, built finely, as plants('caps', { form: 'mushroom', at: [[0, 0], [0.2, -0.1]] }); else where, in the picture: left right sides near (before the subject) behind front, or around shore water path; from and to metres from the middle; count, or amount 0 to 1 of the space; each: metres apart; along: [[x, z], ...] in a line.
+ground.at(x, z) is the height of the land. The .perches of a single tree or rock are [{ at: [x, y, z] }], to sit on. The subject stands at the middle, where it is level.
+A picture of the place itself: shot('hero', { subject: 'land', lens: 30 }), from eye height. With a camera of your own, look at the middle, level or a little down.
+What makes a place: two covers in patches, something near, something farther, something far, and light from the side (sun azimuth -60 or 60, elevation 20 to 40).
+Real sizes: broad trees 8 to 20 high, birch-like oval 15 with bare 0.35 trunk 0.22, needle trees 12 to 30, palms 6 to 14, bushes 1 to 2.5, reeds 2, ferns 0.6, mushrooms 0.1, wheat 0.9 with each 0.2.

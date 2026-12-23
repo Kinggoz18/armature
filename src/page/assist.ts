@@ -9,7 +9,7 @@ import { CONTACT, measure, nearestOf, wayTo, type Body, type Facts } from './sen
 import { fitCamera, frameOn, type PartQuery } from './parts.ts';
 import { framed } from './views.ts';
 import { conflicts, exceptions } from './gates.ts';
-import { SCATTER, HORIZON, LAID } from './marks.ts';
+import { SCATTER, HORIZON, LAID, wholeOf } from './marks.ts';
 import { heightOn } from './sdk.ts';
 import { provenance } from './geo/index.ts';
 import type { Grade } from './grade.ts';
@@ -59,7 +59,8 @@ const slip = (box: THREE.Box3) => Math.max(0.004, Math.min(0.12, box.getSize(new
 /** Close the small gaps: a thing just above what is under it comes down onto it, a part just off its group goes back to it. */
 export function closeGaps(arm: Arm, facts: Facts, bodies: Body[]): { moved: Moved[]; lines: string[] } {
   const known = new Set([...facts.objects.flatMap(o => [o.id, o.assembly])]), allowed = exceptions(arm, known, []), fact = new Map(facts.objects.map(o => [o.id, o])), moved: Moved[] = [], lines: string[] = [], groups = new Map<string, Body[]>();
-  for (const b of bodies) if (b.finite && !b.backdrop && b.instance < 0 && !SCATTER.has(b.mesh) && !HORIZON.has(b.mesh)) (groups.get(b.assembly) ?? groups.set(b.assembly, []).get(b.assembly)!).push(b);
+  // What the kit made as one thing has no gaps of its own to close.
+  for (const b of bodies) if (b.finite && !b.backdrop && b.instance < 0 && !SCATTER.has(b.mesh) && !HORIZON.has(b.mesh) && !wholeOf(b.mesh)) (groups.get(b.assembly) ?? groups.set(b.assembly, []).get(b.assembly)!).push(b);
   const go = (list: Body[], by: THREE.Vector3, what: string) => { for (const o of holder(list.map(b => b.mesh), arm.scene)) { moved.push({ path: pathOf(o), by: by.toArray() as Moved['by'] }); shift(o, by); } lines.push(what); };
   const linked = new Map<string, Set<string>>(); for (const p of [...facts.contacts, ...facts.penetrations]) { (linked.get(p.a) ?? linked.set(p.a, new Set()).get(p.a)!).add(p.b); (linked.get(p.b) ?? linked.set(p.b, new Set()).get(p.b)!).add(p.a); }
   for (const [asm, members] of groups) {

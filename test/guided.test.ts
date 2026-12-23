@@ -100,7 +100,7 @@ test('an ordinary build: studied, three first programs and the best of them, the
   const answers = [STUDY, lost(1, 2, wrong('cube')), lost(1, 3, wrong('cube')), ...won(1, 4, wrong('cube')), won(4, 5, wrong('floor'))[0], won(4, 5, wrong('floor'))[0], ...won(4, 6, 'WRONG:')];
   const programs = [run({ code: SCENE }), run({ code: SCENE.replace('0xaa3333', '0x888888') }), run({ code: SCENE.replace('0xaa3333', '0x777777') }), run({ code: whole }), run({ section: 'cube', code: cube('0x111111') }), run({ section: 'floor', code: FLOOR, edits: [{ find: 'fill: 0.4', replace: 'fill: 0.5' }] })];
   const m = scripted(n => answers[n - 1] ?? 'WRONG:', n => programs[n - 1] ?? { content: 'nothing' });
-  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'plain', finishLook: true, budget: { maxTurns: 24 }, onLog: e => events.push(e) });
+  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'plain', finishLook: true, flow: 'rounds', budget: { maxTurns: 24 }, onLog: e => events.push(e) });
   assert.equal(r.passes, true); assert.equal(r.revision, 6); assert.equal(r.revisions, 6); assert.equal(r.stop, 'complete');
   // Every question is a conversation of its own, and the first program is asked for with the parts the study found.
   assert.ok([...m.eyes, ...m.hands].every(b => b.messages.length === 2)); assert.match(all(m.hands[0]), /== cube == a red cube, 0\.5 m; rounded edges; a groove[\s\S]*== finish ==/); assert.deepEqual(m.hands[0].tools!.map(t => t.function.name), ['arm_run']);
@@ -125,7 +125,7 @@ test('a program that is only a scrap is sent back, one that fails is mended, and
     if (/A FIRST VERSION STANDS|Somebody else has made a first version/.test(text)) return { content: 'It is fine as it is.' };
     if (/Here you write the first program/.test(text)) { firsts.push(text); return { call: ['arm_run', { code: firsts.length === 1 ? SCENE.split('\n').filter(l => !/cube|floor/.test(l) || /subject/.test(l)).join('\n').replace("subject: cube, ", '') : floats }] }; }
     return { call: ['arm_run', { section: 'cube', code: '  nonsense(' }] }; });
-  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'breaks', finishLook: true, budget: { maxTurns: 24 } });
+  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'breaks', finishLook: true, flow: 'rounds', budget: { maxTurns: 24 } });
   assert.equal(firsts.length, 2); assert.match(firsts[1], /not the whole program: it has nothing for cube, floor/); assert.equal(mends.length, 1); assert.match(mends[0], /FAIL supported:/); assert.equal(r.passes, true); assert.equal(r.revision, 3);
   assert.match((await host.harness()).session('breaks').program(r.revision!), /0\.25, 0\]/);
 });
@@ -135,13 +135,13 @@ test('a build that is left failing a check is mended before it ends', async () =
   const m = scripted(n => (n === 1 ? STUDY : 'WRONG:'), (_n, text) => {
     if (/Here you write the first program/.test(text) && !/Somebody else has made|A FIRST VERSION STANDS/.test(text)) return { call: ['arm_run', { code: floats }] };
     return settling && /Mend exactly these/.test(text) ? { call: ['arm_run', { edits: [{ find: '[0, 0.9, 0]', replace: '[0, 0.25, 0]' }] }] } : { content: 'It is fine as it is.' }; });
-  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'settles', finishLook: true, budget: { maxTurns: 40 }, onLog: e => { events.push(e); if (e.name === 'checks') settling = true; } });
+  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'settles', finishLook: true, flow: 'rounds', budget: { maxTurns: 40 }, onLog: e => { events.push(e); if (e.name === 'checks') settling = true; } });
   assert.ok(events.some(e => e.name === 'checks' && e.said === 'supported')); assert.equal(r.passes, true); assert.equal(events.find(e => e.event === 'kept')!.revision, 2);
 });
 
 test('a deep build writes more first versions and is judged with the part seen large, and an evaluation gets none of it', async () => {
   const m = scripted((n, t) => (n === 1 ? STUDY : /ATTEMPT 2/.test(t) ? `BETTER: 1\n${wrong('cube')}` : wrong('cube')), (n, t) => (n === 1 ? { call: ['arm_run', { code: SCENE }] } : /A FIRST VERSION STANDS|Somebody else has made a first version/.test(t) ? { content: 'no' } : { call: ['arm_run', /section: "floor"/.test(t) ? { section: 'floor', code: FLOOR } : { section: 'cube', code: cube('0xaa3333', 0.02) }] }));
-  const events: Record<string, unknown>[] = []; await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'deep', deep: true, finishLook: true, budget: { maxTurns: 40 }, onLog: e => events.push(e) });
+  const events: Record<string, unknown>[] = []; await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'deep', deep: true, finishLook: true, flow: 'rounds', budget: { maxTurns: 40 }, onLog: e => events.push(e) });
   assert.equal(events.filter(e => e.draft).length, 4); assert.match(all(m.eyes.find(b => /ATTEMPT 2/.test(all(b)))!), /Its cube, large/); const first = events.findIndex(e => e.event === 'part' && e.round); assert.ok(first > 0 && events.findLastIndex(e => e.draft) < first);
   const plain = scripted(() => '', n => (n === 1 ? { call: ['arm_run', { code: SCENE }] } : { content: 'Done.' })); await drive({ host, client: plain.client, brief: 'a red cube on a floor', tier: 'T2', session: 'condition', coach: false });
   assert.equal(plain.eyes.length, 0); assert.ok(plain.hands[0].tools!.some(t => t.function.name === 'arm_look')); assert.ok(!plain.hands[0].tools!.some(t => t.function.name === 'arm_build')); assert.equal((await host.harness()).session('condition').assist, false);
@@ -257,7 +257,7 @@ test('review, 2026-12-22: a mending that fails never brings back a scrap, and a 
     if (/Somebody else has made/.test(text)) return { content: 'The first will do.' };
     if (/Here you write the first program/.test(text)) return { call: ['arm_run', { code: first++ ? floats : scrap }] };
     return { content: 'It is fine.' }; });
-  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'scrap-kept', finishLook: true, budget: { maxTurns: 30 }, onLog: e => events.push(e) }), s = (await host.harness()).session('scrap-kept');
+  const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: 'scrap-kept', finishLook: true, flow: 'rounds', budget: { maxTurns: 30 }, onLog: e => events.push(e) }), s = (await host.harness()).session('scrap-kept');
   assert.ok(first >= 2); assert.equal(s.record(1).gates.every(g => g.ok), true, 'the scrap passes'); assert.notEqual(r.revision, 1); assert.match(s.program(r.revision!), /== cube ==/); assert.deepEqual(r.failing, ['supported']);
   assert.equal(events.find(e => e.event === 'kept')!.revision, r.revision);
 });
@@ -283,7 +283,7 @@ ${['a', 'b', 'c', 'd'].map((n, i) => `  // == block-${n} == ${(0.1 + 0.2 * i).to
   await s.run('export default function () { throw new Error("no") }');
   const side = await one(at(5, 0.5, 0.4, '0x223322')); assert.ok(Math.abs(side.f.cameras.hero.position[0] - 5) < 1e-6); assert.equal(side.f.refit, undefined); assert.equal(side.f.background, undefined); assert.deepEqual(side.f.grade, built.f.grade);
   // Blind, on a scene of its own: measured exactly as written, with the whole report.
-  const m = scripted(() => '', n => (n === 1 ? { call: ['arm_run', { code: at(0, 3) }] } : { content: 'Done.' })); await drive({ host, client: m.client, brief: 'four blocks', tier: 'T1', session: 'blind-plain', finishLook: true, budget: { maxTurns: 4 } });
+  const m = scripted(() => '', n => (n === 1 ? { call: ['arm_run', { code: at(0, 3) }] } : { content: 'Done.' })); await drive({ host, client: m.client, brief: 'four blocks', tier: 'T1', session: 'blind-plain', finishLook: true, flow: 'rounds', budget: { maxTurns: 4 } });
   const b = h.session('blind-plain'); assert.equal((JSON.parse(readFileSync(path.join(b.revisionDir(1), 'run.json'), 'utf8')) as { options: { assist?: unknown } }).options.assist, undefined);
 });
 
@@ -314,7 +314,7 @@ test('a long program is mended with edits: sent whole it is refused once and the
       if (/Somebody else has made/.test(text)) return { content: 'The first will do.' };
       if (/Mend exactly these/.test(text)) { asked++; return { call: ['arm_run', mending(/Nothing was run\. Send edits/.test(text))] }; }
       return /Here you write the first program/.test(text) ? { call: ['arm_run', { code: LONG_SCENE }] } : { content: 'It is fine.' }; });
-    const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session, finishLook: true, budget: { maxTurns: 20 } });
+    const r = await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session, finishLook: true, flow: 'rounds', budget: { maxTurns: 20 } });
     return { asked, passes: r.passes, revisions: (await host.harness()).session(session).revisions().length }; };
   const whole = { code: LONG_SCENE.replace(LOWER.find, LOWER.replace) };
   assert.deepEqual(await run('long-edits', told => (told ? { edits: [LOWER] } : whole)), { asked: 2, passes: true, revisions: 2 });
@@ -328,7 +328,7 @@ test('what a build is allowed grows with the length of its program, inside the l
     const m = scripted((_n, text) => (/You take things apart/.test(text) ? { content: STUDY, tokens: 650_000 } : 'BETTER: 1\nWRONG:'), (_n, text) => {
       if (/Somebody else has made/.test(text)) { n++; return { content: 'The first will do.' }; }
       return /Here you write the first program/.test(text) ? { call: ['arm_run', { code }] } : { content: 'It is fine.' }; });
-    await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session, finishLook: true, budget: { maxTurns: 20, maxTokens } }); return n; };
+    await drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session, finishLook: true, flow: 'rounds', budget: { maxTurns: 20, maxTokens } }); return n; };
   const long = LONG_SCENE.replace(LOWER.find, LOWER.replace);
   assert.equal(await drafts('allowed-short', SCENE, 9_000_000), 0);
   assert.ok(await drafts('allowed-long', long, 9_000_000) > 0);
@@ -341,7 +341,7 @@ test('a first program that will not run is mended by itself after three tries, a
     if (/The program below does not run/.test(text)) return mendIt ? { call: ['arm_run', { edits: [{ find: "prt('floor'", replace: "part('floor'" }] }] } : { content: 'No idea.' };
     if (/Here you write the first program/.test(text)) { tries++; return { call: ['arm_run', { code: (afresh ? SCENE : broken) + '\n'.repeat(tries) }] }; }
     return { content: 'It is fine.' }; });
-    return drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: id, finishLook: true, budget: { maxTurns: 40 }, onLog: e => { if (e.event === 'afresh') afresh = true; } }).then(r => ({ r, tries: () => tries, afresh })); };
+    return drive({ host, client: m.client, brief: 'a red cube on a floor', tier: 'T2', session: id, finishLook: true, flow: 'rounds', budget: { maxTurns: 40 }, onLog: e => { if (e.event === 'afresh') afresh = true; } }).then(r => ({ r, tries: () => tries, afresh })); };
   const a = await run('will-not-run', true); assert.equal(a.r.passes, true); assert.equal(a.tries(), 3); assert.equal(a.afresh, false);
   const b = await run('begun-afresh', false); assert.equal(b.r.passes, true); assert.equal(b.tries(), 4); assert.equal(b.afresh, true);
 });

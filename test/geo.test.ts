@@ -363,7 +363,7 @@ test('an export of a geo scene carries the solid kernel and runs with no harness
   const old = await make('shapes.box(0.3, 0.3, 0.3)'), solid = await make('geo.subtract(geo.box(0.3, 0.3, 0.3), geo.cylinder(0.05, 0.4))', `plan({ parts: [{ id: 'thing', size: [0.3, 0.3, 0.3] }] });`);
   // The kernel's binary is about 0.6 MB, more as base64; the helpers about 0.14 MB. A scene without geo has neither.
   assert.ok(solid.bytes - old.bytes > 600_000, `${old.bytes} and ${solid.bytes} bytes`); // three and the SDK alone: the painted sky, mirroring water, surfaces and the picture camera are in it.
-  assert.ok(old.bytes < 930_000, `an export without geo is ${old.bytes} bytes`);
+  assert.ok(old.bytes < 940_000, `an export without geo is ${old.bytes} bytes`);
   const b = await chromium.launch({ headless: true, executablePath: h.launched.choice.executablePath, channel: h.launched.choice.channel });
   try {
     for (const made of [old, solid]) {
