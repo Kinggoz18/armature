@@ -14,6 +14,7 @@ import { meaning, type Mean } from './words.ts';
 import { heap, hollow, slice } from './lying.ts';
 import { necked } from './neck.ts';
 import { soled } from './shod.ts';
+import { partless } from './partless.ts';
 import { CAGED, inner, ofWire, wired, wiresBox, wiresRound } from './openwork.ts';
 import { byName, inOurWords, styled } from './said.ts';
 import { grounded, inReach, measured as inLife, together } from './whole.ts';
@@ -427,8 +428,10 @@ export function fitAll(m: Maker, given: ThingSpec['parts'], kit: Lent, o: { meta
   if (going.length) joints(m, going);
 }
 export function thing(id: string, given: ThingSpec, kit: Lent): Built {
-  const spec = given && typeof given === 'object' ? given : {}, where = `thing "${id}"`, parts: Spec[] = Array.isArray(spec.parts) ? spec.parts.filter(p => p && typeof p === 'object') : spec.parts && typeof spec.parts === 'object' ? Object.entries(spec.parts).map(([k, p]) => ({ id: k, ...p })) : [], over = Object.keys(spec).filter(k => !['parts', 'at', 'facing', 'lay', 'metal', 'wear', 'material', 'dirt', 'color', 'colour', 'air', 'held', 'move', 'real', 'plain'].includes(k)); if (over.length) mended(`${where}: it has no ${over.slice(0, 4).map(k => `"${k.slice(0, 24)}"`).join(', ')} (it has parts, at, facing, lay, metal, material, wear, real, held, air, move, plain)`);
-  if (!parts.length) { mended(`${where} has no parts; a plain vessel stands for it`); parts.push({ part: 'vessel', height: 0.25, width: 0.16 }); }
+  let spec: ThingSpec & Spec = given && typeof given === 'object' ? given as ThingSpec & Spec : {}; const where = `thing "${id}"`, parts: Spec[] = Array.isArray(spec.parts) ? spec.parts.filter(p => p && typeof p === 'object') : spec.parts && typeof spec.parts === 'object' ? Object.entries(spec.parts).map(([k, p]) => ({ id: k, ...p })) : [];
+  if (!parts.length) { const p = partless(where, String(id), spec, PARTS); parts.push(...p.parts); spec = { ...Object.fromEntries(Object.entries(spec).filter(([k]) => ['parts', 'at', 'facing', 'lay', 'metal', 'wear', 'material', 'dirt', 'color', 'colour', 'air', 'held', 'move', 'real', 'plain'].includes(k) && (k !== 'real' || p.real))), ...(p.more ?? {}) } as ThingSpec & Spec; }
+  const over = Object.keys(spec).filter(k => !['parts', 'at', 'facing', 'lay', 'metal', 'wear', 'material', 'dirt', 'color', 'colour', 'air', 'held', 'move', 'real', 'plain'].includes(k)); if (over.length) mended(`${where}: it has no ${over.slice(0, 4).map(k => `"${k.slice(0, 24)}"`).join(', ')} (it has parts, at, facing, lay, metal, material, wear, real, held, air, move, plain)`);
+
   parts.forEach((p, i) => { if (Object.values(p).some(x => (Array.isArray(x) ? x.flat(3) : [x]).some(y => plain(y) && Math.abs(y) > 20))) { parts[i] = { ...p }; metres(`${where} part "${String(p.id ?? p.part)}"`, parts[i]); } });
   const make = (go?: Map<string, V3>, flip?: Set<string>): Maker => { const m = new Maker(where, kit.seed, sizeOf(parts)); if (plain(spec.wear)) m.wear = clamp(spec.wear, 0, 1); fitAll(m, parts, kit, { metal: spec.metal, own: ownOf(spec), go, flip, move: (spec as { move?: unknown }).move, plain: (spec as { plain?: unknown }).plain === true }); return m; };
   // In one piece: what touches nothing is moved to where it does, and all is made again with it there.
