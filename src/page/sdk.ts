@@ -5,6 +5,8 @@
 //   }
 // Everything it builds is an ordinary three.js mesh or group, so the sense and every gate apply.
 import { feeler } from './feel.ts';
+import { figured, isFigure } from './figured.ts';
+import type { StuffSpec } from './things/stuff.ts';
 import { aircraftGoes, boatGoes, partsGo, vehicleGoes } from './going.ts';
 import * as THREE from 'three';
 import type { Arm, OrbitRange } from './arm.ts';
@@ -277,6 +279,8 @@ export class Kit {
     this.duration = seconds => { motion.declared = pos(seconds, 'duration'); };
     this.bake = { physics: spec => bakePhysics(arm, motion, spec) };
     this.mover = (object, spec) => bakeMover(arm, motion, object, spec);
+    // Whatever lives can also be made: of bronze, of oak, of painted wood (figured.ts).
+    for (const k of ['body', 'bird', 'fish', 'insect', 'human'] as const) { const alive = this[k] as unknown as (id: string, spec: Record<string, unknown>) => THREE.Group; (this as unknown as Record<string, unknown>)[k] = (id: string, spec: Record<string, unknown> = {}) => (spec && typeof spec === 'object' && (isFigure(spec.made) || (typeof spec.material === 'string' && isFigure(spec.material))) ? this.figureOf(k, alive, id, spec) : alive(id, spec)); }
     this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };
     // Whatever describes a thing takes its colours as numbers too.
@@ -961,6 +965,22 @@ export class Kit {
     for (const c of this.arm.scene.children) if (!had.has(c) && !WHOLE.has(c) && !(c as THREE.Light).isLight && !HORIZON.has(c)) { first ??= c; WHOLE.add(c); KIN.set(c, first); c.userData.armatureDescribed ??= as; }
     return made;
   }
+  /** A living thing's shape in one stuff, on what holds it up: a plinth, a round foot, a pole through it. */
+  private figureOf(call: string, alive: (id: string, spec: Record<string, unknown>) => THREE.Group, id: string, given: Record<string, unknown>): THREE.Group {
+    const { made: m0, material: m1, stand, move, ...spec } = given, made = (isFigure(m0) ? m0 : m1) as StuffSpec, where = `${call} "${id}"`; if (call === 'body') spec.coat = 'bare';
+    if (move !== undefined) mended(`${where}: what is made of ${String(typeof made === 'string' ? made : (made as { material?: string }).material)} keeps its pose; what carries it moves it`);
+    const group = alive(id, spec) as THREE.Group & { places?: Record<string, number[]> }, st = figured(where, group, made, this.arm.seed), s = (stand && typeof stand === 'object' ? stand : typeof stand === 'string' ? { kind: stand } : null) as { kind?: unknown; made?: unknown; height?: unknown; width?: unknown; color?: unknown } | null; if (!s) return group;
+    const kind = /pole|rod|staff|spike|post/i.test(String(s.kind)) ? 'pole' : /disc|disk|round|foot|coin/i.test(String(s.kind)) ? 'disc' : 'plinth', b = new THREE.Box3().setFromObject(group), z = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), of = typeof s.made === 'string' ? s.made : kind === 'pole' ? 'polished brass' : st.painted ? 'dark painted wood' : z.y > 0.7 ? 'grey stone' : 'dark walnut', num = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : d), low = b.min.y;
+    if (kind === 'pole') {
+      const up = low < 0.1 * z.y ? 0.45 * z.y : 0, tall = num(s.height, low + up + 1.75 * z.y), thick = num(s.width, Math.max(0.006, Math.min(0.06, 0.028 * Math.max(z.x, z.y, z.z)))); if (up) this.carryBy(group, new THREE.Vector3(0, up, 0));
+      const pole = this.thing(`${id}-pole`, { at: [c.x, 0, c.z], parts: [{ part: 'turned', id: 'pole', width: thick, height: tall, material: of }] } as ThingSpec); KIN.set(pole, group); this.arm.allow.overlap(pole, group, 'it goes through it and holds it'); this.arm.allow.floating(group, 'its pole holds it'); pole.userData.armatureDescribed = 'setting'; return group;
+    }
+    const high = num(s.height, kind === 'disc' ? 0.05 * z.y : z.y > 0.7 ? 0.55 * z.y : 0.16 * z.y), wide = num(s.width, 1.16 * Math.max(z.x, z.z)), w = kind === 'disc' ? wide : 1.14 * z.x + 0.06 * z.y, d = kind === 'disc' ? wide : 1.14 * z.z + 0.06 * z.y, lip = Math.min(0.12 * high, 0.05 * Math.max(w, d));
+    this.carryBy(group, new THREE.Vector3(0, high, 0)); const foot = this.thing(`${id}-stand`, { at: [c.x, low, c.z], ...(s.color !== undefined ? { color: s.color } : {}), parts: kind === 'disc' ? [{ part: 'turned', id: 'disc', width: w, height: high, material: of, profile: [[1, 0], [1, 0.7], [0.96, 1]] }] : [{ part: 'case', id: 'foot', size: [w * 1.1, lip * 1.6, d * 1.1], corner: lip * 0.2, material: of }, { part: 'case', id: 'die', on: 'foot top', size: [w * 0.96, high - lip * 2.8, d * 0.96], corner: 0.004, material: of }, { part: 'case', id: 'cap', on: 'die top', size: [w * 1.06, lip * 1.2, d * 1.06], corner: lip * 0.3, material: of }] } as unknown as ThingSpec);
+    KIN.set(foot, group); this.arm.allow.overlap(foot, group, 'it stands on it'); this.arm.allow.floating(group, 'it stands on its base'); foot.userData.armatureDescribed = 'setting'; return group;
+  }
+  /** Something whole taken elsewhere, with the places on it that others go by. */
+  private carryBy(o: THREE.Object3D, by: THREE.Vector3): void { shift(o, by); for (const p of new Set([...Object.values((o as { places?: Record<string, number[]> }).places ?? {}), ...((o.userData.armatureRests as number[][] | undefined) ?? [])])) if (Array.isArray(p) && p.length === 3) { p[0] += by.x; p[1] += by.y; p[2] += by.z; } const h = o.userData.armatureHands as { at: number[] } | undefined; if (h) h.at = [h.at[0] + by.x, h.at[1] + by.y, h.at[2] + by.z]; o.updateMatrixWorld(true); }
   /** Something the kit made as one from a description: what a picture is of when nobody says, one thing to the checks, and, when it lives, one that stands by its own strength. */
   private whole(group: THREE.Object3D, facing: number | null, lives: boolean, soft: RegExp | null, places?: Record<string, [number, number, number]>): void {
     // `thing.at = [0, 38, 0]` after it was made moves it there, as somebody who writes that means it to.
