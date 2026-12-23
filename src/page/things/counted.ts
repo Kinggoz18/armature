@@ -1,6 +1,6 @@
 // What the numbers of a place mean. A part that stands by itself is placed by the middle of its foot; whoever counts from its middle says half its height
 // for what stands on the ground. A place on a side of something is a share of that side; three numbers are metres from its middle, as they are in space.
-import { mended } from '../mend.ts';
+import { brief, mended } from '../mend.ts';
 import type { Spec } from './job.ts';
 import type { Face } from './maker.ts';
 import { clamp, type V2 } from './mesh.ts';
@@ -33,4 +33,11 @@ export function inMetres(l: { at: number[]; w: number; h: number }[], W: number,
   const inOne = (kx: number, ky: number): number => { let n = 0; own.forEach((x, i) => { for (const y of own.slice(i + 1)) { const dx = Math.abs(x.at[0] - y.at[0]), dy = Math.abs(x.at[1] - y.at[1]); if (Math.hypot(dx, dy) > 1e-6 && dx * kx < 0.42 * (x.w + y.w) && dy * ky < 0.42 * (x.h + y.h)) n++; } }); return n; }, off = (kx: number, ky: number): number => own.filter(x => Math.abs(x.at[0]) * kx + x.w * 0.5 > 0.56 * W || Math.abs(x.at[1]) * ky + x.h * 0.5 > 0.56 * H).length, shares = inOne(W / 2, H / 2), metres = inOne(1, 1);
   if (own.length > 1) { if (shares > 0) return metres <= 0.34 * shares && off(1, 1) <= off(W / 2, H / 2) + (shares > 1 ? 1 : 0); if (off(W / 2, H / 2) > 0 && off(1, 1) === 0 && metres === 0) return true; return false; }
   const x = own[0], most = Math.max(Math.abs(x.at[0]), Math.abs(x.at[1])), fine = [x.at[0], x.at[1]].some(v => Math.abs(Math.round(v * 20) - v * 20) > 1e-6); return fine && most > 0 && most < 0.1 && x.w < 0.3 * W && W < 1.2 && H < 1.2 && most > 0.12 * Math.min(x.w, x.h || x.w);
+}
+
+/** Points of parts that were counted in the world and not from the thing itself: far outside what the thing is in life, and within it once its own place is taken off. Gives the parts back with such points put right. */
+export function fromWorld(where: string, parts: Spec[], own: unknown, real: unknown): Spec[] {
+  const o = Array.isArray(own) ? own.filter(num) : [], A = o.length > 2 ? [o[0], o[1], o[2]] : o.length === 2 ? [o[0], 0, o[1]] : null; if (!A || Math.hypot(...A) < 0.5) return parts; const S = (Array.isArray(real) ? real : [real]).filter(num), sizes = parts.flatMap(p => [p.size, p.width, p.height, p.diameter].flat().filter(num)), R = Math.max(0.05, ...(S.length ? S : sizes)); if (!(R > 0)) return parts;
+  const trip = (x: unknown): x is number[] => Array.isArray(x) && x.length === 3 && x.every(num), out = (p: number[]): boolean => Math.hypot(...p) > 1.6 * R + 0.2, inn = (p: number[]): boolean => Math.hypot(...p.map((v, k) => v - A[k])) < 1.3 * R + 0.1, less = (p: number[]): number[] => p.map((v, k) => v - A[k]), few: string[] = []; const fix = (x: unknown): unknown => (trip(x) ? (out(x) && inn(x) ? less(x) : x) : Array.isArray(x) && x.length && x.every(trip) && x.some(p => out(p as number[])) && x.every(p => inn(p as number[])) ? x.map(p => less(p as number[])) : x);
+  const all = parts.map(p => { const q: Spec = { ...p }; for (const k of ['at', 'from', 'to', 'path', 'corners', 'over']) if (q[k] !== undefined) { const y = fix(q[k]); if (y !== q[k]) { q[k] = y; few.push(`${String(p.id ?? p.part)} ${k}`); } } return q; }); if (!few.length) return parts; mended(`${where}: ${few.slice(0, 3).join(', ')}${few.length > 3 ? ` and ${few.length - 3} more` : ''} ${few.length > 1 ? 'are' : 'is'} a place in the world; a part's place is counted from the thing's own [0, 0, 0], and [${A.map(brief).join(', ')}] was taken off`); return all;
 }

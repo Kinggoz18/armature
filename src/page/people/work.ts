@@ -148,6 +148,8 @@ function pointOn(m: Shared, o: THREE.Object3D, manner: Manner): V3 {
   if (m.word === 'play') { const q = named(/^keys?\b|keyboard|manual/); if (q) return [q[0] + ahead[0] * 0.03, q[1] + 0.004, q[2] + ahead[2] * 0.03]; }
   // Somebody who is treated, combed, fed, shaved: the place on them that the words name.
   if (P['left-hand'] && P.mouth && P.chest) return onPerson(`${String(m.said.what ?? '')} ${String(m.said.part ?? m.said.where ?? m.said.to ?? '')}`, P as Record<string, V3>, m.who.at);
+  // What is tied together is worked on where its tie is.
+  { const q = named(/^tie$/); if (q) return q; }
   if (manner === 'touch' || manner === 'grab') { const q = named(/handle|knob|grip|switch|latch|fruit|head/); if (q) return q; }
   // On what stands upright and is as high as they are, an easel, a board, a wall, they work on its face, before their own breast.
   if (onFace(m, o, manner)) { const h = b.min.y + clamp(0.73 * m.H * m.k, 0.3 * s.y, 0.84 * s.y), hit = m.world.meets([c[0] + ahead[0] * (s.length() + 1), h, c[2] + ahead[2] * (s.length() + 1)], [c[0], h, c[2]], o); if (hit) return hit.at; }
