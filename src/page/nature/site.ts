@@ -281,6 +281,8 @@ export class Nature implements Stage {
   private midst = false;
   /** What burns on this land has burnt the ground under it. */
   burns: Burn[] = [];
+  /** Hail that fell whitens the land, the more so the flatter one looks over it. */
+  get pale(): { tint: RGB; much: number } | null { return this.sky?.kind === 'hail' ? { tint: [0.78, 0.83, 0.87], much: clamp(0.18 + 0.4 * this.sky.amount, 0, 0.6) } : null; }
   private scorched(): void {
     this.burns = []; for (const n of ['land-coals', 'land-embers']) { const m = this.made.get(n); if (m) m.visible = false; } const g = this.ground; if (!this.mesh || g.breaker || g.open) return; const list = [...(this.lent.fires?.() ?? [])], b = new THREE.Box3();
     for (const o of this.others()) { const as = this.lent.asked?.(o); if (as?.call !== 'lamp' || !/fire|hearth|blaze|ember/i.test(String((as.spec as { kind?: unknown }).kind ?? o.name))) continue; this.bulk(o, b); if (!b.isEmpty()) list.push({ x: (b.min.x + b.max.x) / 2, y: b.min.y, z: (b.min.z + b.max.z) / 2, wide: 0.9 * Math.min(b.max.x - b.min.x, b.max.z - b.min.z) }); }
@@ -785,7 +787,7 @@ export class Nature implements Stage {
     const one = this.covers[0], px = new THREE.DataTexture(new Uint8Array([0, 0, 255, 0]), 1, 1, THREE.RGBAFormat); px.needsUpdate = true; const mesh = this.put('land-drifts', groundMesh(top, eye, { reach: 1.15 * reach, fine: 0.06, most: 30_000 }), groundMaterial({ skins: { base: one.skin, second: one.skin, path: one.skin, shore: one.skin, steep: one.skin }, near: px, far: px, nearAt: [-1e4, -1e4, 5e-5], farAt: [-1e4, -1e4, 5e-5], blades: [6, 26], water: [-1e4, 0.1, 0.1], bands: [0, 1] }, this.air, this.seed), false, true); mesh.visible = true;
   }
   private groundSkin(eye: Eye): THREE.Material {
-    const g = this.ground, /* ash glows where the picture says that it does */ glows = /\b(glowing|embers?|smou?lder\w*|red[- ]hot|still hot)\b/i.test(this.lent.words?.() ?? ''), [one, two] = this.covers.map(c => (c?.kind === 'ash' && glows && !c.skin.hot ? { ...c, skin: { ...c.skin, hot: -0.75 } } : c)) as typeof this.covers, rock = this.rockTones(), rockB = rock[1], water = g.water, path = g.path;
+    const g = this.ground, /* ash glows where the picture says that it does */ glows = /\b(glowing|embers?|smou?lder\w*|red[- ]hot|still hot)\b/i.test(this.lent.words?.() ?? ''), pale = this.pale, [one, two] = this.covers.map(c => (c?.kind === 'ash' && glows && !c.skin.hot ? { ...c, skin: { ...c.skin, hot: -0.75 } } : c && pale ? { ...c, skin: { ...c.skin, afar: [mixed(c.skin.afar?.[0] ?? c.skin.tint, pale.tint, pale.much), mixed(c.skin.afar?.[1] ?? c.skin.other, pale.tint, pale.much)] as [RGB, RGB] } } : c)) as typeof this.covers, rock = this.rockTones(), rockB = rock[1], water = g.water, path = g.path;
     // Near the eye the masks are fine, further off coarse: what covers a place is the same for the picture of the ground and for what grows on it.
     const size = clamp(Math.hypot(eye.at[0], eye.at[2]) * 2.4 + 50, 60, 220), mid: V2 = [eye.at[0] + eye.way[0] * size * 0.36, eye.at[2] + eye.way[1] * size * 0.36], big = 3000;
     const paint = (N: number, x0: number, z0: number, wide: number, fine: boolean): THREE.DataTexture => {
