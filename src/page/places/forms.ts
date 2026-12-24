@@ -172,6 +172,12 @@ function under(d: Say, s: Say, like: Record<string, string>): Say {
 const SITS: Record<string, string> = { 'dining table': 'dining chair', 'round table': 'dining chair', 'kitchen table': 'kitchen chair', 'bistro table': 'bistro chair', 'garden table': 'bistro chair', 'conference table': 'office chair', 'kitchen island': 'kitchen stool', bar: 'bar stool', 'high table': 'bar stool', 'school desk': 'school chair', desk: 'desk chair', 'writing desk': 'desk chair', 'lab bench': 'bar stool' };
 export const sitsAt = (name: string, kind: unknown): string | null => { const k = heardIn(kind), n = heardIn(name), f = (k && TABLES.find(q => q[1].test(k) || q[0] === k || q[0] === `${k} table`)) || TABLES.find(q => q[1].test(n)); return f ? SITS[f[0]] ?? null : null; };
 /** The words that a piece's kind, or else its name, brings with it. `like`: other words for what can be said of it. */
+/** What bottles, jars and baskets are where nobody cooks: in a laboratory or at a chemist's they are reagents and boxes, in a workshop boxes and tins. */
+const LABS = /\b(labs?|laborator\w*|science|chemistry|physics|biology|research|clinic|hospital|infirmary|surgery|dentist\w*|dental|vet|vets|veterinary|pharmac\w*|dispensary|morgue)\b/, SHOPS = /\b(work ?shops?|garages?|factory|foundry|joiner\w*|carpent\w*|engine|boiler|tool ?(?:shed|room))\b/, IN_LABS: Record<string, string> = { bottles: 'reagents', bottle: 'reagents', jars: 'reagents', jar: 'reagents', wine: 'reagents', baskets: 'boxes', basket: 'boxes', tins: 'boxes' };
+function keptHere(room: string, s: Say): Say {
+  const r = room.toLowerCase().replace(/[-_]/g, ' '), lab = LABS.test(r), work = !lab && SHOPS.test(r); if (!lab && !work) return s; const swap: Record<string, string> = lab ? IN_LABS : { baskets: 'boxes' }, go = (x: unknown): unknown => (Array.isArray(x) ? [...new Set(x.map(q => (typeof q === 'string' ? swap[q.toLowerCase()] ?? q : q)))] : typeof x === 'string' ? swap[x.toLowerCase()] ?? x : x), out: Say = { ...s }; for (const k of ['holds', 'top']) if (s[k] !== undefined) out[k] = go(s[k]);
+  if (s.shelf === true) out.shelf = { holds: lab ? ['boxes', 'reagents', 'files'] : ['boxes', 'tins', 'tools'] }; else if (s.shelf && typeof s.shelf === 'object' && !Array.isArray(s.shelf)) out.shelf = { ...(s.shelf as Say), holds: go((s.shelf as Say).holds) }; return out;
+}
 export function formed(call: string, name: string, s: Say, w: Where, like: Record<string, string> = {}): Say {
   const own = ALL[call]; if (!own) return s; const all = /^(seat|table|bed)$/.test(call) ? [...TRADES, ...own] : own; const kind = heardIn(s.kind ?? s.type), style = heardIn(s.style), n = heardIn(name), soft = SOFT.test(String(s.made ?? s.material ?? s.fabric ?? s.upholstery ?? '').toLowerCase());
   // A kind is the bare word ("bar" for a stool); a name is taken whole.
@@ -186,7 +192,7 @@ export function formed(call: string, name: string, s: Say, w: Where, like: Recor
     const loose = s.tufted !== undefined || s.cushions !== undefined || s.arms !== undefined || s.studs !== undefined || soft, chair = !f && /\bchairs?\b/.test(`${n} ${kind}`), wide = typeof s.width === 'number' && s.width > 1.05; if (!f && s.made === undefined && s.material === undefined && (w.outdoors || (chair && !loose && !(Number(s.width) > 0.6)))) d = wide ? { made: 'wood', legs: 'iron', back: { shape: 'slats', height: 0.42 }, arms: true } : { made: 'wood', width: 0.46, depth: 0.44, back: { shape: 'spindles', height: 0.46 } };
     else if (f && w.outdoors && !STUFFED.test(f[0]) && d.made === undefined && !soft && s.made === undefined && d.sling === undefined) d = { ...d, made: 'wood' };
   }
-  return under(d, s, like);
+  return keptHere(w.room, under(d, s, like));
 }
 /** What a bare word is a kind of: "bar" of a stool, "park" of a bench. */
 const NOUNS: Record<string, string[]> = { seat: ['chair', 'stool', 'bench', 'seat'], table: ['table', 'desk', 'bench', 'counter'], shelf: ['cabinet', 'shelf', 'rack', 'machine'], bed: ['bed'], lamp: ['lamp', 'light'], rug: ['rug', 'mat'] }, PLAIN = /^(chairs?|seats?|tables?|shelf|shelves|beds?|rugs?|mats?|furniture|wood(en)?|modern|old|antique|simple|plain)$/;
