@@ -12,6 +12,8 @@ import { lightOf } from './output.ts';
 
 export interface StudioOptions { /** The colour of the ground and of all that is behind. */ background?: THREE.ColorRepresentation; /** soft: large boxes all round; hard: one lamp and long shadows; low: a dark room with bright edges. */ light?: 'soft' | 'hard' | 'low'; /** Where the main light stands: degrees from the camera, minus to its left. */ from?: number; /** How dark the shadow on the ground is, 0 to 1. */ shadow?: number }
 export interface Studio { light: 'soft' | 'hard' | 'low'; from: number; shadow: number; key: THREE.DirectionalLight; rim: THREE.DirectionalLight; ground: THREE.Mesh | null; env: THREE.Texture | null; envOf: string; active: boolean; /** Laid by look.preset: a light rig takes its place, as it does a preset's lamps. */ preset?: boolean }
+/** How far the exposure goes above a grey card's: white icing and porcelain came out at three quarters of white, and looked grey before a ground that is as light as it was asked to be. */
+const LIT = { soft: 1.34, hard: 1.16, low: 1 } as const;
 const rad = THREE.MathUtils.degToRad, clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x)), ease = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 
 /** The room, as a picture of the light that comes from every side: walls in the ground's colour, boxes of light, dark cards. Angles from the camera. */
@@ -32,7 +34,7 @@ export function makeStudio(arm: Arm, given: StudioOptions): Studio {
   const o = options<StudioOptions>('look.studio', given ?? {}, ['background', 'light', 'from', 'shadow']); let light = o.light ?? 'soft'; if (!['soft', 'hard', 'low'].includes(light)) { mended(`look.studio: light is soft, hard or low; "${String(o.light).slice(0, 20)}" is taken as soft`); light = 'soft'; }
   for (const x of [...arm.scene.children]) if (x.userData.armatureLook || x.userData.armatureOutdoor || x.userData.armatureStudio) arm.scene.remove(x);
   let bg = new THREE.Color(light === 'low' ? '#26272a' : '#d9d8d4'); if (o.background !== undefined) { try { const c = new THREE.Color(o.background); if ([c.r, c.g, c.b].every(Number.isFinite)) bg = c; } catch { mended('look.studio: background is a colour, such as \'#d9d8d4\''); } }
-  arm.scene.userData.armatureSweep = arm.described && !arm.reference; arm.scene.background = bg; arm.scene.fog = null; arm.renderer.toneMapping = THREE.AgXToneMapping; arm.renderer.toneMappingExposure = 1;
+  const plain = arm.described && !arm.reference; arm.scene.userData.armatureSweep = plain; arm.scene.background = bg; arm.scene.fog = null; arm.renderer.toneMapping = THREE.AgXToneMapping; arm.renderer.toneMappingExposure = plain ? LIT[light] : 1;
   const lamp = (name: string, c: number, k: number) => { const l = new THREE.DirectionalLight(c, k); l.name = name; l.target.name = `${name}-target`; for (const x of [l, l.target]) { x.userData.armatureStudio = true; arm.scene.add(x); } return l; };
   return { light, from: typeof o.from === 'number' && Number.isFinite(o.from) ? clamp(o.from, -120, 120) : -50, shadow: typeof o.shadow === 'number' && Number.isFinite(o.shadow) ? clamp(o.shadow, 0, 1) : 0.9, key: lamp('studio-key', 0xfff6ea, light === 'hard' ? 2.6 : light === 'low' ? 0.8 : 0.9), rim: lamp('studio-rim', 0xeaf1ff, light === 'low' ? 1.2 : 0.4), ground: null, env: null, envOf: '', active: true };
 }
@@ -44,7 +46,7 @@ export function fitStudio(arm: Arm, s: Studio): void {
   const bg = (arm.scene.background as THREE.Color | null)?.isColor ? arm.scene.background as THREE.Color : new THREE.Color('#d9d8d4'), of = `${bg.getHexString()}|${s.light}|${s.from}`;
   if (s.envOf !== of) {
     // The walls give back what the ground is seen as, so that chrome shows the ground it stands on and glass what is behind it.
-    const l = bg.clone().convertLinearToSRGB(), top = Math.max(l.r, l.g, l.b, 0.02), k = 0.8 * Math.min(2.3, lightOf(Math.min(0.9, top))), wall = new THREE.Color(...([bg.r, bg.g, bg.b].map(x => (k * x) / Math.max(bg.r, bg.g, bg.b, 1e-4)) as [number, number, number]));
+    const l = bg.clone().convertLinearToSRGB(), top = Math.max(l.r, l.g, l.b, 0.02), k = (0.8 / arm.renderer.toneMappingExposure) * Math.min(2.3, lightOf(Math.min(0.9, top))), wall = new THREE.Color(...([bg.r, bg.g, bg.b].map(x => (k * x) / Math.max(bg.r, bg.g, bg.b, 1e-4)) as [number, number, number]));
     s.env?.dispose(); s.env = room(s.light, s.from, wall); s.envOf = of; arm.scene.environment = s.env;
   }
   // Paint, enamel and varnish under so many bright walls are seen through a milky veil: a photographer puts a filter before the lens that takes half of

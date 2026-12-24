@@ -42,6 +42,8 @@ const span = (l: V2[], k: number, upright: boolean): [number, number] | null => 
 
 export const FITTINGS: Record<string, Fit> = {
   controls: j => panel(j),
+  /** Something thin that fills a hoop: glass a little domed, a skin, a mirror. */
+  pane: j => { const r = j.d / 2, s = j.stuff('material', 'glass'), n = j.m.round(r, 36), z = j.d * 0.012; if (s.glass) { j.up(moved(dome(r, r * 0.09, n, 6), at(0, z, 0)), s); return; } j.up(moved(drum(r, r * 0.03, r * 0.006, n), at(0, z, 0)), s); },
   // ---------- what is turned and pressed ----------
   knob: j => {
     const { q, m } = j, r = j.d / 2, style = q.word('style', ['fluted', 'knurled', 'plain', 'pointer', 'ball', 'pull', 'crown', 'wing'], 'fluted'), metal = ['knurled', 'crown', 'wing'].includes(style), t = q.tall('tall', 0.06, 4, style === 'pull' ? 0.9 : style === 'ball' ? 1.2 : style === 'crown' ? 0.55 : style === 'wing' ? 0.9 : 0.5, j.d) * j.d, s = metal ? j.fit('material', 'nickel') : j.stuff('material', style === 'ball' || style === 'pull' ? 'brass' : 'bakelite'), n = m.round(r, 20), ink = m.stuff({ material: 'plastic', color: q.col('mark', '#efe9da').getStyle() }, 'plastic'), tick = q.yes('mark', style !== 'ball' && style !== 'pull' && style !== 'crown');

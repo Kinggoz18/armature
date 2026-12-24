@@ -106,7 +106,7 @@ export function mount(container, options) { return play(program, frozen, contain
       b.onLoad({ filter: /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/ }, a => {
         const family = path.basename(path.dirname(a.path)); if ((FAMILIES[family] ?? []).some(n => calls.includes(n) || new RegExp(`\\b${n}\\b`).test(program))) return undefined;
         const source = readFileSync(a.path, 'utf8'), names = [...new Set([...[...source.matchAll(/^export \{([^}]*)\}/gm)].flatMap(m => m[1].split(',')).map(n => n.trim()).filter(n => n && !n.startsWith('type ')), ...[...source.matchAll(/^export (?:async )?(?:const|let|function|class) (\w+)/gm)].map(m => m[1])])];
-        return { contents: `const no = () => { throw new Error('this export was made without the part of the kit that describes it'); };\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' };
+        return { contents: `const no = Object.assign(() => { throw new Error('this export was made without the part of the kit that describes it'); }, { missing: true });\n${names.map(n => `export const ${n.split(/\s+as\s+/).pop()} = no;`).join('\n')}`, loader: 'js' };
       });
       if (frozen.solids) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]embedded\.ts$/ }, () => ({ contents: `export const MANIFOLD_WASM_BASE64 = ${JSON.stringify(readFileSync(path.join(kernelDir, 'manifold.wasm')).toString('base64'))};`, loader: 'js' }));
     } };
