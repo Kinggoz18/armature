@@ -36,6 +36,7 @@ Read [README.md](README.md) for what Armature does, and [docs/architecture.md](d
 | Shared by both; imports nothing tied to either | `src/shared` |
 | The geometry kit, `arm.sdk.geo`; every Manifold call goes through `manifold.ts` | `src/page/geo` |
 | The describing calls: animals `life`; birds, fish and insects `wings`; people `people`; land and plants `nature`; rooms, buildings and streets `places`; objects and vehicles `things` | `src/page/<family>` |
+| The kit itself, for any scene; the search for cameras, light and free values; the rules for described scenes, class by class, each file on top of the one before | `src/page/sdk.ts`, `src/page/search.ts`, `src/page/rules` |
 | A described build, step by step; the form of each object, in a request of its own | `src/host/described.ts`, `src/host/forms.ts` |
 | The pages a model reads for it, one for each family | `src/shared/describe.ts` |
 | The reference book: what a build looks lines up in, and its source | `src/shared/cookbook.ts`, `book/` |

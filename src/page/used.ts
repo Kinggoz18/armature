@@ -1,4 +1,4 @@
-// Which parts of the describing kit a scene has called on. In the harness's own page every call through a family's door (src/page/<family>/index.ts) is noted
+// Which parts of the describing kit a scene has called on, and whether it went through the rules for described scenes (src/page/rules/kit.ts notes that). In the harness's own page every call through a family's door (src/page/<family>/index.ts) is noted
 // here (src/host/doors.ts puts that in when the page is built), and an export takes in the families that were called and no others. What a scene needs is
 // measured so, when it is made; a list of it kept by hand was out of date with every new use one family made of another.
 const USED = new Set<string>();

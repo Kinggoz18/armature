@@ -7,15 +7,13 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import path from 'node:path';
 import { ROOT } from './server.ts';
 import { bvhPatch } from './bundle.ts';
-import { DOOR, familyOf, shut } from './doors.ts';
+import { DOOR, PLAIN, RULES_DOOR, along, familyOf, shut } from './doors.ts';
 import type { Session } from './harness.ts';
 
 import { validateGlb } from './validate.ts';
 export type ExportFormat = 'html' | 'module' | 'glb';
 export interface ExportResult { revision: number; dir: string; files: { name: string; bytes: number }[]; notes: string[]; failing: string[] }
 
-/** What each family of the kit (src/page/<family>) makes by name. A program may call on one later, on a click, that it did not when the scene was made. */
-const FAMILIES: Record<string, string[]> = { life: ['body'], people: ['human'], wings: ['bird', 'fish', 'insect', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'outdoor'], places: ['building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft'] };
 /** What src/page/geo/index.ts gives the SDK and the player, for an export whose program never used geo. */
 const NO_GEO = `export const READY = new Set();
 export function makeGeo() { throw new Error('this export was made without the geometry helpers'); }
@@ -23,6 +21,8 @@ export const provenance = () => undefined, levelsOf = () => [], manifoldUsed = (
 export class PartLOD {}
 export async function prepareGeo() {}
 `;
+/** And src/page/thin.ts the player, for an export in which nothing was drawn coarser. */
+const NO_THINNING = 'export async function thinAs() {}';
 
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
@@ -87,6 +87,7 @@ export function mount(container, options) { return play(program, frozen, contain
       b.onLoad({ filter: /.*/, namespace: 'armature-program' }, () => ({ contents: program, loader: 'js' }));
       b.onResolve({ filter: /.*/, namespace: 'armature-program' }, a => (/^(?:rapier|manifold-3d)$/.test(a.path) ? undefined : /^three(?:\/addons\/[\w./-]+)?$/.test(a.path) && !a.path.includes('..') ? b.resolve(a.path, { kind: a.kind, resolveDir: ROOT }) : { path: a.path, external: true }));
     } };
+    const described = await along(Array.isArray(frozen.calls) ? frozen.calls.filter((c): c is string => typeof c === 'string') : [], program);
     // The physics engine is two megabytes: it goes in only if the program itself baked physics.
     const physics: Plugin = { name: 'armature-physics', setup(b) {
       b.onResolve({ filter: /^rapier$/ }, () => (frozen.physics ? { path: path.join(ROOT, 'node_modules/@dimforge/rapier3d-deterministic-compat/dist/rapier.mjs') } : { path: 'rapier', namespace: 'armature-stub' }));
@@ -102,10 +103,11 @@ export function mount(container, options) { return play(program, frozen, contain
       b.onLoad({ filter: /.*/, namespace: 'armature-no-solids' }, () => ({ contents: "export default async function () { throw new Error('this export was made without the solid kernel'); }", loader: 'js' }));
       // The geometry helpers bring an unwrapper, a tangent generator and a simplifier (about 140 KB): a scene that never reached for geo is exported without them, as before they existed.
       if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]index\.ts$/ }, () => ({ contents: NO_GEO, loader: 'js' }));
-      // What is described rather than modelled (animals, people, places) goes in by families: those that were called on when the scene was made, as the page noted it, and those the
-      // program names outside its texts, since it may call on them later.
-      const calls = Array.isArray(frozen.calls) ? frozen.calls.filter((c): c is string => typeof c === 'string') : [], words = program.replace(/"(?:[^"\\\n]|\\.)*"|'(?:[^'\\\n]|\\.)*'/g, "''");
-      b.onLoad({ filter: DOOR }, a => { const family = familyOf(a.path); return calls.some(c => c.startsWith(`${family}/`)) || (FAMILIES[family] ?? []).some(n => new RegExp(`\\b${n}\\b`).test(words)) ? undefined : { contents: shut(a.path), loader: 'js' }; });
+      // What is described rather than modelled (animals, people, places) goes in by families, with the rules for such scenes, and neither into a page that has no use for them (doors.ts).
+      b.onLoad({ filter: DOOR }, a => described.families.has(familyOf(a.path)) ? undefined : { contents: shut(a.path), loader: 'js' });
+      if (!described.rules) b.onLoad({ filter: RULES_DOOR }, a => ({ contents: PLAIN, loader: 'js', resolveDir: path.dirname(a.path) }));
+      // What is far off is drawn coarser in a described scene, and only there: elsewhere the simplifier that does it (42 KB) has nothing to do.
+      if (!described.rules && !frozen.thinned?.length) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]thin\.ts$/ }, () => ({ contents: NO_THINNING, loader: 'js' }));
       if (frozen.solids) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]embedded\.ts$/ }, () => ({ contents: `export const MANIFOLD_WASM_BASE64 = ${JSON.stringify(readFileSync(path.join(kernelDir, 'manifold.wasm')).toString('base64'))};`, loader: 'js' }));
     } };
     const bundle = async (format: 'esm' | 'iife') => {
