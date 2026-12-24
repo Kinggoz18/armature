@@ -228,7 +228,7 @@ Real ones, to start from: daisy rays 0.2 high, size 0.04, petals 30 width 0.18, 
 
 INDOORS: room() first; it brings light, view and camera: no look, no photo. Its name says what it is for.
   room('kitchen', { size: [4.8, 4, 2.75], time: 'day', weather: 'clear', view: 'garden',  // wide, deep, high; viewer at +z; morning golden dusk night; rain snow; hills sea street city
-    floor: { made: 'boards', color: c, holds: ['toys'] },  // parquet tiles stone carpet mats; colors: [c, c] chequers
+    floor: { made: 'boards', color: c, holds: ['toys'] },  // parquet tiles stone carpet mats; colors: [c, c] chequers; covered: 'shavings' (leaves straw paper clothes), deep: 0.2
     walls: { made: 'plaster', color: c, lower: { made, color } },  // paper panels boards brick stone tiles framed logs metal shoji drapes; 'glass': a glasshouse with plant beds
     ceiling: 'plaster', trim: c,  // beams boards coffers; attic: true: under the roof
     windows: [{ wall: 'left', along: 0, width, height, sill, kind, curtains: c }],  // along -1 to 1; wall: 'roof'; curtains 'none'
@@ -252,15 +252,16 @@ OUTDOORS, with look.outdoor and photo:
     windows: { across: 3, sides: 2, size: [1, 1.5], shape: 'flat', kind: 'sash', shutters: c, lit: 0.3 },  // round pointed; casement plain steel leaded stained slit
     door: { at: 0, made: 'panels', color: c, porch: 'hood' },  // boards glass barn portcullis; gable columns veranda
     roof: { kind: 'gable', made: 'slate', color: c, pitch: 42, gables: 'sides' },  // hip gambrel mansard shed flat battlements spire cone dome onion pagoda; tiles shingles straw metal canvas
-    trim: c, age: 0.35, green: 0.35, ground: 'grass',  // green: 0.7 ivy; earth gravel paving snow
-    wheel: { side: 'left' },  // a mill's, in its race; sails: true
-    plan: 'round', dormers, chimneys, smoke, balcony, clock, bridge, snow: 0.7, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })
+    trim: c, age: 0.35, green: 0.35, ground: 'grass',  // earth gravel paving snow
+    climbers: 'roses',  // climbing round the door and up the walls: ivy wisteria vine jasmine; { kind, where: 'door', much: 0.7, color }; on fences too
+    plan: 'round', dormers, chimneys, smoke, balcony, terrace, bunting, clock, bridge, snow: 0.7, ruin: 0.6, shop: { sign, awning: [c, c] }, arcade, buttresses, towers: [{ at: 'front-left', plan, width, storeys, roof }], wings: [{ side: 'left', width, depth }] })
   street(id, { houses: 10, sides: 2, house: {...}, colors: [c], road: 'cobbles', width: 5,
     rails: true, washing: 3, bunting: 4, trees: 4, parked: 2, stalls: 4, end: {...} })  // brings its camera; sides: 2 runs along z; width: 22, end: a square; road: 'water': a canal
+Who is on a part of a house: on: 'house balcony' (porch terrace steps doorway roof).
 What stands in it takes in: its id, along and side, -1 to 1: vehicle('tram', { in: 'lane' })
   fence(id, { points: [[x, z], ...], made: 'stone', height, gate: 0.5 })  // brick pickets boards rails iron hedge
-  way(id, { points, made: 'cobbles', width: 2 })  // flags rails; arches: 2 a bridge
-  basin(id, { kind: 'pool', size: [5, 10], depth: 1.5, shape: 'kidney', tiles: c, edge: 'boards' })  // sunk in; lanes: 4; 'fountain': width, tiers, jets; 'well' 'trough'
+  way(id, { points, made: 'cobbles', width: 2 })  // flags rails; arches: 2 a bridge; 'jetty'; cleared: true, banks: { of: 'snow', high: 1.4 }: a road cleared through deep drifts
+  basin(id, { kind: 'pool', size: [5, 10], depth: 1.5, shape: 'kidney', tiles: c, edge: 'boards' })  // sunk in; lanes: 4; 'fountain': width, tiers, jets; 'well' 'trough'; 'pit' 'trench' 'grave': a hole, with its heap of earth
 moves: true on these, a door, a gate: it moves.` },
 
   buildings: { about: 'whole buildings worked out, to start from: mill, church, barn, keep, ruin, tower block, glass house, temple, cabin, whatever stands on legs or columns', calls: ['building'], text: `MORE PATTERNS for building(): a mill's water wheel or sails, tall chimney, church tower, dome, castle, ruin, glass house, stilts
