@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dressFor, roleOf } from '../src/page/people/role.ts';
-import { meaning } from '../src/page/meant.ts';
+import { meaning, meanings, saidOf, whoIsMeant } from '../src/page/meant.ts';
 import { asSaid, bearsOn } from '../src/page/people/said.ts';
 import { stringKind } from '../src/page/people/strung.ts';
 
@@ -94,6 +94,13 @@ test('a deed that follows another is the deed, a tool that is struck is no place
   ]);
 });
 
+test('hands that meet are a deed of two, one\'s own hands are not; a rolling pin does not roll; what is waved is in the hand', () => {
+  all([
+    ['strolling hand in hand', anybody, { doing: { what: 'strolling hand in hand', with: 'each other' } }], ['holds her mother\'s hand', anybody, { doing: { what: 'holds her mother\'s hand', with: 'mother' } }], ['leads the boy by the hand', anybody, { doing: { what: 'leads the boy by the hand', with: 'boy' } }], ['hands clasped in prayer', anybody, { arms: { both: { to: 'together' } } }],
+    ['shaking a rolling pin at the boys', anybody, { doing: { what: 'waves', with: 'rolling pin', at: 'boys' } }], ['waves a flag', anybody, { doing: { what: 'waves', with: 'flag' } }], ['shaking her fist at the sky', anybody, { arms: { right: { reach: 'up-forward', bend: 70, hand: 'fist' } } }],
+  ]);
+});
+
 test('a hand on a chin puts nobody on it, and who has a hand on a rail is at it', () => {
   assert.equal(meaning('the old queen sits watching, hand on chin'), null); assert.equal(meaning('her head on his shoulder'), null); const at = meaning('the captain stands, one hand on the rail'); assert.deepEqual([at?.a, at?.how, at?.b], ['captain stands', 'at', 'rail']);
   const on = meaning('a butterfly on a hand'); assert.deepEqual([on?.a, on?.how, on?.b], ['butterfly', 'on', 'hand']);
@@ -111,4 +118,25 @@ test('a string of things is known by what hangs on it', () => {
 test('an arm is held out for what sits on its finger, in its palm or on its wrist', () => {
   assert.deepEqual(bearsOn('outstretched finger', anybody), { arms: { right: { reach: 'forward', bend: 46, hand: 'point', palm: 'down' } } }); assert.deepEqual(bearsOn('left palm', { arms: { right: { to: 'hip' } } }), { arms: { right: { to: 'hip' }, left: { reach: 'forward', bend: 58, hand: 'open', palm: 'up' } } });
   assert.deepEqual(bearsOn('finger', { arms: { right: { reach: 'forward', bend: 25 } } }), { arms: { right: { reach: 'forward', bend: 25, hand: 'point', palm: 'down' } } }); assert.equal(bearsOn('finger', { arms: { right: { reach: 'forward', hand: 'point' } } }), null); assert.equal(bearsOn('shoulder', anybody), null);
+});
+
+test('a sentence about several people is about every one of them, by whatever name they go; what is only like a word for people is about nobody', () => {
+  const list = [['ole', 'male', 70], ['pia', 'female', 72], ['quin', 'male', 8]].map(([name, sex, age]) => ({ o: name as string, name: name as string, call: 'human', spec: { sex, age } as Spec })), who = (said: string, l = list): string => saidOf(said, w => whoIsMeant(w, l) as never[]).map(q => `${String(q.who)}: ${q.rest}`).join(' | ');
+  for (const w of ['hikers', 'ramblers', 'nuns', 'villagers', 'people', 'they']) assert.equal(whoIsMeant(w, list).length, 3, w); for (const w of ['flowers', 'towers', 'papers', 'slippers', 'other', 'under']) assert.equal(whoIsMeant(w, list).length, 0, w); assert.deepEqual(whoIsMeant('boy', list), ['quin']); assert.deepEqual(whoIsMeant('rider', list.slice(0, 1)), ['ole']); assert.deepEqual(whoIsMeant('hiker', list), []);
+  assert.equal(who('Three elderly ramblers walking one behind another'), 'ole: elderly | pia: elderly | quin: elderly | ole: walking one behind another | pia: walking one behind another | quin: walking one behind another'); assert.match(who('A long queue of people outside a shop'), /ole: outside a shop.*quin: in a queue/); assert.match(who('A dog chasing a frightened man', list.slice(0, 1)), /ole: runs away in terror/);
+});
+
+test('a word for a thing is no deed: a boulder that rolls, a box for a ring, rings of smoke, a bubble that wobbles, hair that hangs down, how somebody looks', () => {
+  all([
+    ['fleeing from a huge rolling boulder', { pose: 'run' }, { expression: 'worried' }], ['kneeling with a ring box', { pose: 'kneel' }, { hold: { right: 'ring box' } }], ['hair hanging down', anybody, null], ['looking sheepish', anybody, { expression: 'worried' }], ['holds still', anybody, null], ['holds nothing', anybody, null], ['sitting in a circle under a huge tree', { pose: 'cross-legged' }, null], 
+    ['blowing an enormous wobbly soap bubble in a park', { doing: 'blowing bubbles' }, null], ['floating on an inflatable ring', { pose: 'lying', on: 'ring' }, null],
+  ]);
+});
+
+test('what is eaten, drunk, blown, smoked or listened to goes to the face, the one they have in hand before any other; a tongue put out, somebody under a table, a stick that is leaned on', () => {
+  all([
+    ['biting into an enormous sandwich', { hold: { both: 'sandwich' } }, { doing: { what: 'eats', with: 'sandwich' } }], ['blowing softly into a set of panpipes', anybody, { doing: { what: 'plays', with: 'panpipes' } }], ['puffing smoke rings from a long pipe on his porch', { hold: { right: 'long-pipe' } }, { doing: { what: 'smokes', with: 'long-pipe' } }], ['gulping water', { hold: { right: 'bottle' } }, { doing: { what: 'drinks', with: 'bottle' } }],
+    ['listening to a big seashell', anybody, { hold: { right: { part: 'big seashell', to: 'ear' } } }], ['eats lunch', anybody, null], ['with his tongue out', anybody, { tongue: 'out' }], ['hiding under a table with a long lace cloth', { pose: 'sit' }, { under: 'table' }], ['leaning on his spear', anybody, { pose: 'leaning on a stick', hold: { right: 'spear' } }], ['feeding a bottle of milk to a lamb', anybody, { doing: { what: 'feeds', with: 'bottle', at: 'lamb' } }], ['shaking hands across a desk', anybody, { doing: { what: 'shaking hands across a desk', with: 'each other' } }],
+    ['striking a match to light the stove', anybody, { doing: { what: 'lights', with: 'match', at: 'stove' } }], ['playing a towering pipe organ', anybody, { doing: { what: 'plays', at: 'pipe organ' } }],
+  ]); assert.deepEqual(meanings('A short man reaching for a jar on a high shelf').map(m => [m.a, m.how, m.b]), [['jar', 'on', 'high shelf']]);
 });

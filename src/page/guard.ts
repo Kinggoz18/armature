@@ -97,6 +97,8 @@ function withUsage(e: unknown, name: string): unknown {
   const out = new Error(`${e.message}\nUsage: ${usage}`); out.name = e.name; return out;
 }
 
+/** How many calls of the kit are running: what is looked at while none is, is looked at by the program itself. */
+export const inside = { calls: 0 };
 const made = new WeakMap<object, object>();
 function guardFunction(name: string, fn: (...a: unknown[]) => unknown): unknown {
   const had = made.get(fn); if (had) return had;
@@ -106,7 +108,7 @@ function guardFunction(name: string, fn: (...a: unknown[]) => unknown): unknown 
       const full = `${name}.${prop}`;
       throw new Error(`${clean(full)} does not exist.${INSTEAD[full] ? ` Use ${INSTEAD[full]}.` : ''} ${name} is a function: ${USAGE[name] ?? `${name}(...)`}.`);
     },
-    apply(t, self, args) { try { return Reflect.apply(t, self, args); } catch (e) { throw withUsage(e, name); } },
+    apply(t, self, args) { let later = false; inside.calls++; try { const r = Reflect.apply(t, self, args) as unknown; if (r instanceof Promise) { later = true; return r.finally(() => { inside.calls--; }); } return r; } catch (e) { throw withUsage(e, name); } finally { if (!later) inside.calls--; } },
   });
   made.set(fn, p); return p;
 }

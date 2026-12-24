@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { apart, endOf, heldBy, pairsIn, personAsks, sideOf, type Contact, type Names } from '../src/page/touch.ts';
+import { apart, bodyWord, endOf, heldBy, pairsIn, partNamed, personAsks, sideOf, type Contact, type Names } from '../src/page/touch.ts';
 import { LIVES } from '../src/page/marks.ts';
 
 const box = (name: string, size: [number, number, number], at: [number, number, number]): THREE.Mesh => { const m = new THREE.Mesh(new THREE.BoxGeometry(...size)); m.name = name; m.position.set(...at); m.updateMatrixWorld(true); return m; };
@@ -33,4 +33,19 @@ test('what the hands are told: a cup goes to the mouth, a spade to its work, a s
   assert.deepEqual(ask('drums', 'cook left hand > stick-a', 'cook right hand > stick-b').is.hold, { left: a, right: b });
   const feeds = ask('feeding the guest', 'cook right hand > cup', 'cup > guest mouth').is.doing as Record<string, unknown>; assert.equal(feeds.with, cup); assert.deepEqual((feeds.at as number[]).map(x => +x.toFixed(2)), [1, 1.52, 0.1]);
   const sits = ask('', 'cook seat > wall').is; assert.equal(sits.on, wall); assert.equal(sits.pose, 'sit');
+});
+test('a hand at a place of their own goes there; what nobody made is had by its name; the head goes to what stays where it is, and what is small and loose comes to the head', () => {
+  const cook = person('cook'), other = person('guest', 1), door = box('door', [0.9, 2, 0.05], [0, 1, -1]), rose = box('rose', [0.08, 0.3, 0.08], [0.4, 0.9, 0.3]), vase = box('vase', [0.2, 0.3, 0.2], [0.4, 0.6, 0.3]), l = [cook, other, door, rose, vase], ask = (deed: string, ...said: string[]) => personAsks(cook, contacts(l, ...said), {}, deed, () => false).is;
+  assert.deepEqual(ask('', 'cook right hand > pocket', 'cook left hand > cook hip').arms, { right: { to: 'pocket' }, left: { to: 'hip' } }); assert.equal(bodyWord('her own heart'), 'chest'); assert.equal(bodyWord('ladder'), null);
+  assert.deepEqual(ask('brushing her teeth', 'cook right hand > toothbrush handle', 'toothbrush > cook teeth').hold, { right: { part: 'toothbrush', to: 'teeth' } }); assert.deepEqual(ask('', 'cook left hand > umbrella').hold, { left: 'umbrella' });
+  assert.deepEqual(ask('listening', 'cook ear > door').reachHead, { ear: door }); assert.deepEqual(ask('smelling a rose', 'cook nose > rose', 'rose > vase inside').reachHead, { nose: rose }); assert.deepEqual(ask('smelling a rose', 'cook nose > rose').hold, { right: { part: rose, to: 'nose' } });
+  const weeps = ask('weeping', 'cook head > guest shoulder').reachHead as Record<string, number[]>; assert.deepEqual(weeps.forehead.map(x => +x.toFixed(2)), [0.82, 1.4, 0]);
+  const peeps = ask('peeping', 'cook eye > door keyhole'); assert.ok((peeps.reachHead as Record<string, unknown>)?.eyes, 'an eye at a keyhole'); assert.equal(ask('looking', 'cook eyes > guest').reachHead, undefined);
+});
+test('a part goes by a kindred word, and the lower of two is the lower; two hands at two places of one large thing are each at their own; what is picked is gone down to', () => {
+  const organ = new THREE.Group(); organ.name = 'organ'; organ.add(box('organ-case', [2, 1.4, 0.6], [0, 0.7, -0.6]), box('organ-keys', [1.6, 0.02, 0.14], [0, 0.72, -0.3]), box('organ-keys-2', [1.6, 0.02, 0.14], [0, 0.98, -0.3])); organ.updateMatrixWorld(true); const cook = person('cook'), clover = box('clover', [0.03, 0.08, 0.03], [0.2, 0.04, 0.5]), one = (w: string): string => w.replace(/s$/, '');
+  const low = partNamed('lower manual', [organ], null, one)!, high = partNamed('upper-manual', [organ], null, one)!; assert.deepEqual([low.place, high.place], ['keys', 'keys 2']); assert.equal(partNamed('left ear', [organ], null, one), null);
+  const l = [cook, organ, clover], c = contacts(l, 'cook left hand > organ', 'cook right hand > organ'); c[0].b.place = low.place; c[1].b.place = high.place; const plays = personAsks(cook, c, {}, 'playing', () => false).is, arms = plays.arms as Record<string, { to: number[] }>; assert.ok(arms.left.to[1] < 0.75 && arms.right.to[1] > 0.95, JSON.stringify(arms)); assert.equal(plays.doing, null);
+  const picks = personAsks(cook, contacts(l, 'cook right hand > clover', 'cook left hand > ground'), { pose: 'kneel' }, 'picking a clover', () => false).is; assert.equal((picks.doing as Record<string, unknown>).at, clover); assert.equal(picks.hold, undefined); assert.ok(((picks.arms as Record<string, { to: number[] }>).left.to[1]) < 0.05);
+  const gives = (me: THREE.Object3D, o: THREE.Object3D, ...said: string[]) => { const all = [me, o, box('parcel', [0.3, 0.2, 0.2], [0.5, 1, 0.2])]; return [personAsks(me, contacts(all, ...said), {}, '', () => false).is, personAsks(o, contacts(all, ...said), {}, '', () => false).is]; }, [a, b] = gives(cook, person('guest', 1), 'cook right hand > parcel', 'parcel > guest hands'); assert.match(String((a.doing as Record<string, unknown>).what), /giv/); assert.equal(b.doing, undefined); assert.equal(b.hold, undefined);
 });

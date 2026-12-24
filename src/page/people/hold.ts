@@ -56,6 +56,8 @@ export function heldFor(use: Use, lie: Lie, side: 1 | -1, b: Bones, way: V3 | nu
 export const thickAt = (lie: Lie): number => { const c = lie.cut(lie.tip - 0.2 * (lie.tip - lie.tail)); return c.length ? Math.max(...c.map(q => q[1])) : 0; };
 /** A book, a letter, a slate: thin, longer than it is wide, small enough for two hands; it is held up to be read. */
 export const isRead = (lie: Lie): boolean => { const s = lie.box.getSize(new THREE.Vector3()); return s.y < 0.07 && Math.max(s.x, s.z) < 0.5 && Math.min(s.x, s.z) > 0.05 && Math.abs(s.x - s.z) > 0.022; };
+/** Where the middle of something in both hands is that is at the lips: its upper edge there and the rest of it below, so that the face is seen over it. */
+export function atLips(b: Bones, lie: Lie): V3 { const k = b.size.head / 232, s = lie.box.getSize(new THREE.Vector3()), W = b.waist.turn, yaw = (Math.atan2(W[2][0], W[2][2]) * 180) / Math.PI; return add3(add3(b.head.at, by(b.head.turn, [0, (-68 + 25) * k, (100 + 8) * k])), by(turned(0, yaw), [0, -0.5 * s.y + Math.min(0.012, 0.2 * s.y), 0.5 * Math.min(s.z, 0.12) + 0.002])); }
 /** Something broad carried before the body in two hands: where it is, and how each hand has it: from below at the ends when it is flat, from both sides when it is not. */
 export function carried(lie: Lie, b: Bones, where: V3 | string | null): { at: V3; turn: Turn; hands: { wrist: V3; hand: Turn; elbow: V3 }[] } {
   // To the mouth, the ear or the eyes with both hands: its near side is there, a little under it.
