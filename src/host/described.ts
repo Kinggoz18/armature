@@ -37,6 +37,8 @@ export interface DescribedContext {
 /** Of fifty-five (marksOf: twice the likeness, one and a half times what is there, soundness, the picture), as whoever builds gives it to a picture they are told nothing of: they are hard on themselves, and a blind judge agrees with their order.
  * In 37 builds with three first versions the best was 6 marks above the first where that had less than 16, 1 or 2 where it had 16 to 24, and nothing above 24: from there on the others only cost. */
 const GOOD = 24;
+/** From here on a first version is built on without rivals: what the others gained was one or two of fifty-five for twice the money, and a look that is told how to make what is missing gains more. */
+const ALONE = 16;
 /** From 0 to 10 for "is everything that was asked for there and happening": up to here something is missing, whatever the picture is given besides (roses round a cottage that was given 30). */
 const SHORT = 4;
 export const effort = (deep: boolean, keen: boolean, sees = true): { drafts: number; looks: number } => (!sees ? { drafts: 1, looks: deep ? 4 : 2 } : keen ? (deep ? { drafts: 3, looks: 4 } : { drafts: 1, looks: 2 }) : deep ? { drafts: 5, looks: 2 } : { drafts: 3, looks: 1 });
@@ -296,7 +298,7 @@ export async function described(c: DescribedContext): Promise<{ stop: Stop; usag
     const first = await draft(opened(1), null); if (!first && (c.drafts < 2 || error || over())) return ended('gave-up'); let best = first;
     // The others are asked for all at once, when the first has left the instructions in the provider's cache, and tried one after another.
     // What is good at once needs no rival: where a first version was given this much, none of those made after it was the better, and each costs as much as it did. A deep build looks further all the same.
-    const alone = !!first && c.drafts > 1 && c.drafts <= 3 && !first.st.failing.length && !first.st.seen.some(l => /NOT IN THE PICTURE|NOT TO BE SEEN|NOT MADE/.test(l)) && ((await heard(first.st)).marks ?? 0) >= GOOD; if (alone) c.log({ event: 'enough', revision: first!.st.rev });
+    const alone = !!first && c.drafts > 1 && c.drafts <= 3 && !first.st.failing.length && !first.st.seen.some(l => /NOT IN THE PICTURE|NOT TO BE SEEN|NOT MADE/.test(l)) && ((await heard(first.st)).marks ?? 0) >= ALONE; if (alone) c.log({ event: 'enough', revision: first!.st.rev });
     const others = Array.from({ length: alone ? 0 : Math.max(0, c.drafts - 1) }, (_, k) => opened(k + 2)), said = over() ? [] : await Promise.all(others.map(t => reply('first', system, t)));
     for (const [k, t] of others.entries()) { if (over()) break; if (!said[k]) continue; c.log({ event: 'part', name: 'whole', round: 0, draft: k + 2 }); const d = await draft(t, said[k]); if (d && (!best || await better(best.st, d.st))) best = d; }
     if (!best) return ended('gave-up'); now = best.st; talk = best.talk; const seen = await placed(now);
