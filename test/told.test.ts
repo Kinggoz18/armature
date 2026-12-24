@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { absent, edited, happenings, storyOf, telling, wanted } from '../src/host/described.ts';
-import { falseOf, meaning, meanings, upOn, workplace, saidOf } from '../src/page/meant.ts';
+import { falseOf, goingParts, meaning, meanings, upOn, workplace, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
 
@@ -96,4 +96,10 @@ test('a bare "top" is the name of nothing, and what stands on what stands on it 
   assert.deepEqual(meanings('strawberries on top'), []); assert.deepEqual(meanings('A dog on its side'), []); assert.deepEqual(meanings('Two boys on each other'), []); assert.equal(meanings('strawberries on the cake')[0]?.b, 'cake');
   const box = (y: number, s: [number, number, number]) => { const g = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(...s)); m.position.y = y + s[1] / 2; g.add(m); g.updateMatrixWorld(true); return g; }, stand = box(0, [0.4, 0.1, 0.4]), cake = box(0.1, [0.3, 0.2, 0.3]), icing = box(0.3, [0.3, 0.02, 0.3]), fruit = box(0.32, [0.05, 0.05, 0.05]), away = box(0.6, [0.05, 0.05, 0.05]);
   assert.ok(upOn(fruit, stand, [cake, icing, away])); assert.ok(!upOn(away, stand, [cake, icing, fruit])); assert.ok(!upOn(stand, fruit, [cake, icing]));
+});
+
+test('what is said to swing, turn or tick has the parts that do so set going', () => {
+  assert.deepEqual(goingParts('a girl swinging on a swing', 'swing', [{ part: 'frame' }, { part: 'case', id: 'seat' }, { part: 'tube', id: 'rope', mirror: true }]), { seat: { swing: 20, every: 2.8, with: 'rope' } });
+  assert.deepEqual(goingParts('an old clock ticking', 'clock', [{ part: 'case' }, { part: 'turned', id: 'pendulum' }]), { pendulum: { swing: 9, every: 2 } }); assert.deepEqual(goingParts('a windmill turning in the wind', 'mill', [{ part: 'blade', id: 'sails' }]), { sails: 12 });
+  assert.equal(goingParts('a girl beside a swing chair', 'table', [{ part: 'case', id: 'top' }]), null); assert.equal(goingParts('a red box', 'box', [{ part: 'case', id: 'wheel' }]), null);
 });

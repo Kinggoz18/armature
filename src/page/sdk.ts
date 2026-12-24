@@ -50,7 +50,7 @@ import { lying, standsIn } from './things/lies.ts';
 import { flutter, fluttered } from './flutter.ts';
 import { shine, shines, type ShineSpec } from './flame.ts';
 import { planet as makeWorld, worldOf as worldWord, type Planet, type PlanetSpec } from './planet.ts';
-import { saidOf, aloft, WATER as IN_WATER, GROUND, VIEWER, falseOf, meanings, workplace, restsOn, upOn, tops, type Around, type Meant, type Named } from './meant.ts';
+import { saidOf, aloft, WATER as IN_WATER, GROUND, VIEWER, falseOf, meanings, workplace, goingParts, restsOn, upOn, tops, type Around, type Meant, type Named } from './meant.ts';
 import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { soak } from './wet.ts';
@@ -472,6 +472,7 @@ export class Kit {
     if (n === 'vehicle') return !rests && /\b(?:driv|speed|rac(?:e|es|ing)\b|cross|roll|rush|pull|pass|climb|round|rattl|chug|thunder|travel|rid(?:e|es|ing)\b|go(?:es|ing)\b|deliver|chas|arriv|leav)/.test(text) ? go({ move: 'drive' }) : a;
     if (n === 'boat') return !rests && /\b(?:sail|cross|row|steam|plough|plow|glid|motor|pull|rac(?:e|es|ing)\b|leav|com(?:es|ing) in|paddl|cruis)/.test(text) ? go({ move: { kind: 'sail', along: ahead(45) } }) : go({ move: 'rock' });
     if (n === 'aircraft') return /\b(?:fl(?:y|ies|ying)|land|tak(?:es|ing) off|swoop|circl|hover|soar|loop|div)/.test(text) ? go({ move: 'fly' }) : a;
+    if (n === 'thing') { const move = goingParts(text, String(a[0]), s.parts); return move ? go({ move }) : a; }
     return ['building', 'street', 'room', 'lamp', 'hanging', 'smoke'].includes(n) ? go({ moves: true }) : a;
   }
   /** And whoever lives in it: who is said to gallop, fly or swim does, on and on; the others breathe and look about. */

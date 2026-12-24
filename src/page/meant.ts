@@ -147,3 +147,14 @@ export function workplace(said: string): { who: string; room: string } | null {
   if (/\b(?:portrait|bust|statue|statuette|figurine|doll|toy|mannequin|puppet|costume|plain background|white background|isolated|outside|outdoors|street|market|beach|park|garden|field|forest|roof|bridge|boat|ship|tent|mountains?|snow|desert|river|lake|station|train|bus)\b/i.test(said)) return null;
   for (const [re, room] of TRADES) { const q = re.exec(said); if (q) return { who: q[0], room }; } return null;
 }
+
+/** Which parts of a thing go when the request says that it swings, turns, ticks or opens, and how: a swing on its ropes, a pendulum, a wheel, sails, a lid. By what the parts are called; null where none is. */
+export function goingParts(text: string, name: string, parts: unknown): Record<string, unknown> | null {
+  if (!Array.isArray(parts)) return null; const l = parts.filter((p): p is Record<string, unknown> => !!p && typeof p === 'object').map(p => ({ id: String(p.id ?? p.part ?? ''), of: `${String(p.id ?? '')} ${String(p.part ?? '')} ${String(p.material ?? '')}`.toLowerCase() })).filter(p => p.id), find = (r: RegExp) => l.filter(p => r.test(p.of)), out: Record<string, unknown> = {}, says = (r: RegExp): boolean => r.test(text), own = `${name.toLowerCase()} ${text}`;
+  const ropes = find(/\b(?:ropes?|chains?|cords?|cables?|strings?)\b/), seat = find(/\b(?:seat|plank|board|basket|tyre|tire|saddle|cradle|hammock|sign|lantern|bell|basin)\b/)[0];
+  if (says(/\bsw(?:ing|ings|inging|ay|ays|aying)\b|\bback and forth\b|\bto and fro\b/) && seat && ropes.length) out[seat.id] = { swing: 20, every: 2.8, with: ropes.length > 1 ? ropes.map(p => p.id) : ropes[0].id };
+  const bob = find(/\b(?:pendulum|bob)\b/)[0]; if (bob && /\b(?:pendulum|clock|metronome|tick|swing)/.test(own)) out[bob.id] = { swing: 9, every: 2 };
+  if (says(/\b(?:turn|spin|rotat|revolv|whirl|twirl|roll|go(?:es|ing)? round|play(?:s|ing) a record|blow|wind)/)) for (const p of find(/\b(?:wheel|sails?|blades?|rotor|fan|propeller|platter|record|turntable|carousel|gear|cog|reel|spool|vane|spinner|top|globe|drum)\b/).slice(0, 4)) out[p.id] ??= /record|platter|turntable/.test(p.of) ? 33 : /fan|propeller|rotor|spinner|top/.test(p.of) ? 90 : 12;
+  if (says(/\bopen(?:s|ing)? and (?:clos|shut)|\bcreak|\bflap/)) { const lid = find(/\b(?:lid|door|flap|hatch|cover)\b/)[0]; if (lid) out[lid.id] ??= { open: 45, every: 4 }; }
+  return Object.keys(out).length ? out : null;
+}
