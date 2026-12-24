@@ -3,8 +3,9 @@
 import { brief, mended } from '../mend.ts';
 import { labware } from './labware.ts';
 import { morselOf } from './morsels.ts';
-import { byItsName, covered, footed, pocketed, pointing, type Parts } from './known.ts';
+import { byItsName, covered, footed, heldAtRim, pocketed, pointing, type Parts } from './known.ts';
 import { NOT_TURNED } from './baked.ts';
+import { nearest } from './nearest.ts';
 import { strandOf } from './strands.ts';
 import type { Spec } from './job.ts';
 
@@ -14,8 +15,8 @@ const SHUT = /^(tin|can|drum|keg|canister|battery|candle|column|pillar|pillbox|l
 const hostOf = (p: Spec): [string, string] => { const w = low(String(p.on ?? '').replace(/\s+/g, ' ')).split('-'), all = String(p.on ?? '').toLowerCase().trim().split(/\s+/); void w; return [all.slice(0, -1).join('-') || (all[0] ?? ''), all.length > 1 ? all[all.length - 1] : low(p.face)]; };
 /** The parts of a thing read once more. `name` is what the whole is called, `real` how large it is in life. */
 export function reread(where: string, name: string, given: Spec[], real: unknown, spec?: Spec): Spec[] {
-  const whole = last(low(name)), R = Array.isArray(real) ? nums(real) : [], said: string[] = [], tell = (id: string, s: string): void => { said.push(`"${id}" ${s}`); }, parts = given.map(p => ({ ...p })), mains = parts.filter(p => p.on === undefined), idOf = (p: Spec): string => low(p.id ?? p.part ?? p.kind ?? 'part');
-  const o: Parts = { list: parts, name, real: R, idOf, hostOf, tell }, was = R[2]; pocketed(o, spec); footed(o); if (spec && R[2] !== was) spec.real = R;
+  const whole = last(low(name)), R = Array.isArray(real) ? nums(real) : [], said: string[] = [], tell = (id: string, s: string): void => { said.push(`"${id}" ${s}`); }, parts = nearest(given, name), mains = parts.filter(p => p.on === undefined), idOf = (p: Spec): string => low(p.id ?? p.part ?? p.kind ?? 'part');
+  const o: Parts = { list: parts, name, real: R, idOf, hostOf, tell }, was = R[2]; pocketed(o, spec); footed(o); heldAtRim(o); if (spec && R[2] !== was) spec.real = R;
   // Strands of it that were drawn one by one, going up from where the others lie: a bunch that hangs.
   { const up = parts.filter(p => { const k = low(p.part ?? p.kind), l = Array.isArray(p.path) ? (p.path as unknown[]).filter((c): c is number[] => Array.isArray(c) && c.length > 2 && c.every(num)) : [], st = strandOf(`${idOf(p).replace(/-/g, ' ')} ${String(typeof p.material === 'string' ? p.material : '')}`); if (!st?.food || !['cast', 'tube'].includes(k) || l.length < 2) return false; const y = l.map(c => c[1]), h = Math.max(...y) - Math.min(...y), w = Math.max(...[0, 2].map(i => Math.max(...l.map(c => c[i])) - Math.min(...l.map(c => c[i])))); return h > 1.2 * w; }); if (up.length > 1) { const all = up.flatMap(p => { const a = Array.isArray(p.at) && p.on === undefined ? (p.at as unknown[]).map(x => (num(x) ? x : 0)) : [0, 0, 0]; return (p.path as number[][]).map(c => [c[0] + (a[0] ?? 0), c[1] + (a[1] ?? 0), c[2] + (a[2] ?? 0)]); }), lo = [0, 1, 2].map(i => Math.min(...all.map(c => c[i]))), hi = [0, 1, 2].map(i => Math.max(...all.map(c => c[i]))), top = all.filter(c => c[1] > hi[1] - 0.12 * (hi[1] - lo[1])), mid = [0, 2].map(i => top.reduce((s, c) => s + c[i], 0) / top.length), h = hi[1] - lo[1], first = up[0]; for (const k of ['path', 'thick', 'square', 'round', 'open', 'air', 'bend', 'closed']) delete first[k]; first.part = 'heap'; first.of = 'noodles'; first.style = 'hang'; first.at = [mid[0], lo[1] - 0.12 * h, mid[1]]; first.high = 1.12 * h; first.size = Math.max(0.34 * h, 0.7 * (hi[0] - lo[0])); for (const p of up.slice(1)) p.gone = true; tell(idOf(first), `and ${up.length - 1} more are a bunch that hangs`); } }
   parts.forEach(p => {
