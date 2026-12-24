@@ -35,15 +35,15 @@ export function bubbled(): THREE.DataTexture {
 
 type P3 = [number, number, number];
 /** Where a run lies: points down over what is in its way, each with the way the surface looks there. */
-export interface Course { p: P3; n: P3 }
+export interface Course { p: P3; n: P3; /** Nothing is under it there: it falls, and draws together into a thread. */ free?: boolean }
 /** One strand along its course, `w` across: a low ridge with rounded edges, broader and higher at its lower end where the drop is. */
 export function strand(P: number[], N: number[], I: number[], line: Course[], w: number, seed: number): void {
-  const r = seeded(seed), n = line.length; if (n < 3) return; const long: number[] = [0]; for (let i = 1; i < n; i++) long.push(long[i - 1] + Math.hypot(line[i].p[0] - line[i - 1].p[0], line[i].p[1] - line[i - 1].p[1], line[i].p[2] - line[i - 1].p[2])); const L = long[n - 1] || 1, ph = r() * 6.28, cols = 8, first = P.length / 3;
+  const r = seeded(seed), n = line.length; if (n < 3) return; const long: number[] = [0]; for (let i = 1; i < n; i++) long.push(long[i - 1] + Math.hypot(line[i].p[0] - line[i - 1].p[0], line[i].p[1] - line[i - 1].p[1], line[i].p[2] - line[i - 1].p[2])); const L = long[n - 1] || 1, ph = r() * 6.28, cols = 8, first = P.length / 3, loose = line.map((_, i) => { let m = 0, k = 0; for (let j = Math.max(0, i - 5); j <= Math.min(n - 1, i + 2); j++) { k++; if (line[j].free) m++; } return m / k; });
   for (let i = 0; i < n; i++) {
-    const a = line[Math.max(0, i - 1)].p, b = line[Math.min(n - 1, i + 1)].p, T = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), M = new THREE.Vector3(...line[i].n).normalize(), S = new THREE.Vector3().crossVectors(T, M).normalize(), u = long[i] / L, left = L - long[i], drop = Math.exp(-(((left - 0.75 * w) / (0.75 * w)) ** 2)), half = 0.5 * w * (0.72 + 0.16 * Math.sin(long[i] / w * 0.8 + ph) + 0.1 * Math.sin(long[i] / w * 2.1 + 2 * ph) + 0.45 * drop) * Math.sqrt(Math.max(0, Math.min(1, left / (0.55 * w)))) * Math.min(1, 0.6 + 4 * u), high = w * (0.13 + 0.2 * drop) * Math.min(1, left / (0.4 * w));
+    const a = line[Math.max(0, i - 1)].p, b = line[Math.min(n - 1, i + 1)].p, T = new THREE.Vector3(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize(), M = new THREE.Vector3(...line[i].n).normalize(), S = new THREE.Vector3().crossVectors(T, M).normalize(), u = long[i] / L, left = L - long[i], drop = Math.exp(-(((left - 0.75 * w) / (0.75 * w)) ** 2)), half = 0.5 * w * (0.72 + 0.16 * Math.sin(long[i] / w * 0.8 + ph) + 0.1 * Math.sin(long[i] / w * 2.1 + 2 * ph) + 0.45 * drop) * Math.sqrt(Math.max(0, Math.min(1, left / (0.55 * w)))) * Math.min(1, 0.6 + 4 * u) * (1 - 0.62 * loose[i]), high = Math.min(1, left / (0.4 * w)) * (w * (0.13 + 0.2 * drop) * (1 - loose[i]) + 1.1 * half * loose[i]);
     for (let j = 0; j <= cols; j++) { const e = (j / cols) * 2 - 1, lift = high * Math.sqrt(Math.max(0, 1 - e * e)), o = new THREE.Vector3(...line[i].p).addScaledVector(S, e * half).addScaledVector(M, lift + 0.0006), m = new THREE.Vector3().copy(M).multiplyScalar(Math.sqrt(Math.max(0.02, 1 - e * e))).addScaledVector(S, e * 0.9).normalize(); P.push(o.x, o.y, o.z); N.push(m.x, m.y, m.z); }
   }
-  for (let i = 0; i + 1 < n; i++) for (let j = 0; j < cols; j++) { const a = first + i * (cols + 1) + j; I.push(a, a + cols + 1, a + cols + 2, a, a + cols + 2, a + 1); }
+  for (let i = 0; i + 1 < n; i++) for (let j = 0; j < cols; j++) { const a = first + i * (cols + 1) + j; I.push(a, a + cols + 2, a + cols + 1, a, a + 1, a + cols + 2); }
 }
 /** Where it stands on a level place: a pool with a rounded edge and arms. */
 export function pool(P: number[], N: number[], I: number[], at: P3, wide: number, seed: number): void {
@@ -51,4 +51,8 @@ export function pool(P: number[], N: number[], I: number[], at: P3, wide: number
   for (let i = 0; i < rows; i++) for (let j = 0; j < n; j++) { const a = first + i * n + j, b = first + i * n + ((j + 1) % n); I.push(a, b + n, a + n, a, b, b + n); }
 }
 /** What it is like to look at: water lets one see through it, milk and paint do not. */
-export function wet(color: THREE.Color, clear: boolean): THREE.MeshStandardMaterial { const m = new THREE.MeshPhysicalMaterial({ color: clear ? color.clone().multiplyScalar(0.16) : color, roughness: clear ? 0.05 : 0.16, metalness: 0, clearcoat: clear ? 0 : 0.7, clearcoatRoughness: 0.08, specularIntensity: 1, envMapIntensity: clear ? 1.5 : 1, side: THREE.DoubleSide, ...(clear ? { transparent: true, opacity: 0.42, depthWrite: false } : {}) }); m.name = 'armature-wet'; return m; }
+export function wet(color: THREE.Color, clear: boolean): THREE.MeshStandardMaterial {
+  if (!clear) { const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.16, metalness: 0, clearcoat: 0.7, clearcoatRoughness: 0.08, side: THREE.DoubleSide }); m.name = 'armature-wet'; return m; }
+  // Clear water has no colour of its own to speak of: what is under it is darker for it, and what it mirrors is laid over that, all of it, brightest where one looks along it.
+  const m = new THREE.MeshPhysicalMaterial({ color: color.clone().multiplyScalar(0.05), roughness: 0.05, metalness: 0, specularIntensity: 1, envMapIntensity: 1.5, side: THREE.FrontSide, transparent: true, opacity: 0.3, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }); m.name = 'armature-wet-clear'; return m;
+}

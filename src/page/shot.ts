@@ -277,6 +277,8 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   };
   let evaluations = 0;
   /** The share of what comes out of a hill that is still in there: nothing stands before that. */
+  /** The part of a hull, a swimmer or a post that is under water is not hidden by anything that stands before it, nor are the feet of a bridge, which stand in the bed and in the banks; and land that will bend down out of the way is not in the way. */
+  const founded = objs.length > 0 && objs.every(o => o.userData.armatureAside !== undefined), under = (v: Seen): number => veiled(v, founded, bends);
   const within = (v: { occluders: Map<THREE.Object3D, number>; projected: number }): number => { if (!emerges) return 0; let n = 0; for (const [o, c] of v.occluders) if (COUNTRY.has(o) || LAID.has(o) || GROWN.has(o)) n += c; return n / Math.max(1, v.projected); };
   const cost = (az: number, rawAz: number, el: number, s: number, px: number) => {
     evaluations++;
@@ -289,7 +291,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
       + terms.hard.reduce((a, h) => { const x = h.cost(m); return a + (x > 0 ? 10 + 100 * x : 0); }, 0);
     const pref = (outside(rawAz, F.pref.az) / 15) ** 2 + (outside(el, F.pref.el) / 15) ** 2;
     const soft = terms.soft.reduce((a, s2) => a + s2.cost(m), 0);
-    return { total: Math.abs(f.fill / spec.fill - 1) + 2 * (v.occlusion - within(v)) + 0.3 * pref + soft + hard, f, v, c, m };
+    return { total: Math.abs(f.fill / spec.fill - 1) + 2 * (v.occlusion - within(v) - under(v)) + 0.3 * pref + soft + hard, f, v, c, m };
   };
   const sides = F.mirror ? [1, -1] : [1];
   const start = [F.hard.az[1] === F.hard.az[0] ? 0.5 : ((F.pref.az[0] + F.pref.az[1]) / 2 - F.hard.az[0]) / (F.hard.az[1] - F.hard.az[0]), ((F.pref.el[0] + F.pref.el[1]) / 2 - F.hard.el[0]) / (F.hard.el[1] - F.hard.el[0]), 0.5];
@@ -333,9 +335,6 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
       return n / named.length; };
     // Whoever photographs a house, a ship or a train stands on the ground: from high up it is a roof, and there is no sky behind it.
     const steep = objs.every(o => Array.isArray(o.userData.armatureSeen)) || box.max.y - box.min.y > 4 || Math.max(size.x, size.z) > 7 ? 0.03 : 0.009;
-    // The part of a hull that is under water is not hidden by anything that stands before it.
-    const founded = objs.length > 0 && objs.every(o => o.userData.armatureAside !== undefined); /* nor are the feet of a bridge, which stand in the bed and in the banks */
-    const under = (v: { occluders: Map<THREE.Object3D, number>; projected: number }): number => { let n = 0; for (const [o, c] of v.occluders) { const s = (o as THREE.Mesh).material as THREE.Material | undefined; if ((!Array.isArray(s) && s?.userData?.armatureSurface?.kind === 'water') || (founded && o.name === 'land') || /* land that will bend down out of the way is not in the way */ (bends && COUNTRY.has(o))) n += c; } return n / Math.max(1, v.projected); };
     // Of several things in one picture none may hide another: a kettle behind the back of its own stove is no picture of a kettle and a stove.
     const each = objs.length > 1 && objs.length < 9 ? objs.map(o => meshesUnder([o])).filter(m => m.size) : [], shut = (): number => { if (each.length < 2) return 0; const l = each.map(m => meter.view(cam, m, SEARCH_PX).occlusion).sort((a, b) => b - a); /* of many, one or two may be half hidden, but not most of them */ return each.length < 5 ? l[0] : 0.4 * l[0] + 0.6 * l[Math.floor(l.length / 2)] * 1.6; };
     // Railings, pickets, a paling between the viewer and who the picture is of: next to nothing is hidden by them, and yet they are what one sees.
@@ -387,6 +386,9 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   return { az: u.az, el: u.el, distance: fin.f.d, fill: fin.f.fill, coverage: fin.v.coverage, occlusion: fin.v.occlusion, occluders, cropped: Math.max(0, fin.f.edge - 1), clearance: fin.c.distance, evaluations, problems, lines, cost: b.f, position: fin.f.eye.clone(), aim: fin.f.aim.clone() };
 }
 
+interface Seen { occluders: Map<THREE.Object3D, number>; projected: number }
+/** The share of something that is not seen because it is in the water, or in ground that it stands in or that will give way. */
+function veiled(v: Seen, founded: boolean, bends: boolean): number { let n = 0; for (const [o, c] of v.occluders) { const s = (o as THREE.Mesh).material as THREE.Material | undefined; if ((!Array.isArray(s) && s?.userData?.armatureSurface?.kind === 'water') || (founded && o.name === 'land') || (bends && COUNTRY.has(o as THREE.Mesh))) n += c; } return n / Math.max(1, v.projected); }
 /** Coverage and occlusion of a shot's subject from its camera now (for the frame gate and the
  * acceptance comparison), plus how much of the subject is past the frame edge. */
 export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THREE.Camera = spec.camera, px = REPORT_PX) {
@@ -396,5 +398,5 @@ export function measureShot(arm: Arm, meter: Meter, spec: ShotSpec, camera: THRE
   const crop = spec.photo?.crop, P = new Projector(framed(headed(silhouettePoints(subject, crop ? 6000 : undefined), objs), crop)), eye = camera.getWorldPosition(new THREE.Vector3());
   const aim = eye.clone().add(camera.getWorldDirection(new THREE.Vector3()));
   const b = P.box(eye, aim, Math.tan(deg((camera as THREE.PerspectiveCamera).fov / 2)), spec.photo?.shape, !!crop);
-  return { coverage: v.coverage, occlusion: v.occlusion, fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity, subject: subjectLabel(objs) };
+  return { coverage: v.coverage, occlusion: Math.max(0, v.occlusion - veiled(v, false, false)), fill: b ? b.fill : Infinity, edge: b ? b.edge : Infinity, subject: subjectLabel(objs) };
 }

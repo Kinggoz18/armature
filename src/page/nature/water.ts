@@ -93,7 +93,7 @@ vCrest = uv.x; vRise = vec4( step( color.r, 0.75 ), color.g, color.b, color.r * 
   m.customProgramCacheKey = () => `armature-land-water${s.ground.cave ? '-still' : ''}`; return m;
 }
 /** Drops in the air: white, and lit through and through. */
-const dropsMaterial = (air: Stage['air']): THREE.MeshStandardMaterial => plainMaterial({ color: 0xffffff, roughness: 0.5, emissive: 0x8fa3ad, emissiveIntensity: 0.35 }, air, 'armature-drops');
+const dropsMaterial = (air: Stage['air']): THREE.MeshStandardMaterial => plainMaterial({ color: 0xf2f7f9, roughness: 0.18, emissive: 0x8fa3ad, emissiveIntensity: 0.25 }, air, 'armature-drops');
 /** The scene as the water shows it: drawn once more from under its surface, without the grass, just before the water is. */
 function mirrored(mesh: THREE.Mesh, level: number, target: THREE.WebGLRenderTarget, toPicture: THREE.Matrix4, leave: () => THREE.Object3D[]): void {
   const eye = new THREE.PerspectiveCamera(), up = new THREE.Vector3(0, 1, 0), at = new THREE.Vector3(0, level, 0), pos = new THREE.Vector3(), look = new THREE.Vector3(), q = new THREE.Vector4(), plane = new THREE.Plane(), clip = new THREE.Vector4(), turn = new THREE.Matrix4(), mat = mesh.material; let busy = false;

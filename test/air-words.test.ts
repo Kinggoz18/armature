@@ -30,3 +30,9 @@ test('smoke that is called rings is hoops, one beyond the other and wider', asyn
   const { ofRings, smokeRings } = await import('../src/page/puffs.ts'); assert.ok(ofRings('smoke', 'smoke-rings') && ofRings('rings', 'puff') && !ofRings('smoke', 'pipe-smoke') && !ofRings('splash', 'ringPool'));
   const P = smokeRings({ at: [0, 0, 0], width: 0.4, height: 0.5, drift: 0.6 }, 3).getAttribute('position'), n = P.count / 4, of = (i: number): THREE.Box3 => { const b = new THREE.Box3(); for (let k = i * n; k < (i + 1) * n; k++) b.expandByPoint(new THREE.Vector3(P.getX(k), P.getY(k), P.getZ(k))); return b; }, first = of(0), last = of(3); assert.ok(last.min.y > first.max.y - 0.05 && last.getSize(new THREE.Vector3()).length() > 1.6 * first.getSize(new THREE.Vector3()).length());
 });
+
+test('what runs down is wound so that it is seen from outside, and draws together where it falls free', async () => {
+  const { strand } = await import('../src/page/froth.ts'), P: number[] = [], N: number[] = [], I: number[] = [], line = Array.from({ length: 40 }, (_, i) => ({ p: [0, 1 - i * 0.02, 0] as [number, number, number], n: [0, 0, 1] as [number, number, number], ...(i > 15 && i < 34 ? { free: true } : {}) })); strand(P, N, I, line, 0.05, 4);
+  const v = (i: number): THREE.Vector3 => new THREE.Vector3(P[3 * i], P[3 * i + 1], P[3 * i + 2]); let out = 0, all = 0; for (let k = 0; k < I.length; k += 3) { const [a, b, c] = [I[k], I[k + 1], I[k + 2]].map(v), n = b.clone().sub(a).cross(c.clone().sub(a)); if (n.length() < 1e-9) continue; all++; if (n.dot(new THREE.Vector3(N[3 * I[k]], N[3 * I[k] + 1], N[3 * I[k] + 2])) > 0) out++; } assert.ok(out > 0.97 * all, `${out} of ${all}`);
+  const wide = (i: number): number => Math.abs(P[3 * (i * 9 + 8)] - P[3 * i * 9]); assert.ok(wide(26) < 0.6 * wide(8), `${wide(26)} against ${wide(8)}`);
+});
