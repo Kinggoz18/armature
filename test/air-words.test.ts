@@ -25,3 +25,8 @@ test('froth stands as high and as wide as was said, a strand ends in a drop and 
   const g = froth(0.28, 0.12, new THREE.Color('#fff'), 3); g.computeBoundingBox(); const s = g.boundingBox!.getSize(new THREE.Vector3()); assert.ok(s.x > 0.24 && s.x < 0.4 && s.y > 0.08 && s.y < 0.18, `${s.x.toFixed(2)} by ${s.y.toFixed(2)}`); assert.ok(g.index!.count / 3 < 45_000);
   const P: number[] = [], N: number[] = [], I: number[] = []; strand(P, N, I, Array.from({ length: 40 }, (_, i) => ({ p: [0, 0.4 - 0.01 * i, 0], n: [0, 0, 1] })), 0.02, 2); const at = (y: number): number => { let w = 0; for (let i = 0; i < P.length; i += 3) if (Math.abs(P[i + 1] - y) < 0.006) w = Math.max(w, Math.abs(P[i])); return w; }; assert.ok(at(0.025) > 1.2 * at(0.2), 'broader where the drop is'); assert.ok(P.every(Number.isFinite) && N.every(Number.isFinite)); const n = P.length; pool(P, N, I, [0, 0, 0], 0.3, 4); for (let i = n; i < P.length; i += 3) assert.ok(P[i + 1] >= 0 && P[i + 1] < 0.01);
 });
+
+test('smoke that is called rings is hoops, one beyond the other and wider', async () => {
+  const { ofRings, smokeRings } = await import('../src/page/puffs.ts'); assert.ok(ofRings('smoke', 'smoke-rings') && ofRings('rings', 'puff') && !ofRings('smoke', 'pipe-smoke') && !ofRings('splash', 'ringPool'));
+  const P = smokeRings({ at: [0, 0, 0], width: 0.4, height: 0.5, drift: 0.6 }, 3).getAttribute('position'), n = P.count / 4, of = (i: number): THREE.Box3 => { const b = new THREE.Box3(); for (let k = i * n; k < (i + 1) * n; k++) b.expandByPoint(new THREE.Vector3(P.getX(k), P.getY(k), P.getZ(k))); return b; }, first = of(0), last = of(3); assert.ok(last.min.y > first.max.y - 0.05 && last.getSize(new THREE.Vector3()).length() > 1.6 * first.getSize(new THREE.Vector3()).length());
+});

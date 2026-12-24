@@ -22,3 +22,7 @@ test('moss is thin, dust thinner, leaves lie one by one, and glass that is wiped
 test('what is said to lie on a thing is understood', () => {
   assert.deepEqual(lieOf({ snow: 0.4 }), [{ kind: 'snow', amount: 0.4 }]); assert.deepEqual(lieOf({ covered: 'moss' }), [{ kind: 'moss', amount: 0.5 }]); assert.deepEqual(lieOf({ covered: { kind: 'autumn leaves', amount: 0.8 } }), [{ kind: 'leaves', amount: 0.8 }]); assert.deepEqual(lieOf({ covered: ['snow', 'ivy'] })?.map(q => q.kind), ['snow', 'ivy']); assert.deepEqual(lieOf({ snow: false }), [{ kind: 'snow', amount: 0 }]); assert.equal(lieOf({}), null); assert.equal(lieOf({ covered: 'chocolate' }), null);
 });
+
+test('moss that has grown right over a thing covers its sides as well as its top, and lies close on it', async () => {
+  const { coat } = await import('../src/page/nature/lying.ts'), post = new THREE.Mesh(new THREE.BoxGeometry(0.4, 1, 0.4)), h = coat([post], 0.95, 1, 3, 12_000), g = h.geometry(), P = g.getAttribute('position'), side = [0, 0, 0]; for (let i = 0; i < P.count; i++) { const x = Math.abs(P.getX(i)), y = P.getY(i), z = Math.abs(P.getZ(i)); if (y > 0.502) side[0]++; else if (x > 0.202) side[1]++; else if (z > 0.202) side[2]++; assert.ok(x < 0.27 && z < 0.27 && y < 0.57, 'close on it'); } assert.ok(side.every(n => n > 60), `top and sides: ${side}`); assert.ok(h.triangles > 2000 && h.triangles < 20_000, `${h.triangles}`);
+});

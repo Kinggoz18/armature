@@ -242,6 +242,7 @@ export function assist(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, numbe
     if (hero?.isPerspectiveCamera && !entry!.orbit) { const eye = hero.getWorldPosition(new THREE.Vector3()), nearest = Math.min(...m.bodies.filter(b => b.finite && !b.backdrop).map(b => b.box.distanceToPoint(eye))); if (Number.isFinite(nearest) && nearest * 0.4 > hero.near) { hero.near = Math.min(nearest * 0.4, 5); hero.updateProjectionMatrix(); } }
     const faces = partFaces(arm, m.bodies, known); moved.push(...faces.moved); said('lifted apart faces in one plane', faces.lines);
   }
+  if (moved.length) kit?.lieAgain();
   if (changed) kit?.settleLight();
   // A wood drawn once more for its shadows, and once more in the water, is over what a page can take long before it is dense enough.
   // The furthest strewn things give up their shadows first: nobody sees those.
