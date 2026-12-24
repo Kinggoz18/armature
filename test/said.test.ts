@@ -47,7 +47,7 @@ test('a deed done with somebody or something names them as the sentence has it',
 
 test('where they look is where the sentence says, before the viewer', () => {
   all([
-    ['looks up at the sky', anybody, { look: 'sky' }], ['gazes out of the window', anybody, { look: 'window' }], ['watches the sunset', anybody, { look: 'sunset' }], ['looks at the camera', { look: 'down' }, { look: 'viewer' }], ['looks down', anybody, { look: 'down' }], ['focuses on her destination', anybody, { expression: 'thoughtful' }],
+    ['looks up at the sky', anybody, { look: 'sky' }], ['gazes out of the window', anybody, { look: 'window' }], ['watches the sunset', anybody, { look: 'sunset' }], ['looks at the camera', { look: 'down' }, { look: 'viewer', meets: true }], ['looks down', anybody, { look: 'down' }], ['focuses on her destination', anybody, { expression: 'thoughtful' }],
   ]);
 });
 
@@ -80,7 +80,7 @@ test('what is said of a thing somebody has is not done by them, and where they a
   assert.equal((asSaid('with a tray of cakes about to fly', { pose: 'stand' }) as { pose?: string } | null)?.pose, undefined);
   for (const [said, pose] of [['slipping, with a tray of cakes about to fly', /^slipping$/], ['spinning on one leg', /spinning/], ['trudging home', /trudging/], ['clearing the bar', /clearing/]] as [string, RegExp][]) assert.match(String((asSaid(said, { pose: 'stand' }) as { pose?: string } | null)?.pose), pose, said);
   assert.equal((asSaid('in a black gown seated on the bench', { pose: 'stand' }) as { on?: string } | null)?.on, 'bench');
-  assert.deepEqual(asSaid('wiping flour from her face', anybody), { doing: 'wipes face' }); assert.equal((asSaid('playing leapfrog', anybody) as { doing?: unknown } | null)?.doing, undefined);
+  assert.deepEqual(asSaid('wiping flour from her face', anybody), { smudge: 'flour', doing: 'wipes face' }); assert.equal((asSaid('playing leapfrog', anybody) as { doing?: unknown } | null)?.doing, undefined);
   assert.deepEqual((asSaid('both arms extended upward', anybody) as { arms?: Record<string, { reach?: string }> } | null)?.arms?.both?.reach, 'up');
 });
 

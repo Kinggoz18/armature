@@ -26,7 +26,7 @@ export function skinWord(x: string): string {
   // "Light brown" is a step lighter than brown, "medium brown" half of one, "dark brown" a step darker.
   const i = ORDER.indexOf(last), j = ORDER.indexOf(before), to = last === 'brown' ? { pale: 5, fair: 5, light: 5, medium: 5.5, tan: 5.5, olive: 5.5, dark: 7, deep: 8 }[before as 'light'] ?? 6 : (i + j) / 2, a = rgb(TONES[ORDER[Math.floor(to)]]), b = rgb(TONES[ORDER[Math.ceil(to)]]), c = new THREE.Color(...blend(a, b, to - Math.floor(to))); return `#${c.getHexString()}`;
 }
-export interface Tone { base: RGB; /** The same where blood shows through. */ warm: RGB; lip: RGB; /** 0 pale to 1 very dark. */ dark: number; hair: RGB; brow: RGB; stubble: number; freckles: number; spots: number; flush: number; makeup: { lips?: RGB; eyes?: RGB; cheeks?: RGB } }
+export interface Tone { base: RGB; /** The same where blood shows through. */ warm: RGB; lip: RGB; /** 0 pale to 1 very dark. */ dark: number; hair: RGB; brow: RGB; stubble: number; freckles: number; spots: number; flush: number; makeup: { lips?: RGB; eyes?: RGB; cheeks?: RGB }; /** What is on the skin that does not belong there: soot, mud, flour; how much of it, 0 to 1. */ smudge?: { color: RGB; much: number } }
 export function toneOf(base: THREE.ColorRepresentation, o: { hair: THREE.ColorRepresentation; brow?: RGB; stubble: number; freckles: number; age: number; flush?: number; lips?: THREE.ColorRepresentation; makeup?: { lips?: string; eyes?: string; cheeks?: string } }): Tone {
   const b = rgb(base), lum = 0.2126 * b[0] + 0.7152 * b[1] + 0.0722 * b[2], dark = clamp(1 - Math.sqrt(lum) / 0.8, 0, 1), warm = times(b, [mix(1.05, 1.02, dark), mix(0.62, 0.86, smooth(0.1, 0.55, dark)), mix(0.56, 0.84, smooth(0.1, 0.55, dark))]), m = o.makeup ?? {};
   return { base: b, warm, lip: o.lips ? rgb(o.lips) : blend(times(b, [mix(0.86, 0.8, dark), mix(0.44, 0.58, dark), mix(0.42, 0.6, dark)]), rgb('#a8483f'), mix(0.3, 0.12, dark)), dark, hair: rgb(o.hair), brow: o.brow ?? rgb(o.hair), stubble: o.stubble, freckles: o.freckles, spots: smooth(48, 80, o.age), flush: o.flush ?? 1, makeup: { ...(m.lips ? { lips: rgb(m.lips) } : {}), ...(m.eyes ? { eyes: rgb(m.eyes) } : {}), ...(m.cheeks ? { cheeks: rgb(m.cheeks) } : {}) } };
@@ -62,6 +62,7 @@ export function paintHead(s: Skin, F: Features, t: Tone, grown: (p: V3, n: V3) =
     }
     // Nostrils go dark; a shaved chin, cropped hair and brows shade what is under them.
     c = times(c, 1 - 0.55 * hump(ax - F.paintAt.under[0] - 6.3, 3.6) * hump(y - F.paintAt.under[1] - 2.6, 3.2) * hump(z - F.paintAt.under[2] - 0.5, 6)); const b = beard(p); if (b > 0) { const cool = times(blend(c, t.hair, 0.45), [0.86, 0.93, 1.0]); c = blend(c, cool, b * (0.6 + 0.25 * dots(x * 1.6, y * 1.6, z * 1.6))); } const g = grown(p, n); if (g > 0) c = blend(c, times(t.hair, 0.8), g);
+    if (t.smudge) { /* wiped across the brow, a cheek and the nose, thin where the skin was rubbed */ const v = 0.5 + 0.5 * slow(x * 0.034 + 9, y * 0.05, z * 0.03) + 0.3 * dots(x * 0.09, y * 0.16, z * 0.09), where = Math.max(0.75 * d([cheek[0] + 6, cheek[1] - 2, cheek[2]], 30), 0.7 * face * hump(y - 52, 24), 0.6 * d([0, tip[1] + 6, tip[2]], 17), 0.6 * d(chin, 19), 0.4 * smooth(20, -10, z)) * (x > 0 ? 1 : 0.72); c = blend(c, t.smudge.color, clamp(t.smudge.much * 1.15 * where * smooth(0.36, 0.78, v), 0, 0.86)); }
     c = hollow(c, mix(1, open, 0.96), mix(1, 0.52, face)); col[i] = c[0]; col[i + 1] = c[1]; col[i + 2] = c[2];
   }
   return col;
@@ -70,7 +71,7 @@ export function paintHead(s: Skin, F: Features, t: Tone, grown: (p: V3, n: V3) =
 export function paintBody(s: Skin, b: Bones, t: Tone, seed: number): Float32Array {
   const col = new Float32Array(s.pos.length), slow = fbm(seed + 3, 3), k = b.size.height, near = (p: V3, q: V3, r: number) => hump(Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]), r), warm: [V3, number, number][] = [...b.arms.flatMap(a => [[a.elbow, 0.026 * k, 0.32], [a.wrist, 0.03 * k, 0.12]] as [V3, number, number][]), ...b.legs.flatMap(l => [[l.knee, 0.036 * k, 0.32], [l.ankle, 0.03 * k, 0.2]] as [V3, number, number][])];
   for (let i = 0; i < s.pos.length; i += 3) {
-    const p: V3 = [s.pos[i], s.pos[i + 1], s.pos[i + 2]], w = 1 / k; let red = 0.1; for (const [q, r, a] of warm) red += a * near(p, q, r); red = clamp(red * t.flush * (1 + 0.5 * slow(p[0] * 14 * w, p[1] * 14 * w, p[2] * 14 * w)), 0, 0.7); let c = blend(t.base, t.warm, red); c = times(c, 1 + 0.06 * slow(p[0] * 7 * w + 5, p[1] * 7 * w, p[2] * 7 * w));
+    const p: V3 = [s.pos[i], s.pos[i + 1], s.pos[i + 2]], w = 1 / k; let red = 0.1; for (const [q, r, a] of warm) red += a * near(p, q, r); red = clamp(red * t.flush * (1 + 0.5 * slow(p[0] * 14 * w, p[1] * 14 * w, p[2] * 14 * w)), 0, 0.7); let c = blend(t.base, t.warm, red); c = times(c, 1 + 0.06 * slow(p[0] * 7 * w + 5, p[1] * 7 * w, p[2] * 7 * w)); if (t.smudge) c = blend(c, t.smudge.color, clamp(t.smudge.much * 0.7 * smooth(0.12, 0.5, slow(p[0] * 19 * w + 3, p[1] * 15 * w, p[2] * 19 * w)), 0, 0.7));
     c = hollow(c, mix(1, s.open[i / 3], 0.92)); col[i] = c[0]; col[i + 1] = c[1]; col[i + 2] = c[2];
   }
   return col;
