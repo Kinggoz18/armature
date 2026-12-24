@@ -16,6 +16,7 @@ import { asFinned, finned, finnedBones, warmBlooded } from '../src/page/life/fli
 import { boneless } from '../src/page/life/soft.ts';
 import { postOf, type Rod } from '../src/page/life/grip.ts';
 import { asSaid } from '../src/page/life/sentence.ts';
+import { meanings } from '../src/page/meant.ts';
 import { legless } from '../src/page/life/long.ts';
 import { housed, shellOf, SHELLS } from '../src/page/life/snail.ts';
 import { squat } from '../src/page/life/squat.ts';
@@ -296,6 +297,17 @@ test('a face goes on the front of whatever is there, limbs leave its sides and i
   for (const shape of SHAPES) { fresh(); const made = plain('it', { torso: { shape }, real: { height: 0.6, width: 0.5 } }, { ...strand, form: () => new THREE.BoxGeometry(0.5, 0.6, 0.3).translate(0, 0.3, 0) } as never), b = new THREE.Box3().setFromBufferAttribute(made.pieces[0].geometry.getAttribute('position') as THREE.BufferAttribute), z = b.getSize(new THREE.Vector3()); near(z.y, 0.6, 0.07, `${shape}: how high`); near(z.x, 0.5, 0.2, `${shape}: how broad`); assert.ok(b.min.y > -0.01 && b.min.y < 0.03); assert.deepEqual(told, [], shape); }
   // A sentence puts a feeling where none was said, and leaves one that was.
   assert.equal(asSaid('body', 'standing on a car, looking very pleased', {})?.expression, 'smile'); assert.equal(asSaid('body', 'a grumpy troll peeking out', {})?.expression, 'grumpy'); assert.equal(asSaid('body', 'a frightened pea', { expression: 'scared' })?.expression, undefined);
+});
+test('what a sentence says of water, of what is held and of what is clung to reaches the one it speaks of', () => {
+  // How much of it the water covers: only where that is said, and not of one that swims.
+  const deep = (t: string, pose = 'stand'): unknown => asSaid('body', t, { real: { height: 1.5 }, on: 'water', pose } as never)?.deep; near(Number(deep('a heavy beast with only its head above the water')), 1.35, 0.01, 'to the head'); near(Number(deep('a cow up to its belly in the river')), 0.9, 0.01, 'to the belly'); near(Number(deep('its nostrils poke out of the water')), 1.35, 0.01, 'to the nostrils'); assert.equal(deep('a deer bends its head over the water'), undefined); assert.equal(deep('a dog swims with only its head above the water', 'swim'), undefined);
+  fresh(); const lent: Lent = { seed: 1, form: () => ball(), strands: () => ball() } as never, cow = { real: { body: 2.2, height: 1.4, weight: 500 }, legs: { feet: 'cloven' } }, at = (g: object) => beast('it', { ...cow, ...g } as never, lent, () => 0).floats; assert.equal(at({}), null); near(at({ deep: 0.7 })!, 0.7, 1e-9, 'where the water comes to'); assert.ok(at({ deep: 9 })! < 1.4, 'its head is out of it, however deep it was told'); assert.deepEqual(told, []);
+  // Wide open in the water, its mouth is over it: the lower jaw too.
+  const yawn = beast('it', { ...cow, legs: { feet: 'pads' }, head: { muzzle: 0.6, snout: 1.3 }, pose: 'yawn', mouth: 'wide', deep: 1.3 } as never, lent, () => 0); assert.ok(yawn.places.nose[1] > yawn.floats! + 0.3, `its nose is ${yawn.places.nose[1]} high and the water ${yawn.floats}`);
+  // By what it hangs: one that has wings for arms has only its feet.
+  const rod = { at: new THREE.Vector3(0, 2, 0), way: new THREE.Vector3(1, 0, 0), r: 0.03 }, hung = (g: object) => beast('it', { real: { body: 0.2, height: 0.12, weight: 0.4 }, pose: 'hang', on: 'x', at: [0, 2, 0], ...g } as never, lent, () => 0, () => rod as never), head = (g: object): number => { const h = hung(g), p = new THREE.Vector3(...h.places.head).applyMatrix4(h.flip); return p.y; }; assert.ok(head({ wings: { hold: 'folded' }, legs: { feet: 'claws', pairs: 1 } }) < head({}) - 0.03, 'head down'); assert.ok(hung({ wings: { hold: 'folded' } }).pieces.some(p => p.name === 'wing-skin'));
+  // Which of two is over the other, holds it, drags it or has its tongue in it.
+  const is = (t: string): string => meanings(t).map(m => `${m.a} ${m.how} ${m.b}`).join('; '); assert.equal(is('nut in air above beak'), 'nut over beak'); assert.match(is('a monkey tossing a nut into the air to catch it'), /nut over monkey/); assert.match(is('a dog dragging a bough across the grass'), /dog drags bough/); assert.match(is('a lizard poking its tongue into a nest'), /lizard mouths nest/); assert.match(is('a goat looking up at a balloon'), /goat faces balloon/);
 });
 test('the page for characters: its own programs, and every word it names, are read as they are written', () => {
   const page = readFileSync(new URL('../docs-characters.txt', import.meta.url), 'utf8'), after = (k: RegExp): string[] => (k.exec(page)?.[1] ?? '').replace(/\([^)]*\)/g, ' ').split(/[\s,]+/).filter(x => /^[a-z]+$/.test(x)); assert.ok(page.length <= 3600, `${page.length} characters`);

@@ -8,7 +8,7 @@ import { chance } from './hair.ts';
 
 export const ARMOURS = ['scutes', 'plates', 'spines', 'shell', 'ridge', 'quills'] as const;
 export interface Armour { kind: (typeof ARMOURS)[number]; /** One of them, as a share of the height. */ size: number; color: string; /** Rows across, for scutes. */ rows: number; /** How far down the sides, 0 to 1. */ reach: number }
-export const WINGS = ['spread', 'raised', 'folded'] as const;
+export const WINGS = ['spread', 'raised', 'folded', 'wrapped'] as const;
 export interface Wings { span: number; color: string; hold: (typeof WINGS)[number] }
 
 class Build { readonly pos: number[] = []; readonly col: number[] = []; readonly index: number[] = [];
@@ -79,7 +79,22 @@ export function quillsOn(skin: THREE.BufferGeometry, bears: (p: THREE.Vector3, n
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); return g;
 }
 /** Wings of skin: an arm, a hand of four long fingers, and a membrane that hangs between them and from the flank. */
+/** Wings of skin drawn round the body like a cloak, as one that hangs asleep wears them: each from beside the spine round the flank to the middle of the belly, its fingers fanning from a wrist under the chin to the hips. */
+function cloakOf(b: Bones, w: Wings, H: number, D: number, W: number, L: number): { bones: Mass[]; skin: THREE.BufferGeometry } {
+  const bones: Mass[] = [], pos: number[] = [], col: number[] = [], index: number[] = [], c = new THREE.Color(w.color), rad = Math.PI / 180, r = 0.03 * H, mix = (a: number, q: number, t: number) => a + (q - a) * t, ENDS = [186, 154, 121, 88];
+  // Round the trunk at an angle from the spine and a share of the way from the neck to the hips: widest over the chest, drawn in to the feet.
+  const at = (s: number, turn: number, k: number, out = 0): THREE.Vector3 => { const z = mix(0.56, -0.7, k), f = (0.86 + 0.42 * Math.sin(Math.PI * Math.min(1, 0.16 + 0.78 * k)) - 0.42 * k ** 3) * (s > 0 ? 1 : 1.035), a = turn * rad, hy = (0.5 * D + 0.045 * H) * f + out, hx = (0.5 * W + 0.05 * H) * f + out; return b.trunk(z * L, H - 0.5 * D + Math.cos(a) * hy, s * Math.sin(a) * hx); };
+  const v = (p: THREE.Vector3) => p.toArray() as V3, finger = (i: number, k: number) => mix(148, ENDS[i], Math.min(1, k * 1.25) ** 0.8);
+  for (const s of [1, -1]) {
+    bones.push({ path: [v(at(s, 62, 0.24)), v(at(s, 84, 0.62)), v(at(s, 118, 0.34)), v(at(s, 148, 0.02))], r: [r * 1.5, r * 1.25, r * 1.05, r * 0.95], blend: r }); bones.push({ path: [v(at(s, 148, 0.02)), v(at(s, 150, -0.05, 0.8 * r)), v(at(s, 156, -0.09, 0.2 * r))], r: [r * 0.6, r * 0.34, r * 0.06], color: 0x2a221c });
+    for (let i = 0; i < 4; i++) bones.push({ path: [0, 0.25, 0.5, 0.75, 1].map(k => v(at(s, finger(i, 0.02 + k * 0.95), 0.02 + k * (0.95 - 0.05 * i)))), r: [r * 0.62, r * 0.5, r * 0.42, r * 0.32, r * 0.14], blend: r * 0.4 });
+    const U = 30, V = 22, o = pos.length / 3; for (let i = 0; i <= U; i++) for (let j = 0; j <= V; j++) { const u = i / U, t = u * 4, p = Math.min(3, Math.floor(t)), f = t - p, k0 = j / V, sag = Math.sin(Math.PI * f), low = 0.02 + 0.2 * Math.max(0, u - 0.72) / 0.28 * 1, long = (0.97 - 0.05 * p) * (1 - 0.07 * sag), k = mix(low, long, k0), a = p < 3 ? mix(finger(p, k), finger(p + 1, k), f) : mix(finger(3, k), 52, f), q = at(s, a, k, -0.012 * H * sag - 0.004 * H), l = 0.62 + 0.3 * sag + 0.12 * k; pos.push(q.x, q.y, q.z); col.push(c.r * l, c.g * l * 0.97, c.b * l * 0.95); }
+    for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) { const q = o + i * (V + 1) + j, t = q + V + 1; index.push(q, q + 1, t, t, q + 1, t + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(index); g.computeVertexNormals(); return { bones, skin: g };
+}
 export function wingsOf(b: Bones, w: Wings, H: number, D: number, W: number, L: number): { bones: Mass[]; skin: THREE.BufferGeometry } {
+  if (w.hold === 'wrapped') return cloakOf(b, w, H, D, W, L);
   const bones: Mass[] = [], pos: number[] = [], col: number[] = [], index: number[] = [], c = new THREE.Color(w.color), half = (w.span * H) / 2, r = 0.028 * H + half * 0.012;
   for (const s of [1, -1]) {
     const root = b.trunk(0.24 * L, H - 0.14 * D, s * 0.36 * W), back = b.ahead.clone().negate(), up = b.up, X = new THREE.Vector3(s, 0, 0), go = (x: number, y: number, z: number) => root.clone().addScaledVector(X, x * half).addScaledVector(up, y * half).addScaledVector(back, z * half);
