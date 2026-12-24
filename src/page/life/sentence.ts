@@ -65,7 +65,7 @@ export function asSaid(kind: Animal, text: string, spec: Spec): Spec | null {
     const pose = does(FISHES); if (pose && pose !== now && !(pose === 'swimming' && /turn|swim|leap/.test(now))) out.pose = pose; if (agape && !(Number(bagOf('mouth').open) > 0.3)) put('mouth', { open: wide ? 1 : 0.55 }); else if (shut && Number(bagOf('mouth').open) > 0) put('mouth', { open: 0 }); if (says(re(`(?:bar|show)(?:es|s|ing|ed) ${OWN}(?:teeth|fangs)|teeth (?:are )?bared`))) put('mouth', { open: Math.max(0.6, Number(bagOf('mouth').open) || 0), teeth: 1 });
   } else {
     const pose = then(does(INSECTS), /fly/, 'standing'); if (pose && pose !== now && !(pose === 'standing' && now && now !== 'flying')) out.pose = pose; const winged = spec.wings !== undefined && !no(spec.wings), h = !winged ? null : spread ? 'spread' : raised ? 'raised' : folded ? 'folded' : null; if (h && String(out.pose ?? now) !== 'flying') { put('wings', { hold: h }); if (plain(out.wings)) delete (out.wings as Spec).open; }
-    if (has2(spec.pincers) && says(re(`(?:claws?|pincers?) (?:are |is |held )?(?:raised|up\\b|open|ready|high)|(?:rais|lift)(?:es|s|ing) ${OWN}(?:claws?|pincers?)`))) out.pincers = { ...(plain(spec.pincers) ? spec.pincers : {}), hold: 'raised' };
+    if (has2(spec.pincers) && says(re(`(?:claws?|pincers?)\\b[^,;]{0,14}\\b(?:raised|up\\b|open|ready|high|aloft|lifted|in the air|in defen[cs]e)|(?:rais|lift|hold|wav|brandish)(?:es|s|ing)? (?:up |out |high )?${OWN}(?:\\w+ )?(?:claws?|pincers?)`))) out.pincers = { ...(plain(spec.pincers) ? spec.pincers : {}), hold: 'raised' };
   }
   return Object.keys(out).length ? out : null;
 }
