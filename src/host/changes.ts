@@ -11,7 +11,7 @@ function past(code: string, i: number): number {
 function closing(code: string, i: number): number { let deep = 0; for (let k = i; k < code.length; k++) { const p = past(code, k); if (p > k) { k = p - 1; continue; } if ('([{'.includes(code[k])) deep++; else if (')]}'.includes(code[k]) && !--deep) return k; } return -1; }
 export interface Span { from: number; to: number }
 /** What stands between the commas from `from` to `to`, brackets kept whole, spaces and comments round it left out. */
-function pieces(code: string, from: number, to: number): Span[] {
+export function pieces(code: string, from: number, to: number): Span[] {
   const out: Span[] = [], add = (a: number, b: number): void => { for (;;) { while (a < b && /\s/.test(code[a])) a++; const p = a < b && code[a] === '/' ? past(code, a) : a; if (p === a) break; a = p; } while (b > a && /\s/.test(code[b - 1])) b--; if (b > a) out.push({ from: a, to: b }); }; let begun = from;
   for (let k = from; k < to; k++) { const p = past(code, k); if (p > k) { k = p - 1; continue; } if ('([{'.includes(code[k])) { const e = closing(code, k); if (e < 0 || e > to) return out; k = e; } else if (code[k] === ',') { add(begun, k); begun = k + 1; } } add(begun, to); return out;
 }

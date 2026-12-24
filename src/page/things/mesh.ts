@@ -6,7 +6,7 @@ import * as THREE from 'three';
 export type V2 = [number, number];
 export type V3 = [number, number, number];
 /** A piece of surface. S: where a point is in the frame the material's grain runs in (along x), when that is not simply where it is. */
-export interface Piece { P: number[]; N: number[]; U: number[]; I: number[]; S?: number[]; /** How sharply it bends at each point, where that is known better than from its triangles. */ E?: number[] }
+export interface Piece { P: number[]; N: number[]; U: number[]; I: number[]; S?: number[]; /** A colour of its own at each point, over that of its stuff. */ C?: number[]; /** How sharply it bends at each point, where that is known better than from its triangles. */ E?: number[] }
 
 export const clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;
