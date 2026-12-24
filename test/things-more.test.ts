@@ -136,3 +136,8 @@ test('a neck is as long as its strings are said to be less what lies over the bo
 test('a boat with a screen has a deck before it, a wheel and motors on its stern, and leaves a wake', () => {
   const r = noted(() => boat('x', { kind: 'motorboat', open: true, engines: 2, wake: true } as never, kit, true)); for (const k of ['deck', 'screen', 'helm', 'engine', 'engine-2', 'bow-rail']) assert.ok(r.it.pieces.includes(k), `${k} is missing of ${r.it.pieces}`); assert.ok(r.it.places.wheel); assert.ok(r.it.made.some(g => /wake/.test(g.name)) && !noted(() => boat('x', { kind: 'motorboat', open: true } as never, kit, true)).it.made.some(g => /wake/.test(g.name)));
 });
+
+test('crutches come in a pair, as high as they are in life, and a pile that is about to fall leans', () => {
+  const r = noted(() => thing('crutches', {} as never, kit)), s = size(r.it); assert.ok(s.y > 1.05 && s.y < 1.35, `${s.y} m high`); assert.ok(s.x > 0.3, `two of them, ${s.x} m wide`); assert.ok(extent(r.it).min.y > -0.01);
+  const pile: Spec = { parts: [{ part: 'turned', id: 'tray', width: 0.3, height: 0.02, copies: 10, by: [0, 0.022, 0] }] }, by = ((asSaid('thing', 'about to topple', pile) as { parts: Spec[] }).parts[0].by as number[]); assert.ok(by[0] > 0.004 && by[0] < 0.02 && by[1] === 0.022, `${by}`); assert.equal(asSaid('thing', 'on the draining board', pile), null);
+});
