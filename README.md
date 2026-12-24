@@ -1,5 +1,7 @@
 # Armature
 
+**[See it live: armature-showcase.pages.dev](https://armature-showcase.pages.dev/)**. Compare every scene with and without Armature, and turn the scenes round.
+
 Armature helps smaller language models build better 3D scenes in three.js. You write a sentence, or give it a picture. The model describes the scene in a program, and Armature runs it, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
 
 It is made for models that struggle to do this alone, such as small hosted models and models on your own computer. It works with any hosted API, any OpenAI-compatible endpoint and local models through Ollama, from an app, the command line, an MCP client or HTTP.
@@ -23,7 +25,7 @@ It is made for models that struggle to do this alone, such as small hosted model
 - **Over twelve sentences**, marked separately, Haiku 4.5 went from 1.6 to 4.2 and Sonnet 4.6 from 3.2 to 5.1.
 - **Movement is weaker.** Of ten scenes that were asked to move, three plainly did what was asked.
 
-Every scene was built once, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://github.com/Kinggoz18/armature-showcase) has every picture, scene, mark and program.
+Every scene was built once, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program ([its code](https://github.com/Kinggoz18/armature-showcase)).
 
 ## License in plain English
 

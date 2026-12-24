@@ -36,7 +36,7 @@ In the first, the two older models' pictures of all twelve sentences:
 - The scenes were made with one version of 24 December 2026. Repairs made since then are not in the marks.
 - The models ran as agents inside Claude Code, through Armature's own driver. Prices are worked out from their tokens, not from a bill.
 
-The [showcase](https://github.com/Kinggoz18/armature-showcase) has every picture, scene, mark and program.
+The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program.
 
 ### Run it yourself
 
