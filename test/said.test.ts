@@ -94,6 +94,13 @@ test('a deed that follows another is the deed, a tool that is struck is no place
   ]);
 });
 
+test('hands that meet are a deed of two, one\'s own hands are not; a rolling pin does not roll; what is waved is in the hand', () => {
+  all([
+    ['strolling hand in hand', anybody, { doing: { what: 'strolling hand in hand', with: 'each other' } }], ['holds her mother\'s hand', anybody, { doing: { what: 'holds her mother\'s hand', with: 'mother' } }], ['leads the boy by the hand', anybody, { doing: { what: 'leads the boy by the hand', with: 'boy' } }], ['hands clasped in prayer', anybody, { arms: { both: { to: 'together' } } }],
+    ['shaking a rolling pin at the boys', anybody, { doing: { what: 'waves', with: 'rolling pin', at: 'boys' } }], ['waves a flag', anybody, { doing: { what: 'waves', with: 'flag' } }], ['shaking her fist at the sky', anybody, { arms: { right: { reach: 'up-forward', bend: 70, hand: 'fist' } } }],
+  ]);
+});
+
 test('a hand on a chin puts nobody on it, and who has a hand on a rail is at it', () => {
   assert.equal(meaning('the old queen sits watching, hand on chin'), null); assert.equal(meaning('her head on his shoulder'), null); const at = meaning('the captain stands, one hand on the rail'); assert.deepEqual([at?.a, at?.how, at?.b], ['captain stands', 'at', 'rail']);
   const on = meaning('a butterfly on a hand'); assert.deepEqual([on?.a, on?.how, on?.b], ['butterfly', 'on', 'hand']);
