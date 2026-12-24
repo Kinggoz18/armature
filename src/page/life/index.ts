@@ -11,3 +11,4 @@ export { plain, plainOne } from './plain.ts';
 export { manikin, manikinOf, type Manikin } from './manikin.ts';
 export { postOf } from './grip.ts';
 export { asSaid } from './sentence.ts';
+export { acrossOf, holesOf, hollowOf, outAt, panesOf, type Hollow } from './where.ts';

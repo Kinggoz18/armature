@@ -28,7 +28,7 @@ export const MAKES: Record<Kind, Make> = {
   eye: { long: true, shaft: 0, barbs: 80, rise: 0.12, loose: 0.8, stem: 0.03, shows: 1, half: v => 0.34 + 0.66 * smooth(0.55, 0.8, v) * close(v, 0.86, 2.2, 0.6) - 0.34 * smooth(0.9, 1, v), rows: [0, 0.16, 0.32, 0.48, 0.62, 0.74, 0.84, 0.93, 1] },
 };
 export type MarkKind = 'bars' | 'spots' | 'streaks' | 'scales' | 'speckles' | 'tips' | 'eyes';
-export interface Mark { kind: MarkKind; color: RGB; /** From one to the next, in lengths of the feather. */ step: number; /** How much of the feather it takes, 0 to 1. */ amount: number }
+export interface Mark { kind: MarkKind; color: RGB; /** From one to the next, in lengths of the feather. */ step: number; /** How much of the feather it takes, 0 to 1. */ amount: number; /** Of an eye spot: the ring round it and its dark middle, where they have colours of their own. */ ring?: RGB; pupil?: RGB }
 /** How a feather is coloured: its own colour, a paler or darker edge, its shaft, and what is drawn on it, the later over the earlier. */
 export interface Look { base: RGB; edge?: { color: RGB; amount: number }; shaft?: RGB; marks: Mark[]; /** Length over width, so that a spot is round. */ aspect: number; /** The colour the vane has near its root, and how far up it goes. */ root?: { color: RGB; to: number } }
 
@@ -107,8 +107,8 @@ function drawFeather(out: Uint8Array, W: number, x0: number, y0: number, w: numb
 const ease = (t: number): number => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** The eye of a display feather: rings of colour about a dark heart, worked out from the one colour that is given for it. */
 function ocellus(q: RGB, k: Mark, v: number, x: number, aspect: number): RGB {
-  const r0 = 0.5 + 0.45 * k.amount, d = Math.hypot(x / r0, ((v - 0.845) * aspect * 2) / r0), heart = Math.hypot(x / (r0 * 0.4), ((v - 0.86) * aspect * 2) / (r0 * 0.36)), rings: [number, RGB][] = [[1, mixed(k.color, [0.72, 0.6, 0.2], 0.62)], [0.86, mixed(k.color, [0.62, 0.3, 0.1], 0.72)], [0.66, mixed(k.color, [0.05, 0.62, 0.66], 0.6)]];
-  for (const [at, c] of rings) q = mixed(q, c, 1 - smooth(at - 0.05, at + 0.05, d)); return mixed(q, [0.04, 0.05, 0.22], 1 - smooth(0.85, 1.05, heart));
+  const r0 = 0.5 + 0.45 * k.amount, d = Math.hypot(x / r0, ((v - 0.845) * aspect * 2) / r0), heart = Math.hypot(x / (r0 * 0.4), ((v - 0.86) * aspect * 2) / (r0 * 0.36)), rings: [number, RGB][] = k.ring ? [[1, mixed(k.ring, [0.9, 0.85, 0.6], 0.25)], [0.86, k.ring], [0.66, k.color]] : [[1, mixed(k.color, [0.72, 0.6, 0.2], 0.62)], [0.86, mixed(k.color, [0.62, 0.3, 0.1], 0.72)], [0.66, mixed(k.color, [0.05, 0.62, 0.66], 0.6)]];
+  for (const [at, c] of rings) q = mixed(q, c, 1 - smooth(at - 0.05, at + 0.05, d)); return mixed(q, k.pupil ?? [0.04, 0.05, 0.22], 1 - smooth(0.85, 1.05, heart));
 }
 
 /** A place on a feather's shaft: where it is, which way is across it and which way is out. */
