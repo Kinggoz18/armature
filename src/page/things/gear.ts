@@ -37,7 +37,7 @@ function mesh(m: Maker, color: THREE.Color): Stuff {
   const c = `#${color.getHexString()}`, t = drawn(256, 256, (g, W) => { g.clearRect(0, 0, W, W); g.strokeStyle = c; g.lineCap = 'round'; for (const [w, a] of [[13, 1], [5, 0.5]] as V2[]) { g.lineWidth = w; g.globalAlpha = a; if (a < 1) g.strokeStyle = 'rgba(255,255,255,.35)'; for (let i = -4; i <= 8; i++) for (const s of [1, -1]) { g.beginPath(); g.moveTo((i * W) / 4, s > 0 ? 0 : W); g.lineTo((i * W) / 4 + W / 2, s > 0 ? W : 0); g.stroke(); } } g.globalAlpha = 1; g.fillStyle = c; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) { g.beginPath(); g.arc((i * W) / 4 + (j % 2 ? W / 8 : 0), (j * W) / 4, 11, 0, 7); g.fill(); } });
   t.wrapS = t.wrapT = THREE.RepeatWrapping; const p = printed(t, { rough: 0.9 }); p.alphaTest = 0.4; p.side = THREE.DoubleSide; return m.own('net', p);
 }
-const lit = (g: ReturnType<typeof grid>, cols: number, f: (i: number, j: number) => V2): ReturnType<typeof grid> => { for (let q = 0; q * 3 < g.P.length; q++) { const [a, b] = f(q % cols, Math.floor(q / cols)); g.U[2 * q] = a; g.U[2 * q + 1] = b; } return g; };
+export const lit = (g: ReturnType<typeof grid>, cols: number, f: (i: number, j: number) => V2): ReturnType<typeof grid> => { for (let q = 0; q * 3 < g.P.length; q++) { const [a, b] = f(q % cols, Math.floor(q / cols)); g.U[2 * q] = a; g.U[2 * q + 1] = b; } return g; };
 const MAKE: Record<Kind, (S: Site, q: Said) => void> = {
   // Two drums of wire between cheeks, a gear case, a head to haul by hand on either side, brakes with their wheels.
   winch: (S, q) => {
