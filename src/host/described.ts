@@ -33,8 +33,9 @@ export interface DescribedContext {
   /** Wraps every run (the app reads the session between them, never during one), and is told when one has ended. */
   around?: <T>(work: () => Promise<T>) => Promise<T>; passed?(): void;
 }
-/** First versions made and looks at the best of them. A model that sees what is better in its own picture makes one version and looks at it: two looks took Sonnet 4.6 from 3.9 to 4.7 of 10. One
- * that does not gains nothing by looking (Haiku 4.5: 3.5 before, 3.6 after) and more by choosing: it makes three versions, keeps the best, and mends what was measured in it. One that sees nothing makes one, and mends what was measured. */
+/** First versions made and looks at the best of them. A model that sees what is better in its own picture gains by looking (Sonnet 4.6: 3.9 of 10 before two looks, 4.7 after) and by choosing: of its
+ * versions the best has four of fifty-five more than the first. Two versions and one look cost what one version and two looks did. One that does not see it gains nothing by looking (Haiku 4.5: 3.5 before, 3.6
+ * after) and more by choosing: it makes three versions, keeps the best, and mends what was measured in it. One that sees nothing makes one, and mends what was measured. */
 /** Of fifty-five (marksOf: twice the likeness, one and a half times what is there, soundness, the picture), as whoever builds gives it to a picture they are told nothing of: they are hard on themselves, and a blind judge agrees with their order.
  * In 37 builds with three first versions the best was 6 marks above the first where that had less than 16, 1 or 2 where it had 16 to 24, and nothing above 24: from there on the others only cost. */
 const GOOD = 24;

@@ -43,7 +43,7 @@ photo({ of: cow, fill: 0.65, height: 'eye', shows: ['cow on land'] });
 await solve();
 ```
 
-- **One call for each kind of thing.** `body` for animals and creatures on legs, `human`, `bird`, `fish`, `insect`, `land`, `trees`, `plants`, `flower`, `rocks`, `building`, `street`, `room` and its furniture, `vehicle`, `boat`, `aircraft`, and `thing` for anything made, put together from parts. None of them returns a finished subject: what comes out depends on what the program says of it.
+- **One call for each kind of thing.** `body` for animals and creatures on legs, `human`, `bird`, `fish`, `insect`, `land`, `trees`, `plants`, `flower`, `rocks`, `building`, `street`, `room` and its furniture, `vehicle`, `boat`, `aircraft`, and `thing` for anything made, whose form the program models in three.js, or takes from a line of the reference book and changes. None of them returns a finished subject: what comes out depends on what the program says of it.
 - **A page for each call.** A build reads the pages for what is in its scene and no others. The pages are in `src/shared/describe.ts`.
 - **A reference book.** Worked lines for things people often ask for, each written in the same calls, run and looked at. A build looks up what is nearest in build to its subject and changes it. The lines are in `src/shared/cookbook.ts`.
 - **Anything can still be modelled by hand** with `part`, `geo` and three.js.
@@ -53,11 +53,12 @@ await solve();
 1. **It says what the scene needs.** The model picks the pages to read and up to six lines of the reference book to start from.
 2. **It plans, then writes.** The plan says what the subject is known by, its measures, where it all goes on, and what it changes in the line it starts from.
 3. **Slips are put right before the run** (`names.ts`): a name used before it is made, a missing quote, a name that was never made.
-4. **What the plan says happens is made so.** The plan names what touches what, and the program carries that list. The request goes in as sentences, and the kit holds the scene against both (`src/page/touch.ts`, `src/page/meant.ts`). Where it can, it puts the scene right; where it can't, it says what is apart and by how much.
-5. **It looks at the result as whoever asked for it would.** It names the faults, the costliest first. For each thing that is missing, the harness looks up the lines of the pages and of the reference book that make such a thing (`src/shared/remedy.ts`), and hands them over with the sizes of the main parts in meters. Afterwards it asks of each fault whether it is put right. A later version is kept only if it is judged better.
-6. **How it looks depends on its eyes.** We measured which models can tell a better picture from a worse one. Those that can look twice, at everything, and also choose the side the picture is taken from among small views of the scene. Those that can't write several first versions instead, and look once, only at what the request names and the picture lacks.
-7. **It says a change by name,** such as `change('sofa', { color: '#5a3a2a' })`, and the harness puts it into the program (`src/host/changes.ts`). Nothing has to be copied, and the rest stays letter for letter.
-8. **What you ask for next goes the same way,** starting from the scene that stands. Everything the change doesn't name stays as it was.
+4. **Each object is modeled by itself.** A program says of an object how large it is and what it looks like. For the two that the picture is about most, the model gets a request of its own, as somebody who models single objects in three.js, without the instructions of the scene; what stands behind shares one request. The form goes into the program as the thing's `build()`, is kept while everything around it changes, and is modeled anew when its looks are said differently (`src/host/forms.ts`). In the kit, `src/page/things/by-hand.ts` gives it its size, footing, materials and contacts.
+5. **What the plan says happens is made so.** The plan names what touches what, and the program carries that list. The request goes in as sentences, and the kit holds the scene against both (`src/page/touch.ts`, `src/page/meant.ts`). Where it can, it puts the scene right; where it can't, it says what is apart and by how much.
+6. **It looks at the result as whoever asked for it would.** It names the faults, the costliest first. For each thing that is missing, the harness looks up the lines of the pages and of the reference book that make such a thing (`src/shared/remedy.ts`), and hands them over with the sizes of the main parts in meters. Afterwards it asks of each fault whether it is put right. A later version is kept only if it is judged better.
+7. **How it looks depends on its eyes.** We measured which models can tell a better picture from a worse one. Those that can look twice, at everything, and also choose the side the picture is taken from among small views of the scene. Those that can't write several first versions instead, and look once, only at what the request names and the picture lacks.
+8. **It says a change by name,** such as `change('sofa', { color: '#5a3a2a' })`, and the harness puts it into the program (`src/host/changes.ts`). Nothing has to be copied, and the rest stays letter for letter.
+9. **What you ask for next goes the same way,** starting from the scene that stands. Everything the change doesn't name stays as it was.
 
 If a scene is to move, the model also sees six moments of it in their order.
 
@@ -67,7 +68,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 |---|---|---|
 | Sessions | `src/host/harness.ts` | One browser, one local server, any number of sessions |
 | Tools | `src/host/tools.ts`, `mcp.ts`, `http.ts` | Eleven tools behind one registry |
-| Driver | `src/host/driver.ts`, `described.ts`, `changes.ts`, `names.ts` | Runs a build with a model, as described above |
+| Driver | `src/host/driver.ts`, `described.ts`, `forms.ts`, `changes.ts`, `names.ts` | Runs a build with a model, as described above |
 | Older way of building | `src/host/guided.ts` | Study, first versions, then short rounds judged blind; for a model that models by hand |
 | Models | `src/host/models.ts`, `doctor.ts` | Small clients for hosted and local models, and the test that finds what a model can do |
 | Research | `src/host/research.ts`, `fetch.ts`, `extractor.ts`, `factcheck.ts` | Reads sources with no tools in reach, and turns agreed facts into checks |
