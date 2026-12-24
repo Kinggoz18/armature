@@ -28,16 +28,19 @@ export default async function (arm) {
 }`;
 const newest = () => { const d = path.join(work, 'sessions/cube/revisions'), n = readdirSync(d).filter(x => /^\d{4}$/.test(x)).sort().at(-1)!; return readFileSync(path.join(d, n, 'program.js'), 'utf8'); };
 
+let built = '';
 test('a scene is built from the command line, and a change in words is made to it and to nothing else', async () => {
-  answers.push('```js\n' + program('#aa3333') + '\n```'); const a = await run('run', '--model', at, '--tier', 'T2', '--session', 'cube', '--brief', 'a red cube on the grass', '--out', path.join(work, 'evidence')); assert.equal(a.code, 0, a.said); assert.match(a.said, /COMPLETE: every gate passes/); assert.match(newest(), /#aa3333/);
+  answers.push('```js\n' + program('#aa3333') + '\n```'); const a = await run('run', '--model', at, '--tier', 'T2', '--session', 'cube', '--brief', 'a red cube on the grass', '--out', path.join(work, 'evidence')); assert.equal(a.code, 0, a.said); assert.match(a.said, /COMPLETE: every gate passes/);
+  // It is kept as it was written, with what was asked for told in it.
+  built = newest(); assert.equal(built.replace(", story: ['a red cube on the grass']", ''), program('#aa3333')); assert.match(built, /story:/);
   // The first request is not said again: it is kept beside the scene.
   asked.length = 0; answers.length = 0; answers.push("```edit\n{ color: '#aa3333' }\n=====\n{ color: '#2244cc' }\n```"); const b = await run('run', '--model', at, '--tier', 'T2', '--session', 'cube', '--change', 'make it blue', '--out', path.join(work, 'evidence')); assert.equal(b.code, 0, b.said);
-  assert.equal(newest(), program('#2244cc')); assert.match(asked[0], /It was asked for so: a red cube on the grass/); assert.match(asked[0], /NOW THEY ASK: make it blue/);
+  assert.equal(newest(), built.replaceAll('#aa3333', '#2244cc')); assert.match(asked[0], /It was asked for so: a red cube on the grass/); assert.match(asked[0], /NOW THEY ASK: make it blue/);
 });
 test('a change starts from the version the app stands at, and the app is told where it stands after', async () => {
   const app = path.join(work, 'sessions/cube/app.json'), revs = readdirSync(path.join(work, 'sessions/cube/revisions')).filter(x => /^\d{4}$/.test(x)).map(Number).sort((x, y) => x - y), first = revs.find(n => /#aa3333/.test(readFileSync(path.join(work, 'sessions/cube/revisions', String(n).padStart(4, '0'), 'program.js'), 'utf8')))!;
   writeFileSync(app, JSON.stringify({ title: 'A cube', brief: 'a red cube on the grass', items: [], current: first })); asked.length = 0; answers.length = 0; answers.push("```edit\n{ color: '#aa3333' }\n=====\n{ color: '#33aa44' }\n```");
-  const r = await run('run', '--model', at, '--tier', 'T2', '--session', 'cube', '--change', 'make it green', '--out', path.join(work, 'evidence')); assert.equal(r.code, 0, r.said); assert.equal(newest(), program('#33aa44')); const now = JSON.parse(readFileSync(app, 'utf8')) as { current: number; title: string }; assert.ok(now.current > first); assert.equal(now.title, 'A cube');
+  const r = await run('run', '--model', at, '--tier', 'T2', '--session', 'cube', '--change', 'make it green', '--out', path.join(work, 'evidence')); assert.equal(r.code, 0, r.said); assert.equal(newest(), built.replaceAll('#aa3333', '#33aa44')); const now = JSON.parse(readFileSync(app, 'utf8')) as { current: number; title: string }; assert.ok(now.current > first); assert.equal(now.title, 'A cube');
 });
 test('a change needs a scene that is there, and words', async () => {
   const none = await run('run', '--model', at, '--tier', 'T2', '--change', 'make it blue'); assert.equal(none.code, 2); assert.match(none.said, /--change needs --session/);
