@@ -7,7 +7,7 @@ import { clamp, ease, grid, mix, TAU, tube, type V3 } from './mesh.ts';
 
 const num = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x), nums = (x: unknown): number[] => (Array.isArray(x) ? x : [x]).filter(num).map(Math.abs);
 /** { size: [wide, high, deep], style: 'fan' ribbed, 'smooth' or 'spiral', cup: 'up' or 'down', ribs, second: the colour of its bands or its mouth }. A valve has its hinge at the back. */
-export function shell(b: Bench): void {
+export function seashell(b: Bench): void {
   const { q, m, M, id } = b, S = nums(q.raw('size')), style = q.word('style', ['fan', 'smooth', 'spiral'], 'fan'), w = S[0] ?? q.num('width', 0.002, 20, m.size * 0.7), wound = style === 'spiral', h = S[1] ?? q.num('height', 0.001, 20, wound ? w * 1.6 : w * 0.3), d = S[2] ?? q.num('depth', 0.002, 20, wound ? w * 0.85 : w * 0.92), up = /up|bowl|lower|bottom/.test(String(q.raw('cup') ?? 'down')), n = Math.round(q.num('ribs', 0, 40, style === 'fan' ? 17 : 0)), s = madeOf(b, 'shell'), base = s.color.clone(), other = q.has('second') ? q.col('second', '#b98a66') : base.clone().lerp(new THREE.Color('#9a6a4c'), 0.42), k = m.seed * 0.9 + id.length;
   for (const x of ['width', 'height', 'depth', 'shape', 'corner', 'edge', 'pattern', 'texture', 'solid', 'section', 'wall']) q.has(x);
   if (wound) { whorls(); return; }

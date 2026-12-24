@@ -3,7 +3,7 @@
 // its rings at the ends, metal bright at the edges and brown in the hollows, paint gone at the corners, a gloss that is never quite even.
 // It is worked out in the shader from where a point is in the piece, in metres, so nothing is stretched, repeats or blurs from close by.
 import * as THREE from 'three';
-import { printKey, printOf, tile, type Pattern } from './pattern.ts';
+import { patternWord, printKey, printOf, tile, type Pattern } from './pattern.ts';
 import { mended, nearest } from '../mend.ts';
 
 /** kind 0: paint, plastic, glaze, rubber, cast iron; 1: wood; 2: bare metal; 3: leather; 4: woven and braided. */
@@ -71,7 +71,7 @@ const asWords = (m: THREE.MeshPhysicalMaterial): StuffSpec => { const r = m.roug
 export function read(where: string, given: StuffSpec | undefined, d: string): { name: string; color?: THREE.Color; /** What lies in the hollows of a metal and over what is worn of it, where that was said. */ under?: THREE.Color; wear?: number; gloss: number; frost: number } {
   const own = given as { isMaterial?: boolean; material?: unknown } | undefined; if (own && typeof own === 'object' && own.isMaterial) given = asWords(given as THREE.MeshPhysicalMaterial); else if (own && typeof own === 'object' && (own.material as { isMaterial?: boolean } | undefined)?.isMaterial) given = { ...(asWords(own.material as THREE.MeshPhysicalMaterial) as object), ...Object.fromEntries(Object.entries(own).filter(([k, v]) => k !== 'material' && v !== undefined)) } as StuffSpec;
   const o = (typeof given === 'object' && given ? given : { material: given as string | undefined }) as { material?: string; color?: string | number; colour?: string | number; wear?: number; finish?: string; rough?: number }, text = String(o.material ?? d).toLowerCase().replace(/\b(?:gilt|gilded|gold[- ]?leaf(?:ed)?|gold[- ]plated)\b(?: (?:and )?(?:wood(?:en)?|oak|pine|plaster|bronze|metal|frame|carved|silver))*/g, 'gold') /* what is gilded is seen as gold, whatever is under it */, words = text.split(/[^a-z0-9#]+/).filter(Boolean); let name = '', shade: string | undefined, wear = o.wear, gloss = 1, frost = 0, dark = 1; const shades: string[] = []; let food: string | undefined, gem: string | undefined;
-  const unknown: string[] = []; for (const w of [...words, ...(o.finish ? String(o.finish).toLowerCase().split(/[^a-z]+/) : [])]) {
+  /* a stuff called by its pattern, where the pattern was said as well: it is the cloth of it */ const unknown: string[] = []; for (const w of [...words.filter(x => !(patternWord(x) && !(x in LOOKS) && !(x in LIKE))), ...(o.finish ? String(o.finish).toLowerCase().split(/[^a-z]+/) : [])]) {
     if (GLASS.has(w)) { name = 'glass'; continue; } if (w === 'frosted' || w === 'milk' || w === 'opal' || w === 'etched') { frost = w === 'frosted' || w === 'etched' ? 0.55 : 0.9; name ||= 'glass'; continue; } if (w === 'clear' || w === 'smoked') { if (w === 'smoked') shade = '#5a5048'; continue; }
     if (GEMS[w] && !words.some(x => PLAIN.has(x))) { gem = w; if (!(w in SHADES)) continue; } if (FOOD[w] && (!(w in LOOKS) || LOOKS[w] === LOOKS[FOOD[w][0]]) && !(PLAIN.has(w) && words.length > 1)) { food = w; if (w in SHADES || w in THREE.Color.NAMES) shades.push(w); continue; } if (READY.test(w) && !(w in WEAR) && !(w in FINISH) && !(w in LIKE)) continue;
     if (w in WEAR) wear ??= WEAR[w]; if (w in FINISH) { gloss *= FINISH[w]; if (w === 'matt' || w === 'matte' || w === 'hammered') { if (!name) name = 'matt'; } continue; } if (w in WEAR) { if (w === 'rusty') name ||= 'iron'; continue; }
