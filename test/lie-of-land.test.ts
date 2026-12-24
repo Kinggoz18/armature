@@ -66,3 +66,10 @@ test('deep snow drifts, lies no deeper about somebody than their knees, is gone 
   assert.ok(deep(0.1, 0.1) <= 0.46, 'no deeper than was said about somebody'); for (const x of [-12, -3, 0, 7]) { assert.ok(deep(x, 10) < 0, `the road is clear at ${x}`); const bank = Math.max(...[13.3, 13.6, 13.9].map(z => deep(x, z))); assert.ok(bank > 0.55, `a bank beside it: ${bank}`); }
   assert.ok(Math.abs(road.edge(0, 10) + 3) < 0.4 && Math.abs(road.edge(0, 15) - 2) < 0.4 && road.any, 'how far a place is from the road');
 });
+
+test('fire leaves its place black, with coals about it that glow in the middle, and singes what grows beside it', async () => {
+  const { coals, singed } = await import('../src/page/nature/burnt.ts'), { coverOf } = await import('../src/page/nature/covers.ts'), list = [{ x: 2, z: -1, r: 0.8, heat: 1 }, { x: 30, z: 0, r: 3, heat: 0 }];
+  assert.equal(singed(list, 2, -1), 1); assert.equal(singed(list, 2, 3), 0); const beside = singed(list, 3.1, -1); assert.ok(beside > 0.05 && beside < 0.95, `beside it: ${beside}`);
+  const c = coals(list, () => 0.5, 7), box = c.dark.geometry(); box.computeBoundingBox(); assert.ok(c.hot.triangles > 20 && c.dark.triangles > 400 && c.dark.triangles + c.hot.triangles < 9200, `${c.hot.triangles} hot, ${c.dark.triangles} dark`); assert.ok(box.boundingBox!.min.y > 0.4 && box.boundingBox!.max.y < 1, 'they lie on the ground'); const hot = c.hot.geometry(); hot.computeBoundingBox(); assert.ok(hot.boundingBox!.max.x < 4, 'what went out long ago does not glow');
+  assert.equal(coverOf('land cover', { kind: 'embers' as 'ash' }, 'grass').kind, 'ash'); assert.ok((coverOf('land cover', { kind: 'embers' as 'ash' }, 'grass').skin.hot ?? 0) < 0, 'embers glow'); assert.equal(coverOf('land cover', 'ash', 'grass').skin.hot, undefined);
+});
