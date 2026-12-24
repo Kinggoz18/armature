@@ -6,6 +6,9 @@ import { flowerKind, grow } from '../src/page/nature/flower.ts';
 import { fence } from '../src/page/nature/midst.ts';
 import { rooted, ROOTS } from '../src/page/nature/roots.ts';
 import { Heap } from '../src/page/nature/tools.ts';
+import { fallingOf, hailstones } from '../src/page/nature/falling.ts';
+import { BREAK, behind, tracksOf } from '../src/page/nature/tracks.ts';
+import { several } from '../src/page/nature/flower.ts';
 
 const ground = (spec: object): Ground => { const g = new Ground({ relief: 'level', ...spec } as never, 5); g.bare = true; g.face(0, [0, 0]); return g; };
 const box = (h: Heap): { min: number[]; max: number[] } => { const P = h.geometry().getAttribute('position'), min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.count; i++) for (let k = 0; k < 3; k++) { const v = P.array[3 * i + k]; min[k] = Math.min(min[k], v); max[k] = Math.max(max[k], v); } return { min, max }; };
@@ -38,4 +41,28 @@ test('a fence stands on the land along its line, and its wires can be seen from 
 
 test('every kind of root reaches the ground and stays near its tree', () => {
   for (const kind of ROOTS) { const h = new Heap(); h.at(0.2, 3, 0, 1, 0, 0, 0, 0, 1, 1, 1); rooted(h, kind, { tall: 9, thick: 0.5, clear: 3, perch: Array.from({ length: 40 }, (_, i) => ({ at: [2 * Math.sin(i), 4 + (i % 3), 2 * Math.cos(i)] as [number, number, number] })) }, false, [[0.3, 0.25, 0.2], [0.4, 0.35, 0.3]], 7); const { min, max } = box(h); assert.ok(min[1] <= 0.01 && min[1] > -0.6, `${kind} ends at ${min[1]}`); assert.ok(Math.max(max[0], max[2], -min[0], -min[2]) < 9, kind); assert.ok(h.triangles > 200, kind); }
+});
+
+test('a hill is level where things stand on it and falls away on every side; a ridge no higher than a house is one', () => {
+  for (const relief of ['hill', { kind: 'hill', height: 12 }, { kind: 'ridge', height: 9 }, { kind: 'knoll' }]) { const g = new Ground({ relief } as never, 5); g.clear = 6; g.face(0, [0, 0]); assert.equal(g.kind, 'hill', JSON.stringify(relief)); assert.equal(g.great, null, 'no great form behind'); assert.ok(Math.abs(g.height(1, 1)) < 0.05, 'level on top'); const tall = g.tall; for (const [x, z] of [[0, 70], [0, -70]]) assert.ok(g.height(x, z) < -0.55 * tall, `${JSON.stringify(relief)} at ${x}, ${z}: ${g.height(x, z)}`); }
+  assert.ok(new Ground({ relief: { kind: 'ridge', height: 300 } } as never, 5).great, 'a high one stands behind');
+});
+
+test('a river comes out of the hills through a valley', () => {
+  const at = (water: object | undefined): Ground => { const g = new Ground({ relief: 'level', far: { kind: 'hills', height: 80, from: 150 }, ...(water ? { water } : {}) } as never, 5); g.face(0, [0, 0]); return g; }, wet = at({ kind: 'river', wide: 12, along: [[0, 30], [0, -100], [0, -500]] }), dry = at(undefined);
+  let cut = 0; for (let z = -260; z > -420; z -= 10) { cut = Math.max(cut, wet.height(16, z)); } assert.ok(cut < 14, `its bank is ${cut} m high`); assert.ok(Math.max(...[-260, -300, -340, -380].map(z => dry.height(16, z))) > 14, 'there are hills without it'); assert.ok(Math.max(...[-260, -300, -340, -380].map(z => wet.height(150, z))) > 14, 'and beside it');
+});
+
+test('hail falls, and lies where it fell', () => { for (const k of ['hail', 'hailstones', 'hailstorm']) assert.equal(fallingOf(k)?.kind, 'hail'); const g = hailstones(fallingOf('hail')!, { at: [0, 1.6, 6], way: [0, -1], up: -0.1, tan: 0.3, wide: 0.5 } as never, (x, z) => (x > 0 ? null : 0.1 * z), 0, 3, 50_000)!; g.computeBoundingBox(); assert.ok(g.boundingBox!.max.x < 0.05, 'none lies in the water'); assert.ok(g.index!.count / 3 > 5000 && g.index!.count / 3 < 51_000); });
+
+test('the tracks of several are kept apart', () => { const a = behind(0, 0, 0, 0.3, 0.03).slice(0, 10), b = behind(5, 0, 1, 0.3, -0.03).slice(0, 14), t = tracksOf(true, [...a, BREAK, ...b], 0.5, 'snow', 'feet')!, long = (l: [number, number][]): number => l.slice(1).reduce((n, p, i) => n + Math.hypot(p[0] - l[i][0], p[1] - l[i][1]), 0); assert.ok(Math.abs(t.long - Math.max(long(a), long(b))) < 1e-6); });
+
+test('one flower or several, by its name', () => { for (const n of ['roses', 'tulips', 'peonies', 'a-bunch', 'wild-flowers-2']) assert.ok(several(n), n); for (const n of ['rose', 'orchid', 'iris', 'lotus', 'hibiscus', 'lily-1']) assert.ok(!several(n), n); });
+
+test('deep snow drifts, lies no deeper about somebody than their knees, is gone where a road was cleared and thrown up beside it', async () => {
+  const { depths, Field } = await import('../src/page/nature/drifts.ts'), { Noise } = await import('../src/page/nature/tools.ts'), road = new Field([0, 0], 80), D = 0.6; road.line([[-40, 10], [40, 10]], 3);
+  const deep = depths({ depth: D, wind: [0.6, 0.8], mid: [0, 0], reach: 60, in: [{ box: [-0.3, 0.3, -0.2, 0.2], most: 0.45, wall: false }], cuts: [{ field: road, left: 0, bank: 0.5 }], noise: new Noise(3) }), all: number[] = [];
+  for (let x = -20; x <= 20; x += 1.3) for (let z = -20; z <= 4; z += 1.3) all.push(deep(x, z)); assert.ok(Math.min(...all) > 0.1 && Math.max(...all) < 2.2 * D, `${Math.min(...all)} to ${Math.max(...all)}`); assert.ok(Math.max(...all) - Math.min(...all) > 0.35 * D, 'it lies in drifts, not even');
+  assert.ok(deep(0.1, 0.1) <= 0.46, 'no deeper than was said about somebody'); for (const x of [-12, -3, 0, 7]) { assert.ok(deep(x, 10) < 0, `the road is clear at ${x}`); const bank = Math.max(...[13.3, 13.6, 13.9].map(z => deep(x, z))); assert.ok(bank > 0.55, `a bank beside it: ${bank}`); }
+  assert.ok(Math.abs(road.edge(0, 10) + 3) < 0.4 && Math.abs(road.edge(0, 15) - 2) < 0.4 && road.any, 'how far a place is from the road');
 });
