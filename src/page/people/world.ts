@@ -23,6 +23,11 @@ export function worldOf(scene: THREE.Object3D, o: { find: (x: unknown) => THREE.
       const B = o.room?.box; if (B && (x < B.min.x + 0.24 || x > B.max.x - 0.24 || z < B.min.z + 0.24)) return false; const use = (q: { m: THREE.Mesh; low: boolean }) => !o.ground(q.m) && !within(q.m, but);
       if (hits(new THREE.Vector3(x, y + tall * 0.97, z), DOWN, tall * 0.97 - 0.13, use).length) return false; for (const h of [0.22, 0.5, 0.76]) for (let k = 0; k < 8; k++) { const a = (k / 8) * Math.PI * 2; if (hits(new THREE.Vector3(x, y + h * tall, z), new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), 0.145, use).length) return false; } return true;
     },
+    // Shut in by one solid thing on every side and from above: a number for the middle of a block, and not a place on it.
+    inside: p => {
+      const seen = new Set<THREE.Object3D>(); for (const q of all) { if (q.low || !q.box.containsPoint(v(p))) continue; let t: THREE.Object3D = q.m; while (t.parent && t.parent !== scene && t.parent.parent) t = t.parent; if (seen.has(t) || t.userData.armatureHands) continue; seen.add(t); const b = new THREE.Box3().setFromObject(t), z = b.getSize(new THREE.Vector3()); if (Math.min(z.x, z.z) < 0.28 || z.y < 0.35) continue;
+        const L = z.length() + 0.1; if ([[1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [0, 1, 0]].every(d => { const w = new THREE.Vector3(...d), n = hits(v(p).addScaledVector(w, L), w.negate(), L - 0.03, x => within(x.m, [t])).length; return n > 0 && n < 4; })) return t; } return null;
+    },
     near: (p, r) => { const b = new THREE.Box3(v(p), v(p)).expandByScalar(r); return all.filter(q => !q.low && q.box.intersectsBox(b)).map(q => { let t: THREE.Object3D = q.m; while (t.parent && t.parent !== scene && t.parent.parent) t = t.parent; return t; }).filter((t, i, l) => l.indexOf(t) === i); },
   };
 }
