@@ -2,6 +2,7 @@
 // from a piping bag. Each has the shape one knows it by, and not that of a ball: a strawberry is a cone with seeds and a green cap, a leaf has its midrib.
 // They are made as they come to rest, on y = 0, in metres as they are in life; whoever asks for one says how large it is there.
 import * as THREE from 'three';
+import { BAKED, BAKED_CALLED } from './baked.ts';
 import { at, ball, clamp, drum, ease, flow, grid, join, limb, mix, moved, rod, slab, soft, TAU, tube, turn, turnAt, warp, type Piece, type V2, type V3 } from './mesh.ts';
 import type { StuffSpec } from './stuff.ts';
 
@@ -27,6 +28,7 @@ const beads = (s: string, w: number, h: number): Morsel => ({ lies: 'any', make:
 const half = (w: number, l: number, h: number, s: StuffSpec, f: (x: number, y: number, z: number) => V3): Morsel => ({ lies: 'flat', make: n => [[moved(warp(ball(0.5, Math.max(12, n)), (x, y, z) => { const p = f(x, y, z); return [p[0] * l, p[1] * h, p[2] * w]; }), at(0, h * 0.5, 0)), s]] });
 /** What each is like. Sizes are those of life. */
 const ALL: Record<string, Morsel> = {
+  ...BAKED,
   strawberry: { lies: 'any', make: (n, r) => { const w = 0.03, h = 0.037, seed = moved(warp(ball(0.5, 5), (x, y, z) => [x * 0.0012, y * 0.0021, z * 0.0009]), at(0, 0, 0)); return rest([[lathe(BERRY, w, h, n), 'strawberry'], [over(n > 16 ? 64 : 34, BERRY, w, h, 0.07, 0.88, () => seed), 'icing #e8c465'], crown(8, 0.0125, 0.0062, h * 0.955, 12 + 10 * r(1), oval, 'leaf #4d8c30', r(2)), crown(5, 0.007, 0.005, h * 0.965, -14, oval, 'leaf #5f9c3a', 0.4), stalk([[0, h * 0.95, 0], [0.0006, h * 1.1, 0.0004], [0.002, h * 1.22, 0.001]], 0.001)], turnAt(-58 - 14 * r(3), 0, 0)); } },
   raspberry: beads('raspberry', 0.019, 0.022), blackberry: beads('blackberry', 0.021, 0.025),
   blueberry: { lies: 'any', make: (n, r) => rest([[lathe([[0, 0], [0.5, 0.04], [0.92, 0.26], [1, 0.52], [0.88, 0.8], [0.58, 0.95], [0.4, 0.99], [0.36, 1.05], [0.28, 1.03], [0.24, 0.95], [0, 0.92]], 0.0135, 0.0118, Math.max(12, n), 0.05), 'blueberry']], turnAt(-60 + 110 * r(1), 0, 0)) },
@@ -74,6 +76,7 @@ const ALL: Record<string, Morsel> = {
 };
 /** By what words each is called. The last word of a name says what it is, so that a cherry table is none. */
 const CALLED: [RegExp, string][] = [
+  ...BAKED_CALLED,
   [/^(?:strawberr(?:y|ies))$/, 'strawberry'], [/^raspberr(?:y|ies)$/, 'raspberry'], [/^(?:blackberr(?:y|ies)|mulberr(?:y|ies)|brambles?)$/, 'blackberry'], [/^(?:blueberr(?:y|ies)|bilberr(?:y|ies)|blackcurrants?|sloes?)$/, 'blueberry'], [/^(?:cherr(?:y|ies)|maraschinos?)$/, 'cherry'], [/^grapes?$/, 'grape'], [/^olives?$/, 'olive'],
   [/^(?:lemon-(?:slices?|wheels?|rounds?)|slices?-of-lemon)$/, 'lemonslice'], [/^(?:lime-(?:slices?|wheels?|rounds?)|slices?-of-lime)$/, 'limeslice'], [/^(?:orange-(?:slices?|wheels?|rounds?)|slices?-of-orange|citrus-(?:slices?|wheels?))$/, 'orangeslice'], [/^(?:grapefruit-(?:slices?|halves|half)|slices?-of-grapefruit)$/, 'grapefruitslice'], [/^(?:(?:water)?melon-(?:slices?|wedges?)|slices?-of-(?:water)?melon)$/, 'watermelonslice'],
   [/^apples?$/, 'apple'], [/^pears?$/, 'pear'], [/^lemons?$/, 'lemon'], [/^limes?$/, 'lime'], [/^(?:oranges?|tangerines?|mandarins?|clementines?|satsumas?)$/, 'orange'], [/^(?:plums?|damsons?|figs?)$/, 'plum'], [/^(?:peach(?:es)?|nectarines?|apricots?)$/, 'peach'], [/^(?:tomato(?:es)?)$/, 'tomato'], [/^(?:pumpkins?|squash(?:es)?|gourds?)$/, 'pumpkin'], [/^bananas?$/, 'banana'], [/^(?:carrots?|parsnips?)$/, 'carrot'], [/^(?:chill?i(?:es)?|chill?i-peppers?|chilli?s)$/, 'chilli'], [/^(?:mushrooms?|champignons?)$/, 'mushroom'],
