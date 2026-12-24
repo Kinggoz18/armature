@@ -19,7 +19,7 @@ export function pairsIn(said: unknown): { a: string; b: string; near: boolean; s
   if (Array.isArray(said) && said.some(x => Array.isArray(x))) for (const x of said as unknown[]) if (Array.isArray(x) && x.length === 2 && x.every(q => typeof q === 'string')) lines.push(`${x[0]} > ${x[1]}`);
   const out: { a: string; b: string; near: boolean; said: string }[] = [];
   for (const line of lines) {
-    const m = /^\s*[-*\d.)]*\s*(.+?)\s*(?:->|=>|→|>|\btouch(?:es|ing)?\b)\s*(.+?)\s*$/.exec(line); if (!m) continue; const near = /\s*\(?\bnear\)?$/i.test(m[2]), b = m[2].replace(/\s*\(?\bnear\)?$/i, '').trim(), a = m[1].trim();
+    const m = /^\s*[-*\d.)]*\s*(.+?)\s*(?:->|=>|→|>|\btouch(?:es|ing)?\b)\s*(.+?)\s*$/.exec(line); if (!m) continue; const a = m[1].trim(), near = /\s*\(?\bnear\)?(?:\s*\([^)]*\))?$/i.test(m[2]) || /\b(?:eyes?|gaze)$/i.test(a) /* eyes are on something without touching it */, b = m[2].replace(/\s*\(?\bnear\)?(?:\s*\([^)]*\))?$/i, '').trim();
     if (a && b && !out.some(q => q.a === a && q.b === b)) out.push({ a, b, near, said: `${a} > ${b}${near ? ' near' : ''}` });
   } return out.slice(0, 12);
 }

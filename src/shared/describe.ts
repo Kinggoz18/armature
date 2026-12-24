@@ -5,13 +5,14 @@ export const FRAME = `ARMATURE: you write one ES module that describes a scene; 
   export default async function (arm) {
     const { CALLS } = arm.sdk;
     ...
-    photo({ of: subject, fill: 0.65, shows: ['cup on table', 'girl holds kite'] });
+    photo({ of: subject, fill: 0.65, touches: ['cook right hand > ladle', 'ladle > soup-pot inside'], shows: ['shelf behind cook'] });
     await solve();
   }
 Metres, the ground at y = 0. The viewer stands at +z and looks towards -z: +x is right, +z is nearer, -z is farther away. The back wall, the far end of a street, the wood behind the subject have a negative z; the subject is at 0, and nothing stands between it and the viewer. A thing faces +z, the viewer; facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
 Describe, do not model. Everything in the scene is made by one of the calls below, and a few numbers and words become finished detail there. Give the numbers thought: they are what makes it this thing and no other. Every tool, machine, sign, pot or small object that no other call makes is a thing(), put together from its parts; no bare boxes or cylinders, no three.js.
 What stands on something else is made after it and says on: 'its name' and at: [right, nearer] from the middle of its top; its height is found. Hands and paws hold what they are given. What is really in the air has air: true.
-shows: says in short sentences what must be so in the picture, each by the names in your calls, name, word, name: on, in, holds, beside, against, in front of, behind, under, over, faces. Everything the request says of who does what with what, and what is where, goes in there; the kit puts it right where it can and tells you where it is not so.
+touches: what touches what. The happening of a picture is made of these, and the kit makes each one so: it brings the hand, the tool and whoever holds it there, so give no numbers for them. 'ID PLACE > ID PLACE', by the names in your calls, the one that comes to the other first, the most telling first, at most 8. A shirt is ironed: 'maid right hand > iron handle', 'iron > shirt', 'maid left hand > shirt'. A shepherd rests by a rock: 'shepherd seat > ground', 'shepherd back > rock'. A baby is given its spoon: 'father right hand > spoon', 'spoon tip > baby mouth'. PLACE, of people: right hand, left hand, both hands, mouth, ear, hair, shoulder, back, lap, knees, right foot, seat; of animals: mouth, nose, forepaws, feet, back, belly; of things: top, inside, front, handle, tip, rim, the id of a part, or nothing. The ground, the water and the wall are there by name. 'dog > cat near': close by and turned to it; 'boy eyes > bird': he looks at it. Every verb of the request is one or two of these: go through it word by word.
+shows: where things are besides, in short sentences by the same names: 'barn behind cart', 'lamp over table', 'cat beside stove' (on, in, beside, against, in front of, behind, under, over).
 Colours are what things are by daylight; the hour and the light change them. Say '#rrggbb'.`;
 
 export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
