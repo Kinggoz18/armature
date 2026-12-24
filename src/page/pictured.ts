@@ -61,6 +61,15 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
   } finally { for (const m of veils) m.visible = true; c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); }
 }
 
+/** How large what the picture is of came out, by its parts, in metres: how long a neck is beside its body is hard to see in a picture and plain in two numbers. */
+export function sizes(subject: THREE.Object3D[]): string[] {
+  const n = (v: number): string => String(v < 0.1 ? +v.toFixed(3) : v < 10 ? +v.toFixed(2) : Math.round(v)), of = (s: number[]): string => s.map(n).join(' x '), v = new THREE.Vector3();
+  return subject.filter(o => !COUNTRY.has(o) && !GROWN.has(o) && !o.userData.armatureHands && ['thing', 'vehicle', 'building', 'boat', 'aircraft'].includes(String(o.userData.armatureKind))).slice(0, 3).map(o => {
+    const parts = ((o.userData.armatureSizes as { id: string; size: number[] }[] | undefined) ?? []).filter(p => Math.max(...p.size) > 0).sort((a, b) => Math.max(...b.size) - Math.max(...a.size)), some = parts.slice(0, 9), whole = new THREE.Box3().setFromObject(o).getSize(v);
+    return `${o.name}: ${of([whole.x, whole.y, whole.z])} in all${some.length > 1 ? `; its parts, along their own axes: ${some.map(p => `${p.id} ${of(p.size)}`).join(', ')}${parts.length > some.length ? ` and ${parts.length - some.length} smaller` : ''}` : ''}`;
+  });
+}
+
 function told(things: Seen[], light: { middle: number; dark: number; bright: number; subject: number | null; round: number | null }, bare: { share: number; inside: boolean }): string[] {
   const lines = things.map(t => {
     if (t.where) return `${t.name}: NOT IN THE PICTURE, it is ${t.where}`;
