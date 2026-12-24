@@ -49,6 +49,8 @@ export class Great {
   /** The highest place of it, or the middle of the rim that looks to the viewer; and the bottom of what is hollow in it. `y`: how high the land lies there. */
   top(y: (x: number, z: number) => number): V3 { if (this.kind === 'cone' && this.crater) { const r = this.rim * this.R, x = this.x, z = this.z; let h = -Infinity; for (let i = 0; i < 24; i++) h = Math.max(h, y(x + Math.sin(i * 0.2618) * r, z + Math.cos(i * 0.2618) * r)); return [x, h, z]; } let b: V3 = [this.x, y(this.x, this.z), this.z]; if (this.kind === 'peak' || this.kind === 'dome' || this.kind === 'cone') return b; for (let i = -30; i <= 30; i++) for (let j = -30; j <= 30; j++) { const x = this.x + (i / 30) * 0.9 * this.R, z = this.z + (j / 30) * 0.9 * this.R, h = y(x, z); if (h > b[1]) b = [x, h, z]; } return b; }
   hollow(y: (x: number, z: number) => number): V3 { return [this.x, y(this.x, this.z), this.z]; }
+  /** How much of a place in a hole is its wall, from which what is loose has gone: streaked downwards, none on the floor and none outside. */
+  wall(x: number, z: number): number { const dx = x - this.x, dz = z - this.z, q = Math.hypot(dx, dz) / this.R, t = Math.atan2(dx, dz), s = Math.sin(t), c = Math.cos(t), n = this.n, ribs = n.at(s * 7 + 3, c * 7) * 0.5 + n.at(s * 19, c * 19 + q) * 0.35 + n.at(x / (0.09 * this.R), z / (0.09 * this.R)) * 0.3; return smooth(0.34, 0.72, q + 0.2 * ribs) * smooth(1.07, 0.99, q + 0.03 * ribs); }
   /** How broad its hollow is. */ get mouth(): number { return this.kind === 'crater' ? 1.6 * this.R : 2 * this.rim * this.R; }
 
   /** What runs down it, from its rim or its top to its foot: each takes the way down that is steepest near where it already goes, and parts here and there. */
