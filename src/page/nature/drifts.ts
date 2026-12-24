@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth, type Noise, type V2 } from './tools.ts';
 
 /** What stands in it: its outline seen from above (from x, to x, from z, to z), how deep the snow may be about it, and whether the wind heaps it there. */
-export interface InSnow { box: [number, number, number, number]; most: number; wall: boolean }
+export interface InSnow { box: [number, number, number, number]; most: number; wall: boolean; /** It is buried: how high the snow is heaped over and about it, in metres. */ heap?: number }
 /** Where it was cleared or trodden: what is left of it there, as a share, and how high what was taken out is thrown up beside it, in metres. */
 export interface Cut { field: Field; left: number; bank: number }
 
@@ -32,7 +32,9 @@ export class Field {
 export function depths(o: { depth: number; wind: V2; mid: V2; reach: number; in: readonly InSnow[]; cuts: readonly Cut[]; noise: Noise }): (x: number, z: number) => number {
   const { depth: D, wind: [wx, wz], noise: n, mid } = o, long = 7 + 9 * D, wide = 3.5 + 4.5 * D; return (x, z) => {
     const away = Math.hypot(x - mid[0], z - mid[1]), whole = smooth(o.reach, 0.55 * o.reach, away); if (whole <= 0) return -0.03; const a = x * wx + z * wz, b = z * wx - x * wz, crest = n.at(a / (0.45 * long) + 9, b / (1.6 * wide) + 2); let d = D * (0.82 + 0.5 * n.sum(a / long, b / wide, 3) + 0.3 * Math.max(0, crest - 0.1)); d = Math.max(0.3 * D, d);
-    for (const q of o.in) { const e = Math.hypot(Math.max(q.box[0] - x, 0, x - q.box[1]), Math.max(q.box[2] - z, 0, z - q.box[3])); if (e > 4 + 3 * D) continue; if (q.wall) d *= 1 + 0.6 * Math.exp(-(((e - 0.75) / 0.8) ** 2)); else if (d > q.most) d = lerp(q.most, d, smooth(0.12, 0.7 + 2.2 * D, e)); }
+    // What is buried has a drift over it, and whoever digs there stands where it is dug away.
+    for (const q of o.in) if (q.heap) { const e = Math.hypot(Math.max(q.box[0] - x, 0, x - q.box[1]), Math.max(q.box[2] - z, 0, z - q.box[3])); if (e < 5) d = Math.max(d, q.heap * (0.88 + 0.3 * n.at(x / 1.3 + 3, z / 1.3) + 0.1 * n.at(x / 0.5, z / 0.5)) * Math.exp(-((Math.max(0, e - 0.2) / 1.5) ** 2))); }
+    for (const q of o.in) { if (q.heap) continue; const e = Math.hypot(Math.max(q.box[0] - x, 0, x - q.box[1]), Math.max(q.box[2] - z, 0, z - q.box[3])); if (e > 4 + 3 * D) continue; if (q.wall) d *= 1 + 0.6 * Math.exp(-(((e - 0.75) / 0.8) ** 2)); else if (d > q.most) d = lerp(q.most, d, smooth(0.12, 0.7 + 2.2 * D, e)); }
     for (const c of o.cuts) { const e = c.field.edge(x, z); if (e > 4) continue; const lump = 0.72 + 0.55 * n.at(x / 1.1 + 5, z / 1.1) + 0.3 * n.at(x / 0.34, z / 0.34 + 5); if (c.bank) d += c.bank * Math.max(0.2, lump) * Math.exp(-(((e - 0.62) / 0.46) ** 2)); d *= lerp(c.left, 1, smooth(-0.1, 0.36, e + 0.1 * n.at(x / 0.4, z / 0.4))); if (c.left < 0.02 && e < -0.12) d = Math.min(d, -0.04); }
     return d * whole - 0.03 * (1 - whole); };
 }

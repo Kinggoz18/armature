@@ -114,3 +114,12 @@ test('a log is known by its name or by lying level, short and thick; a bough tha
   assert.ok(lies('log1', { from: [-0.4, 0.1, 0], to: [0.4, 0.1, 0], thick: 0.18 }, flat)); assert.ok(lies('log4', { from: [-0.2, 1.4, 0], to: [0.2, 1.4, 0], thick: 0.12 }, flat)); assert.ok(lies('firewood', { at: [0, 0, 0] }, flat)); assert.ok(lies('beam', { from: [-1, 0.1, 0], to: [1, 0.12, 0], thick: 0.2 }, flat));
   assert.ok(!lies('perch', { from: [-0.5, 1.2, 0], to: [0.5, 1.25, 0], thick: 0.05 }, flat)); assert.ok(!lies('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, leaf: 'broad' }, flat)); assert.ok(!lies('stick', { from: [0, 0, 0], to: [0, 1, 0], thick: 0.03 }, flat), 'what stands up does not lie');
 });
+
+test('water that lies all round where a boat is lies under it, and a puddle is where somebody lands in one', () => {
+  const g = new Ground({ relief: 'level', covered: true, water: { kind: 'lake', side: 'all' as never, deep: 0.4 } }, 5); g.face(0); assert.ok(g.water!.edge(0, 0) > 0, 'an island, while nothing floats there'); g.afloat = [{ x: 0, z: 0, facing: 0, long: 2.6, beam: 1.1, draft: 0.2 }]; g.face(0); assert.equal(g.water!.kind, 'shallows'); assert.ok(g.water!.edge(0, 0) < 0 && g.water!.edge(20, 20) < 0 && Math.abs(g.water!.level - 0.4) < 0.01);
+  const p = new Ground({ relief: 'level', water: { kind: 'puddles', wide: 1.4 } }, 5); p.trod = { x: 1, z: 2, r: 0.8 }; p.face(0); assert.ok(p.water!.edge(1, 2) < -0.4 && p.water!.edge(1.4, 2.2) < 0);
+});
+
+test('snow is heaped over what is buried in it and dug away where somebody stands', async () => {
+  const { depths } = await import('../src/page/nature/drifts.ts'), { Noise } = await import('../src/page/nature/tools.ts'), at = depths({ depth: 0.4, wind: [1, 0], mid: [0, 0], reach: 60, cuts: [], noise: new Noise(3), in: [{ box: [-0.9, 0.9, -2.2, 2.2], most: 0.3, wall: false, heap: 0.9 }, { box: [1.6, 2.1, -0.3, 0.3], most: 0.3, wall: false }] }); assert.ok(at(-1.2, 0) > 0.6 && at(0, 0) > 0.6, 'it lies high at its side and over it'); assert.ok(at(1.85, 0) < 0.35, 'and low at whoever digs');
+});
