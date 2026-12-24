@@ -3,6 +3,7 @@
 // members that everybody and everything here is told by, and measures in the end how far apart the two still are. No verb is known here, and no subject.
 import * as THREE from 'three';
 import { COUNTRY, GROWN, LIVES } from './marks.ts';
+import { steady } from './things/lies.ts';
 
 export interface End { words: string; /** What of the words was the name, where it was not quite that of anything. */ loose?: string; o: THREE.Object3D | null; /** The place on it, in plain words; nothing for all of it. */ place: string; /** The ground, the water, the air. */ ground: boolean }
 export interface Contact { said: string; a: End; b: End; /** They do not touch: one is close to the other and turned to it. */ near: boolean }
@@ -91,7 +92,7 @@ export function measures(o: THREE.Object3D): number[] {
 }
 /** Whether two hands, or one, can have it: a pole is long and a chest is broad, and what is built or grown stays where it is. */
 export function heldBy(o: THREE.Object3D, tall: number, both: boolean): boolean {
-  if (COUNTRY.has(o) || GROWN.has(o) || LIVES.has(o) || o.userData.armatureShell || o.userData.armatureDraped || ['building', 'room', 'vehicle', 'boat', 'aircraft', 'fence', 'street', 'table', 'seat', 'bed', 'shelf', 'basin'].includes(String(o.userData.armatureKind ?? ''))) return false; const s = measures(o), k = tall / 1.7;
+  if (COUNTRY.has(o) || GROWN.has(o) || LIVES.has(o) || o.userData.armatureShell || o.userData.armatureDraped || ['building', 'room', 'vehicle', 'boat', 'aircraft', 'fence', 'street', 'table', 'seat', 'bed', 'shelf', 'basin'].includes(String(o.userData.armatureKind ?? ''))) return false; const s = measures(o), k = tall / 1.7; if (!both && s[0] > 0.7 * k) { /* what stands on a foot of its own, a pump, a post, a machine, is not picked up with one hand; a spade falls over */ const q = steady(o); if (q && q.size.y > 0.6 * s[0] && q.lean > 6.5) return false; }
   return s[0] < 0.62 * k || (s[1] < 0.24 * k && s[0] < 3.4 * k) || (both && s[0] < 1.25 * k && s[1] < 0.95 * k) || (s[2] < 0.05 * k && s[1] < 0.75 * k && s[0] < 1.3 * k);
 }
 export function personAsks(who: THREE.Object3D, all: Contact[], had: Record<string, unknown>, /** What the sentences say that they do. */ deed: string, /** Whether a word is one for work that is done on the ground. */ groundwork: (deed: string) => boolean): Asks {
