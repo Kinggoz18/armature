@@ -84,10 +84,11 @@ export interface ShotTerms {
 
 /** How far above level a photographer looks down on it: a small thing from above, an animal or a person from its own height, a building
  * from where somebody stands. */
-function heightFor(view: View, box: THREE.Box3, away: number, alive = false): number {
+/** `over`: what is broad and low, a crab, a coiled snake, is seen from this much above it: level with it only its front would show, and what it stands on would hide that. */
+function heightFor(view: View, box: THREE.Box3, away: number, alive = false, over = 0): number {
   if (typeof view === 'number') return view; if (view === 'high') return 24; if (view === 'above') return 52;
   const h = box.max.y - box.min.y, up = (y: number) => THREE.MathUtils.radToDeg(Math.atan2(y - h / 2, Math.max(1e-3, away)));
-  const eye = alive && h < 1.2 ? 4.5 : h < 0.4 ? 16 - 20 * Math.max(0, h - 0.2) : h < 4 ? Math.max(3.5, up(h * 0.72)) : Math.max(-14, up(2.1)); return view === 'low' ? Math.max(-16, Math.min(eye, 0) - 5) : eye;
+  const eye = alive && h < 1.2 ? 4.5 : h < 0.4 ? 16 - 20 * Math.max(0, h - 0.2) : h < 4 ? Math.max(3.5, up(h * 0.72)) : Math.max(-14, up(2.1)); return view === 'low' ? Math.max(-16, Math.min(eye, 0) - 5, over ? 0.4 * over : -16) : Math.max(eye, over || -90);
 }
 
 export function resolveObjects(arm: Arm, list: (THREE.Object3D | string)[], what: string): THREE.Object3D[] {
@@ -237,7 +238,7 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
   const radius = Math.max(0.005, ...points.map(p => p.distanceTo(centre)));
   // What stands on a headland is seen with the rock it stands on: smaller than it would be by itself, in the upper part of the picture, from a little below. Said otherwise, it is as it was said.
   const ph = spec.photo, size = box.getSize(new THREE.Vector3()); let below = 0; if (ph && fall > 0) { const S = Math.max(size.y, Math.hypot(size.x, size.z) / Math.max(1, ph.shape)); if (ph.open || (raised && ph.below === undefined)) { spec.fill = Math.min(spec.fill, Math.max(0.24, S / (1.25 * (S + fall)))); const high = S / spec.fill; below = Math.max(0, Math.min(fall, 0.8 * high - S)); ph.lead = [ph.lead?.[0] ?? 0, (2 * (below + S / 2)) / high - 1]; ph.open = false; ph.below = below; } else below = ph.below ?? 0; }
-  let t = Math.tan(deg(fovFor(spec.lens) / 2)); if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y)))), ph.alive) };
+  let t = Math.tan(deg(fovFor(spec.lens) / 2)); if (ph) spec.from = { side: spec.from?.side ?? 0, height: heightFor(ph.view, box, radius / (spec.fill * t * Math.max(1, Math.min(ph.shape, (box.max.x - box.min.x) / Math.max(1e-6, box.max.y - box.min.y)))), ph.alive, ph.alive ? Math.max(0, ...objs.map(o => Number(o.userData.armatureOver) || 0)) : 0) };
   // Who rides a wave is seen from the water, so that its crest stands against the sky.
   if (ph && rides) { const q = rides as { level: number; high: number }, away = radius / (spec.fill * t), up = (y: number): number => THREE.MathUtils.radToDeg(Math.atan2(q.level + y - centre.y, away)), h = spec.from!.height!; spec.from!.height = ph.view === 'eye' ? up(0.22 * q.high + 0.5) : ph.view === 'low' ? up(0.45) : Math.min(h, 26); }
   // From as low as it can be seen from: the brink before it may hide its foot, no more.

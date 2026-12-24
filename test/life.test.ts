@@ -16,11 +16,13 @@ import { asFinned, finned, finnedBones, warmBlooded } from '../src/page/life/fli
 import { boneless } from '../src/page/life/soft.ts';
 import { postOf, type Rod } from '../src/page/life/grip.ts';
 import { asSaid } from '../src/page/life/sentence.ts';
+import { meanings } from '../src/page/meant.ts';
 import { legless } from '../src/page/life/long.ts';
 import { housed, shellOf, SHELLS } from '../src/page/life/snail.ts';
 import { squat } from '../src/page/life/squat.ts';
 import { isLively, lively } from '../src/page/life/lively.ts';
 import { plain, plainOne, SHAPES } from '../src/page/life/plain.ts';
+import { manikin, manikinOf } from '../src/page/life/manikin.ts';
 import { standsUp } from '../src/page/life/upright.ts';
 import { scaled } from '../src/page/life/scaly.ts';
 import { inOwn } from '../src/page/wings/words.ts';
@@ -297,6 +299,17 @@ test('a face goes on the front of whatever is there, limbs leave its sides and i
   // A sentence puts a feeling where none was said, and leaves one that was.
   assert.equal(asSaid('body', 'standing on a car, looking very pleased', {})?.expression, 'smile'); assert.equal(asSaid('body', 'a grumpy troll peeking out', {})?.expression, 'grumpy'); assert.equal(asSaid('body', 'a frightened pea', { expression: 'scared' })?.expression, undefined);
 });
+test('what a sentence says of water, of what is held and of what is clung to reaches the one it speaks of', () => {
+  // How much of it the water covers: only where that is said, and not of one that swims.
+  const deep = (t: string, pose = 'stand'): unknown => asSaid('body', t, { real: { height: 1.5 }, on: 'water', pose } as never)?.deep; near(Number(deep('a heavy beast with only its head above the water')), 1.35, 0.01, 'to the head'); near(Number(deep('a cow up to its belly in the river')), 0.9, 0.01, 'to the belly'); near(Number(deep('its nostrils poke out of the water')), 1.35, 0.01, 'to the nostrils'); assert.equal(deep('a deer bends its head over the water'), undefined); assert.equal(deep('a dog swims with only its head above the water', 'swim'), undefined);
+  fresh(); const lent: Lent = { seed: 1, form: () => ball(), strands: () => ball() } as never, cow = { real: { body: 2.2, height: 1.4, weight: 500 }, legs: { feet: 'cloven' } }, at = (g: object) => beast('it', { ...cow, ...g } as never, lent, () => 0).floats; assert.equal(at({}), null); near(at({ deep: 0.7 })!, 0.7, 1e-9, 'where the water comes to'); assert.ok(at({ deep: 9 })! < 1.4, 'its head is out of it, however deep it was told'); assert.deepEqual(told, []);
+  // Wide open in the water, its mouth is over it: the lower jaw too.
+  const yawn = beast('it', { ...cow, legs: { feet: 'pads' }, head: { muzzle: 0.6, snout: 1.3 }, pose: 'yawn', mouth: 'wide', deep: 1.3 } as never, lent, () => 0); assert.ok(yawn.places.nose[1] > yawn.floats! + 0.3, `its nose is ${yawn.places.nose[1]} high and the water ${yawn.floats}`);
+  // By what it hangs: one that has wings for arms has only its feet.
+  const rod = { at: new THREE.Vector3(0, 2, 0), way: new THREE.Vector3(1, 0, 0), r: 0.03 }, hung = (g: object) => beast('it', { real: { body: 0.2, height: 0.12, weight: 0.4 }, pose: 'hang', on: 'x', at: [0, 2, 0], ...g } as never, lent, () => 0, () => rod as never), head = (g: object): number => { const h = hung(g), p = new THREE.Vector3(...h.places.head).applyMatrix4(h.flip); return p.y; }; assert.ok(head({ wings: { hold: 'folded' }, legs: { feet: 'claws', pairs: 1 } }) < head({}) - 0.03, 'head down'); assert.ok(hung({ wings: { hold: 'folded' } }).pieces.some(p => p.name === 'wing-skin'));
+  // Which of two is over the other, holds it, drags it or has its tongue in it.
+  const is = (t: string): string => meanings(t).map(m => `${m.a} ${m.how} ${m.b}`).join('; '); assert.equal(is('nut in air above beak'), 'nut over beak'); assert.match(is('a monkey tossing a nut into the air to catch it'), /nut over monkey/); assert.match(is('a dog dragging a bough across the grass'), /dog drags bough/); assert.match(is('a lizard poking its tongue into a nest'), /lizard mouths nest/); assert.match(is('a goat looking up at a balloon'), /goat faces balloon/);
+});
 test('the page for characters: its own programs, and every word it names, are read as they are written', () => {
   const page = readFileSync(new URL('../docs-characters.txt', import.meta.url), 'utf8'), after = (k: RegExp): string[] => (k.exec(page)?.[1] ?? '').replace(/\([^)]*\)/g, ' ').split(/[\s,]+/).filter(x => /^[a-z]+$/.test(x)); assert.ok(page.length <= 3600, `${page.length} characters`);
   const strand = { seed: 3, form: () => ball(), strands: () => ball() } as unknown as Parameters<typeof lively>[4], one = new THREE.Mesh(new THREE.SphereGeometry(0.5, 40, 28)), L = (g: object) => lively('it', [one], g as never, new THREE.Matrix4(), strand), beastly = (g: object) => beast('it', g as never, { ...lent, form: () => ball().scale(0.002, 0.002, 0.002) as THREE.BufferGeometry, strands: () => ball().scale(0.002, 0.002, 0.002) as THREE.BufferGeometry }, () => 0), bad: string[] = [], read = (what: string, f: () => void) => { fresh(); f(); if (told.length) bad.push(`${what}: ${told[0]}`); };
@@ -304,6 +317,21 @@ test('the page for characters: its own programs, and every word it names, are re
   for (const w of words) read(`face ${w}`, () => L({ face: w })); for (const w of page.match(/mouth: 'laugh' \((.*?)\)/)![1].split(' ')) read(`mouth ${w}`, () => L({ face: { expression: 'calm', mouth: w } })); void mouths; const man = { real: { height: 1.7, weight: 110 }, head: { muzzle: 0.3, snout: 0.9, look: 'viewer' }, eyes: { count: 2, color: '#c8a040' }, legs: { feet: 'claws' }, coat: 'bare', color: '#6b7a4a' };
   for (const pose of poses) read(`pose ${pose}`, () => beastly({ ...man, pose, arms: { right: 'wave', left: { to: 'hip' } } })); for (const w of reach) { read(`arms ${w}`, () => beastly({ ...man, arms: { right: w } })); read(`arms of a thing ${w}`, () => L({ face: 'smile', arms: { right: { reach: w, bend: 60 } } })); } for (const w of tos) { read(`to ${w}`, () => beastly({ ...man, arms: { left: { to: w } } })); read(`to on a thing ${w}`, () => L({ face: 'smile', arms: { left: { to: w } } })); }
   read('the rest', () => { L({ face: { expression: 'smile', eyes: { count: 3, size: 1.2, color: '#4a90e2' }, brows: 'none', cheeks: '#f08080', nose: 'long', look: 'left', at: [0, 0.3], size: 1 }, arms: { right: 'up', hands: 'white gloves', color: '#222222', length: 0.5 }, legs: { length: 0.3, color: '#222222', shoes: 'red' }, pose: 'walk', cape: 'red' }); L({ face: { eyes: 'dots' }, arms: true, legs: true, pose: 'jump' }); }); assert.deepEqual(bad, []);
+});
+test('somebody made of something: the name says of what, that says how it is put together, and it stands, walks and runs as people do', () => {
+  const of = (id: string, g: object = {}, person = false): string | null => manikinOf(id, g as never, person)?.style ?? null, page = readFileSync(new URL('../docs-characters.txt', import.meta.url), 'utf8');
+  for (const [id, style] of [['dough-man', 'flat'], ['biscuit_girl-2', 'flat'], ['snowman', 'stacked'], ['strawman', 'stuffed'], ['rag-doll', 'stuffed'], ['wooden-puppet', 'jointed'], ['clay-man', 'round'], ['stone-golem', 'blocks']]) assert.equal(of(id), style, id); assert.equal(of('man', { made: 'snow' }), 'stacked');
+  // Whoever only has such a word in the name of what they do, or is a thing or an animal, is none; and a statue is still a statue.
+  for (const id of ['postman', 'old-man', 'milkman', 'snow-leopard', 'straw-hat', 'paper-boat', 'clay-pot', 'toy-dog', 'policewoman']) assert.equal(of(id), null, id); assert.equal(of('stone-man', {}, true), null); assert.equal(of('woman', { made: 'white marble' }, true), null); assert.equal(of('snowman', {}, true), 'stacked'); assert.equal(of('clay-man', { tail: { shape: 'brush' } }), null);
+  const make = (id: string, g: object) => manikin({ real: { height: 1 }, facing: 0, ...g }, manikinOf(id, g as never)!, { ...lent, form: () => ball().scale(0.005, 0.005, 0.005), strands: () => ball().scale(0.005, 0.005, 0.005) } as never), all = ['dough-man', 'snowman', 'strawman', 'clay-man', 'wooden-puppet', 'stone-golem'], far = (a: number[], b: number[]): number => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  for (const id of all) {
+    fresh(); const m = make(id, {}), run = make(id, { pose: 'run' }), b = new THREE.Box3(); for (const p of m.pieces) b.union(new THREE.Box3().setFromBufferAttribute(p.geometry.getAttribute('position') as THREE.BufferAttribute)); near(m.places['head-top'][1], 1, 0.09, `${id}: the top of its head`); assert.ok(b.min.y > -0.01, `${id} is ${b.min.y} under the ground`); assert.ok(m.places['left-hand'][0] > 0.08 && m.places['right-hand'][0] < -0.08, `${id}: its left is its own left`);
+    // Running is seen: its feet are far apart, and so are its hands.
+    assert.ok(far(run.places['left-foot'], run.places['right-foot']) > (id === 'snowman' ? 0.3 : 0.42), `${id}: its feet are ${far(run.places['left-foot'], run.places['right-foot'])} apart`); assert.ok(far(run.places['left-hand'], run.places['right-hand']) > 0.3, id); assert.equal(m.lay, null); assert.ok(make(id, { pose: 'lying' }).lay, id); assert.equal(make(id, { pose: 'jump' }).leaps, true); assert.deepEqual(told, []);
+  }
+  // What the page names is there: a hat on its head, a scarf round its neck, buttons, and clothes in their colours.
+  const dressed = make('snowman', { buttons: 3, hat: 'top-hat', scarf: '#c23a34' }), has = (m: typeof dressed, n: string): boolean => m.pieces.some(p => p.name === n); assert.ok(has(dressed, 'hat') && has(dressed, 'scarf') && has(dressed, 'buttons') && !has(make('snowman', {}), 'hat')); assert.ok(has(make('wooden-puppet', { strings: true }), 'strings') && has(make('dough-man', { icing: 'white' }), 'icing') && !has(make('dough-man', { icing: 'none' }), 'icing'));
+  for (const w of [...(/wear: \[(.*?)\] \((.*?)\)/.exec(page) ?? []).slice(1).join(' ').matchAll(/[a-z-]{4,}/g)].map(q => q[0]).filter(q => !/^(kind|color)$/.test(q))) { fresh(); make('straw-man', { wear: [w] }); assert.deepEqual(told, [], w); }
 });
 test('a tail spread wide stands up behind the bird as a wheel, and what a sentence says of tails, crests, hoods and frills is so', () => {
   fresh(); const way = (g: object) => { const z = sizeBird('it', { real: { length: 1, span: 1.4, weight: 4, tail: 0.4 }, ...g } as never), s = z.stance(null); return { z, up: s.tailWay.y / s.tailWay.length(), over: s.tailUp.z, shown: z.read.tail.shown === true }; };

@@ -5,10 +5,10 @@
 import * as THREE from 'three';
 import { clamp, curve, deg, lerp, smooth } from './words.ts';
 
-export const POSES = ['perched', 'standing', 'one-leg', 'walking', 'wading', 'sitting', 'swimming', 'gliding', 'flapping', 'hovering', 'diving', 'landing', 'pecking', 'calling', 'sleeping'] as const;
+export const POSES = ['perched', 'standing', 'one-leg', 'walking', 'wading', 'sitting', 'swimming', 'gliding', 'flapping', 'hovering', 'diving', 'landing', 'pecking', 'calling', 'sleeping', 'clinging', 'hammering'] as const;
 export type Pose = (typeof POSES)[number];
 /** What a pose is also called. */
-export const POSE_LIKE: Record<string, Pose> = { flying: 'flapping', flight: 'flapping', fly: 'flapping', soaring: 'gliding', soar: 'gliding', floating: 'swimming', paddling: 'swimming', resting: 'sitting', crouch: 'perched', crouching: 'perched', crouched: 'perched', roosting: 'sleeping', asleep: 'sleeping', nesting: 'sitting', brooding: 'sitting', singing: 'calling', crowing: 'calling', screaming: 'calling', feeding: 'pecking', eating: 'pecking', drinking: 'pecking', foraging: 'pecking', running: 'walking', striding: 'walking', stooping: 'diving', plunging: 'diving', alighting: 'landing', 'taking-off': 'landing', 'take-off': 'landing', 'on-one-leg': 'one-leg', 'one-legged': 'one-leg', 'standing-on-one-leg': 'one-leg', gripping: 'perched', clinging: 'perched', alert: 'standing', idle: 'standing' };
+export const POSE_LIKE: Record<string, Pose> = { flying: 'flapping', flight: 'flapping', fly: 'flapping', soaring: 'gliding', soar: 'gliding', floating: 'swimming', paddling: 'swimming', resting: 'sitting', crouch: 'perched', crouching: 'perched', crouched: 'perched', roosting: 'sleeping', asleep: 'sleeping', nesting: 'sitting', brooding: 'sitting', singing: 'calling', crowing: 'calling', screaming: 'calling', feeding: 'pecking', eating: 'pecking', drinking: 'pecking', foraging: 'pecking', running: 'walking', striding: 'walking', stooping: 'diving', plunging: 'diving', alighting: 'landing', 'taking-off': 'landing', 'take-off': 'landing', 'on-one-leg': 'one-leg', 'one-legged': 'one-leg', 'standing-on-one-leg': 'one-leg', gripping: 'perched', climbing: 'clinging', creeping: 'clinging', drumming: 'hammering', alert: 'standing', idle: 'standing' };
 export const HOLDS = ['s', 'up', 'forward', 'tucked', 'down'] as const;
 export type Hold = (typeof HOLDS)[number];
 export type Aloft = 'gliding' | 'flapping' | 'hovering' | 'diving' | 'landing';
@@ -40,6 +40,8 @@ const POSTURES: Record<Pose, Posture> = {
   perched: { upright: 44, nod: -4, legs: 'grip', lean: [34, 40], tail: 4 }, standing: { upright: 20, nod: -4, legs: 'stand', lean: [7, 12], tail: 4 }, 'one-leg': { upright: 20, nod: -4, legs: 'stand', lean: [2, 8], tail: 4 }, walking: { upright: 14, nod: -4, legs: 'stride', lean: [7, 14], tail: 4 }, wading: { upright: 24, nod: -8, legs: 'stride', lean: [6, 12], tail: -4 },
   sitting: { upright: 8, nod: -2, legs: 'none', tail: 6 }, swimming: { upright: 5, nod: -3, legs: 'none', tail: 12 }, gliding: { upright: 2, hold: 'forward', nod: -4, legs: 'tuck', tail: 0 }, flapping: { upright: 10, hold: 'forward', nod: -6, legs: 'tuck', tail: -4 },
   hovering: { upright: 48, nod: -2, legs: 'tuck', tail: -22 }, diving: { upright: -58, hold: 'forward', nod: -4, legs: 'tuck', tail: 0 }, landing: { upright: 58, nod: -20, legs: 'reach', tail: -34 }, pecking: { upright: -6, hold: 'down', nod: -66, legs: 'stand', lean: [12, 22], tail: 8 }, calling: { upright: 34, nod: 20, legs: 'stand', lean: [8, 14], tail: 0 }, sleeping: { upright: 24, hold: 'tucked', nod: -10, legs: 'stand', lean: [46, 54], tail: 0 },
+  // On bark as on a floor (sdk.ts turns it up): the legs drawn in, the body close along it, the tail pressed to it; and one that strikes has the tip of its bill there.
+  clinging: { upright: 11, nod: 12, legs: 'stand', lean: [60, 64], tail: -16 }, hammering: { upright: 13, hold: 'down', nod: -64, legs: 'stand', lean: [58, 62], tail: -18 },
 };
 export const postureOf = (p: Pose): Posture => POSTURES[p];
 
