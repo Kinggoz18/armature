@@ -31,7 +31,7 @@ export function bookOf<K extends string, M extends string>(depth: Record<K, numb
     return { base: rgb(base), paint: map, patterns: list, order: [...map.keys()].sort((a, b) => depth[a] - depth[b]) };
   } };
 }
-export const { placeOf, planOf } = bookOf<Place, (typeof MARKS)[number]>(DEPTH, LIKE, MARKS, MARK_LIKE, 'spots');
+export const { placeOf, planOf } = bookOf<Place, (typeof MARKS)[number]>(DEPTH, LIKE, MARKS, MARK_LIKE, 'spots', ['ring', 'pupil']);
 
 export type Weights = Partial<Record<Place, number>>;
 /** How much a place on the skin belongs to each named place. */
@@ -60,6 +60,6 @@ const lerp1 = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The colour somewhere, all that was said laid over one another in order, and the named place on top there. */
 export function colourAt<K extends string>(plan: Plan<K, string>, w: Partial<Record<K, number>>): { c: RGB; top: K | null } { let c = plan.base, top: K | null = null; for (const k of plan.order) { const t = smooth(0.3, 0.6, w[k] ?? 0); if (t > 0) { c = mixed(c, plan.paint.get(k)!, t); if (t > 0.5) top = k; } } return { c, top }; }
 /** The markings a feather there has: those on places it belongs to, or on all of it when no place was said. */
-export function marksAt(plan: Plan, w: Weights, long: number): Mark[] { const out: Mark[] = []; for (const p of plan.patterns) { if (p.kind === 'patches') continue; if (p.on && !p.on.some(k => (w[k] ?? 0) > 0.5)) continue; out.push({ kind: p.kind, color: p.color, step: p.size / Math.max(long, 1e-3), amount: p.amount }); } return out; }
+export function marksAt(plan: Plan, w: Weights, long: number): Mark[] { const out: Mark[] = []; for (const p of plan.patterns) { if (p.kind === 'patches') continue; if (p.on && !p.on.some(k => (w[k] ?? 0) > 0.5)) continue; const tone = (x: unknown): RGB | undefined => { if (typeof x !== 'string') return undefined; try { return rgb(x); } catch { return undefined; } }, ring = p.kind === 'eyes' ? tone(p.more?.ring) : undefined, pupil = p.kind === 'eyes' ? tone(p.more?.pupil) : undefined; out.push({ kind: p.kind, color: p.color, step: p.size / Math.max(long, 1e-3), amount: p.amount, ...(ring ? { ring } : {}), ...(pupil ? { pupil } : {}) }); } return out; }
 /** The colour of a place that is known by name alone (a wing's feathers), by what it is part of. */
 export function named<K extends string>(plan: Plan<K, string>, ...chain: K[]): RGB { for (const k of chain) { const c = plan.paint.get(k); if (c) return c; } return plan.base; }

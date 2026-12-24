@@ -1,10 +1,10 @@
-INSECTS, SPIDERS, CRABS, LOBSTERS, PRAWNS, CENTIPEDES, all with jointed legs and a shell: insect(id, spec), not body(). Such a name as id gives it its claws, its tail and as many legs; your numbers and colours do the rest. Leave out what it does not have; put the camera close.
+INSECTS, SPIDERS, CRABS, LOBSTERS, PRAWNS, CENTIPEDES, all with jointed legs and a shell: insect(id, spec), not body(). Such a name as id gives it its claws, its tail and as many legs; your numbers and colours do the rest. Leave out what it does not have.
   const i = insect('insect', {
     real: { length: 0.03, span: 0.09 },   // FIRST its sizes in metres, as a book gives them: front of the head to the end of the hind body, wing tip to wing tip (a spider: across its legs); and leg antenna jaw horn where you know them. What follows is in shares of its length
     on: 'daisy',                      // what it stands on: a part, or flower('daisy', { form: 'rays', height: 0.3, size: 0.05 }), with leaves out of focus behind; at: [x, y, z] another place on it, or in the air
     hold: 'crumb',                    // in its jaws or claws
     facing: 50,                       // 0 faces the viewer, 90 a side view, head to the right, -90 to the left
-    pose: 'standing',                 // standing walking resting (wings spread flat) feeding flying; pitch: degrees nose up
+    pose: 'standing',                 // standing walking resting (wings spread flat) feeding flying landing; pitch: degrees nose up
     head: { length: 0.17, wide: 0.26 },                          // deep; nod: degrees it looks down
     thorax: { length: 0.3, wide: 0.3, deep: 0.26 },              // the middle, that carries legs and wings; shape: 'shield' a beetle's plate
     abdomen: { length: 0.53, wide: 0.32, deep: 0.27, shape: 'oval', rings: 6 },   // oval round long pointed waisted (on a thin stalk, a wasp's or an ant's); droop: degrees; sting: 0.08
@@ -15,10 +15,10 @@ INSECTS, SPIDERS, CRABS, LOBSTERS, PRAWNS, CENTIPEDES, all with jointed legs and
     color: '#3a2c22',                 // all over, and then by place:
     paint: { thorax: '#2a2018', wings: '#e8a030' },   // head face collar thorax abdomen abdomen-tip belly shell legs knees feet antennae antenna-tips jaws fur wings hindwings wing-edges wing-tips wing-roots veins
     pattern: [{ kind: 'bars', color: '#f0b81c', amount: 0.4, on: ['abdomen'] }],   // on bodies and cases: bars (one to a ring) stripes spots speckles patches; on: ['wings']: veins (dark along them) edge (a border) edge-spots (a row in the border) eyes spots bars patches; at: [0.6, 0.7] puts an eye: front edge to hind edge, root to rim; size, amount
-    shine: 0.6,                       // of its shell; gloss: '#2a8a5a' a metal colour over it
+    shine: 0.6,                       // gloss: '#2a8a5a' a metal colour over it
   });
-Only where it has them: fur: { length: 0.08, on: ['thorax', 'abdomen'] } (in the colours under it, or color); jaws: { shape: 'pincers', length: 0.12, color } (pincers, antlers a stag beetle's 0.42 with wings shell, fangs a spider's); horn: 0.4; tongue: 0.5.
+Only where it has them: fur: { length: 0.08, on: ['thorax', 'abdomen'] } (or color); jaws: { shape: 'pincers', length: 0.12, color } (pincers, antlers a stag beetle's 0.42 with wings shell, fangs a spider's); horn: 0.4; tongue: 0.5; glow: '#d6ff52' (a light in its tail); swarm: 120, or { count, spread }: as many in the air.
 Crabs and what is built like them have claws: pincers: { length: 0.66, hold: 'raised', big: 1.3, open: 20 } (ready raised out tucked; big: one larger), with abdomen: { shape: 'tucked' } (a crab's; real: { width: 0.18, claw: 0.1, span }), 'fan' and rings: 6 (a lobster's; droop: 50 a prawn's) 'sting' (a scorpion's, over its back) or 'house' (a hermit crab's, in a snail's shell); eyes: { stalks: 0.1 }; paint: shell claws claw-tips.
-A long body of rings with a pair of legs to each: legs: { pairs: 19 } (flat, long legs, a centipede's; 34: round, short ones; 7: short and vaulted, a woodlouse's); pose: 'curled'.
+A long body of rings with a pair of legs to each: legs: { pairs: 19 } (flat, a centipede's; 34: round; 7: vaulted, a woodlouse's); pose: 'curled'.
 i.places.head .back ['wing-tip-left'] are [x, y, z].
 To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 0.05 on thorax, elbow antennae 0.3. Butterfly 0.03, thorax wide 0.17, abdomen long wide 0.12, scaled wings length 1.4, club antennae, legs 0.6 thick 0.018, pattern veins, edge and edge-spots. Dragonfly 0.07, head 0.1 wide 0.17, thorax 0.2 wide 0.14, abdomen 0.7 wide 0.06 long rings 9, wings length 0.72 breadth 0.2 spread. Ladybird 0.007, thorax 0.16 wide 0.5, abdomen 0.74 round wide 0.8 deep 0.74, shell with spots size 0.22, legs 0.5. Ant 0.01, head 0.24, thorax wide 0.15, waisted wide 0.3. Spider 0.015, head 0.16, thorax wide 0.4, abdomen round wide 0.5 rings 0, fangs 0.16, fur 0.05.

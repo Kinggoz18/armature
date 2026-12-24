@@ -128,6 +128,6 @@ export function strokeOf(pose: string, beat: number, hold: Wing['hold']): Stroke
   if (pose === 'gliding') return { open: 1, arm: 7, hand: 3, curl: 14, sweep: 2, pitch: 0 }; if (pose === 'diving') return { open: 0.3, arm: 6, hand: -4, curl: 0, sweep: 0, pitch: 0 };
   if (pose === 'hovering') return at({ open: 0.96, arm: -14, hand: -30, curl: -10, sweep: 26, pitch: 30 }, { open: 0.92, arm: 44, hand: 34, curl: 12, sweep: 8, pitch: 34 }, t); if (pose === 'landing') return at({ open: 1, arm: -6, hand: -16, curl: 34, sweep: 26, pitch: 18 }, { open: 0.92, arm: 50, hand: 26, curl: 40, sweep: 24, pitch: 16 }, t);
   if (pose === 'flapping') return at({ open: 1, arm: -20, hand: -42, curl: 22, sweep: 9, pitch: 4 }, { open: 0.9, arm: 56, hand: 38, curl: -12, sweep: 2, pitch: 0 }, t);
-  return hold === 'half' ? at({ open: 0.42, arm: -34, hand: -64, curl: -8, sweep: 4, pitch: 0 }, { open: 0.56, arm: 50, hand: 2, curl: -34, sweep: 10, pitch: 10 }, t) : at({ open: 0.94, arm: 4, hand: -22, curl: 0, sweep: 6, pitch: 0 }, { open: 0.96, arm: 52, hand: 40, curl: 0, sweep: 6, pitch: 0 }, t);
+  return hold === 'half' ? at({ open: 0.42, arm: -34, hand: -64, curl: -8, sweep: 4, pitch: 0 }, { open: 0.5, arm: 64, hand: 34, curl: -22, sweep: 12, pitch: 12 }, t) : at({ open: 0.94, arm: 4, hand: -22, curl: 0, sweep: 6, pitch: 0 }, { open: 0.96, arm: 52, hand: 40, curl: 0, sweep: 6, pitch: 0 }, t);
 }
 void MAKES; void tintTo;

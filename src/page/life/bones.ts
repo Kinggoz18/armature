@@ -8,7 +8,7 @@ import { finnedBones, type Blades } from './flippers.ts';
 import { uprightBones, type Foot, type Hand, type Upright } from './upright.ts';
 
 export type V3 = [number, number, number];
-export const POSES = ['stand', 'walk', 'trot', 'gallop', 'leap', 'sit', 'sit-up', 'lie', 'side', 'back', 'crouch', 'rear', 'graze', 'swim', 'hang', 'cling'] as const;
+export const POSES = ['stand', 'walk', 'trot', 'gallop', 'leap', 'sit', 'sit-up', 'lie', 'side', 'back', 'crouch', 'rear', 'graze', 'swim', 'hang', 'cling', 'bow'] as const;
 export type Pose = (typeof POSES)[number];
 export type Feet = 'paws' | 'hooves' | 'cloven' | 'pads' | 'claws' | 'flippers';
 export interface Build {
@@ -47,6 +47,8 @@ export const POSTURES: Record<Pose, Posture> = {
   sit: { fore: [{ z: 0.0 }, { z: -0.02 }], hind: [{}, {}], neck: 8, round: 0.05 },
   lie: { fore: [{}, {}], hind: [{}, {}], neck: 6, round: 0.02 },
   crouch: { fore: [{ z: 0.12, lean: 6 }, { z: -0.04, lean: -14 }], hind: [{ z: -0.06, lean: -6 }, { z: 0.12, lean: 6 }], hip: 0.74, pitch: -7, neck: -26 },
+  // Down in front and up behind, to play or to stretch.
+  bow: { fore: [{ z: 0.3, lean: 52 }, { z: 0.24, lean: 48 }], hind: [{ z: -0.03 }, { z: 0.05 }], hip: 1.0, pitch: -24, neck: 30 },
   rear: { pitch: 56, hip: 0.9, fore: [{ z: 0.32, y: -0.1, lean: -70 }, { z: 0.24, y: -0.24, lean: -58 }], hind: [{ z: 0.2 }, { z: 0.1 }], free: true, neck: 4 },
   graze: { fore: [{ z: 0.1, lean: 8 }, { z: -0.1, lean: -14 }], hind: [{ z: -0.05 }, { z: 0.08 }], pitch: -3 },
   // Off the ground, stretched out: the forelegs reach, the hind legs have just pushed.
