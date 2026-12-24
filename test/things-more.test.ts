@@ -141,3 +141,8 @@ test('crutches come in a pair, as high as they are in life, and a pile that is a
   const r = noted(() => thing('crutches', {} as never, kit)), s = size(r.it); assert.ok(s.y > 1.05 && s.y < 1.35, `${s.y} m high`); assert.ok(s.x > 0.3, `two of them, ${s.x} m wide`); assert.ok(extent(r.it).min.y > -0.01);
   const pile: Spec = { parts: [{ part: 'turned', id: 'tray', width: 0.3, height: 0.02, copies: 10, by: [0, 0.022, 0] }] }, by = ((asSaid('thing', 'about to topple', pile) as { parts: Spec[] }).parts[0].by as number[]); assert.ok(by[0] > 0.004 && by[0] < 0.02 && by[1] === 0.022, `${by}`); assert.equal(asSaid('thing', 'on the draining board', pile), null);
 });
+
+test('doors of vehicles stand open, on their hinges, their rail or folded in, and a sentence that says so is enough', () => {
+  const box = (s: Spec): THREE.Box3 => { const r = noted(() => vehicle('x', s as never, kit)); assert.deepEqual(r.l, [], JSON.stringify(s)); assert.ok(corners(r.it).every(p => Number.isFinite(p.x + p.y + p.z))); return extent(r.it); }, shut = box({ kind: 'saloon' }), open = box({ kind: 'saloon', doors: { open: true } }); assert.ok(open.max.x > shut.max.x + 0.45 && Math.abs(open.min.x - shut.min.x) < 0.02, `one door, on its left: ${open.min.x} to ${open.max.x}`); assert.ok(box({ kind: 'van', doors: { open: true } }).max.x < box({ kind: 'van' }).max.x + 0.2, 'one that slides stays along its side');
+  assert.deepEqual(asSaid('vehicle', 'with its door open', { kind: 'camper' }), { doors: { open: true } }); assert.deepEqual(asSaid('vehicle', 'all its doors wide open', { kind: 'taxi', doors: 4 }), { doors: { count: 4, open: 'all' } }); assert.equal(asSaid('vehicle', 'on an open road', { kind: 'taxi' }), null);
+});
