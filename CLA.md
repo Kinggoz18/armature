@@ -6,7 +6,7 @@ This agreement is between you and Chigozie Muonagolu, the licensor of Armature, 
 
 ## Why this exists
 
-Armature is released under the PolyForm Noncommercial License, and the Maintainer may also license it commercially. To include your work in both, and to be able to change the license in the future, the Maintainer needs the rights below. You keep the copyright in your work.
+Armature is released under the GNU Affero General Public License 3.0, and the Maintainer may also license it to others on separate terms. To include your work in both, and to be able to change the license in the future, the Maintainer needs the rights below. You keep the copyright in your work.
 
 ## 1. Definitions
 

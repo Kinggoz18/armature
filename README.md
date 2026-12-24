@@ -27,11 +27,15 @@ Every scene was built once, so read these as a first indication. [How it was mea
 
 ## License in plain English
 
-Armature is **source-available and free for non-commercial use**, under the [PolyForm Noncommercial License 1.0.0](LICENSE). It is not an open-source license in the strict sense, because commercial use needs permission.
+Armature is **open source** under the [GNU Affero General Public License 3.0](LICENSE) (AGPL-3.0-only). Copyright (C) 2026 Chigozie Muonagolu.
 
-- **Free:** personal projects, study, research, hobby work, and use by charities, schools, public research bodies and government.
-- **Needs permission:** any commercial use, such as using it at work, for paid client work or inside something you sell. [How to ask](COMMERCIAL.md).
-- **You may** read, change and share the code under the same terms. Keep the license and the `Required Notice` line with any copy.
+- **Anyone may use it, also to make money**, and may read, change and share the code.
+- **If you share it, share the source.** Whoever passes on Armature, a changed version, or something built from its code has to give the whole source code under the same license.
+- **The same goes for a service.** If people use your changed version over a network, they have to be able to get its source.
+- **Scenes:** an exported HTML page or module contains Armature's own code, so this applies to it too. A GLB file contains none of it.
+- **Can't open your source?** [Ask for a separate license](COMMERCIAL.md).
+
+The [LICENSE](LICENSE) text decides; this is only a summary.
 
 ## Get started
 

@@ -4,7 +4,7 @@
   "private": true,
   "description": "Helps language models build 3D scenes in three.js: it runs the model's program, measures the live scene, says what is wrong and by how much, and is not done until every check passes.",
   "type": "module",
-  "license": "PolyForm-Noncommercial-1.0.0",
+  "license": "AGPL-3.0-only",
   "author": "Chigozie Muonagolu",
   "homepage": "https://github.com/Kinggoz18/armature#readme",
   "repository": {
