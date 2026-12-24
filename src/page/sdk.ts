@@ -840,7 +840,8 @@ export class Kit {
   }
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
-    this.inTouch(); this.unsaid(); if (this.said.length) { this.asTold(); this.madeAsTold(); this.goesAfter(); this.roundTable(); this.noBacks(); this.facesSeen(); this.pairSeen(); } this.byLine(); this.takingUp(); this.toPlace(); this.toPlaces(); this.onSomebody(); this.airborne(); this.overRoofs();
+    // What a thing is like comes first, since it is made again for that; then what touches what, and what the sentences say besides.
+    if (this.said.length) this.madeAsTold(); this.inTouch(); this.unsaid(); if (this.said.length) { this.asTold(); this.madeAsTold(); this.goesAfter(); this.roundTable(); this.noBacks(); this.facesSeen(); this.pairSeen(); } this.byLine(); this.takingUp(); this.toPlace(); this.toPlaces(); this.onSomebody(); this.airborne(); this.overRoofs();
     this.takeOff(); this.sideBySide(); this.runsInto(); this.leansOn(); this.lieDown(); this.outOf(); this.spillsOut(); this.fromTheSide(); this.besideWhoLies();
     for (const m of this.toBeSo) if (!['holds', 'at', 'faces'].includes(m.how)) m.a = this.meantBy(m.a, m.b);
     // "Grips the trunk", "hammering at a birch": a bird at something upright and far larger than itself clings to it.
