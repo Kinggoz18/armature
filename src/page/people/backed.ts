@@ -25,14 +25,14 @@ export function leaners(size: Size, how: 'sit' | 'stand' | 'side', o: { e?: 1 | 
     return { by, bones: b, from, way, top, at: (how === 'side' ? [b.arms[k].shoulder[1] - 0.05 * H, b.arms[k].shoulder[1] - 0.01 * H] : [low, low + 0.06 * H, (low + top) / 2, top - 0.05 * H, top, top + 0.05 * H, b.head.at[1] + 0.05 * H]).map(y => ({ y, z: reachAt(l, y, way, H, from) })).filter((q): q is { y: number; z: number } => q.z !== null) };
   });
 }
-export interface Lean { by: number; /** How far before the face, at the line it was felt on, their own middle is, in the measure of the body. */ off: number; /** What is left between the shoulders and it. */ gap: number; cost: number; bones: Bones }
+export interface Lean { by: number; /** What of them is on the line that the face was felt on: their own middle, or the joint of the shoulder; and how far before the face that is, in the measure of the body. */ from: V3; off: number; /** What is left between the shoulders and it. */ gap: number; cost: number; bones: Bones }
 /** The best of them for a face that is felt at a height over the ground: how far out it is there, or null where there is none. */
-export function leanOn(l: readonly Leaner[], H: number, how: 'sit' | 'stand' | 'side', face: (y: number) => number | null, pad = 0.008 * H): Lean | null {
+export function leanOn(l: readonly Leaner[], H: number, how: 'sit' | 'stand' | 'side', face: (y: number) => number | null, pad = how === 'side' ? 0 : 0.008 * H): Lean | null {
   let best: Lean | null = null; const felt = new Map<number, number | null>(), at0 = (y: number): number | null => { const k = Math.round((y / H) * 100); if (!felt.has(k)) felt.set(k, face((k / 100) * H)); return felt.get(k)!; };
   for (const q of l) {
     const at = q.at.map(p => ({ ...p, f: at0(p.y) })).filter((p): p is { y: number; z: number; f: number } => p.f !== null); if (!at.length) continue;
     // Back until the first of it touches; the shoulders, or the highest that there is something behind, should be the ones.
-    const off = Math.max(...at.map(p => p.f + p.z + pad)), gaps = at.map(p => ({ y: p.y, g: off - p.f - p.z - pad })), up = gaps.filter(p => p.y <= q.top + 0.01 * H).at(-1) ?? gaps[0], down = gaps[0], ease = how === 'sit' ? 16 : how === 'stand' ? 5 : 6, cost = 3 * over(up.g, 0.02 * H) + 0.25 * over(down.g - 0.05 * H, 0.06 * H) + 0.12 * over(Math.abs(q.by - ease), 14); if (!best || cost < best.cost) best = { by: q.by, off: off + (q.from[0] * q.way[0] + q.from[2] * q.way[2]), gap: up.g, cost, bones: q.bones };
+    const off = Math.max(...at.map(p => p.f + p.z + pad)), gaps = at.map(p => ({ y: p.y, g: off - p.f - p.z - pad })), up = gaps.filter(p => p.y <= q.top + 0.01 * H).at(-1) ?? gaps[0], down = gaps[0], ease = how === 'sit' ? 16 : how === 'stand' ? 5 : 6, cost = 3 * over(up.g, 0.02 * H) + 0.25 * over(down.g - 0.05 * H, 0.06 * H) + 0.12 * over(Math.abs(q.by - ease), 14); if (!best || cost < best.cost) best = { by: q.by, from: q.from, off, gap: up.g, cost, bones: q.bones };
   } return best;
 }
 /** Somebody told `against` a thing: how they lean on it, on which side of it, and where that has them sit or stand. Null where it is too low for that, or where they sit on something of their own. */
@@ -48,7 +48,7 @@ export function backed(g: Record<string, any>, r: { ground: Ground; find(words: 
   const how = shoulder ? 'side' : sits ? 'sit' : 'stand', bodies = new Map<number, Leaner[]>();
   for (let i = 0; i < 24; i++) {
     const a = wrap(back === null ? i * 15 : back + (i - 12) * 15), d = [Math.sin(a * RAD), Math.cos(a * RAD)], l = [d[1], -d[0]]; if (back !== null && Math.abs(wrap(a - back)) > 16) continue; const ends = [[box.min.x, box.min.z], [box.min.x, box.max.z], [box.max.x, box.min.z], [box.max.x, box.max.z]].map(q => (q[0] - c.x) * l[0] + (q[1] - c.z) * l[1]), lo = Math.min(...ends), hi = Math.max(...ends), want = given ? (given[0] - c.x) * l[0] + (given[2] - c.z) * l[1] : 0, u = hi - lo > 0.5 * H && back === null ? clamp(want, lo + 0.17 * H, hi - 0.17 * H) : 0;
-    const y0 = base + (sits ? 0.12 : 0.52) * H, mid = face(a, u, y0); if (mid === null) continue; const l1 = face(a, u + 0.1 * H, y0, [0]), l2 = face(a, u - 0.1 * H, y0, [0]), askew = l1 === null || l2 === null ? 0.3 * H : Math.abs(l1 - l2);
+    const y0 = base + (sits ? 0.12 : 0.52) * H, mid = face(a, u, y0); if (mid === null) continue; const l1 = face(a, u + 0.1 * H, y0, [0]), l2 = face(a, u - 0.1 * H, y0, [0]), /* on something narrow the line itself tells a side from an edge */ n1 = face(a, u + 0.025 * H, y0, [0]), n2 = face(a, u - 0.025 * H, y0, [0]), n0 = face(a, u, y0, [0]) ?? mid, edge = Math.max(n1 === null ? 0.1 * H : n0 - n1, n2 === null ? 0.1 * H : n0 - n2, 0), askew = l1 === null || l2 === null ? 0.1 * H + 4 * edge : Math.abs(l1 - l2);
     for (const e of (shoulder ? (/left/.test(String(spec.with)) ? [1] : /right/.test(String(spec.with)) ? [-1] : [1, -1]) : [1]) as (1 | -1)[]) {
       const facing = wrap(shoulder ? a + e * 62 : a), seen = Math.abs(wrap(facing - side)), x = c.x + l[0] * u + d[0] * (mid + 0.2 * H), z = c.z + l[1] * u + d[1] * (mid + 0.2 * H), room = w.meets(new THREE.Vector3(x, base + 0.1 * H, z), facing, 0.6 * H, true), blocked = room === Infinity ? 0 : Math.max(0, (sits ? 0.5 : 0.2) * H - room);
       const cost0 = 0.5 * over(seen - 62, 38) + (seen < 14 ? 0.03 : 0) + (from === null || back !== null ? 0 : 0.35 * over(Math.abs(wrap(a - from)) - 20, 50)) + (typeof g.facing === 'number' && back === null ? 0.4 * over(Math.abs(wrap(facing - g.facing)) - 20, 45) : 0) + 0.4 * over(askew, 0.12 * H) + 1.2 * over(blocked, 0.2 * H); if (best && cost0 > best.cost) continue;
@@ -56,7 +56,7 @@ export function backed(g: Record<string, any>, r: { ground: Ground; find(words: 
     }
   }
   if (!best) return null; const { a, u, lean, e, facing, floor } = best, d = [Math.sin(a * RAD), Math.cos(a * RAD)], l = [d[1], -d[0]], out = lean.off * scale, free = g.arms === undefined && g.hold === undefined && g.doing === undefined;
-  g.at = [c.x + l[0] * u + d[0] * out, floor, c.z + l[1] * u + d[1] * out]; g.facing = facing; delete g.on; delete g.move;
+  const turned = facing * RAD, J = lean.from.map(v => v * scale) as V3; g.at = [c.x + l[0] * u + d[0] * out - (J[0] * Math.cos(turned) + J[2] * Math.sin(turned)), floor, c.z + l[1] * u + d[1] * out - (J[2] * Math.cos(turned) - J[0] * Math.sin(turned))]; g.facing = facing; delete g.on; delete g.move;
   if (how === 'sit') { g.pose = 'sit'; g.seat = 0; g.lean = lean.by; if (g.legs === undefined) { g.legs = 'one out'; if (free) g.arms = { left: { to: 'knee' }, right: { to: 'thigh' } }; } }
   else { const s = leaning(how, lean.by, 1, e) as PoseSpec & { tip?: number; knee?: number; hips?: [number, number]; feet?: unknown }; g.pose = 'stand'; g.spine = { bend: 1, ...(plain(g.spine) ? g.spine : {}), ...(how === 'side' ? { side: e * lean.by } : {}) }; g.feat = { ...(plain(g.feat) ? g.feat : {}), carriage: { tip: s.tip, knee: s.knee, hips: s.hips, feet: s.feet } }; if (free) g.arms = { both: { to: 'elbow' } }; delete g.legs; delete g.seat; }
   return [T];
