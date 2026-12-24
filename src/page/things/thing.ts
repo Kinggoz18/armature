@@ -23,7 +23,7 @@ import { wound } from './strands.ts';
 import { cask, leak, slatted, wedge } from './coopered.ts';
 import { burning, burns, fireOn } from './hearth.ts';
 import { mitt } from './mitt.ts';
-import { alsoCalled } from './placenames.ts';
+import { alsoCalled, onItsSkin } from './placenames.ts';
 import { banner } from './banner.ts';
 import { boilsOver, lump } from './raw.ts';
 import { necked } from './neck.ts';
@@ -553,7 +553,7 @@ function inHand(m: Maker, spec: ThingSpec & { held?: unknown }): Built['held'] |
 }
 /** Laid down if it is asked to be, stood on the ground, turned and put where it goes. */
 export function stand(m: Maker, spec: { at?: unknown; facing?: unknown; lay?: unknown }, where: string, /** Its own nought is where it lies, not its lowest point: what floats. */ afloat = false, /** Where the ground is in its own numbers, when that is not at its lowest point. */ floor: number | null = null): Built {
-  alsoCalled(m); const lay = Array.isArray(spec.lay) ? (spec.lay as unknown[]).filter(plain) : [], made = m.made(), L = turnAt(lay[0] ?? 0, lay[1] ?? 0, lay[2] ?? 0), box = new THREE.Box3(), p = new THREE.Vector3(); for (const g of made) { const P = g.geometry.getAttribute('position'), o = m.pivots.get(g.group); for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); if (g.group && o) { const q = m.axles.get(g.group); if (q) p.applyQuaternion(q); p.add(o); } box.expandByPoint(p.applyMatrix4(L)); } }
+  { const k = /^(vehicle|boat|aircraft)\b/.exec(m.where)?.[1] as 'vehicle' | undefined; if (k) onItsSkin(m, k); else alsoCalled(m); } const lay = Array.isArray(spec.lay) ? (spec.lay as unknown[]).filter(plain) : [], made = m.made(), L = turnAt(lay[0] ?? 0, lay[1] ?? 0, lay[2] ?? 0), box = new THREE.Box3(), p = new THREE.Vector3(); for (const g of made) { const P = g.geometry.getAttribute('position'), o = m.pivots.get(g.group); for (let i = 0; i < P.count; i++) { p.fromBufferAttribute(P, i); if (g.group && o) { const q = m.axles.get(g.group); if (q) p.applyQuaternion(q); p.add(o); } box.expandByPoint(p.applyMatrix4(L)); } }
   // What hangs beside it, lower than what it stands on, holds it up: a lever longer than its machine is high. Nobody sees that in the numbers.
   if (!lay.some(v => v) && !afloat && floor === null && m.bodies.size > 2) {
     const low = [...m.bodies.values()].filter(b => b.P.length).map(b => { const q = { id: b.id, y: Infinity, x: 0, z: 0, x0: Infinity, x1: -Infinity, z0: Infinity, z1: -Infinity }; for (let i = 0; i < b.P.length; i += 3) { if (b.P[i + 1] < q.y) { q.y = b.P[i + 1]; q.x = b.P[i]; q.z = b.P[i + 2]; } q.x0 = Math.min(q.x0, b.P[i]); q.x1 = Math.max(q.x1, b.P[i]); q.z0 = Math.min(q.z0, b.P[i + 2]); q.z1 = Math.max(q.z1, b.P[i + 2]); } return q; }), wide = (q: typeof low[0]): number => (q.x1 - q.x0) * (q.z1 - q.z0), most = Math.max(...low.map(wide)), base = low.filter(q => wide(q) > 0.3 * most).sort((p, q) => p.y - q.y)[0], tall = box.max.y - box.min.y;

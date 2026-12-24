@@ -3,11 +3,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as THREE from 'three';
+import { pointOn } from '../src/page/touch.ts';
 import { onMend } from '../src/page/mend.ts';
 import { askedOf } from '../src/page/things/moving.ts';
 import { PATTERNS, tile } from '../src/page/things/pattern.ts';
 import { stuffs } from '../src/page/things/stuff.ts';
-import { asSaid, boat, letIn, thing, toldOf, vehicle, type Built } from '../src/page/things/index.ts';
+import { aircraft, asSaid, boat, letIn, thing, toldOf, vehicle, type Built } from '../src/page/things/index.ts';
 import { taken, takesUp } from '../src/page/things/takes.ts';
 import type { Lent, Spec } from '../src/page/things/job.ts';
 
@@ -217,4 +218,17 @@ test('a place has the names people have for it, whatever the part was called: ha
 test('a flag is cloth at its pole, torn where it was said, and a tow rope is as long as it was told', () => {
   const f = make([{ part: 'tube', id: 'pole', path: [[0, 0, 0], [0, 3, 0]], thick: 0.06 }, { part: 'case', id: 'cloth', at: [0.7, 2.9, 0], size: [1.4, 0.9, 0.04], torn: 1.5, stripes: ['white', 'blue'] }], {}, 'pennant'), s = extent(f.it), whole = make([{ part: 'banner', size: [1.4, 0.9] }]); assert.deepEqual(clean(f), []); assert.ok(s.max.y < 3.15 && s.max.x > 1 && s.max.z - s.min.z > 0.08, `it waves at its pole and not over it, ${s.min.toArray()} ${s.max.toArray()}`); assert.deepEqual(clean(whole), []);
   const rope = make([{ part: 'tube', id: 'rope', path: [[0, 0.5, 0], [0, 0.3, 12], [0, 0.5, 26]], thick: 0.05 }]); assert.ok(extent(rope.it).getSize(new THREE.Vector3()).z > 25);
+});
+
+test('what a sentence says of how it stands is so: nose down, on two wheels, heeling, sinking, taking off, in a turn', () => {
+  const v = (s: string, spec: Spec): Spec | null => asSaid('vehicle', s, spec) as Spec | null, b = (s: string, spec: Spec): Spec | null => asSaid('boat', s, spec) as Spec | null, a = (s: string, spec: Spec): Spec | null => asSaid('aircraft', s, spec) as Spec | null;
+  assert.deepEqual(v('tipped forward into the hedge', { kind: 'van' }), { pitch: -20 }); assert.deepEqual(v('doing a wheelie', { kind: 'moped' }), { pitch: 32 }); assert.deepEqual(v('taking the corner on two wheels', { kind: 'taxi' }), { bank: 22 }); assert.equal(v('on two wheels', { kind: 'cart' }), null); assert.equal(v('leaning on its stand', { kind: 'moped' }), null); assert.equal(v('tipping sand into a hole', { kind: 'tipper' }), null); assert.equal(v('nose down in a ditch', { kind: 'van', pitch: -8 }), null, 'what the program says stands');
+  assert.deepEqual(b('heeling over', { kind: 'yacht' }), { heel: 20 }); assert.ok(Number(b('slowly sinking', { kind: 'trawler' })!.pitch) > 8); assert.equal(b('moored at the quay', { kind: 'trawler' }), null); assert.deepEqual(a('taking off', { kind: 'biplane' }), { flying: 2.5, gear: 'down', pitch: 12 }); assert.deepEqual(a('banking over a valley', { kind: 'biplane', flying: 30 }), { bank: 27 }); assert.equal(a('parked on the grass', { kind: 'biplane' }), null); assert.equal(a('looping the loop', { kind: 'biplane', flying: 40 })!.bank, 180);
+  const flat = extent(vehicle('x', { kind: 'taxi' } as never, kit)), over = extent(vehicle('x', { kind: 'taxi', bank: 22 } as never, kit)); assert.ok(over.max.y > flat.max.y + 0.3 && Math.abs(over.min.y) < 0.03, 'two wheels in the air and two on the ground');
+});
+
+test('a car has a bonnet, a roof and doors, a bicycle handlebars, a boat its side and a plane its wing, and a word finds the one that is meant', () => {
+  const car = vehicle('x', { kind: 'saloon' } as never, kit), roof = at(car, 'roof'), bonnet = at(car, 'bonnet'), door = at(car, 'door-left'); assert.ok(roof.y > bonnet.y + 0.25 && bonnet.z > 1 && at(car, 'boot').z < -1 && at(car, 'windscreen').y > bonnet.y && door.x > 0.6 && door.y < roof.y - 0.3, 'each where it is on the body');
+  const cart = vehicle('x', { kind: 'cart' } as never, kit); assert.ok(!cart.places.bonnet && !cart.places.windscreen && cart.places.side, 'an open frame has no bonnet'); assert.ok(vehicle('x', { kind: 'bicycle' } as never, kit).places.handlebars); assert.ok(at(vehicle('x', { kind: 'tram' } as never, kit), 'back-wheel').z < -2, 'the last of all its wheels'); assert.ok(boat('x', { kind: 'rowing boat' } as never, kit, true).places.side && aircraft('x', { kind: 'biplane' } as never, kit).places['wing-left']);
+  const o = new THREE.Mesh(new THREE.BoxGeometry(2, 1.4, 4.4)) as THREE.Object3D & { places?: unknown }; o.position.y = 0.7; o.places = car.places; const p = (w: string, from?: THREE.Vector3): THREE.Vector3 => pointOn(o, w, from)!; assert.ok(p('front').z > 2 && p('back').z < -2, 'its front is no front wheel'); assert.ok(p('door', new THREE.Vector3(-3, 1, 0)).x < 0 && p('door', new THREE.Vector3(3, 1, 0)).x > 0, 'the nearer of two doors'); assert.ok(p('left door').x > 0 && p('right door').x < 0 && p('back wheel').z < 0 && p('the bonnet').z > 1); assert.ok(p('headlights').z > 1.5 && p('trunk').z < -1, 'also by the other word for it'); const spade = make([{ part: 'turned', id: 'haft', width: 0.035, height: 0.8, at: [0, 0.3, 0] }, { part: 'case', id: 'scoop', size: [0.2, 0.3, 0.02] }], {}, 'digger').it, s = new THREE.Mesh(new THREE.BoxGeometry(0.2, 1.1, 0.04)) as THREE.Object3D & { places?: unknown }; s.position.y = 0.55; s.places = spade.places; assert.ok(pointOn(s, 'grip')!.y > 0.7 && pointOn(s, 'handle')!.y > 0.7 && pointOn(s, 'blade')!.y < 0.3);
 });
