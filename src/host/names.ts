@@ -151,6 +151,8 @@ export function tidy(code: string): { code: string; signs: number } {
 function bareThree(code: string, missing: string[]): { code: string; names: string[]; missing: string[] } {
   const names = missing.filter(n => n in THREE && /^[A-Z]/.test(n)); for (const n of names) code = code.replace(new RegExp(`(?<![\\w.$'"\`])${n}\\b(?!\\s*:)`, 'g'), `THREE.${n}`); return { code, names, missing: missing.filter(n => !names.includes(n)) };
 }
+/** Forms written in three.js need it, and few programs that describe say so: it is brought in where THREE is used and comes from nowhere. */
+export const withThree = (code: string): string => (/\bTHREE\s*\./.test(code) && !/\bimport\s[^;\n]*\bTHREE\b/.test(code) && !/\b(?:const|let|var)\s+(?:\{[^}]*\bTHREE\b[^}]*\}|THREE)\s*=/.test(code) ? `import * as THREE from 'three';\n${code}` : code);
 export async function putRight(code: string): Promise<{ code: string; said: string[] }> {
   const said: string[] = [], a = tidy(code), own = sdkOf(a.code), q = quoted(own.code), b = apart(q.code), f = forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), three = bareThree(c.code, c.missing), w = worded(three.code, three.missing);
   if (three.names.length) said.push(`${three.names.slice(0, 5).join(', ')}: ${three.names.length > 1 ? 'names' : 'a name'} of three.js, taken from THREE`);
@@ -161,5 +163,5 @@ export async function putRight(code: string): Promise<{ code: string; said: stri
   if (a.signs) said.push(`${a.signs} typographic sign${a.signs > 1 ? 's' : ''} (a long minus, curly quotes) in the program ${a.signs > 1 ? 'are' : 'is'} written plainly`);
   if (b.renamed.length) said.push(`${b.renamed.slice(0, 5).join(', ')}: declared twice; the later one has a name of its own`);
   if (c.fetched.length) said.push(`${[...new Set(c.fetched)].slice(0, 8).join(', ')}: used but not taken from arm.sdk or imported; now ${c.fetched.length > 1 ? 'they are' : 'it is'}`);
-  return { code: w.code, said };
+  return { code: withThree(w.code), said };
 }

@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { putRight } from '../src/host/names.ts';
+import { syntaxAt } from '../src/host/syntax.ts';
 
 test('names used too early, never made or taken twice, and quotes left out, are put right', async () => {
   const r = await putRight(`export default async function (arm) {
@@ -25,4 +26,10 @@ test('a program that is right is left as it is', async () => {
 test('a call of the kit asked of arm itself is asked of the kit; what is arm\'s own is left', async () => {
   const r = await putRight("export default async function (arm) {\n  const { thing } = arm.sdk; thing('a', { parts: [] }); arm.photo({ of: 'a' }); arm.allow.floating('a', 'x'); await arm.solve();\n}");
   assert.match(r.code, /arm\.sdk\.photo\(/); assert.match(r.code, /await arm\.sdk\.solve\(\)/); assert.match(r.code, /arm\.allow\.floating/); assert.doesNotMatch(r.code, /sdk\.sdk/); assert.ok(r.said.some(s => /arm\.photo|arm\.solve/.test(s)), r.said.join('; '));
+});
+
+test('three.js is brought in where a program uses it and says nothing of where it comes from, and only there', async () => {
+  const uses = "export default async function (arm) { const { thing, solve } = arm.sdk; thing('a', { build(g, mat) { g.add(new THREE.Mesh(new BoxGeometry(1, 1, 1), mat('brass'))); } }); await solve(); }", r = await putRight(uses);
+  assert.match(r.code, /^import \* as THREE from 'three';\nexport default/); assert.match(r.code, /new THREE\.BoxGeometry/); assert.equal(await syntaxAt(r.code), '');
+  assert.equal((await putRight(r.code)).code, r.code); const plain = "export default async function (arm) { const { thing, solve } = arm.sdk; thing('a', { looks: 'a jar' }); await solve(); }"; assert.equal((await putRight(plain)).code, plain);
 });

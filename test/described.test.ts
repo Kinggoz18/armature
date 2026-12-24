@@ -112,6 +112,14 @@ test('what is measured wrong in a version makes one number', () => {
   const none = trouble({ failing: [], seen: ["cube (what photo() is of): 40% of the picture's width, 60% of its height, its middle 50% across and 50% down; seen from the front"] }); assert.equal(none, 0); assert.ok(trouble({ failing: ['supported: x'], seen: [] }) > trouble({ failing: [], seen: ['NOT SO: "cup on table": it is 0.3 m left of it'] })); assert.ok(trouble({ failing: [], seen: ['cup (what photo() is of): NOT IN THE PICTURE, it is behind the viewer'] }) > trouble({ failing: [], seen: ['cup: NOT IN THE PICTURE, it is behind the viewer'] }));
 });
 
+test('an object that a program only says the looks of is modelled in a request of its own, in three.js, and is made in the page', async () => {
+  const events: Record<string, unknown>[] = [], program = `export default async function (arm) {\n  const { thing, look, photo, solve } = arm.sdk;\n  look.studio({ background: '#d8d7d3' });\n  thing('kettle', { real: [0.3, 0.3, 0.3], looks: 'a round copper kettle' });\n  photo({ of: 'kettle', fill: 0.6 });\n  await solve();\n}`;
+  const form = js(`thing('kettle', { real: [0.3, 0.3, 0.3], build(g, mat) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.15, 32, 24), mat('copper')); m.position.y = 0.15; m.name = 'body'; g.add(m); } });`), m = scripted([js(program), form, js(program), 'DONE'], () => 1);
+  const r = await drive({ host, client: m.client, ...order, brief: 'a copper kettle', session: 'form', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); const s = (await host.harness()).session('form'), now = s.program(s.standing()!);
+  assert.match(now, /^import \* as THREE from 'three';/); assert.match(now, /new THREE\.SphereGeometry/); assert.deepEqual(events.filter(e => e.event === 'forms').map(e => e.of), [['kettle']], 'asked once, for both versions'); assert.match(m.asked[1], /One single object is modelled here[\s\S]*a round copper kettle/); assert.doesNotMatch(m.asked[1], /ARMATURE: you write one ES module/);
+  const told = events.filter(e => e.event === 'tool').map(e => String(e.text)).join('\n'); assert.doesNotMatch(told, /build stops|has no parts/); assert.match(told, /kettle/);
+});
+
 test('a change is made to the scene that stands, and to nothing else in it; "continue" looks at it again', async () => {
   const m = scripted([edit("{ color: '#cc2222' }", "{ color: '#2244cc' }"), 'DONE'], () => 1), h = await host.harness(), s = h.session('build'), was = s.program(s.standing()!);
   const r = await drive({ host, client: m.client, ...order, session: 'build', change: 'make it blue' }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes);
