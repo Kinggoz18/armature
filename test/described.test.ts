@@ -162,6 +162,28 @@ test('what walks further than it is long is gone along with, at every moment the
   } finally { await b.close(); }
 });
 
+test('a room with somebody, an animal and a thing in it is handed over whole: its page opens by itself, with everything where the harness had it', async () => {
+  const h = await host.harness(), s = h.session('handed-over'); s.assist = true; s.shape = 1.5;
+  const r = await s.run(`export default async function (arm) {
+  const { room, human, body, thing, photo, solve } = arm.sdk;
+  room('kitchen', { width: 4.8, depth: 4.2 });
+  const cook = human('cook', { height: 1.72, at: [0.3, 0, -0.2], facing: 20 }), dog = body('dog', { real: { body: 0.7, height: 0.52, tail: 0.3, weight: 22 }, at: [-0.9, 0, 0.4], facing: 40, coat: 'hair', color: '#8a5a32' });
+  thing('churn', { at: [1.4, 0, 0.3], parts: [{ part: 'vessel', id: 'can', width: 0.34, height: 0.6, color: '#9aa3a8' }, { part: 'lid', on: 'can top' }] });
+  photo({ of: [cook, dog], shows: ['dog beside cook'] }); await solve();
+}`);
+  assert.deepEqual(r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []);
+  // Its parts as the harness measured them, the finest of clothes and hair left out.
+  const had = r.facts!.objects.filter(o => /^(cook|dog|churn|kitchen)/.test(o.id)).map(o => ({ id: o.id, centre: o.centre })); for (const k of ['cook', 'dog', 'churn', 'kitchen']) assert.ok(had.some(o => o.id.startsWith(k)), `${k} is not there: ${had.map(o => o.id).join(', ')}`);
+  const e = await exportRevision(s, { formats: ['html'] }), b = await chromium.launch({ headless: true, executablePath: h.launched.choice.executablePath, channel: h.launched.choice.channel });
+  try {
+    const page = await (await b.newContext({ viewport: { width: 384, height: 256 }, offline: true })).newPage(), errors: string[] = []; page.on('pageerror', x => errors.push(String(x))); await page.goto('file://' + path.join(e.dir, 'scene.html'), { waitUntil: 'commit' });
+    await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean; armatureError?: string }).armatureReady || (window as unknown as { armatureError?: string }).armatureError, null, { timeout: 120000 });
+    const got = await page.evaluate((ids: string[]) => { type V = { x: number; y: number; z: number }; type Mesh = { geometry: { boundingBox: { min: V; max: V; clone(): { applyMatrix4(m: unknown): { min: V; max: V } } } | null; computeBoundingBox(): void }; matrixWorld: unknown }; const w = window as unknown as { armatureError?: string; armature: { renderAt(t: number): void; scene: { getObjectByName(n: string): Mesh | undefined } } }; if (w.armatureError) return { error: w.armatureError, at: [] }; w.armature.renderAt(0);
+      return { error: '', at: ids.map(id => { const m = w.armature.scene.getObjectByName(id); if (!m?.geometry) return null; m.geometry.computeBoundingBox(); const q = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld); return [(q.min.x + q.max.x) / 2, (q.min.y + q.max.y) / 2, (q.min.z + q.max.z) / 2]; }) }; }, had.map(o => o.id));
+    assert.equal(got.error, ''); assert.deepEqual(errors, []); const off = had.map((o, i) => ({ id: o.id, by: got.at[i] ? Math.hypot(...o.centre.map((v: number, k: number) => v - got.at[i]![k])) : NaN })).filter(o => !(o.by < 0.02)); assert.deepEqual(off, [], 'these are not where they were');
+  } finally { await b.close(); }
+});
+
 test('slips that cost a small model a whole reply: a name it never uses, a second land, a photograph of nothing in particular', async () => {
   const h = await host.harness(), s = h.session('slips'); s.assist = true; s.shape = 1.5;
   const r = await s.run(`export default async function (arm) {

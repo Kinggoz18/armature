@@ -6,7 +6,8 @@
 // Everything it builds is an ordinary three.js mesh or group, so the sense and every gate apply.
 //
 // This is the kit by itself. What looks for the values a program leaves open (search.ts) and the rules for described scenes (rules/) are added to it class by class, and a
-// program gets the whole. Nothing here may call on either: where they come in, there is a member that does nothing (at the end of the class).
+// program in the harness gets the whole. An exported page of a scene in which nothing was described runs on this alone, so nothing here may call on either: where they
+// come in, there is a member that does nothing (at the end of the class).
 import * as THREE from 'three';
 import type { Arm, OrbitRange } from './arm.ts';
 import { solveLayout, type Relation, type SolveReport } from './solve.ts';
@@ -172,7 +173,7 @@ export interface Frozen {
   physics: boolean;
   /** Whether the program used the solid kernel (geo booleans, rounding, SDF): an export carries it only then. */
   solids?: boolean;
-  /** What was called on in the describing kit when the scene was made, by the program or by the kit itself (used.ts): an export takes along those families. */
+  /** What was called on in the describing kit when the scene was made, by the program or by the kit itself (used.ts): an export takes along those families, and the rules for described scenes with them. */
   calls?: string[];
   /** How the scene was asked for, where the kit goes by it: described and not modelled, what it is of where it is to move, and the shape of the picture. */
   described?: boolean; goes?: string | null; shape?: number;
@@ -892,7 +893,8 @@ export class Kit {
   }
 
   // ---------- where the searching and the rules for described scenes come in (search.ts, rules/) ----------
-  // For a scene in which nothing was described all of these do nothing with the rules as well.
+  // The kit a program gets in the harness has both. An exported page has the values that were found, so it searches for nothing; and one of a scene in which nothing was
+  // described is given this kit as it is (src/host/export.ts). For such a scene all of these do nothing with the rules as well.
   /** Whatever was described is put where it was said to be. */
   settleDown(): void { /* nothing was described */ }
   /** A program that described something and forgot the photograph gets the one it would have asked for. */

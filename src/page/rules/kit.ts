@@ -1,4 +1,4 @@
-// The kit with everything in it: what a program gets as arm.sdk. Here the calls are put together, and
+// The kit with everything in it: what a program gets as arm.sdk in the harness, and an exported page whose scene was described. Here the calls are put together, and
 // here the plain kit and its searching find what they leave open.
 import { isFigure } from '../figured.ts';
 import * as THREE from 'three';
@@ -13,6 +13,8 @@ import { fitOutdoor } from '../outdoor.ts';
 import { normalId } from '../sdk.ts';
 import { Told } from './told.ts';
 import { madeAs } from './calls.ts';
+import { noted } from '../used.ts';
+import { LIGHT, RULES, SMOKES } from '../../shared/calls.ts';
 
 /** The whole kit, bound to one run. */
 export class Kit extends Told {
@@ -23,7 +25,7 @@ export class Kit extends Told {
     for (const k of ['body', 'bird', 'fish', 'insect', 'human'] as const) { const alive = this[k] as unknown as (id: string, spec: Record<string, unknown>) => THREE.Group; (this as unknown as Record<string, unknown>)[k] = (id: string, spec: Record<string, unknown> = {}) => (spec && typeof spec === 'object' && !((k === 'human' || k === 'body') && madeAs(String(id), spec, k === 'human')) && !(k === 'human' && isBones(String(id), spec)) && (isFigure(spec.made) || (typeof spec.material === 'string' && isFigure(spec.material))) ? this.figureOf(k, alive, id, spec) : k === 'human' ? alive(id, spec) : (made => { if (made?.isObject3D && spec && typeof spec === 'object' && !this.askedAs.has(made) /* the call that took it over has said how it was asked */) this.askedAs.set(made, { call: k, id: String(id), spec: { ...spec } }); return made; })(alive(id, spec))); }
     // Whatever describes a thing takes its colours as numbers too.
     // The kinds of smoke() called by their own names, `fire('hearth', { at })`, and look.indoor(): what they mean is plain, and a program that stopped at them cost a whole reply.
-    for (const kind of ['fire', 'flames', 'flame', 'steam', 'mist', 'fog', 'dust', 'breath', 'splash', 'sparks', 'embers', 'beam', 'jet', 'fireworks', 'petals', 'leaves', 'confetti', 'feathers', 'bubbles', 'sparkles', 'rain', 'snow', 'magic', 'tornado']) if (!(kind in this)) Object.defineProperty(this, kind, { enumerable: false, configurable: true, value: (a: unknown, b: unknown) => { let id = typeof a === 'string' ? a : kind; for (let k = 2; typeof a !== 'string' && this.ids.has(id); k++) id = `${kind}-${k}`; const g = (typeof a === 'string' ? b : a) as Record<string, unknown> | undefined; mended(`${kind}() is smoke('${id}', { kind: '${kind}', ... })`); return this.smoke(id, { ...(g && typeof g === 'object' ? g : {}), kind } as never); } });
+    for (const kind of SMOKES) if (!(kind in this)) Object.defineProperty(this, kind, { enumerable: false, configurable: true, value: (a: unknown, b: unknown) => { let id = typeof a === 'string' ? a : kind; for (let k = 2; typeof a !== 'string' && this.ids.has(id); k++) id = `${kind}-${k}`; const g = (typeof a === 'string' ? b : a) as Record<string, unknown> | undefined; mended(`${kind}() is smoke('${id}', { kind: '${kind}', ... })`); return this.smoke(id, { ...(g && typeof g === 'object' ? g : {}), kind } as never); } });
     for (const n of ['indoor', 'indoors', 'interior', 'inside', 'room']) if (!(n in this.look)) Object.defineProperty(this.look, n, { enumerable: false, configurable: true, value: () => { this.insideSaid = true; mended(`look.${n}() is not needed: a room() brings the light of its windows and lamps`); } });
     const own = this as unknown as Record<string, (...a: unknown[]) => unknown>; for (const n of ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'building', 'street', 'fence', 'way', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted', 'vehicle', 'boat', 'aircraft', 'thing', 'smoke']) { const f = own[n]; if (typeof f === 'function') own[n] = (...a) => {
       if (this.arm.goes) a = this.goingToo(n, a);
@@ -36,6 +38,8 @@ export class Kit extends Told {
       if (need.length) { this.kinds.add(n); const shell = Object.assign(new THREE.Group(), { places: new Proxy({} as Record<string, number[]>, { get: (o, k) => (typeof k === 'string' ? [0, 1, 0] : Reflect.get(o, k)) }) }); shell.name = normalId(String(l[0])); this.waits.push({ shell, need, call: n, spec: l[1], make }); return shell; }
       this.kinds.add(n); const made = make(); if (['vehicle', 'boat', 'aircraft'].includes(n) && made instanceof THREE.Object3D) made.userData.armatureCarries = true; if (this.waits.length) this.wake(); return made;
     }; }
+    // What a scene goes through of all this is noted (used.ts): an exported page of one that goes through none of it has the plain kit.
+    for (const n of [...RULES, 'sweep']) own[n] = noted(`rules/${n}`, own[n]); const light = this.look as unknown as typeof own; for (const n of LIGHT) light[n] = noted(`rules/look.${n}`, light[n]);
   }
 
   // ---------- where the kit and its searching wait for the rules (sdk.ts, search.ts) ----------

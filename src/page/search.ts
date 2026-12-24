@@ -1,5 +1,5 @@
 // The searching: parameters, cameras, the light and the exposure are looked for on the pixels of the live scene. The harness does that; an exported page has what was
-// found in its record (Frozen in sdk.ts) and replays it.
+// found in its record (Frozen in sdk.ts) and replays it, so a page of plain parts goes without this file (src/host/export.ts).
 import * as THREE from 'three';
 import { Meter, meshesUnder } from './meter.ts';
 import { solveShot, subjectOf, subjectLabel, measureShot, type ShotSpec, type ShotTerms } from './shot.ts';

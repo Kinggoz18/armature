@@ -39,7 +39,7 @@ import { inWorker } from './worker.ts';
 import { loadReference } from './reference.ts';
 import { prepareGeo } from './geo/index.ts';
 import { describing } from './describing.ts';
-import { unused } from './used.ts';
+import { aside, unused } from './used.ts';
 const realNow = (): number => (window as unknown as { __armatureRealNow: () => number }).__armatureRealNow();
 
 function gpuInfo(renderer: THREE.WebGLRenderer) {
@@ -353,7 +353,7 @@ const api = {
         if (q.probe === 'sweep') {
           const kit = s.arm.usedKit();
           if (!kit) throw new Error('sweep: the program declares no parameters (arm.sdk.param)');
-          const r = kit.sweep(q.param, q.values, q.metrics as MetricSpec[]); s.last = undefined; return { ...r, sentence: r.text };
+          const r = aside(() => kit.sweep(q.param, q.values, q.metrics as MetricSpec[])); s.last = undefined; return { ...r, sentence: r.text };
         }
         return runProbe(q, s.last!.bodies, s.last!.facts);
       } catch (e) { return { error: String((e as Error).message ?? e) }; }
