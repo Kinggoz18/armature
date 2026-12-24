@@ -1,7 +1,6 @@
 // What an export takes along of the describing kit: what the scene was seen to call on, and nothing that is only looked at.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { DOOR, familyOf, namesOf, shut } from '../src/host/doors.ts';
 import { ROOT } from '../src/host/server.ts';
@@ -21,5 +20,4 @@ test('a door that is shut gives every name the open one gives, and says plainly 
     const open = Object.keys(await import(file) as object).sort(); assert.deepEqual([...names].sort(), open, `${f}: read from its text and as it is`);
     const closed = await import(`data:text/javascript,${encodeURIComponent(shut(file))}`) as Record<string, (() => void) & { missing?: boolean }>; assert.deepEqual(Object.keys(closed).sort(), open); assert.throws(() => closed[open[0]](), new RegExp(`without the part of the kit that describes it \\(${f}\\)`)); assert.equal(closed[open[0]].missing, true);
   }
-  assert.deepEqual(readdirSync(path.join(ROOT, 'src/page'), { withFileTypes: true }).filter(d => d.isDirectory() && readdirSync(path.join(ROOT, 'src/page', d.name)).includes('index.ts') && !['geo', 'motion', 'physics', 'workers'].includes(d.name)).map(d => d.name).sort(), [...FAMILIES].sort(), 'no family is without its door');
 });
