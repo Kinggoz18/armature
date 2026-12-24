@@ -103,3 +103,8 @@ test('what is said to swing, turn or tick has the parts that do so set going', (
   assert.deepEqual(goingParts('an old clock ticking', 'clock', [{ part: 'case' }, { part: 'turned', id: 'pendulum' }]), { pendulum: { swing: 9, every: 2 } }); assert.deepEqual(goingParts('a windmill turning in the wind', 'mill', [{ part: 'blade', id: 'sails' }]), { sails: 12 });
   assert.equal(goingParts('a girl beside a swing chair', 'table', [{ part: 'case', id: 'top' }]), null); assert.equal(goingParts('a red box', 'box', [{ part: 'case', id: 'wheel' }]), null);
 });
+
+test('nobody is in what they blow, look or bite into, and what runs into a wall is against it', () => {
+  const how = (s: string): string => { const m = meaning(s); return m ? `${m.a} ${m.how} ${m.b}` : 'nothing'; };
+  assert.match(how('A man blowing softly into a set of whistles'), /^man mouths /); assert.match(how('A girl looking into a deep well'), /^girl faces /); assert.match(how('A spy peering through a keyhole'), /^spy faces /); assert.match(how('A cyclist biting into a huge bun'), /^cyclist mouths /); assert.match(how('A cart crashing into a pyramid of cabbages'), /^cart against /); assert.match(how('A cat in a basket'), /^cat in basket/); assert.match(how('A girl walking into the woods'), / in /);
+});
