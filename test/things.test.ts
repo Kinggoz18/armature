@@ -125,7 +125,7 @@ const b = boat('odd-boat', { length: 5, bow: 'pointy', sails: 'red canvas', mast
 });
 
 test('a boat floats at its depth where there is water and stands on chocks where there is none', async () => {
-  const { out, error } = await inPage(`const dry = boat('dry', { length: 6, draft: 0.5, rudder: false }); out.dry = box(dry); out.keel = dry.places.waterline;
+  const { out, error } = await inPage(`const dry = boat('dry', { length: 6, draft: 0.5, rudder: false }); out.dry = box(dry); out.keel = [...dry.places.waterline]; /* as it is now: with the water that comes it is afloat as well */
 look.outdoor({ ground: { kind: 'water' } }); const wet = boat('wet', { length: 6, draft: 0.5, rudder: false, at: [12, 0, 0] }); out.wet = box(wet); out.line = wet.places.waterline;`);
   assert.equal(error, undefined); near(out.dry.min[1], 0, 0.004, 'ashore it stands on the ground'); assert.ok(out.keel[1] > 0.5, 'and its waterline is above it'); near(out.line[1], 0, 0.06, 'afloat its waterline is at the water'); near(out.wet.min[1], -0.5, 0.09, 'and it reaches down as deep as it draws');
 });

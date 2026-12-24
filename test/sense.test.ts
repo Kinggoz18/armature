@@ -111,3 +111,12 @@ test('non-finite transforms are reported, not measured', async () => {
   assert.equal(obj(f, 'broken').finite, false);
   assert.equal(obj(f, 'ok').finite, true);
 });
+
+test('what stands on the floor of a room made in one piece only touches it, and what is sunk into that floor is as deep in it as it is sunk', async () => {
+  const room = `const g = new THREE.BufferGeometry(), P = [], q = (a, b, c, d) => P.push(...a, ...b, ...c, ...a, ...c, ...d), W = 2, H = 2.4; q([-W, 0, W], [W, 0, W], [W, 0, -W], [-W, 0, -W]); q([-W, 0, -W], [W, 0, -W], [W, H, -W], [-W, H, -W]); q([-W, 0, W], [-W, 0, -W], [-W, H, -W], [-W, H, W]); q([W, 0, -W], [W, 0, W], [W, H, W], [W, H, -W]); q([-W, H, -W], [W, H, -W], [W, H, W], [-W, H, W]);
+    g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.computeVertexNormals(); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide })); m.name = 'room'; arm.scene.add(m);`;
+  for (const [sunk, least, most] of [[0, 0, 0.002], [0.05, 0.045, 0.055]]) {
+    const f = await factsOf(`one-piece-${sunk * 100}`, `export default function (arm) { ${room} arm.scene.add(box('bed', 1, 0.6, 1.9, -0.8, ${0.3 - sunk}, -0.9)); light(arm); camera(arm, [1.8, 1.5, 1.8]); }`);
+    const p = f.penetrations.find(x => [x.a, x.b].sort().join() === 'bed,room'), depth = p?.depth ?? 0; assert.ok(depth >= least && depth <= most, `sunk ${sunk} m, it is said to be ${depth} m deep in the room`);
+  }
+});

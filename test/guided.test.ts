@@ -157,7 +157,7 @@ test('arm_build leads whoever calls it through the same build, and says what a d
   assert.match(said(await go({ code: SCENE })), /this is a question: answer it in words/);
   r = await go({ text: 'PAGES: things\nLOOK UP: none' }); assert.match(said(r), /A NEW STEP[\s\S]*YOUR INSTRUCTIONS[\s\S]*THE REQUEST: a red cube on a floor/);
   // A page of the reference can be read on the way, and the step stands.
-  assert.match(said(await go({ docs: 'describe-things' })), /thing\(id, \{ parts/); assert.match(said(await go({ docs: 'nothing-like-it' })), /there is no page/);
+  assert.match(said(await go({ docs: 'describe-things' })), /thing\(id, \{ real, build\(g, mat\)/); assert.match(said(await go({ docs: 'nothing-like-it' })), /there is no page/);
   // The program goes in as code. A deep build wants more first versions: they are asked for one after another, whoever answers.
   r = await go({ code: SCENE }); assert.match(said(r), /A NEW STEP[\s\S]*Somebody else has made a version already/);
   r = await go({ stop: true }); assert.match(said(r), /The build is over \(stopped\)\. Session led stands at revision 1, and every check passes[\s\S]*<picture>/); assert.match(said(await go({ request: 'again' })), /already has a scene/);

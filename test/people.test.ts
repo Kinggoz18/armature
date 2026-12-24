@@ -246,3 +246,13 @@ for (let k = 0; k < 4; k++) test(`every line of the book of people runs as it is
   }
   assert.deepEqual(bad, []);
 });
+
+test('a table before somebody is what they sit at: nobody is turned away from it, and on a stool with a hole to lift it by their feet are on the floor', async () => {
+  const o = await inPage(`const at = n => arm.scene.getObjectByName(n), who = (id, on, more = {}) => human(id, { on, wear: ['shirt', 'jeans', 'shoes'], ...more });
+    arm.sdk.table('desk', { at: [0, 0, 0], width: 1.2, depth: 0.6, height: 0.76 }); arm.sdk.seat('desk-chair', { kind: 'chair', at: [0, 0, 0.5], facing: 180 }); who('ada', 'desk-chair');
+    [0.25, 0.3, 0.35].forEach((gap, i) => { const z = 4 * (i + 1); arm.sdk.table('table-' + i, { at: [0.45, 0, z], width: 0.9, depth: 0.8, height: 0.74 }); arm.sdk.seat('stool-' + i, { kind: 'stool', at: [-gap, 0, z], facing: 90 }); who('sitter-' + i, 'stool-' + i, { facing: 90 }); });
+    arm.sdk.seat('turned', { kind: 'chair', at: [6, 0, 0], facing: 0 }); who('bea', 'turned', { facing: 180 });
+    out.desk = at('ada').userData.armatureFacing; out.back = at('bea').userData.armatureFacing; out.stools = [0, 1, 2].map(i => ({ facing: at('sitter-' + i).userData.armatureFacing, low: box(at('sitter-' + i)).min.y, seat: at('sitter-' + i).places.seat[1] }));`);
+  assert.ok(Math.abs(Math.abs(o.desk) - 180) < 20, `at the desk they look over it: ${o.desk}`); assert.ok(Math.abs(o.back) < 20, `nobody sits facing the back of their chair: ${o.back}`);
+  for (const s of o.stools) assert.ok(Math.abs(s.facing - 90) < 20 && s.low < 0.03 && s.seat > 0.4, `on a stool at a table: ${JSON.stringify(s)}`);
+});

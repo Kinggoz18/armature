@@ -39,6 +39,7 @@ import { inWorker } from './worker.ts';
 import { loadReference } from './reference.ts';
 import { prepareGeo } from './geo/index.ts';
 import { describing } from './describing.ts';
+import { unused } from './used.ts';
 const realNow = (): number => (window as unknown as { __armatureRealNow: () => number }).__armatureRealNow();
 
 function gpuInfo(renderer: THREE.WebGLRenderer) {
@@ -126,7 +127,7 @@ const runAfter = async (arm: Arm, code: string) => { await (new Function('arm', 
 async function load(url: string, seed: number, profile: string | null = null, opts: LoadOptions = {}): Promise<LoadResult> {
   const t0 = realNow();
   const renderer = makeRenderer();
-  const arm = new Arm(renderer, seed);
+  unused(); const arm = new Arm(renderer, seed);
   onMend(t => arm.notes.push(`put right: ${t}`));
   // Fixed for the run: a program cannot switch the solver back on.
   if (typeof opts.goes === 'string') arm.goes = opts.goes;

@@ -256,13 +256,17 @@ const DIRS: THREE.Vector3[] = (() => {
   for (let i = 0; i < n; i++) { const y = 1 - (2 * i + 1) / n, r = Math.sqrt(1 - y * y); d.push(new THREE.Vector3(Math.cos(g * i) * r, y, Math.sin(g * i) * r)); }
   return d;
 })();
+const SIX = DIRS.filter(d => Math.abs(d.x) + Math.abs(d.y) + Math.abs(d.z) < 1.0001);
 /** Penetration depth: the smallest translation of `a` that separates it from `b`. Coarse looks along the axes and the line
  * between the two only, to a millimetre: enough to say which way to move a detailed part, at a tenth of the work. */
 export function penetration(a: Body, b: Body, tol = 1e-5, coarse = false): { depth: number; dir: THREE.Vector3 } {
   const ca = a.box.getCenter(new THREE.Vector3()), cb = b.box.getCenter(new THREE.Vector3());
-  const dirs = [ca.clone().sub(cb).normalize(), ...(coarse ? DIRS.filter(d => Math.abs(d.x) + Math.abs(d.y) + Math.abs(d.z) < 1.0001) : DIRS)].filter(v => Number.isFinite(v.x) && v.lengthSq() > 0.5);
+  const dirs = [ca.clone().sub(cb).normalize(), ...(coarse ? SIX : DIRS)].filter(v => Number.isFinite(v.x) && v.lengthSq() > 0.5);
   let best = a.box.getSize(new THREE.Vector3()).length() + b.box.getSize(new THREE.Vector3()).length(), bestDir = new THREE.Vector3(0, 1, 0);
   const off = new THREE.Vector3();
+  // The small ways out first, from the least. What stands on the floor of a room made in one piece is free once it is lifted a hair, and meets the ceiling farther up:
+  // looked for from afar only, the way out of the room was found, and a bed on its floor was said to be a metre deep in it.
+  for (const d of [0.001, 0.004, 0.016, 0.06, 0.24]) { if (d >= best) break; const u = SIX.find(v => !overlaps(a, b, off.copy(v).multiplyScalar(d))); if (u) { best = d; bestDir = u.clone(); break; } }
   for (const u of dirs) {
     if (overlaps(a, b, off.copy(u).multiplyScalar(best))) continue;
     let lo = 0, hi = best;

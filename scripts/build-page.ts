@@ -6,6 +6,7 @@
 import { build } from 'esbuild';
 import path from 'node:path';
 import { bvhPatch } from '../src/host/bundle.ts';
+import { doorsNoted } from '../src/host/doors.ts';
 import { ROOT } from '../src/host/server.ts';
 
 const patch = bvhPatch();
@@ -15,7 +16,7 @@ await build({
   bundle: true, format: 'esm', platform: 'browser', target: 'chrome120',
   external: ['three', 'three/addons/*', 'rapier', 'manifold-3d'],
   sourcemap: 'linked', logLevel: 'warning',
-  plugins: [patch.plugin],
+  plugins: [patch.plugin, doorsNoted],
 });
 // The page's worker: a file of its own, with nothing external, since a worker has no import map.
 await build({

@@ -35,14 +35,14 @@ import { asFinned, boneless, legless, postOf, warmBlooded, beast, carry, fleece,
 import { Nature, type LandSpec, type Land, type TreesSpec, type RocksSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec, type Flower, type FlowerSpec } from './nature/index.ts';
 import { coverWord, type CoverKind } from './nature/covers.ts';
 import { lieOf, type Lie } from './nature/lying.ts';
-import { byAnother, makePlaces, type Places } from './places/index.ts';
+import { makePlaces, type Places } from './places/index.ts'; import { byAnother } from './places/calls.ts';
 import { handy, human, implement, isBones, ridden, sense, worldOf, type HumanSpec, type Round } from './people/index.ts';
 import { everyday, type Plain } from './people/everyday.ts';
 import * as PeopleDoor from './people/index.ts'; import * as LifeDoor from './life/index.ts';
 import { aircraft, asSaid, boat, draggedUp, letIn, offStand, pullsOf, thing, toldOf, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from './things/index.ts';
 import { onSprings } from './things/level.ts';
 import { berth, watersOf, type Hulk, type Waters } from './things/afloat.ts';
-import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, padsOf, coralsOf, coralSkin, littleFish, leavesBehind, SEASONS, type Season, type Bed, sizeInsect, manySaid, swarmOf, type Bit, jointedAs, jointedIn, asJointed, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from './wings/index.ts';
+import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, makeSea, padsOf, coralsOf, coralSkin, littleFish, leavesBehind, SEASONS, type Season, type Bed, sizeInsect, manySaid, swarmOf, type Bit, type InsectSpec, type BirdSpec, type FishSpec, type SeaOptions, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from './wings/index.ts'; import { jointedAs, jointedIn, asJointed } from './wings/names.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
@@ -65,6 +65,7 @@ import { shift } from './replay.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from './marks.ts';
 import { soak } from './wet.ts';
 import { FLIES } from './apart.ts';
+import { aside, used } from './used.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { ROUND, WIND, calm, cloudsGo, setMoment, windOf } from './wind.ts';
 import { ofMars, weatherOf, makeOutdoor, showInSky, showsOf, hazeToSky, castShadows, fitOutdoor, removeOutdoor, sceneBox, TIMES_OF_DAY, type Outdoor, type OutdoorOptions } from './outdoor.ts';
@@ -209,7 +210,7 @@ export interface Frozen {
   physics: boolean;
   /** Whether the program used the solid kernel (geo booleans, rounding, SDF): an export carries it only then. */
   solids?: boolean;
-  /** The describing calls that were made when the scene was, by the program or by the kit: an export takes along what they need. */
+  /** What was called on in the describing kit when the scene was made, by the program or by the kit itself (used.ts): an export takes along those families. */
   calls?: string[];
   /** How the scene was asked for, where the kit goes by it: described and not modelled, what it is of where it is to move, and the shape of the picture. */
   described?: boolean; goes?: string | null; shape?: number;
@@ -1626,8 +1627,6 @@ export class Kit {
   }
   /** What was described, by the calls that did it. */
   private readonly kinds = new Set<string>();
-  /** The describing calls that were made, by the program or by the kit itself (a room put round its furniture, a stool under who sits): an exported page takes along what they need. */
-  calls(): string[] { return [...this.kinds]; }
   /** Somebody described a scene and said nothing of its light: it would be black. A made thing, somebody, a flower stand in a studio; what lives or stands out of doors has the
    * day; a fish has its water. A room brings its own light. */
   private lightIfNone(): void {
@@ -1930,7 +1929,9 @@ export class Kit {
         // A table or a deck close by whose top is just as high as it was given is where it was meant to be.
         { const to = this.besideOf(o, box, () => true); if (to && Math.hypot(to.by.x, to.by.z) > 0.01) { for (const q of this.along(o)) this.carryBy(q, to.by); mended(`${o.name}: ${brief(box.min.y)} m up with nothing under it, ${brief(Math.hypot(to.by.x, to.by.z))} m from ${to.on.name}, whose top is as high; it is put on it`); continue; } }
         // Given the height of a table's underside, or a hand's breadth less than its top: it stands on it.
-        { const on = rest(c.x, c.z, box.min.y + 0.17); if (on !== null && on > Math.max(0.25, box.min.y + 0.004) && on - box.min.y < 0.17) { const was = box.min.y; for (const q of this.along(o)) this.carryBy(q, new THREE.Vector3(0, on - was + 0.0005, 0)); mended(`${o.name}: ${brief(was)} m up is in the top of what is under it; it stands on that, ${brief(on)} m up`); continue; } }
+        // Not where a table stands a little lower under it: that table stands in whatever is higher there, and takes what is on it along when the two are set apart.
+        const over = this.arm.scene.children.some(e => { if (e === o || !WHOLE.has(e) || !/\b(?:table|desk|counter|bench|picnic|stall|bar)\b/i.test(`${e.name} ${String(e.userData.armatureSays ?? '')}`.replace(/[-_]+/g, ' '))) return false; const b = new THREE.Box3().setFromObject(e); return b.max.y < box.min.y + 0.004 && b.max.y > box.min.y - 0.3 && c.x > b.min.x && c.x < b.max.x && c.z > b.min.z && c.z < b.max.z; });
+        { const on = rest(c.x, c.z, box.min.y + 0.17); if (!over && on !== null && on > Math.max(0.25, box.min.y + 0.004) && on - box.min.y < 0.17) { const was = box.min.y; for (const q of this.along(o)) this.carryBy(q, new THREE.Vector3(0, on - was + 0.0005, 0)); mended(`${o.name}: ${brief(was)} m up is in the top of what is under it; it stands on that, ${brief(on)} m up`); continue; } }
         if (this.roundSomebody(o, box) || this.onATable(o, box)) continue;
         const under = rest(c.x, c.z, box.min.y + 0.03), ahead = Math.abs(c.z) < 0.02 && box.min.y > 1.7 && box.min.y < 12 && !this.touchSaid.length ? rest(c.x, box.min.y, 60) : null, there = under !== null && Math.abs(under - box.min.y) > 0.02 /* what lies on it lies on it, though that is higher beside it */ && !free(c.x, under, c.z) && ahead !== null && free(c.x, ahead, box.min.y);
         const by = there ? new THREE.Vector3(0, ahead! - box.min.y, box.min.y - c.z) : under !== null ? new THREE.Vector3(0, under - box.min.y, 0) : null; if (by && by.length() > 0.02) { const list = this.along(o), was = box.min.y; for (const q of list) { shift(q, by); for (const p of Object.values((q as { places?: Record<string, number[]> }).places ?? {})) if (Array.isArray(p) && p.length === 3) { p[0] += by.x; p[1] += by.y; p[2] += by.z; } q.updateMatrixWorld(true); } mended(`${o.name}: ${brief(was)} m up with nothing under it; ${there ? `that is taken for how far in front it stands: it is at [${brief(c.x)}, ${brief(c.z + by.z)}] (x, z)` : 'it is put down on what is under it (air: true keeps it up there)'}`); }
@@ -3248,7 +3249,7 @@ export class Kit {
     if (this.feels.length) { const land = this.arm.scene.getObjectByName('land') as THREE.Mesh | undefined; if (land?.geometry && land.geometry !== this.feltOn) { this.feltOn = land.geometry; for (const f of this.feels) f(); } }
     // Where a scene is described, what was put together from plain shapes in it is told the call that makes it whole, even if no such call was made yet.
     // A page that was handed over has nobody to tell, and may not carry that part of the kit.
-    (this.placed ?? (this.arm.hands && !this.frozen && this.describes() ? this.places : null))?.settle();
+    (this.placed ?? (this.arm.hands && !this.frozen && this.describes() ? aside(() => this.places) : null))?.settle();
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
     for (const rig of this.rigs) if (rig.solved) this.rigShadows(rig);
     if (this.frozen) return this.applyFrozen(this.frozen);
@@ -3414,7 +3415,7 @@ export function freezeState(arm: Arm, physics: boolean): Frozen {
     const l = o as THREE.DirectionalLight & THREE.HemisphereLight; if (!l.isLight) return;
     lights.push({ intensity: l.intensity, color: l.color.getHex(), position: v(l.position), target: l.target ? v(l.target.position) : undefined, ground: l.groundColor ? l.groundColor.getHex() : undefined });
   });
-  return { assets: [...arm.assets], reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, calls: kit?.calls() ?? [], ...(arm.described ? { described: true } : {}), ...(arm.goes ? { goes: arm.goes } : {}), shape: arm.shape, ...(kit?.graded ? { grade: kit.graded } : {}) };
+  return { assets: [...arm.assets], reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, calls: used(), ...(arm.described ? { described: true } : {}), ...(arm.goes ? { goes: arm.goes } : {}), shape: arm.shape, ...(kit?.graded ? { grade: kit.graded } : {}) };
 }
 
 /** Surface area: a shape of separate blades that was thinned has lost blades, not detail. */
