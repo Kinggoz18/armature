@@ -235,6 +235,8 @@ export class Ground {
   /** How far over the land one stands to see what it is known by, steps full of water or the bends of a river, and how far off that lies; nothing where one looks from the height of one's eyes. `dx`, `dz`: towards where the viewer is. */
   lift(dx: number, dz: number): { up: number; far: number; /** How high that lies, where it is not the land there. */ on?: number; /** How far from the middle the viewer stands. */ back?: number } | null {
     if (this.kind === 'terraces') { const D = clamp(this.tread * 11, 24, 260); return { up: clamp(0.2 * D, 6, 34), far: 0.95 * D }; }
+    // Dunes are known by their crests, one behind the other: they are looked over from the top of one.
+    if (this.kind === 'dunes' && this.bare) return { up: clamp(0.55 * this.tall, 2, 24), far: clamp(1.7 * this.size, 40, 300), on: this.height(...this.mid) - 0.2 * clamp(1.7 * this.size, 40, 300) + 0.5 * this.tall };
     // The wall of a glacier is seen from the water, so far off that it fills less than half of the picture.
     if (this.front) return { up: clamp(0.08 * this.front.high, 1.5, 7), far: this.front.from, on: (this.water?.level ?? 0) + 0.2 * this.front.high, back: 3.1 * this.front.high };
     // Along an arm of water, from a boat or its bank.
