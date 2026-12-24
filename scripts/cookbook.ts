@@ -1,4 +1,4 @@
-// Turns the reference book as it is written (docs-cookbook.txt for made things, docs-book-<family>.txt for the rest) into the one a build picks from, src/shared/cookbook.ts.
+// Turns the reference book as it is written (book/<family>.txt, one for each family) into the one a build picks from, src/shared/cookbook.ts.
 //   node scripts/cookbook.ts            writes it
 //   node scripts/cookbook.ts --check    says whether it is up to date, and fails if it is not
 // The page is written short, so that it can be read and changed by hand: a heading for each group, then a line for each way to build:
@@ -10,8 +10,8 @@ import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 export interface Recipe { name: string; about: string; group: string; /** Which part of the book it is in: things, animals, people, nature, places, vehicles. */ family: string; code: string }
-export const ROOT = new URL('../', import.meta.url);
-export const PAGE = new URL('../docs-cookbook.txt', import.meta.url), DATA = new URL('../src/shared/cookbook.ts', import.meta.url);
+export const ROOT = new URL('../book/', import.meta.url);
+export const PAGE = new URL('../book/things.txt', import.meta.url), DATA = new URL('../src/shared/cookbook.ts', import.meta.url);
 
 /** The words of a line: 'text', [a list], { members }, and what stands by itself. */
 function words(line: string): string[] {
@@ -54,11 +54,11 @@ export function calls(page: string, family: string): Recipe[] {
   const twice = out.find((r, i) => out.findIndex(q => q.name === r.name) !== i); if (twice) throw new Error(`${family}: ${twice.name} is there twice`); return out;
 }
 /** The whole book. */
-export function everything(): Recipe[] { return [...recipes(readFileSync(PAGE, 'utf8')), ...readdirSync(ROOT).filter(f => /^docs-book-[a-z]+\.txt$/.test(f)).sort().flatMap(f => calls(readFileSync(new URL(f, ROOT), 'utf8'), f.slice(10, -4)))]; }
+export function everything(): Recipe[] { return [...recipes(readFileSync(PAGE, 'utf8')), ...readdirSync(ROOT).filter(f => /^[a-z]+\.txt$/.test(f) && f !== 'things.txt').sort().flatMap(f => calls(readFileSync(new URL(f, ROOT), 'utf8'), f.slice(0, -4)))]; }
 /** The file those lines make. */
 export const written = (all: Recipe[]): string => `// The reference book: what people most often ask for, each worked out once in the kit's words, run and looked at. A build shows a model their names
 // and hands it the few that are nearest to what it needs, to change them into that.
-// Written by scripts/cookbook.ts from docs-cookbook.txt and docs-book-*.txt: change them there.
+// Written by scripts/cookbook.ts from book/*.txt: change them there.
 /** name: words somebody would look for; about: how it is known, or built; family: the part of the book; code: the call that makes it. */
 export const COOKBOOK: { name: string; about: string; group: string; family: string; code: string }[] = [
 ${all.map(r => `  { name: ${JSON.stringify(r.name)}, about: ${JSON.stringify(r.about)}, group: ${JSON.stringify(r.group)}, family: ${JSON.stringify(r.family)}, code: ${JSON.stringify(r.code)} },`).join('\n')}

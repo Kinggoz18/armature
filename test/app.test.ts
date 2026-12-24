@@ -184,26 +184,26 @@ test('a scene is built by a model: its questions come to the user, a failing rev
   assert.ok(q.questions.length >= 2 && q.questions.every((x: { text: string; options: string[]; default: string; why: string }) => x.text && x.options.includes(x.default) && x.why));
   assert.match((await call('POST', `/api/scenes/${id}/answer`, { question: 'wrong', answers: {} })).body!.error, /no longer open/);
   assert.equal((await call('POST', `/api/scenes/${id}/answer`, { question: q.id, answers: { style: 'Low-poly', nonsense: 7 } })).status, 200);
-  // It runs a scene that fails a check, reads why, and runs one that passes.
+  // It makes a first version and a second that both fail a check, keeps the better, looks at it once, and what comes of that passes.
   s = await until(id, x => !x.running && x.items.some((i: { kind: string }) => i.kind === 'end'), 'the end of the run');
   const kinds = s.items.map((i: { kind: string }) => i.kind), runs = s.items.filter((i: { kind: string }) => i.kind === 'run'), end = s.items.at(-1);
-  assert.deepEqual(kinds.filter((k: string) => k !== 'model' && k !== 'tool' && k !== 'note'), ['user', 'question', 'run', 'run', 'end']);
+  assert.deepEqual(kinds.filter((k: string) => k !== 'model' && k !== 'tool' && k !== 'note'), ['user', 'question', 'run', 'run', 'run', 'end']);
   assert.deepEqual(s.items.find((i: { kind: string }) => i.kind === 'question').answers, { style: 'Low-poly' });
   // What was studied and judged is told in the window's own words.
-  assert.deepEqual(s.items.filter((i: { kind: string }) => i.kind === 'note').map((i: { text: string }) => i.text), ['Reading how to describe made objects: tools, machines, instruments, lamps, pots, toys.', 'Looking at the picture (1 of 2) and bettering what matters most.', 'Side by side, the new picture was judged the better. It stays.', 'Looking at the picture (2 of 2) and bettering what matters most.']); assert.ok(!s.items.some((i: { text?: string }) => /WRONG:|sharp edges/.test(i.text ?? '')));
-  assert.ok(runs[0].fail >= 1 && runs[0].failing.some((f: { gate: string; message: string }) => f.gate === 'supported' && /cube/.test(f.message))); assert.equal(runs[1].fail, 0); assert.equal(runs[1].pass, GATES.length);
+  assert.deepEqual(s.items.filter((i: { kind: string }) => i.kind === 'note').map((i: { text: string }) => i.text), ['Reading how to describe made objects: tools, machines, instruments, lamps, pots, toys, food.', 'First version 2, by itself; the better one is kept', 'Looking at the picture (1 of 1) and bettering what matters most.', 'Side by side, the new picture was judged the better. It stays.']); assert.ok(!s.items.some((i: { text?: string }) => /WRONG:|sharp edges/.test(i.text ?? '')));
+  assert.ok(runs[0].fail >= 1 && runs[0].failing.some((f: { gate: string; message: string }) => f.gate === 'supported' && /cube/.test(f.message))); assert.ok(runs[1].fail >= 1); assert.equal(runs[2].fail, 0); assert.equal(runs[2].pass, GATES.length);
   assert.deepEqual([end.stop, end.passes, end.error, end.dollars], ['complete', true, null, null]); assert.ok(end.turns >= 4 && end.tokens === end.turns * 1200);
-  assert.deepEqual([s.title, s.state, s.current, s.failing], ['Red cube resting on a floor', 'passing', 2, 0]); assert.deepEqual(s.revisionList.map((r: { n: number; failing: number }) => [r.n, r.failing > 0]), [[1, true], [2, false]]);
+  assert.deepEqual([s.title, s.state, s.current, s.failing], ['Red cube resting on a floor', 'passing', 3, 0]); assert.deepEqual(s.revisionList.map((r: { n: number; failing: number }) => [r.n, r.failing > 0]), [[1, true], [2, true], [3, false]]);
   assert.ok(seen.some(b => b.messages.some(m => /The user was asked and answered:[\s\S]*style: Low-poly/.test(String(m.content)))));
-  assert.deepEqual((await call('GET', '/api/app')).body!.scenes.map((x: { id: string; state: string; revisions: number }) => [x.id, x.state, x.revisions]), [[id, 'passing', 2]]);
+  assert.deepEqual((await call('GET', '/api/app')).body!.scenes.map((x: { id: string; state: string; revisions: number }) => [x.id, x.state, x.revisions]), [[id, 'passing', 3]]);
   // What the window shows of a revision: its checks, its measurements, its program and its views.
-  const rev = (await call('GET', `/api/scenes/${id}/revision?n=2`)).body!;
-  assert.equal(rev.gates.length, GATES.length); assert.ok(rev.gates.every((g: { ok: boolean }) => g.ok)); assert.match(rev.program, /BoxGeometry\(1, 1, 1\)/); assert.match(rev.digest, /^REV 2 /);
+  const rev = (await call('GET', `/api/scenes/${id}/revision?n=3`)).body!;
+  assert.equal(rev.gates.length, GATES.length); assert.ok(rev.gates.every((g: { ok: boolean }) => g.ok)); assert.match(rev.program, /BoxGeometry\(1, 1, 1\)/); assert.match(rev.digest, /^REV 3 /);
   assert.match((await call('GET', `/api/scenes/${id}/revision?n=9`)).body!.error, /no such revision/);
   const png = Buffer.from(await (await raw(`/api/scenes/${id}/view?n=1&kind=overview`)).arrayBuffer()); assert.equal(png.subarray(1, 4).toString(), 'PNG'); assert.ok(png.length > 2000);
   assert.equal((await call('GET', `/api/scenes/${id}/view?n=2&kind=secrets`)).status, 400);
   // The scene itself runs in a frame of its own: reached by its own address, with no network and no way back to the app.
-  const live = (await call('POST', `/api/scenes/${id}/live`, {})).body!; assert.match(live.token ?? JSON.stringify(live), /^[0-9a-f]{32}$/); assert.equal(live.revision, 2);
+  const live = (await call('POST', `/api/scenes/${id}/live`, {})).body!; assert.match(live.token ?? JSON.stringify(live), /^[0-9a-f]{32}$/); assert.equal(live.revision, 3);
   const frame = await fetch(`${base}/live/${live.token}`), frameCsp = frame.headers.get('content-security-policy')!, frameHtml = await frame.text();
   assert.equal(frame.status, 200); assert.match(frameCsp, /^sandbox allow-scripts allow-pointer-lock; default-src 'none';/); assert.doesNotMatch(frameCsp, /allow-same-origin|connect-src[^;]*(http|'self')/);
   assert.match(frameHtml, /ArmatureScene\.mount/); assert.ok(!frameHtml.includes(secret)); assert.equal((await fetch(`${base}/live/${'0'.repeat(32)}`)).status, 404);
@@ -228,14 +228,14 @@ test('a scene is built by a model: its questions come to the user, a failing rev
   assert.match((await call('POST', `/api/scenes/${id}/revert`, { revision: 1 })).body!.error, /stop the scene before going back/);
   assert.match((await call('DELETE', `/api/scenes/${id}`)).body!.error, /stop the scene before deleting it/);
   s = await until(id, x => !x.running && x.items.filter((i: { kind: string }) => i.kind === 'end').length === 2, 'the end of the change'); delay = 0;
-  assert.deepEqual([s.state, s.current, s.revisions], ['passing', 3, 3]); assert.equal(s.items.filter((i: { kind: string }) => i.kind === 'user').at(-1).text, 'Make the cube brass.');
+  assert.deepEqual([s.state, s.current, s.revisions], ['passing', 4, 4]); assert.equal(s.items.filter((i: { kind: string }) => i.kind === 'user').at(-1).text, 'Make the cube brass.');
   const change = seen.find(b => /NOW THEY ASK: Make the cube brass\./.test(String(b.messages.find(m => m.role === 'user')?.content)))!;
   assert.match(String(change.messages.find(m => m.role === 'user')!.content), /A scene stands\. It was asked for so: A red cube resting on a floor\.[\s\S]*BoxGeometry\(1, 1, 1\)/);
-  assert.match((await call('GET', `/api/scenes/${id}/revision?n=3`)).body!.program, /0xb08d3c/);
+  assert.match((await call('GET', `/api/scenes/${id}/revision?n=4`)).body!.program, /0xb08d3c/);
 
   // Going back to an earlier revision makes it the one the scene stands at, and the app remembers that.
   assert.equal((await call('POST', `/api/scenes/${id}/revert`, { revision: 1 })).status, 200);
-  s = (await call('GET', `/api/scenes/${id}`)).body!; assert.deepEqual([s.current, s.state, s.revisions], [1, 'failing', 3]);
+  s = (await call('GET', `/api/scenes/${id}`)).body!; assert.deepEqual([s.current, s.state, s.revisions], [1, 'failing', 4]);
   assert.equal(JSON.parse(readFileSync(path.join(work, 'state', 'sessions', id, 'app.json'), 'utf8')).current, 1);
   assert.equal((await call('POST', `/api/scenes/${id}/live`, {})).body!.revision, 1);
   assert.match((await call('POST', `/api/scenes/${id}/revert`, { revision: 8 })).body!.error, /no revision 8/);
@@ -291,7 +291,7 @@ test('reference pictures go with a message to a model that can see; scenes can b
   await call('POST', `/api/scenes/${id}/message`, { text: 'Make it steel.', model: SPEC, tier: 'T2' });
   s = await until(id, x => !x.running, 'the second change to end');
   const later = asked(/NOW THEY ASK: Make it steel\./) as { type: string; text?: string }[];
-  assert.equal(later.filter(p => p.type === 'image_url').length, 4); assert.match(later.map(p => p.text ?? '').join('\n'), /Its picture:\s+Sent with the request:/);
+  assert.equal(later.filter(p => p.type === 'image_url').length, 4); assert.match(later.map(p => p.text ?? '').join('\n'), /Its picture:[\s\S]*cube: \d+% of the picture's width[\s\S]*Sent with the request:/);
   // A cut-off PNG, or one with an absurd size, is refused: it would break every later run on the scene.
   const cut = Buffer.from(PNG1, 'base64').subarray(0, 60), huge = Buffer.from(PNG1, 'base64'); huge.writeUInt32BE(100000, 16);
   const tryPic = async (b: Buffer) => (await call('POST', `/api/scenes/${id}/message`, { text: 'x', model: SPEC, tier: 'T2', images: ['data:image/png;base64,' + Buffer.concat([b, Buffer.alloc(Math.max(0, 67 - b.length))]).toString('base64')] })).body!.error as string;

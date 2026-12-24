@@ -1,4 +1,4 @@
-// The book of animals, built: every line of docs-book-animals.txt runs in a page without anything being put right, passes the kit's checks on the land, and is not so finely made
+// The book of animals, built: every line of book/animals.txt runs in a page without anything being put right, passes the kit's checks on the land, and is not so finely made
 // that a scene has no room for others. One test to a heading, so that a heading can be tested by itself: node --test --test-name-pattern=farm test/book-animals.test.ts
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -10,7 +10,7 @@ import { openRunPage } from '../src/host/page.ts';
 
 const MOST = 150_000;
 interface Line { name: string; code: string }
-const groups = new Map<string, Line[]>(); { let under = ''; for (const l of readFileSync(new URL('../docs-book-animals.txt', import.meta.url), 'utf8').split('\n')) { const m = /^ {2}(\S.*?): ((?:const |body|bird|fish|insect).*)$/.exec(l); if (m) (groups.get(under) ?? groups.set(under, []).get(under)!).push({ name: m[1], code: m[2] }); else if (/^[A-Z]/.test(l)) under = l.trim().toLowerCase(); } }
+const groups = new Map<string, Line[]>(); { let under = ''; for (const l of readFileSync(new URL('../book/animals.txt', import.meta.url), 'utf8').split('\n')) { const m = /^ {2}(\S.*?): ((?:const |body|bird|fish|insect).*)$/.exec(l); if (m) (groups.get(under) ?? groups.set(under, []).get(under)!).push({ name: m[1], code: m[2] }); else if (/^[A-Z]/.test(l)) under = l.trim().toLowerCase(); } }
 
 let h: Harness, work: string, n = 0;
 before(async () => { work = mkdtempSync(path.join(os.tmpdir(), 'armature-book-animals-')); h = await Harness.start({ workDir: work }); });

@@ -110,7 +110,7 @@ async function printed(calls: { name: string; code: string }[]): Promise<Out> {
   assert.equal(error, undefined); for (const { name } of calls) { const o = out[name]; assert.deepEqual(o.said, [], `${name} has something to put right`); near(o.min[1], 0, 0.004, `${name} stands on the ground`); assert.equal(o.bad, 0, `${name} has a number that is none`); assert.ok(o.tris > 500 && o.tris < 150000, `${name}: ${o.tris} triangles`); } return out;
 }
 test('every pattern of the page is built as it is printed, with nothing to put right, within the cost of a thing', async () => {
-  const all = [...readFileSync(new URL('../docs-patterns.txt', import.meta.url), 'utf8').matchAll(/^ {2}(thing\('([^']+)'.*\))$/gm)].map(m => ({ name: m[2], code: m[1] })); assert.ok(all.length >= 3, `${all.length} patterns are read`); await printed(all);
+  const all = [...readFileSync(new URL('../docs/calls/patterns.txt', import.meta.url), 'utf8').matchAll(/^ {2}(thing\('([^']+)'.*\))$/gm)].map(m => ({ name: m[2], code: m[1] })); assert.ok(all.length >= 3, `${all.length} patterns are read`); await printed(all);
 });
 test('the cookbook a build picks from is what its page says, and no two in it have one name', () => {
   const all = everything(); assert.equal(readFileSync(DATA, 'utf8'), written(all), 'run node scripts/cookbook.ts'); assert.deepEqual(all.map(r => r.code), COOKBOOK.map(r => r.code)); assert.ok(all.length > 80); assert.equal(new Set(all.map(r => r.name)).size, all.length); for (const r of all) { assert.ok(r.about.split(' ').length <= 12, `${r.name}: ${r.about}`); assert.ok(r.code.length < 720, `${r.name}: ${r.code.length} characters`); }
@@ -137,7 +137,7 @@ arm.sdk.land({ relief: 'level' }); b.updateMatrixWorld(true); out.after = box(b)
 });
 
 test('the example on the page of boats ends on the water: no meadow is laid over it when the scene is finished', async () => {
-  const lines = readFileSync(path.join(import.meta.dirname, '../docs-boats.txt'), 'utf8').split('\n').filter(l => /^ {2}(const|look\.|photo\()/.test(l) && !/aircraft\(/.test(l)); assert.equal(lines.length, 4, 'the example is there');
+  const lines = readFileSync(path.join(import.meta.dirname, '../docs/calls/boats.txt'), 'utf8').split('\n').filter(l => /^ {2}(const|look\.|photo\()/.test(l) && !/aircraft\(/.test(l)); assert.equal(lines.length, 4, 'the example is there');
   const s = h.session('boat-page') as ReturnType<Harness['session']> & { described?: boolean }; s.assist = true; s.described = true; const r = await s.run(`export default async function (arm) {\n${lines.join('\n')}\n  await solve();\n}`);
   assert.ok(r.facts, `it runs: ${r.notes.join(' | ').slice(0, 400)}`); assert.ok(!r.notes.some(n => /nothing was said of the place/.test(n)), 'the water is the place'); const low = Math.min(...r.facts!.objects.filter(o => /trawler/.test(`${o.id} ${o.assembly}`)).map(o => o.min[1])); assert.ok(low < -0.3, `its keel is ${low} under the water`);
 });

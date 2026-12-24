@@ -266,7 +266,12 @@ export function penetration(a: Body, b: Body, tol = 1e-5, coarse = false): { dep
   const off = new THREE.Vector3();
   // The small ways out first, from the least. What stands on the floor of a room made in one piece is free once it is lifted a hair, and meets the ceiling farther up:
   // looked for from afar only, the way out of the room was found, and a bed on its floor was said to be a metre deep in it.
-  for (const d of [0.001, 0.004, 0.016, 0.06, 0.24]) { if (d >= best) break; const u = SIX.find(v => !overlaps(a, b, off.copy(v).multiplyScalar(d))); if (u) { best = d; bestDir = u.clone(); break; } }
+  // As exact as a sixteenth of the step: what only touches is not lifted by a whole one.
+  for (const d of [0.001, 0.004, 0.016, 0.06, 0.24]) {
+    if (d >= best) break; const u = SIX.find(v => !overlaps(a, b, off.copy(v).multiplyScalar(d))); if (!u) continue;
+    let lo = 0, hi = d; while (hi - lo > d / 16) { const mid = (lo + hi) / 2; if (overlaps(a, b, off.copy(u).multiplyScalar(mid))) lo = mid; else hi = mid; }
+    best = hi; bestDir = u.clone(); break;
+  }
   for (const u of dirs) {
     if (overlaps(a, b, off.copy(u).multiplyScalar(best))) continue;
     let lo = 0, hi = best;

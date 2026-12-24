@@ -245,8 +245,8 @@ test('a large hall is dressed as a hall and not as somebody\'s living room', asy
   assert.equal(error, undefined); assert.ok(!out.own.some((n: string) => /book|plant|coats|rug|chest|console|picture/.test(n)), `${out.own}`);
 });
 
-// The book of worked lines (docs-book-places.txt), a quarter of it at a time: a line that a reader copies has nothing in it to put right.
-const BOOK = readFileSync(new URL('../docs-book-places.txt', import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('  ')).map(l => { const m = /^ {2}([^\n:(]+?) \(([^)]*)\): (.+)$/.exec(l); return { name: m?.[1] ?? '', code: m?.[3] ?? '', line: l }; });
+// The book of worked lines (book/places.txt), a quarter of it at a time: a line that a reader copies has nothing in it to put right.
+const BOOK = readFileSync(new URL('../book/places.txt', import.meta.url), 'utf8').split('\n').filter(l => l.startsWith('  ')).map(l => { const m = /^ {2}([^\n:(]+?) \(([^)]*)\): (.+)$/.exec(l); return { name: m?.[1] ?? '', code: m?.[3] ?? '', line: l }; });
 test('a hall whose places are counted from the wall behind the viewer, or whose length was taken for its width, has everything inside and where it was meant', async () => {
   const { out, error } = await inPage(`room('church', { size: [8, 16, 6] }); const p = seat('last', { kind: 'pew', at: [0, -3], facing: 180 }), l = lamp('light', { kind: 'hanging', at: [0, -8] }), a = table('altar', { kind: 'altar', at: [0, -14] }); await arm.sdk.solve(); out.z = [p, l, a].map(g => { const b = box(g); return (b[2] + b[5]) / 2; }); const s = arm.scene.getObjectByName('light-light'); out.lit = s && s.position.z;`);
   assert.equal(error, undefined); for (const [i, z] of [5, 0, -6].entries()) assert.ok(Math.abs(out.z[i] - z) < 0.35, `${i}: at ${out.z[i]} and not at ${z}`); if (out.lit !== undefined) assert.ok(Math.abs(out.lit) < 0.35, 'its light went with the lamp'); assert.ok(out.notes.some((n: string) => /counted from the wall behind the viewer/.test(n)), out.notes.join('\n'));

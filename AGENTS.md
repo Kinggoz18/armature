@@ -39,6 +39,7 @@ Read [README.md](README.md) for what Armature does, and [docs/architecture.md](d
 | A described build, step by step; the form of each object, in a request of its own | `src/host/described.ts`, `src/host/forms.ts` |
 | The pages a model reads for it, one for each family | `src/shared/describe.ts` |
 | The reference book: what a build looks lines up in, and its source | `src/shared/cookbook.ts`, `book/` |
+| The describing calls in full, a page for each kind of thing; what a model reads of them is shorter | `docs/calls`, `src/shared/describe.ts` |
 | The app: server, scenes, Armature files, model connections; its window is plain modules served as they are | `src/app`, `src/app/web` |
 | The evaluation and its briefs | `src/eval`, `eval` |
 | Reference pages and worked examples a model reads | `src/shared/docs.ts` |
