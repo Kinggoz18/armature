@@ -10,7 +10,7 @@ export interface Role {
   /** What is on the boots. */ feet?: 'skis' | 'skates' | 'rollers';
   /** What they stand or ride on. */ under?: Need & { vehicle?: string };
   /** What lies or flies before them: a ball at the foot, balls in the air. */ at?: Need;
-  /** What they wear: a list for everybody, or by whether it is a woman and a child. Strict: a shirt and a tie have no place in it. */ wear?: (woman: boolean, child: boolean) => (string | Spec)[]; strict?: boolean; /** What a word for a garment means on them: a graduate's gown is a robe. */ as?: Record<string, string>;
+  /** What they wear: a list for everybody, or by whether it is a woman and a child. Strict: a shirt and a tie have no place in it. */ wear?: (woman: boolean, child: boolean) => (string | Spec)[]; strict?: boolean; /** What a word for a garment means on them: a graduate's gown is a robe. */ as?: Record<string, string>; /** What is on their skin from it. */ smudge?: string;
 }
 const n = (is: RegExp, make: string, more: Omit<Need, 'is' | 'make'> = {}): Need => ({ is, make, ...more }), w = (kind: string, color?: string, more: Spec = {}): Spec => ({ kind, ...(color ? { color } : {}), ...more });
 const snow = (a: string, b: string) => (): (string | Spec)[] => [w('jacket', a, { material: 'nylon', padded: true, collar: 'stand', zip: true }), w('trousers', b, { material: 'nylon', padded: true, fit: 'loose' }), w('boots', '#2b2d33', { height: 0.27, laces: false, bulk: 1.5, material: 'rubber' }), w('gloves', '#22242a'), w('helmet', '#e9e9e4'), 'goggles'];
@@ -45,13 +45,17 @@ const ROLES: [RegExp, Role][] = [
   [/\bdumb.?bells?\b/, { right: n(/dumb.?bell|weight/, 'dumbbell'), left: n(/dumb.?bell|weight/, 'dumbbell'), wear: () => [w('vest', '#4f8f97'), w('shorts', '#1f2126'), w('trainers', '#e9e7e0')] }],
   [/\b(fl(y|ies|ying)|rid(e|es|ing)|soar\w*|astride)\b.*\bbroom|\bbroom(stick)?\b.*\b(fl(y|ies|ying)|rid(e|es|ing)|soar|astride)/, { pose: 'flies on a broom', both: n(/broom|besom/, 'broom') }],
   [/\bhos(e|es|ing)\b|\bnozzle\b/, { pose: 'aims the hose', both: n(/hose|nozzle/, 'hose') }],
+  // ----- against another
+  [/\bsumo/, { pose: 'sumo', expression: 'stern', strict: true, wear: () => ['mawashi', 'barefoot'] }],
+  [/\bhurdl(er|ers|es|ing)\b/, { pose: 'hurdling', wear: woman => [w('vest', '#e2574c'), w('shorts', '#23262e', woman ? { fit: 'close' } : {}), w('trainers', '#f2f2ee')] }],
+  [/\b(tight.?rope|high.?wire|funambul)/, { pose: 'wobbles on the rope', strict: true, wear: () => [w('leotard', '#b3262b', { sleeves: 'long' }), w('tights', '#e8e6df'), 'ballet'] }],
   // ----- with nothing but the body
   [/\bswim(s|mer|mers|ming)?\b|\bfront crawl|\bbreast.?stroke|\bback.?stroke/, { pose: 'swimming', strict: true, wear: woman => [woman ? w('swimsuit', '#24498a') : w('shorts', '#24498a', { length: 'thigh', fit: 'close', material: 'nylon' }), ...(woman ? [] : [w('vest', '#24498a', { fit: 'tight', material: 'nylon' })]), 'barefoot'] }],
   [/\bballerina|\bballet/, { pose: 'arabesque', strict: true, wear: woman => (woman ? [w('leotard', '#f1d9d6', { sleeves: 'none' }), w('tutu', '#f6e8e6'), 'tights', 'ballet'] : [w('leotard', '#3a4a6a', { sleeves: 'long' }), w('tights', '#d9d6cf'), 'ballet']) }],
   [/\bgymnast/, { pose: 'arabesque', strict: true, wear: () => [w('leotard', '#2b56a0', { sleeves: 'long' }), 'barefoot'] }],
-  [/\b(jogger|sprinter|marathon|runner|athlete)s?\b/, { pose: 'run', wear: woman => [w('vest', '#e2574c'), w(woman ? 'leggings' : 'shorts', '#23262e', woman ? { length: 'knee' } : {}), w('trainers', '#f2f2ee')] }],
+  [/\b(jogger|sprinter|marathon|runner|athlete|racer)s?\b/, { pose: 'run', wear: woman => [w('vest', '#e2574c'), w(woman ? 'leggings' : 'shorts', '#23262e', woman ? { length: 'knee' } : {}), w('trainers', '#f2f2ee')] }],
   [/\bacrobat|\btrapeze/, { strict: true, wear: () => [w('leotard', '#b3262b', { sleeves: 'long' }), w('tights', '#e8e6df'), 'ballet'] }],
-  [/\b(yoga|pilates)\b/, { wear: () => [w('vest', '#5f8f86'), w('leggings', '#2a3438'), 'barefoot'] }],
+  [/\b(yoga|yogis?|yogini|pilates)\b/, { wear: () => [w('vest', '#5f8f86'), w('leggings', '#2a3438'), 'barefoot'] }],
   [/\b(rock.?|mountain.?)?(climber|climbing)\b|\bboulderer|\bmountaineer/, { wear: () => [w('t-shirt', '#e2893c'), w('trousers', '#4a4f45'), w('trainers', '#2b2d33'), w('belt', '#b3262b', { width: 0.05 }), w('helmet', '#e9e7e0')] }],
   // ----- who plays and who performs
   [/\bviol(in|a)(ist|ists)?\b|\bfiddl/, { doing: 'plays', left: n(/viol|fiddle/, 'violin', { to: 'chin' }), right: n(/\bbow\b/, 'violin-bow', { across: 'left' }), wear: woman => (woman ? [w('gown', '#20222a'), 'heels'] : [w('tailcoat', '#17181d'), w('shirt', '#f0f0ec'), w('trousers', '#17181d'), w('bow-tie', '#f0f0ec'), 'shoes']) }],
@@ -71,6 +75,9 @@ const ROLES: [RegExp, Role][] = [
   [/\bchoir|\bchorister|\bgospel/, { expression: 'singing', wear: () => [w('robe', '#6b2f9a', { length: 'ankle', sleeves: 'wide', material: 'silk' }), w('shawl', '#e8c24a', { material: 'silk' }), 'shoes'] }],
   [/\b(judo|karate|aikido|taekwondo|martial artist)/, { wear: () => ['judo-suit'] }],
   // ----- at work: what they have on
+  [/\b(coal.?)?miners?\b|\bcollier|\bpit.?(man|men|worker)\b|\bspelunk|\bcaver\b/, { smudge: 'soot', wear: () => [w('shirt', '#6b655a', { sleeves: 'rolled', pattern: { kind: 'stains' } }), w('trousers', '#3b3732', { pattern: { kind: 'stains' } }), w('braces', '#3a2a20'), w('boots', '#2b221c'), w('hard-hat', '#4a3a2c', { material: 'leather' }), 'head-lamp'] }],
+  [/\bchimney.?sweep/, { smudge: 'soot', right: n(/\bbrush|broom/, 'broom'), wear: () => [w('jacket', '#23211f'), w('shirt', '#8a8478'), w('trousers', '#23211f'), w('scarf', '#7a2f2a'), 'flat-cap', w('boots', '#1b1816')] }],
+  [/\bpost(man|men|woman|women|al worker|al carrier|ie)\b|\bmail.?(man|woman|carrier)\b|\bletter carrier/, { wear: woman => [w('jacket', '#27406b'), w('shirt', '#c9d6e6'), w(woman ? 'skirt' : 'trousers', '#23283a'), w('peaked-cap', '#27406b'), w('bag', '#8a5a34', { material: 'leather', size: 0.42, of: 'letters' }), 'boots'] }],
   [/\bplumber|\bmechanic\b|\belectrician|\bjanitor|\bfactory worker|\bengineer\b(?!.*\bsoftware)/, { wear: () => [w('overalls', '#33507a'), w('boots', '#3a2f28'), w('cap', '#33507a')] }],
   [/\b(construction|building) worker|\bbuilder\b|\bbricklayer|\bscaffold/, { wear: () => [w('shirt', '#5b6f86', { sleeves: 'rolled' }), 'jeans', w('waistcoat', '#e8a21f', { material: 'nylon' }), w('boots', '#8a5a2f'), 'hard-hat'] }],
   [/\bfire.?(fighter|man|woman)/, { wear: () => [w('coat', '#c9a227', { material: 'canvas', length: 'thigh', collar: 'stand' }), w('trousers', '#c9a227', { material: 'canvas', fit: 'loose' }), w('boots', '#1f2126', { height: 0.3, material: 'rubber', laces: false }), 'fire-helmet', w('gloves', '#5a4632', { material: 'leather' })] }],
@@ -84,7 +91,7 @@ const ROLES: [RegExp, Role][] = [
   [/\bchef\b|\bcook\b|\bbaker\b|\bpizza/, { wear: () => [w('chef-jacket', '#f4f4f0'), w('trousers', '#3a3d44', { pattern: { kind: 'checks', color: '#c9ccd0' } }), w('apron', '#f4f4f0', { bib: false }), 'toque', 'clogs'] }],
   [/\bbutcher|\bfishmonger|\bgrocer|\bgreengrocer|\bbarista|\bflorist|\bshopkeeper/, { wear: () => [w('shirt', '#e8ecef', { sleeves: 'rolled' }), w('trousers', '#3a3d44'), w('apron', '#3f6b52'), 'shoes'] }],
   [/\bgardener|\bfarmer|\bfarm (hand|worker)|\bharvest/, { wear: () => [w('shirt', '#b0563f', { pattern: { kind: 'checks', color: '#e8dcc0' }, sleeves: 'rolled' }), w('dungarees', '#4f6280'), w('boots', '#4a5a3a', { height: 0.3, material: 'rubber', laces: false }), 'straw-hat'] }],
-  [/\b(portrait |landscape )?painter\b|\bartist\b|\bsculptor/, { wear: () => [w('smock', '#d8d2c2'), w('trousers', '#4b4f58'), w('beret', '#2b3550'), 'shoes'] }],
+  [/\b(portrait |landscape )?painter\b|\bartist\b|\bsculptor/, { wear: () => [w('smock', '#d8d2c2'), w('trousers', '#4b4f58'), 'shoes'] }],
   [/\bjudge\b/, { wear: () => [w('robe', '#17181d', { sleeves: 'long' }), w('shirt', '#f3f2ee'), 'shoes'] }],
   [/\bninja\b/, { strict: true, wear: () => [w('tunic', '#1b1d22'), w('trousers', '#1b1d22'), w('belt', '#1b1d22'), w('hood', '#1b1d22'), w('boots', '#1b1d22', { laces: false })] }],
   [/\bsuper.?(hero|man|woman|girl|boy)/, { strict: true, wear: () => [w('leotard', '#2b56a0', { sleeves: 'long' }), w('leggings', '#2b56a0'), w('cloak', '#b3262b'), w('boots', '#b3262b', { height: 0.3, laces: false }), w('belt', '#e0a82e')] }],
@@ -111,19 +118,23 @@ const BEINGS: [RegExp, Being][] = [
 /** The being of a tale that somebody is called, or none. */
 export function beingOf(name: string): Being | null { const t = name.toLowerCase().replace(/[_-]+/g, ' '); return BEINGS.find(([re]) => re.test(t))?.[1] ?? null; }
 
+/** The plain words for people: who is called so is one, whatever call was written. */
+const PERSON = /(?:^|\s|(?:hu|post|police|fire|sales|milk|fisher|crafts|sports|news|chair|cave|gentle|horse|strong|stunt|super|old|young))(?:man|woman|men|women)$|\b(?:girl|boy|lady|person|child|kid|toddler|grandmother|grandfather|granny|grandpa|mother|father|king|queen|prince|princess|knight|soldier|sailor|farmer|dancer)$/;
 /** Who goes upright and has hands, described to the kit in the words for an animal: the same said of a person; null for whatever goes on four legs or is no such being. */
 export function uprightBeing(id: string, spec: Spec): Spec | null {
-  const words = id.toLowerCase().replace(/[^a-z]+/g, ' ').trim(), last = words.split(' ').slice(-2).join(' '); if (!(beingOf(last) && !/\b(dog|cat|horse|bird|cow|sheep|hound|beast|dragon|fish|bear|rat|bat)$/.test(words))) return null; const legs = spec.legs as Spec | undefined, pose = String((spec.pose as Spec | null)?.name ?? spec.pose ?? '').toLowerCase(); if (Number(legs?.pairs) > 2 || /four|crawl|slith|swim|fly/.test(pose)) return null;
+  const words = id.toLowerCase().replace(/[^a-z]+/g, ' ').trim(), last = words.split(' ').slice(-2).join(' '); const said0 = (spec.legs && typeof spec.legs === 'object' ? spec.legs : {}) as Spec, /* a frog prince and a lion king are told as the animals they are */ animal = said0.feet !== undefined || said0.hind !== undefined || (spec.tail !== undefined && !/^(none|false)$/.test(String(spec.tail))) || /fur|wool|scales|feather/.test(String(spec.coat ?? '')); if (!((beingOf(last) || (PERSON.test(words) && !animal)) && !/\b(dog|cat|horse|bird|cow|sheep|hound|beast|dragon|fish|bear|rat|bat)$/.test(words))) return null; const legs = spec.legs as Spec | undefined, pose = String((spec.pose as Spec | null)?.name ?? spec.pose ?? '').toLowerCase(); if (Number(legs?.pairs) > 2 || /four|crawl|slith|swim|fly/.test(pose)) return null;
   const obj = (v: unknown): Spec => (v && typeof v === 'object' && !Array.isArray(v) ? v as Spec : {}), real = obj(spec.real), head = obj(spec.head), eyes = obj(spec.eyes), out: Spec = {}; for (const k of ['at', 'on', 'facing', 'wear', 'hold', 'doing', 'look', 'expression', 'arms', 'move', 'age', 'sex', 'horns', 'wings', 'hair', 'face', 'seed']) if (spec[k] !== undefined && !(k === 'hold' && /^(nothing|none)$/i.test(String(spec[k])))) out[k] = spec[k];
   const high = Number(spec.height ?? real.height); if (high > 0.05) out.height = high; const color = spec.color ?? spec.colour; if (typeof color === 'string') { if (/fur|hair|wool/.test(String(spec.coat ?? ''))) { out.hair = { length: 'shoulder', messy: 0.9, volume: 0.75, color, ...obj(out.hair) }; out.beard = { kind: 'full', length: 5, color }; } else out.skin = color; } if (eyes.color !== undefined || eyes.count !== undefined) out.eyes = { ...(eyes.color !== undefined ? { color: eyes.color } : {}), ...(eyes.count !== undefined ? { count: eyes.count } : {}) }; if (out.look === undefined && head.look !== undefined) out.look = head.look;
-  if (/sit|kneel|crouch|lie|lying|sleep/.test(pose)) out.pose = pose; else out.pose = 'stand'; if (/wide|open/.test(String(spec.mouth ?? ''))) out.mouth = spec.mouth === 'wide' ? 'wide open' : 'open'; if (Array.isArray(out.at) && out.at.length > 2 && out.on !== undefined) out.at = [out.at[0], out.at[2]]; return out;
+  // It does what it was said to do: one that runs runs.
+  if (/sit|kneel|crouch|lie|lying|sleep|run|walk|march|strid|jump|leap|danc|climb|kick|wav|bow|point|cheer/.test(pose)) out.pose = pose; else out.pose = 'stand'; if (/wide|open/.test(String(spec.mouth ?? ''))) out.mouth = spec.mouth === 'wide' ? 'wide open' : 'open'; if (Array.isArray(out.at) && out.at.length > 2 && out.on !== undefined) out.at = [out.at[0], out.at[2]]; return out;
 }
 /** What goes with a few words, the name of somebody or what they are said to do; null for words that ask for nothing. */
 export function roleOf(words: string): Role | null { const t = words.toLowerCase().replace(/[_]+/g, ' ').trim(); return t ? ROLES.find(([re]) => re.test(t))?.[1] ?? null : null; }
 
 const PLACES: [string, RegExp][] = [
-  ['whole', /suit(?!case)|overalls|dress(?!ing)|robe|gown|dungarees|leotard|kimono|cassock|habit|costume|armou?r|uniform|tunic|scrubs|pyjama|smock/], ['over', /jacket|coat|blazer|cardigan|cloak|cape|parka|anorak|waistcoat|gilet/], ['top', /shirt|jumper|vest|top$|blouse|polo|hoodie|sweater|jersey|bodice|camisole/],
-  ['legs', /trousers|jeans|shorts|skirt|leggings|pants|breeches|chinos|kilt|joggers|slacks|tights|tutu/], ['feet', /shoe|boot|trainer|sandal|heel|slipper|barefoot|clogs|ballet|sneaker|plimsoll/], ['head', /hat|cap$|helmet|beanie|beret|toque|bowler|hood|crown|bonnet|headscarf/], ['hands', /glove|mitten/], ['eyes', /goggles|glasses/], ['neck', /tie$|scarf|necklace|collar/], ['waist', /belt|apron|sash/], ['socks', /sock|stocking/],
+  ['top', /^chef-?s?-?(jacket|coat|whites)$/], /* a cook's jacket is what they have on, and goes over no shirt */
+  ['whole', /suit(?!case)|overalls|dress(?!ing)|robe|gown|dungarees|leotard|kimono|cassock|habit|costume|armou?r|uniform|tunic|scrubs|pyjama|smock/], ['over', /jacket|coat|blazer|cardigan|cloak|cape|parka|anorak|waistcoat|gilet/], ['top', /shirt|jumper|vest|top$|blouse|polo|hoodie|sweater|jersey|bodice|camisole|bra$|bralette|bandeau|singlet|tank/],
+  ['legs', /trousers|jeans|shorts|skirt|leggings|pants|breeches|chinos|kilt|joggers|slacks|tights|tutu|mawashi|loin/], ['feet', /shoe|boot|trainer|sandal|heel|slipper|barefoot|clogs|ballet|sneaker|plimsoll/], ['head', /hat|cap$|helmet|beanie|beret|toque|bowler|hood|crown|bonnet|headscarf/], ['hands', /glove|mitten/], ['eyes', /goggles|glasses/], ['neck', /tie$|scarf|necklace|collar/], ['waist', /belt|apron|sash/], ['socks', /sock|stocking/],
 ];
 const kindOf = (x: unknown): string => String((x as { kind?: unknown } | null)?.kind ?? x ?? '').toLowerCase().trim().replace(/[\s_]+/g, '-'), placeOf = (x: unknown): string | null => { const k = kindOf(x); return PLACES.find(([, re]) => re.test(k))?.[0] ?? null; };
 const OFFICE = /^(shirt|blouse|blazer|suit|tie|shoes|dress-shoes|loafers|brogues|oxfords|trousers|slacks|chinos|jeans|jacket|waistcoat|skirt|heels|cardigan|t-shirt|jumper)$/;
@@ -132,11 +143,12 @@ const OFFICE = /^(shirt|blouse|blazer|suit|tie|shoes|dress-shoes|loafers|brogues
 export function dressFor(role: Role, given: unknown, woman: boolean, child: boolean): unknown[] | null {
   if (!role.wear || given === false) return null; const own = role.wear(woman, child), said = given === undefined || given === null ? [] : Array.isArray(given) ? [...given] : [given]; if (!said.length) return own;
   const meant = (x: unknown): unknown => { const k = role.as?.[kindOf(x)]; return k ? { ...(typeof x === 'object' && x ? x as Spec : {}), kind: k } : x; }; let new0 = false; if (role.as) for (const [i, x] of said.entries()) { const y = meant(x); if (y !== x) { said[i] = y; new0 = true; } }
-  const keep = role.strict ? said.filter(x => !OFFICE.test(kindOf(x))) : said, out: unknown[] = [...keep], has = new Set(keep.map(placeOf)), whole = has.has('whole'); let new2 = new0 || keep.length !== said.length;
+  const keep = role.strict ? said.filter(x => !OFFICE.test(kindOf(x))) : said, out: unknown[] = [...keep], has = new Set(keep.map(placeOf)), whole = has.has('whole'), uniform = keep.some(x => /uniform/.test(kindOf(x))) /* it has its own tie, or none */; let new2 = new0 || keep.length !== said.length;
+  const light = said.some(x => /dress|leotard|tutu|gown|swim|bikini|sari/.test(kindOf(x)));
   for (const o of own) {
-    const p = placeOf(o), k = kindOf(o); if (whole && (p === 'top' || p === 'legs' || p === 'over' || p === 'whole')) continue; if (p === 'whole' && (has.has('top') && has.has('legs'))) continue;
+    const p = placeOf(o), k = kindOf(o); if (light && /^(scarf|gloves|mittens|beanie|jumper|jacket|coat)$/.test(k)) continue; /* over a dress for the stage goes nothing for the cold */ if (whole && (p === 'top' || p === 'legs' || p === 'over' || p === 'whole' || (p === 'neck' && uniform))) continue; if (p === 'whole' && (has.has('top') && has.has('legs'))) continue;
     // The same garment said in one word is the one that goes with it: a skier's jacket is padded and closed up to the chin.
-    const i = keep.findIndex(x => placeOf(x) === p && (kindOf(x) === k || kindOf(x).split('-').at(-1) === k)); if (i >= 0) { const at = out.indexOf(keep[i]), mine = keep[i]; if (typeof o === 'object') { out[at] = { ...o, ...(typeof mine === 'object' && mine ? mine as Spec : {}), kind: k }; new2 = true; } continue; }
+    const i = keep.findIndex(x => placeOf(x) === p && (kindOf(x) === k || kindOf(x).split('-').at(-1) === k)); if (i >= 0 && kindOf(keep[i]) !== k) continue; /* a t-shirt is not made into a shirt */ if (i >= 0) { const at = out.indexOf(keep[i]), mine = keep[i]; if (typeof o === 'object') { out[at] = { ...o, ...(typeof mine === 'object' && mine ? mine as Spec : {}), kind: k }; new2 = true; } continue; }
     if (p !== null && has.has(p) || (p === 'top' && has.has('over') && !has.has('top') && false)) continue; out.push(o); new2 = true;
   }
   return new2 ? out : null;

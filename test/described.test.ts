@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { applyEdits, marksOf, programIn, trouble, seenFrom, soundly } from '../src/host/described.ts';
-import { askedFor, lacking, remedies, stem } from '../src/shared/remedy.ts';
+import { askedFor, lacking, remedies, speaksOf, stem } from '../src/shared/remedy.ts';
 import { createHost, type Host } from '../src/host/tools.ts';
 import { keenEyes, makeClient, parseModel } from '../src/host/models.ts';
 import { drive } from '../src/host/driver.ts';
@@ -90,6 +90,13 @@ test('what somebody misses in the picture is looked up in the pages and the book
   const r = await drive({ host, client: m.client, ...order, session: 'missing', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); const s = (await host.harness()).session('missing'); assert.match(s.program(s.standing()!), /#cc2222/, 'it is given no more than before, and what was missing is there');
   assert.match(m.asked[3], /this is missing, or does not happen:\n1\. No grass round it/); assert.match(m.asked[3], /For "No grass round it":\n[\s\S]*grass/); assert.match(m.asked[3], /change\('sofa'/); assert.match(m.eyed[3], /Of an earlier version of it you said:\n1\. No grass round it/);
   assert.ok(askedFor('No roses round the cottage', 'a cottage with roses')); assert.ok(askedFor('No ploughing going on', 'an orange snowplough')); assert.ok(!askedFor('No icing between the layers', 'a cake with candles')); assert.ok(events.some(e => e.event === 'part' && Array.isArray(e.help)));
+});
+test('what somebody misses may be there and hidden: whoever builds is told where it lies, and not how to make more of it', async () => {
+  assert.ok(speaksOf('1. **No straw** to be seen - the doors are open.', 'straw-heap')); assert.ok(!speaksOf('No straw to be seen: the barn is bare.', 'barn'));
+  const barn = (at: string): string => `export default async function (arm) {\n  const { building, thing, look, photo, solve } = arm.sdk;\n  look.outdoor({ time: 'day' });\n  building('barn', { width: 6, depth: 6, storeys: 1, height: 3 });\n  thing('straw-heap', { at: ${at}, parts: [{ part: 'case', size: [0.9, 0.4, 0.8], color: '#d8b040' }] });\n  photo({ of: 'barn' });\n  await solve();\n}`;
+  const m = scripted([js(barn('[0, 0, 0]')), js(barn('[0, 0, 0]')), js(barn('[0, 0, 0]')), "```js\nchange('straw-heap', { at: [0, 0, 4.2] });\n```", 'DONE'], () => 1, undefined, () => 2, 'little:4b', 'No straw anywhere - the barn looks empty.');
+  const r = await drive({ host, client: m.client, ...order, brief: 'A barn with straw', session: 'hidden' }); assert.equal(r.stop, 'complete', r.error); assert.match(m.asked[3], /This is in the program already, and nobody sees it\. Move it to where it is seen, and make no more of it:\n- straw-heap: its middle at \[0, 0\][^\n]*it is INSIDE barn, where nobody sees it \(barn has its door/); assert.doesNotMatch(m.asked[3], /For "No straw/);
+  const s = (await host.harness()).session('hidden'); assert.match(s.program(s.standing()!), /at: \[0, 0, 4\.2\]/); const q = (await (await s.ensurePage()).call('pictured', 1.5)).stands.find((x: { name: string }) => x.name === 'straw-heap'); assert.ok(q && !q.unseen, q?.line);
 });
 test('from which side the picture is taken is chosen among small views of what stands, and only when both answers say so', async () => {
   const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333'))], () => 1, undefined, () => 7, 'm', undefined, 'same'), r = await drive({ host, client: m.client, ...order, session: 'aside', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));

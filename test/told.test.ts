@@ -3,7 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
 import { absent, edited, happenings, storyOf, telling, wanted } from '../src/host/described.ts';
-import { falseOf, goingParts, meaning, meanings, upOn, workplace, saidOf } from '../src/page/meant.ts';
+import { afterWhom, single, falseOf, goingParts, meaning, meanings, upOn, workplace, saidOf } from '../src/page/meant.ts';
 
 const PLAN = `# PLAN
 
@@ -102,4 +102,16 @@ test('what is said to swing, turn or tick has the parts that do so set going', (
   assert.deepEqual(goingParts('a girl swinging on a swing', 'swing', [{ part: 'frame' }, { part: 'case', id: 'seat' }, { part: 'tube', id: 'rope', mirror: true }]), { seat: { swing: 20, every: 2.8, with: 'rope' } });
   assert.deepEqual(goingParts('an old clock ticking', 'clock', [{ part: 'case' }, { part: 'turned', id: 'pendulum' }]), { pendulum: { swing: 9, every: 2 } }); assert.deepEqual(goingParts('a windmill turning in the wind', 'mill', [{ part: 'blade', id: 'sails' }]), { sails: 12 });
   assert.equal(goingParts('a girl beside a swing chair', 'table', [{ part: 'case', id: 'top' }]), null); assert.equal(goingParts('a red box', 'box', [{ part: 'case', id: 'wheel' }]), null);
+});
+
+test('nobody is in what they blow, look or bite into, and what runs into a wall is against it', () => {
+  const how = (s: string): string => { const m = meaning(s); return m ? `${m.a} ${m.how} ${m.b}` : 'nothing'; };
+  assert.match(how('A man blowing softly into a set of whistles'), /^man mouths /); assert.match(how('A girl looking into a deep well'), /^girl faces /); assert.match(how('A spy peering through a keyhole'), /^spy faces /); assert.match(how('A cyclist biting into a huge bun'), /^cyclist mouths /); assert.match(how('A cart crashing into a pyramid of cabbages'), /^cart against /); assert.match(how('A cat in a basket'), /^cat in basket/); assert.match(how('A girl walking into the woods'), / in /);
+});
+
+test('who goes after whom: the one behind is told from the one ahead, also where it is said the other way round', () => {
+  const say = (s: string): string => { const m = afterWhom(s); return m ? `${m.behind} > ${m.ahead}${m.runs ? ' runs' : ''}` : 'nobody'; };
+  assert.equal(say('A flock of geese chasing a frightened man across a farmyard'), 'A flock of geese > a frightened man across a farmyard runs'); assert.equal(say('Ducklings following their mother across the road'), 'Ducklings > their mother across the road'); assert.equal(say('A postman pursued by two terriers'), 'two terriers > A postman runs');
+  assert.equal(say('A hare running from a fox'), 'a fox > A hare runs'); assert.equal(say('A piper leading a line of children'), 'a line of children > A piper'); assert.equal(say('A cook following a recipe'), 'nobody'); assert.equal(say('Steps leading up to a door'), 'nobody'); assert.equal(say('A woman walking her dog'), 'nobody');
+  assert.deepEqual(['geese', 'firemen', 'puppies', 'wolves', 'boxes', 'glass', 'buses', 'cookies', 'men'].map(single), ['goose', 'fireman', 'puppy', 'wolf', 'box', 'glass', 'bus', 'cookie', 'man']);
 });

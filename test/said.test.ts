@@ -2,7 +2,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { dressFor, roleOf } from '../src/page/people/role.ts';
+import { meaning } from '../src/page/meant.ts';
 import { asSaid, bearsOn } from '../src/page/people/said.ts';
+import { stringKind } from '../src/page/people/strung.ts';
 
 type Spec = Record<string, unknown>;
 const anybody: Spec = { look: 'viewer' }, kneels: Spec = { pose: 'kneel', arms: { left: { reach: 'forward', bend: 20 }, right: { reach: 'forward', bend: 20 } }, look: 'viewer', expression: 'smile' }, stands: Spec = { pose: 'stand', arms: { left: { to: 'hip' }, right: { to: 'hip' } }, look: 'viewer', expression: 'thoughtful' }, sits: Spec = { pose: 'sit', on: 'garden-chair', expression: 'surprised', look: 'viewer' };
@@ -47,17 +49,17 @@ test('a deed done with somebody or something names them as the sentence has it',
 
 test('where they look is where the sentence says, before the viewer', () => {
   all([
-    ['looks up at the sky', anybody, { look: 'sky' }], ['gazes out of the window', anybody, { look: 'window' }], ['watches the sunset', anybody, { look: 'sunset' }], ['looks at the camera', { look: 'down' }, { look: 'viewer' }], ['looks down', anybody, { look: 'down' }], ['focuses on her destination', anybody, { expression: 'thoughtful' }],
+    ['looks up at the sky', anybody, { look: 'sky' }], ['gazes out of the window', anybody, { look: 'window' }], ['watches the sunset', anybody, { look: 'sunset' }], ['looks at the camera', { look: 'down' }, { look: 'viewer', meets: true }], ['looks down', anybody, { look: 'down' }], ['focuses on her destination', anybody, { expression: 'thoughtful' }],
   ]);
 });
 
 test('what is no deed, pose or feeling changes nothing', () => {
-  all([['wears a red hat', anybody, null], ['beside the bench', anybody, null], ['has brown hair', anybody, null], ['', anybody, null], ['blue shirt with white buttons', anybody, null], ['the light falls from the left', anybody, null], ['left of the door', anybody, null], ['drives through the arc', anybody, null], ['drives the tractor', anybody, { doing: { what: 'drives', at: 'tractor' } }]]);
+  all([['owns a red hat', anybody, null], ['beside the bench', anybody, null], ['has brown hair', anybody, null], ['', anybody, null], ['blue shirt with white buttons', anybody, null], ['the light falls from the left', anybody, null], ['left of the door', anybody, null], ['drives through the arc', anybody, null], ['drives the tractor', anybody, { doing: { what: 'drives', at: 'tractor' } }]]);
 });
 
 test('a name or a deed brings what goes with it, and what was said comes first', () => {
   const role = (t: string) => roleOf(t), kinds = (l: unknown[] | null) => (l ?? []).map(x => (typeof x === 'string' ? x : String((x as Spec).kind)));
-  assert.equal(role('skier')?.feet, 'skis'); assert.equal(role('ice skater')?.feet, 'skates'); assert.equal(role('roller skating')?.feet, 'rollers'); assert.equal(role('cyclist')?.under?.vehicle, 'bicycle'); assert.equal(role('rides a bicycle')?.under?.vehicle, 'bicycle'); assert.equal(role('surfer')?.under?.make, 'surfboard');
+  assert.equal(role('skier')?.feet, 'skis'); assert.equal(role('plays ice hockey')?.feet, 'skates'); assert.equal(role('roller skating')?.feet, 'rollers'); assert.equal(role('cyclist')?.under?.vehicle, 'bicycle'); assert.equal(role('rides a bicycle')?.under?.vehicle, 'bicycle'); assert.equal(role('surfer')?.under?.make, 'surfboard');
   assert.equal(role('violinist')?.left?.make, 'violin'); assert.equal(role('plays tennis')?.right?.make, 'racket'); assert.equal(role('archer')?.left?.make, 'drawn-bow'); assert.equal(role('juggler')?.at?.make, 'juggling-balls'); assert.equal(role('bus conductor'), null); assert.equal(role('old man'), null); assert.equal(role(''), null);
   // Clothes: all of them when none are said, and only what is missing when some are.
   const ski = role('skier')!; assert.deepEqual(kinds(dressFor(ski, undefined, false, false)), ['jacket', 'trousers', 'boots', 'gloves', 'helmet', 'goggles']); const some = dressFor(ski, [{ kind: 'jacket', color: '#123456' }, 'jeans'], false, false)!; assert.deepEqual(kinds(some), ['jacket', 'jeans', 'boots', 'gloves', 'helmet', 'goggles']); assert.equal((some[0] as Spec).color, '#123456'); assert.equal((some[0] as Spec).padded, true);
@@ -65,7 +67,45 @@ test('a name or a deed brings what goes with it, and what was said comes first',
 });
 
 test('what the body is like is said of somebody and not of a thing', () => {
-  for (const [said, spec, is] of [['pregnant', anybody, { belly: 0.8, arms: { right: { to: 'belly' } } }], ['with a pot belly', anybody, { belly: 0.55 }], ['heavily built', anybody, { build: 'heavy' }], ['very thin old', anybody, { build: 'thin' }], ['cuts a thin slice of bread', { doing: { what: 'cuts' } }, { doing: { what: 'cuts', at: 'thin slice of bread' } }], ['lying on her stomach reading a book', { pose: 'lying' }, { pose: 'lying on her stomach reading a book', hold: { both: 'open book' } }], ['paddling out to meet a wave', { pose: 'lying', on: 'board' }, { pose: 'paddling out to meet a wave' }], ['with one arm in a sling', anybody, { sling: 'left' }], ['his right leg is in plaster', anybody, { plaster: 'right leg' }], ['wearing a patch over his left eye', anybody, { patch: 'left' }], ['missing a front tooth', anybody, { gap: true, expression: 'grin' }], ['with a hunched back', anybody, { stoop: 40 }]] as [string, Record<string, unknown>, unknown][]) assert.deepEqual(asSaid(said, spec), is, said);
+  for (const [said, spec, is] of [['pregnant', anybody, { belly: 0.8, arms: { right: { to: 'belly' } } }], ['with a pot belly', anybody, { belly: 0.55 }], ['heavily built', anybody, { build: 'heavy' }], ['very thin old', anybody, { build: 'thin' }], ['cuts a thin slice of bread', { doing: { what: 'cuts' } }, { doing: { what: 'cuts', at: 'thin slice of bread' } }], ['lying on her stomach reading a book', { pose: 'lying' }, { pose: 'lying on her stomach reading a book', hold: { both: 'open book' } }], ['paddling out to meet a wave', { pose: 'lying', on: 'board' }, { pose: 'paddling out to meet a wave' }], ['paddles toward incoming wave', { pose: 'lying' }, { pose: 'paddles toward incoming wave' }], ['smiles and waves', anybody, { expression: 'smile', doing: 'smiles and waves' }], ['with one arm in a sling', anybody, { sling: 'left' }], ['his right leg is in plaster', anybody, { plaster: 'right leg' }], ['wearing a patch over his left eye', anybody, { patch: 'left' }], ['missing a front tooth', anybody, { gap: true, expression: 'grin' }], ['with a hunched back', anybody, { stoop: 40 }], ['friendly three eyed', anybody, { expression: 'smile', eyes: { count: 3 } }], ['waving from its flying saucer', anybody, { doing: 'waving from its flying saucer' }]] as [string, Record<string, unknown>, unknown][]) assert.deepEqual(asSaid(said, spec), is, said);
+});
+
+test('what a sentence says somebody has on is put on, and what they have already is only given its cloth', () => {
+  const worn = (said: string, wear: unknown): unknown => (asSaid(said, { ...anybody, wear }) as { wear?: unknown } | null)?.wear;
+  assert.deepEqual(worn('wears a red hat', ['shirt', 'trousers']), ['shirt', 'trousers', { kind: 'hat', color: 'red' }]);
+  assert.deepEqual(worn('in a striped apron', [{ kind: 'apron', color: 'white' }]), [{ kind: 'apron', color: 'white', pattern: { kind: 'stripes' } }]);
+  assert.deepEqual(worn('sings in a sparkling green dress', [{ kind: 'dress', color: 'green' }]), [{ kind: 'dress', color: 'green', pattern: { kind: 'sequins' } }]);
+  assert.deepEqual(worn('stand side by side in white masks', ['scrubs']), ['scrubs', { kind: 'mask', color: 'white' }]);
+  for (const said of ['in a blue coat', 'with his hat in his hand', 'by the coat rack', 'with a cap in one hand']) assert.equal(worn(said, [{ kind: 'jacket', color: '#333' }, 'cap']), undefined, said);
+});
+test('what is said of a thing somebody has is not done by them, and where they are ends before what they do there', () => {
+  assert.equal((asSaid('with a tray of cakes about to fly', { pose: 'stand' }) as { pose?: string } | null)?.pose, undefined);
+  for (const [said, pose] of [['slipping, with a tray of cakes about to fly', /^slipping$/], ['spinning on one leg', /spinning/], ['trudging home', /trudging/], ['clearing the bar', /clearing/]] as [string, RegExp][]) assert.match(String((asSaid(said, { pose: 'stand' }) as { pose?: string } | null)?.pose), pose, said);
+  assert.equal((asSaid('in a black gown seated on the bench', { pose: 'stand' }) as { on?: string } | null)?.on, 'bench');
+  assert.deepEqual(asSaid('wiping flour from her face', anybody), { smudge: 'flour', doing: 'wipes face' }); assert.equal((asSaid('playing leapfrog', anybody) as { doing?: unknown } | null)?.doing, undefined);
+  assert.deepEqual((asSaid('both arms extended upward', anybody) as { arms?: Record<string, { reach?: string }> } | null)?.arms?.both?.reach, 'up');
+});
+
+test('a deed that follows another is the deed, a tool that is struck is no place, and what is written is told apart from what it is written on', () => {
+  all([
+    ['reaches to take a biscuit', anybody, { doing: { what: 'reaches for', at: 'biscuit' } }], ['reaching out to touch the statue', anybody, { doing: { what: 'touches', at: 'statue' } }],
+    ['strikes the wedge with the hammer', { doing: { what: 'strike', with: ['hammer', 'wedge'], at: [0, 1, 0] } }, null], ['painting a symbol onto the banner', anybody, { doing: { what: 'painting', at: 'banner', marks: 'symbol' } }],
+    ['with a heavy bag of books', { wear: ['coat'] }, { wear: ['coat', { kind: 'bag', of: 'books' }] }], ['drinking from the spring', anybody, { doing: { what: 'drinks', at: 'spring' } }],
+  ]);
+});
+
+test('a hand on a chin puts nobody on it, and who has a hand on a rail is at it', () => {
+  assert.equal(meaning('the old queen sits watching, hand on chin'), null); assert.equal(meaning('her head on his shoulder'), null); const at = meaning('the captain stands, one hand on the rail'); assert.deepEqual([at?.a, at?.how, at?.b], ['captain stands', 'at', 'rail']);
+  const on = meaning('a butterfly on a hand'); assert.deepEqual([on?.a, on?.how, on?.b], ['butterfly', 'on', 'hand']);
+});
+
+test('what goes with a trade is added to what was said and changes none of it', () => {
+  const kinds = (l: unknown[] | null): string[] | null => l && l.map(x => String((x as { kind?: string }).kind ?? x)); const builder = roleOf('builder')!, cook = roleOf('baker')!;
+  const all5 = [{ kind: 't-shirt', color: '#4a5560' }, 'waistcoat', 'jeans', 'hard-hat', 'boots']; assert.deepEqual(kinds(dressFor(builder, all5, false, false)) ?? kinds(all5), kinds(all5)); assert.ok(!kinds(dressFor(cook, ['shirt', 'trousers', 'apron', 'shoes'], false, false))?.includes('chef-jacket')); assert.ok(kinds(dressFor(builder, ['t-shirt', 'jeans', 'boots'], false, false))?.includes('hard-hat'));
+});
+
+test('a string of things is known by what hangs on it', () => {
+  for (const [said, kind] of [['a garland of marigolds', 'flowers'], ['string of fairy lights', 'lights'], ['bunting', 'flags'], ['paper chain', 'rings'], ['a rosary', 'beads'], ['a string of sausages', 'sausages'], ['a scarf', null], ['a rope', null], ['a bunch of flowers', null]] as [string, string | null][]) assert.equal(stringKind(said), kind, said);
 });
 
 test('an arm is held out for what sits on its finger, in its palm or on its wrist', () => {
