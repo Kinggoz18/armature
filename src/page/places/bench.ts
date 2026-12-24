@@ -54,6 +54,8 @@ export class Bench {
   fine = 0;
   /** There are hundreds of everything here: each is made with the fewest faces that still say what it is. */
   spare = false;
+  /** The colour of the light behind the windows, where it is not that of a lamp. */
+  glow: RGB | null = null;
   private readonly q = new Float64Array(6);
   constructor(seed: number | (() => number)) { this.rnd = typeof seed === 'number' ? seeded(seed) : seed; }
   /** How fast what can move by itself does; at 0 it stands still. */
@@ -216,6 +218,14 @@ export class Bench {
   readonly loose: { min: V3; max: V3; of: { skin: string; from: number; to: number }[] }[] = [];
   set(make: () => void): void { const was = new Map([...this.bags].map(([k, q]) => [k, q.count])); make(); const min: V3 = [Infinity, Infinity, Infinity], max: V3 = [-Infinity, -Infinity, -Infinity], of: { skin: string; from: number; to: number }[] = []; for (const [skin, q] of this.bags) { const from = was.get(skin) ?? 0; if (q.count === from) continue; of.push({ skin, from, to: q.count }); for (let i = from * 3; i < q.count * 3; i++) { const v = q.p.a[i], k = i % 3; if (v < min[k]) min[k] = v; if (v > max[k]) max[k] = v; } } if (of.length) this.loose.push({ min, max, of }); }
   /** Feet are cut level with the floor: the end of a leg that stands askew reaches a few millimetres below it, and would stand in the boards. */
+  /** All that was made so far is turned, and let down until it lies: on its back, on its side, on its face or upside down, resting on what it touches the ground with. Gives its size as it lies, and how it was brought there. */
+  tip(how: 'back' | 'side' | 'face' | 'top'): { size: V3; M: THREE.Matrix4 } {
+    const all = new THREE.Matrix4(), v = new THREE.Vector3(), turn = (M: THREE.Matrix4): void => { all.premultiply(M); const N = new THREE.Matrix3().getNormalMatrix(M); for (const q of this.bags.values()) for (let i = 0; i < q.count * 3; i += 3) { v.set(q.p.a[i], q.p.a[i + 1], q.p.a[i + 2]).applyMatrix4(M); q.p.a[i] = v.x; q.p.a[i + 1] = v.y; q.p.a[i + 2] = v.z; v.set(q.n.a[i], q.n.a[i + 1], q.n.a[i + 2]).applyMatrix3(N).normalize(); q.n.a[i] = v.x; q.n.a[i + 1] = v.y; q.n.a[i + 2] = v.z; } };
+    turn(how === 'side' ? new THREE.Matrix4().makeRotationZ(-Math.PI / 2) : how === 'top' ? new THREE.Matrix4().makeRotationX(Math.PI) : new THREE.Matrix4().makeRotationX(how === 'face' ? Math.PI / 2 : -Math.PI / 2));
+    // What it rests on, seen from the side and then from the front: the two places of its underside between which its middle lies.
+    for (const k of [2, 0]) { const pts: V2[] = []; let mid = 0; for (const q of this.bags.values()) for (let i = 0; i < q.count * 3; i += 3) { pts.push([q.p.a[i + k], q.p.a[i + 1]]); mid += q.p.a[i + k]; } if (pts.length < 3) break; mid /= pts.length; pts.sort((a, c) => a[0] - c[0] || a[1] - c[1]); const low: V2[] = []; for (const p of pts) { while (low.length > 1) { const [a, c] = [low[low.length - 2], low[low.length - 1]]; if ((c[0] - a[0]) * (p[1] - a[1]) - (c[1] - a[1]) * (p[0] - a[0]) <= 0) low.pop(); else break; } low.push(p); } const j = low.findIndex((p, i) => i > 0 && p[0] >= mid), a = low[Math.max(0, j - 1)], c = low[Math.max(1, j)]; if (!a || !c || c[0] - a[0] < 1e-6) continue; const s = Math.atan2(c[1] - a[1], c[0] - a[0]); if (Math.abs(s) < 1.1) turn(k === 2 ? new THREE.Matrix4().makeRotationX(s) : new THREE.Matrix4().makeRotationZ(-s)); }
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (const q of this.bags.values()) for (let i = 0; i < q.count * 3; i++) { lo[i % 3] = Math.min(lo[i % 3], q.p.a[i]); hi[i % 3] = Math.max(hi[i % 3], q.p.a[i]); } turn(new THREE.Matrix4().makeTranslation(-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2)); return { size: [hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]], M: all };
+  }
   level(): void { for (const q of this.bags.values()) for (let i = 1; i < q.count * 3; i += 3) if (q.p.a[i] < 0 && q.p.a[i] > -0.03) q.p.a[i] = 0; }
   /** From where to where it reaches: three least and three greatest. */
   extent(): [number, number, number, number, number, number] { const e: [number, number, number, number, number, number] = [0, 0, 0, 0, 0, 0]; for (const q of this.bags.values()) for (let i = 0; i < q.count * 3; i++) { const v = q.p.a[i], k = i % 3; if (v < e[k]) e[k] = v; if (v > e[k + 3]) e[k + 3] = v; } return e; }
