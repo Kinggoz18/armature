@@ -50,6 +50,8 @@ export function ledge(s: Stage, high: number, ice: Heap, rims: Heap): void {
         if (d < 60) { const rim = (q: { p: V2; out: V2 }, o: number, k1: number): number => rims.at(q.p[0] + q.out[0] * o, w.level + 0.008, q.p[1] + q.out[1] * o, 0, 1, 0, k1, 0, 0.12, 0.48, 0.51), r0 = rim(a, -0.06, 0.6), r1 = rim(a, 0.5, 0), r2 = rim(b, 0.5, 0), r3 = rim(b, -0.06, 0.6); rims.quad(r0, r1, r2, r3); } } } }
 }
 /** Snow on what lies flat, broken ice where it does not, wet as far up as the water laps. */
+/** The face of a glacier, which has its own white and blue: no snow holds on it. */
+export const wallSkin = (air: Air, seed: number, level: number): THREE.MeshStandardMaterial => { const m = rockMaterial({ wet: level - 0.08 }, air, seed); m.roughness = 0.55; return m; };
 export const iceSkin = (air: Air, seed: number, level: number): THREE.MeshStandardMaterial => { const m = rockMaterial({ top: { tile: 'snow', tint: [0.86, 0.9, 0.96], other: [0.78, 0.85, 0.94], amount: 0.9 }, wet: level - 0.08 }, air, seed); m.roughness = 0.7; return m; };
 /** What of it is seen under the water: only its colour, less the further from its edge. */
 export const rimSkin = (air: Air): THREE.MeshStandardMaterial => { const m = plainMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.25, transparent: true, depthWrite: false }, air, 'armature-rims', s => { s.fragmentShader = s.fragmentShader.replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.a = vUv.x * vUv.x * 1.6;'); }); m.defines = { ...m.defines, USE_UV: '' }; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -2; return m; };
