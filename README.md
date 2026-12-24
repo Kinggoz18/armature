@@ -1,25 +1,29 @@
 # Armature
 
-Armature helps language models build 3D scenes in three.js. You write a sentence, or give it a picture. The model writes a program, and Armature runs it, measures the live scene, tells the model what is wrong and by how much, and doesn't call it finished until every check passes.
+Armature helps smaller language models build better 3D scenes in three.js. You write a sentence, or give it a picture. The model describes the scene in a program, and Armature runs it, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
 
 It is made for models that struggle to do this alone, such as small hosted models and models on your own computer. It works with any hosted API, any OpenAI-compatible endpoint and local models through Ollama, from an app, the command line, an MCP client or HTTP.
 
-![Four briefs built by Haiku without Armature, with an ordinary build and with a deep build, then the same by Sonnet](docs/images/results.webp)
+![Two sentences built by five models, without Armature and with it](docs/images/results.webp)
 
 ## Does it work?
 
-Fourteen briefs went to a small model (Claude Haiku 5.5) and a larger one (Claude Sonnet 5.6), three ways each: one plain reply without Armature, an ordinary build and a deep build. Two AI judges marked the pictures from 0 to 10 without knowing what made them.
+**For weaker models, yes. For the strongest, not yet.** Five models built the same five sentences, once in a single reply of their own and once with Armature. An AI judge marked all the pictures from 0 to 10 without knowing what made them. In brackets is the price of a scene.
 
-| Average mark | Without Armature | Ordinary build | Deep build |
-|---|---|---|---|
-| Haiku 5.5 | 2.0 | 3.3 | 3.6 |
-| Sonnet 5.6 | 7.2 | 7.6 | 7.8 |
+| Average mark, five sentences | Without Armature | With Armature |
+|---|---|---|
+| Haiku 4.5 | 1.0 ($0.03) | **2.8** ($0.09) |
+| Sonnet 4.6 | 2.7 ($0.19) | **3.5** ($0.29) |
+| Sonnet 5 | 2.3 ($0.27) | **3.4** ($0.19) |
+| Sonnet 5.6 | **7.6** ($0.26) | 6.4 ($0.49) |
+| Opus 5.6 | **7.8** ($0.85) | 6.5 ($1.16) |
 
-- **The small model gains the most.** Haiku did better with Armature on 13 of the 14 briefs. It still doesn't reach what Sonnet does alone.
-- **The larger model gains little.** Sonnet is already good alone. Nearly all of its gain is one horse that came out without a body when it worked by itself.
-- **It costs more than one reply.** An ordinary build took 340,000 tokens with Haiku (about $0.04) and 604,000 with Sonnet (about $1.68). A deep build takes about twice that.
+- **Weaker models gain.** Haiku 4.5, Sonnet 4.6 and Sonnet 5 made better pictures with Armature. They are still far from good.
+- **The strongest models lose.** Sonnet 5.6 and Opus 5.6 are already good alone. With Armature they scored lower and cost more, so use them without it if one picture is all you want.
+- **Over twelve sentences**, marked separately, Haiku 4.5 went from 1.6 to 4.2 and Sonnet 4.6 from 3.2 to 5.1.
+- **Movement is weaker.** Of ten scenes that were asked to move, three plainly did what was asked.
 
-Most of these are single runs, so read them as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://github.com/Kinggoz18/armature-showcase) has every picture, scene and program.
+Every scene was built once, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://github.com/Kinggoz18/armature-showcase) has every picture, scene, mark and program.
 
 ## License in plain English
 

@@ -4,30 +4,43 @@ There are two ways to find out whether Armature helps: a benchmark judged by loo
 
 ## The benchmark in the README
 
-Fourteen briefs: animals, people, buildings, products, a car, a lake and a room. Ten are a fixed set. The other four were held out: written before the changes they judge, and not looked at until every build was done.
+Twelve sentences, written by a separate helper and not read by anybody working on Armature until the first scenes were built. Each was built twice by a model:
 
-Each brief was built six ways, by Claude Haiku 5.5 and Claude Sonnet 5.6:
+- **Without Armature:** the sentence and the rules of the page. One reply, taken as it came. The model could think first.
+- **With Armature:** an ordinary build, in which the models were asked to answer without long thinking.
 
-- **Without Armature:** the brief, the reference picture if there is one, and the rules of the page. One reply, taken as it came.
-- **Ordinary build:** Armature's guided build.
-- **Deep build:** the same with more first versions and more rounds.
+Claude Haiku 4.5 and Claude Sonnet 4.6 built all twelve. Claude Sonnet 5, Sonnet 5.6 and Opus 5.6 built the first five. The pictures were put under letters in a random order, and an AI judge marked each from 0 to 10, in half steps, without knowing what made it.
 
-All 84 pictures were taken again at one shape per brief and put on sheets under letters, in a random order. Two fresh AI judges marked each from 0 to 10 without knowing what made it. They never differed by more than one mark.
+There were two judgings. In the second, all five models' pictures of the five sentences were marked side by side:
 
-| Average mark | Without Armature | Ordinary build | Deep build |
-|---|---|---|---|
-| Haiku 5.5 | 2.0 | 3.3 | 3.6 |
-| Sonnet 5.6 | 7.2 | 7.6 | 7.8 |
+| Average mark, five sentences | Without Armature | With Armature |
+|---|---|---|
+| Haiku 4.5 | 1.0 ($0.03) | **2.8** ($0.09) |
+| Sonnet 4.6 | 2.7 ($0.19) | **3.5** ($0.29) |
+| Sonnet 5 | 2.3 ($0.27) | **3.4** ($0.19) |
+| Sonnet 5.6 | **7.6** ($0.26) | 6.4 ($0.49) |
+| Opus 5.6 | **7.8** ($0.85) | 6.5 ($1.16) |
+
+In the first, the two older models' pictures of all twelve sentences:
+
+| Average mark, twelve sentences | Without Armature | With Armature |
+|---|---|---|
+| Haiku 4.5 | 1.6 (eleven scenes; one page didn't run) | 4.2 |
+| Sonnet 4.6 | 3.2 | 5.1 |
 
 **How far to trust it**
 
-- Most pictures are single runs. On five briefs, Haiku's builds with Armature are the middle one of three. One lucky or unlucky run can move an average: without the horse, which lost its body when Sonnet worked alone, Sonnet's plain and ordinary builds are level.
-- The judges are AI models, not people.
-- The models ran as agents inside Claude Code, through Armature's own driver and questions. Prices are worked out from their tokens, not from a bill.
+- Every scene was built once. One lucky or unlucky run can move an average, and five sentences are few.
+- The judge is an AI model, not a person. The same pictures of the older models mostly got less in the second judging, beside stronger ones, so marks of the two judgings can't be compared with each other.
+- Inside Armature the models answered without long thinking. That may hold the strongest ones back.
+- The scenes were made with one version of 24 December 2026. Repairs made since then are not in the marks.
+- The models ran as agents inside Claude Code, through Armature's own driver. Prices are worked out from their tokens, not from a bill.
 
 The [showcase](https://github.com/Kinggoz18/armature-showcase) has every picture, scene, mark and program.
 
 ### Run it yourself
+
+The tools for this are in the repository, with a set of fourteen briefs of its own.
 
 ```sh
 node scripts/fetch-calibration.ts
