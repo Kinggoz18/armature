@@ -1,0 +1,8 @@
+// How far something on wheels leans on level ground. A bus in a bend leans on its springs, a hand's breadth: with its nose fifteen degrees up it would stand on
+// its tail, unless that is what is told. What is written small is the way it was meant; what is written large, or both ways at once, is a wreck or a jump.
+const WHY = /\b(?:climb|hill|slope|steep|incline|ramp|jump|leap|crash|ditch|tipp?|tilt|pitch|nose|wheelie|rear|launch|fl(?:y|ies|ew|ying)|mid-?air|airborne|bounc|overturn|toppl|bump|rut|pothole|kerb|stuck|sink|sunk|mountain|dune|boulder|rocks?|stairs?|steps|lopsided|two wheels|one wheel|load(?:ed|ing)? onto|trailer|roll(?:ed|ing) over|hurtl|plung|swerv|snowdrift|seesaw|collid|smash|wreck|abandon)/i, num = (x: unknown): number => (typeof x === 'number' && Number.isFinite(x) ? x : 0);
+/** What it leans instead, where it would lift its wheels off level ground and nothing in what is told says why; null where it stays as it was said. */
+export function onSprings(spec: Record<string, unknown>, id: string, told: readonly string[]): { pitch: number; bank: number; said: string } | null {
+  const up = num(spec.pitch), over = num(spec.bank) || num(spec.heel), y = Array.isArray(spec.at) && spec.at.length > 2 ? num(spec.at[1]) : 0; if (Math.max(Math.abs(up), Math.abs(over)) < 5 || (up !== 0 && over !== 0) || Math.abs(up) > 20 || Math.abs(over) > 20 || y > 0.3 || spec.lay !== undefined || told.some(t => WHY.test(t)) || /cycle|bike|scooter|moped|board|sledge/i.test(`${String(spec.kind ?? '')} ${id}`)) return null;
+  return { pitch: Math.max(-2, Math.min(2, up / 6)), bank: Math.max(-3, Math.min(3, over / 5)), said: up ? `pitch: ${up}` : `bank: ${over}` };
+}

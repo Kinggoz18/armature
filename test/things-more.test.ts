@@ -10,6 +10,8 @@ import { PATTERNS, tile } from '../src/page/things/pattern.ts';
 import { stuffs } from '../src/page/things/stuff.ts';
 import { aircraft, asSaid, boat, letIn, thing, toldOf, vehicle, type Built } from '../src/page/things/index.ts';
 import { taken, takesUp } from '../src/page/things/takes.ts';
+import { formOf, shutRound } from '../src/page/things/forms.ts';
+import { onSprings } from '../src/page/things/level.ts';
 import type { Lent, Spec } from '../src/page/things/job.ts';
 
 // Letters are drawn on a canvas, of which there is none here: one that takes everything and shows nothing does for shapes.
@@ -268,3 +270,36 @@ test('a cloth said to have four corners is as large as it was told and hangs thr
   const locker = make([{ part: 'case', id: 'body', size: [0.5, 1.8, 0.5], material: 'painted steel', damage: 'smashing' }]), l = extent(locker.it).getSize(new THREE.Vector3()); assert.ok(l.x < 0.65 && l.y < 1.9, `it stands, ${l.toArray()}`); const jug = make([{ part: 'vessel', id: 'jug', width: 0.15, height: 0.2, material: 'porcelain', damage: 'smashing' }]), j = extent(jug.it).getSize(new THREE.Vector3()); assert.ok(j.x > 0.2, 'and porcelain flies');
   const tub = asSaid('thing', 'overflowing onto the floor', { parts: [{ part: 'vessel', id: 'bath', width: 0.8, height: 0.5 }] }, '', 'bath') as { parts: Spec[] }; assert.equal(tub.parts[0].over, 'water'); const wet = make(tub.parts), w = extent(wet.it); assert.deepEqual(clean(wet), []); assert.ok(w.max.y > 0.5 && w.max.x > 0.5, 'over its rim and out on the floor'); assert.equal(asSaid('thing', 'overflowing with roses', { parts: [{ part: 'vessel', id: 'vase', width: 0.1, height: 0.2 }] }, '', 'vase'), null);
 });
+
+test('a box has a lid as large as it is, of its own stuff and on a hinge at its back; a pot keeps its round one', () => {
+  const shut = make([{ part: 'case', id: 'chest', size: [0.5, 0.2, 0.3], material: 'oak' }, { part: 'lid', on: 'chest top' }]), a = sized(shut.it, 'lid'); assert.deepEqual(clean(shut), []); assert.ok(Math.abs(a[0] - 0.5) < 0.02 && Math.abs(a[2] - 0.3) < 0.02 && a[1] < 0.06, `as wide and as deep as its box, ${a}`); assert.ok(!shut.it.made.some(g => /porcelain/.test(g.name)), 'and of oak');
+  const open = make([{ part: 'case', id: 'chest', size: [0.5, 0.2, 0.3], material: 'oak' }, { part: 'lid', on: 'chest top', open: 100, knob: 'brass' }]), b = extent(open.it); assert.deepEqual(clean(open), []); assert.ok(b.max.y > 0.46 && b.min.z < -0.15 && b.max.z < 0.17, `it stands up behind, ${b.max.toArray()}`); const vault = make([{ part: 'case', id: 'trunk', size: [0.6, 0.3, 0.4] }, { part: 'lid', on: 'trunk top', style: 'dome' }]); assert.ok(extent(vault.it).max.y > 0.38, 'a vaulted one is higher');
+  const pot = make([{ part: 'vessel', id: 'pot', width: 0.2, height: 0.14 }, { part: 'lid', on: 'pot top' }]); assert.ok(pot.it.places.lid && extent(pot.it).max.y > 0.15);
+});
+
+test('a vessel has the outline of its kind where none was told, what one is held by, and what was said of it is kept', () => {
+  assert.equal(formOf('body', 'garden-shed'), null); assert.ok(formOf('mug', 'x')!.every(p => p[0] > 0.8), 'a mug is straight'); assert.ok(formOf('x', 'medicine bottle')!.some(p => p[0] < 0.4), 'a bottle has a neck'); assert.ok(formOf('cup', 'x')![0][0] < 0.6);
+  const wide = (b: Built, y: number): number => { const l = corners(b).filter(p => Math.abs(p.y - y) < 0.006 && Math.abs(p.z) < 0.02 && p.x < 0); return -Math.min(0, ...l.map(p => p.x)); }, mug = make([{ part: 'vessel', id: 'mug', width: 0.08, height: 0.1, material: 'blue enamel' }]); assert.deepEqual(clean(mug), []); assert.ok(wide(mug.it, 0.095) > 0.037, `no neck to it: ${wide(mug.it, 0.095)}`); assert.ok(extent(mug.it).max.x > 0.055 && mug.it.sizes.some(q => q.id === 'handle'), 'and an ear at its right');
+  const two = make([{ part: 'vessel', id: 'mug', width: 0.08, height: 0.1 }, { part: 'handle', style: 'ear', on: 'mug left', size: [0.03, 0.06] }]); assert.ok(extent(two.it).max.x < 0.05, 'the one that was said is the only one'); const told = make([{ part: 'vessel', id: 'bottle', width: 0.1, height: 0.2, profile: [[1, 0], [1, 1]] }]); assert.ok(wide(told.it, 0.19) > 0.045, 'and an outline that was said is that one');
+  const pan = make([{ part: 'vessel', id: 'frying-pan', width: 0.28, height: 0.05, material: 'iron' }]), s = extent(pan.it); assert.ok(s.max.x > 0.3 && s.min.y > -0.004, `its handle goes out from it, ${s.max.x}`);
+});
+
+test('fruit that was cut off flat is shut at its top; plants in pots stand on stalks, and so do their flowers', () => {
+  const line = shutRound([[0.3, 0], [0.95, 0.15], [1, 0.5], [0.9, 0.85], [0.4, 1]], 'beetroot'); assert.ok(line.at(-1)![0] < 0.1 && line.at(-1)![1] === 1 && line[0][0] < 0.2, `${line}`); assert.deepEqual(shutRound([[0.4, 0], [1, 0.5], [0.05, 1]], 'plum').at(-1), [0.05, 1], 'what is shut stays as it was said');
+  const root = make([{ part: 'turned', id: 'turnip', width: 0.1, height: 0.1, profile: [[0.4, 0], [1, 0.5], [0.5, 1]], material: 'white fruit' }]); assert.deepEqual(clean(root), []); const top = corners(root.it).filter(p => p.y > 0.098); assert.ok(top.length > 0 && Math.max(...top.map(p => Math.hypot(p.x, p.z))) < 0.012, 'it ends in a tip');
+  const pots = make([{ part: 'potted', id: 'begonia', size: [0.18, 0.36], flower: '#e07aa0' }]); assert.deepEqual(clean(pots), []); const b = extent(pots.it), bloom = corners(pots.it).filter(p => p.y > 0.3), stalks = corners(pots.it, /leaf/); assert.ok(b.max.y < 0.44 && b.min.y > -0.002 && bloom.length > 50); const head = bloom.reduce((a, p) => (p.y > a.y ? p : a)); assert.ok(stalks.some(p => p.distanceTo(head) < 0.05), 'the highest flower is at the end of a stalk');
+});
+
+test('what hangs on a line hangs all along it, as low as it sags; cloths hang by their upper edge', () => {
+  const posts = { part: 'turned', id: 'post', at: [-1, 0, 0], width: 0.05, height: 2, copies: 2, by: [2, 0, 0] }, line = { part: 'cord', id: 'wire', from: [-1, 1.9, 0], to: [1, 1.9, 0], thick: 0.012, sag: 0.1 }, lamps = make([posts, line, { part: 'ball', id: 'lamp', on: 'wire', row: 7, width: 0.08 }], { stands: true }); assert.deepEqual(clean(lamps), []);
+  const p = Array.from({ length: 7 }, (_, i) => at(lamps.it, i ? `lamp-${i + 1}` : 'lamp')), xs = p.map(q => q.x); assert.ok(Math.max(...xs) - Math.min(...xs) > 1.4, `along all of it: ${xs}`); assert.ok(p[3].y < p[0].y - 0.08 && p[3].y < 1.72, `and lowest in its middle: ${p.map(q => q.y)}`);
+  const cloths = make([posts, line, { part: 'sheet', id: 'towel', on: 'wire', row: 3, size: [0.4, 0.5], material: 'cotton' }], { stands: true }), c = new THREE.Box3().setFromPoints(corners(cloths.it, /canvas|cotton/)), s = c.getSize(new THREE.Vector3()); assert.deepEqual(clean(cloths), []); assert.ok(c.max.y < 1.9 && c.min.y > 1.1 && c.min.y < 1.35 && s.x > 1.3 && s.z < 0.2, `under it, ${c.min.toArray()} ${c.max.toArray()}`);
+  const post = make([posts, { ...line, to: [1, 1.9, 0] }, { part: 'case', id: 'peg', on: 'wire', row: 4, size: [0.012, 0.05, 0.016] }], { stands: true }); assert.ok(at(post.it, 'peg').y > 1.7 && at(post.it, 'peg-4').x > 0.4, 'and pegs sit on it');
+});
+
+test('a panel with sharp corners keeps its opening, and what is on wheels leans on its springs unless something says why', () => {
+  const area = (corner?: number): number => { const r = make([{ part: 'case', id: 'panel', size: [1, 1, 0.04], ...(corner === undefined ? {} : { corner }), holes: [{ at: [0, 0], size: [0.6, 0.6], shape: 'square' }] }]); assert.deepEqual(clean(r), []); let a = 0; const v = [0, 1, 2].map(() => new THREE.Vector3()), e = new THREE.Vector3(), f = new THREE.Vector3(); for (const g of r.it.made) { const p = g.geometry.getAttribute('position'), ix = g.geometry.getIndex()!; for (let i = 0; i < ix.count; i += 3) { v.forEach((q, k) => q.fromBufferAttribute(p, ix.getX(i + k))); if (v.every(q => q.z > 0.0185)) a += Math.max(0, e.subVectors(v[1], v[0]).cross(f.subVectors(v[2], v[0])).z / 2); } } return a; }; for (const c of [0, 0.1, undefined]) assert.ok(area(c) > 0.5 && area(c) < 0.66, `corner ${c}: ${area(c)} m2 of its front are left`);
+  const bus = { kind: 'bus', pitch: 15 }; assert.deepEqual(onSprings(bus, 'bus', ['the driver turns the wheel']), { pitch: 2, bank: 0, said: 'pitch: 15' }); for (const why of ['the bus climbs the hill', 'it is stuck in a ditch', 'on two wheels round the bend']) assert.equal(onSprings(bus, 'bus', [why]), null, why);
+  assert.equal(onSprings({ kind: 'van', pitch: 45 }, 'van', []), null, 'so far is what was meant'); assert.equal(onSprings({ kind: 'lorry', pitch: 12, bank: 9 }, 'lorry', []), null, 'and so is a wreck'); assert.equal(onSprings({ kind: 'motorbike', bank: 18 }, 'bike', []), null, 'two wheels lean'); assert.equal(onSprings({ kind: 'tractor', pitch: 3 }, 'tractor', []), null);
+});
+
