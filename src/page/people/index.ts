@@ -5,4 +5,5 @@ export { ridden, sense, type Round } from './sense.ts';
 export { worldOf } from './world.ts';
 export { implement } from './tools.ts';
 export { asSaid, bearsOn } from './said.ts';
+export { featOf } from './sport.ts';
 export { uprightBeing } from './role.ts';
