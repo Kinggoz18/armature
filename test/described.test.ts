@@ -184,6 +184,33 @@ test('a room with somebody, an animal and a thing in it is handed over whole: it
   } finally { await b.close(); }
 });
 
+test('a page finishes its scene as the harness does: one without a camera is photographed, and what was never solved is put in its place', async () => {
+  const h = await host.harness(), b = await chromium.launch({ headless: true, executablePath: h.launched.choice.executablePath, channel: h.launched.choice.channel }), cases: [string, string[], string][] = [
+    // No camera and no solve(): the harness takes the picture that nobody asked for.
+    ['no-camera', ['crate'], `const { part, shapes, mat } = arm.sdk; part('crate', shapes.box(1, 1, 1), mat.preset('oak'), { at: [0, 0.5, 0] }); arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 2));`],
+    // A jug that was put in the air, and the desk it is said to be on made after it.
+    ['no-solve', ['jug', 'desk'], `const { thing, table, photo } = arm.sdk; thing('jug', { at: [0, 1.4, 0], parts: [{ part: 'vessel', id: 'pot', width: 0.2, height: 0.3 }] }); table('desk', { height: 0.75 }); photo({ shows: ['jug on desk'] });`],
+    // A mesh of three.js's own, with nothing of the kit: the plain view of the whole scene.
+    ['no-kit', ['ball'], `const ball = new THREE.Mesh(new THREE.SphereGeometry(0.5), new THREE.MeshStandardMaterial()); ball.name = 'ball'; ball.position.y = 0.5; arm.scene.add(ball, new THREE.HemisphereLight(0xffffff, 0x444444, 2));`]];
+  try {
+    for (const [name, ids, code] of cases) for (const assist of [false, true]) {
+      const s = h.session(`${name}-${assist ? 'put-right' : 'as-it-is'}`); s.assist = assist; const r = await s.run(`import * as THREE from 'three';\nexport default async function (arm) { ${code} }`); assert.ok(r.facts, r.digest);
+      const had = r.facts.objects.filter(o => ids.some(k => o.id.startsWith(k))).map(o => ({ id: o.id, centre: o.centre })), eye = r.facts.views[0]; assert.ok(ids.every(k => had.some(o => o.id.startsWith(k))), JSON.stringify(had));
+      if (name === 'no-solve') assert.ok(had.find(o => o.id.startsWith('jug'))!.centre[1] < 1.1, `the harness has the jug at ${JSON.stringify(had)}`);
+      const e = await exportRevision(s, { formats: ['html'], allowFailing: true }), page = await (await b.newContext({ viewport: { width: 256, height: 256 }, offline: true })).newPage(), errors: string[] = []; page.on('pageerror', x => errors.push(String(x))); await page.goto('file://' + path.join(e.dir, 'scene.html'), { waitUntil: 'commit' });
+      await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean; armatureError?: string }).armatureReady || (window as unknown as { armatureError?: string }).armatureError, null, { timeout: 120000 });
+      const got = await page.evaluate((list: string[]) => {
+        type V = { x: number; y: number; z: number }; type Mesh = { geometry: { boundingBox: { clone(): { applyMatrix4(m: unknown): { min: V; max: V } } } | null; computeBoundingBox(): void }; matrixWorld: unknown }; const w = window as unknown as { armatureError?: string; armature: { cameras: string[]; scene: { getObjectByName(n: string): Mesh | undefined }; renderer: { render(scene: unknown, camera: { isPerspectiveCamera?: boolean; matrixWorld: { elements: number[] } }): void }; renderAt(t: number): void } }; if (w.armatureError) return { error: w.armatureError, cameras: [], eye: [], at: [] };
+        // The camera it draws with is the one it hands to the renderer.
+        let eye: number[] = []; const R = w.armature.renderer, draw = R.render.bind(R); R.render = (scene, camera) => { if (camera.isPerspectiveCamera && !eye.length) eye = [...camera.matrixWorld.elements].slice(12, 15); draw(scene, camera); }; w.armature.renderAt(0.5); w.armature.renderAt(0);
+        return { error: '', cameras: w.armature.cameras, eye, at: list.map(id => { const m = w.armature.scene.getObjectByName(id); if (!m?.geometry) return null; m.geometry.computeBoundingBox(); const q = m.geometry.boundingBox!.clone().applyMatrix4(m.matrixWorld); return [(q.min.x + q.max.x) / 2, (q.min.y + q.max.y) / 2, (q.min.z + q.max.z) / 2]; }) };
+      }, had.map(o => o.id)); const off = (p: number[], q: number[] | null): number => (q?.length ? Math.hypot(...p.map((v, k) => v - q[k])) : Infinity), what = `${name}, ${assist ? 'put right' : 'as it is'}`;
+      assert.equal(got.error, ''); assert.deepEqual(errors, []); assert.deepEqual(got.cameras, [eye.camera], what); assert.ok(off(eye.position, got.eye) < 0.01, `${what}: the page looks from ${got.eye}, the harness from ${eye.position}`); had.forEach((o, i) => assert.ok(off(o.centre, got.at[i]) < 0.005, `${what}: ${o.id} is at ${got.at[i]} and was at ${o.centre}`));
+      await page.context().close(); await s.close();
+    }
+  } finally { await b.close(); }
+});
+
 test('slips that cost a small model a whole reply: a name it never uses, a second land, a photograph of nothing in particular', async () => {
   const h = await host.harness(), s = h.session('slips'); s.assist = true; s.shape = 1.5;
   const r = await s.run(`export default async function (arm) {

@@ -52,12 +52,13 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
     cacheOff(); await prepareGeo(!!frozen.solids);
     arm.sdk.frozen = frozen; arm.reference = frozen.reference ?? null; arm.goes = frozen.goes ?? null; arm.described = !!frozen.described; if (frozen.shape && Number.isFinite(frozen.shape)) arm.shape = frozen.shape;
     await program(arm.described ? describing(arm) : arm);
+    // Then what the harness does when a program has returned, in its order (load in runtime.ts): a scene without a camera is photographed, or seen as a whole; what is still
+    // where it was first put goes to its place, by the light and from the camera there is; and what was put right afterwards was measured on the scene as it stood then.
+    const kit = arm.usedKit()!; if (!arm.cameras.size) kit.photoIfNone(); arm.scene.updateMatrixWorld(true);
+    if (!arm.cameras.size) { const c = new THREE.PerspectiveCamera(40, 1, 0.01, 1000); if (frozen.cameras.auto) poseCamera(c, frozen.cameras.auto); arm.camera('auto', c); }
+    kit.settleDown(); kit.applyPlan(); kit.solveLevelThree(true);
   } finally { Math.random = realRandom; }
-  arm.scene.updateMatrixWorld(true);
-  const kit = arm.usedKit()!;
-  kit.applyPlan(); // as the harness does when a program returns
-  kit.solveLevelThree(true);
-  if (arm.cameras.size === 0) { const c = new THREE.PerspectiveCamera(40, 1, 0.01, 1000); arm.camera('auto', c); }
+  arm.scene.updateMatrixWorld(true); const kit = arm.usedKit()!;
   // What the harness put right after the program had run.
   const moves = (frozen.moved ?? []).map(m => ({ o: placeAt(arm.scene, m.path), by: new THREE.Vector3(...m.by) })); for (const m of moves) if (m.o) shift(m.o, m.by);
   for (const p of frozen.unshadowed ?? []) { const o = placeAt(arm.scene, p); if (o) o.castShadow = false; }
