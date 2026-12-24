@@ -40,3 +40,12 @@ test('what is new stands before the photograph, what has the name of one that st
 test('a name nothing goes by is told, a reply without changes does nothing, and a whole program is none', () => {
   const r = made("change('zorblax', { a: 1 });\nchange('sofa', { wear: 0.2 });"); assert.deepEqual(r.lost, ['zorblax']); assert.equal(r.done, 1); assert.equal(changes(code, 'DONE').done, 0); assert.equal(changes(code, js(code)).done, 0);
 });
+
+test('what is taken out and made anew in one reply takes the place of the old one, whatever call makes it now', async () => {
+  // The name stays declared once, and the photograph and the hands that speak of it speak of the new one.
+  const r = made("drop('old-sofa');\ndrop('clock');\nconst sofa = seat('old-sofa', { kind: 'bench', color: '#223344' });\nconst dial = thing('wall-clock', { material: 'brass', parts: [{ part: 'dial', width: 0.4 }] });\nchange('photo', { of: [sofa, dial], side: 5 });"); assert.equal(await syntaxAt(r.code), ''); assert.deepEqual(r.lost, []); assert.equal(r.done, 3);
+  assert.doesNotMatch(r.code, /= null|#4a2f2a|oak/); assert.match(r.code, /const sofa = seat\('old-sofa', \{ kind: 'bench', color: '#223344' \}\);/); assert.match(r.code, /const dial = thing\('wall-clock', \{ material: 'brass'[^\n]*\}\); const clock = dial;/); assert.match(r.code, /photo\(\{ of: \[sofa, dial\], side: 5/);
+  const q = made("body('old-sofa', { height: 1 });"); assert.equal(await syntaxAt(q.code), ''); assert.match(q.code, /const sofa = body\('old-sofa', \{ height: 1 \}\);/); assert.doesNotMatch(q.code, /seat\('old-sofa'/);
+  // One that was left with nothing in an earlier reply gets its name back.
+  const gone = made("drop('sofa');").code, back = changes(gone, js("const sofa = seat('new-sofa', { kind: 'armchair' });")); assert.match(gone, /const sofa = null;/); assert.equal(await syntaxAt(back.code), ''); assert.match(back.code, /const sofa = seat\('new-sofa', \{ kind: 'armchair' \}\);/); assert.doesNotMatch(back.code, /= null/);
+});
