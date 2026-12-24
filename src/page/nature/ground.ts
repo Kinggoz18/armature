@@ -70,7 +70,7 @@ export function thinned(p: V2[], most: number): V2[] {
 export function rounded(p: V2[], each = 10): V2[] { if (p.length < 3) return p; const c = new THREE.CatmullRomCurve3(p.map(q => new THREE.Vector3(q[0], 0, q[1])), false, 'centripetal'); return c.getPoints(Math.min(120, (p.length - 1) * each)).map(q => [q.x, q.z]); }
 
 export class Ground {
-  readonly kind: ReliefKind; tall: number; size: number; readonly side: Side; clear: number; readonly from: number;
+  kind: ReliefKind; tall: number; size: number; side: Side; clear: number; from: number;
   readonly ends: Shore; /** How far a floe that something stands on is out of the water: its top is where the ground would be. */ floe: number | null = null;
   /** One great wave in the sea, which what stands in the middle rides. */ breaker: Breaker | null = null;
   /** Water to the horizon on every side, and no ground: the middle is at its surface. */ open = false;
@@ -97,7 +97,7 @@ export class Ground {
   over: { x: number; z: number; way: number }[] = [];
   afloat: { x: number; z: number; facing: number; long: number; beam: number; draft: number }[] = []; ashore: { x: number; z: number; rx: number; rz: number }[] = [];
   /** Turned so that behind is behind as the viewer sees it: the angle of the viewer about the upright, 0 at +Z. */
-  private turn = 0; private c = 1; private s = 0; private readonly spec: { relief?: ReliefKind | ReliefSpec; water?: WaterKind | WaterSpec | false; path?: PathSpec | V2[] | false };
+  private turn = 0; private c = 1; private s = 0; private spec: { relief?: ReliefKind | ReliefSpec; water?: WaterKind | WaterSpec | false; path?: PathSpec | V2[] | false };
   /** Small unevenness, by what covers the ground. */
   lumps: { high: number; wide: number } = { high: 0.05, wide: 1.3 };
   /** Ploughed: ridges side by side, how far from one to the next and how high; made so near the eye, and painted further off, where a net of points is too wide for them. */
@@ -167,6 +167,8 @@ export class Ground {
       }
       case 'valley': { const q = this.off(this.side, a - (this.side === 'both' ? 0.6 * S * n.at(b / (S * 3.2), 4) : 0), b), u = Math.max(0, q - this.from) / S, r = n.ridge(x / (S * 1.9), z / (S * 1.9), 4); return H * ((u / (1 + 0.55 * u)) ** 1.45 * (0.55 + 0.75 * r)) + 0.5 * n.sum(x / 20, z / 20, 3); }
       case 'gorge': {
+        if (this.arm) { // The walls stand in the water. They go up in steps and shoulders, one behind the other, to a country of peaks.
+          const u = this.wallOf(x, z) / (S * 0.62); if (u <= 0) return 0.3; const steps = 3.6, t = Math.min(u, 1.7) * steps, i = Math.floor(t), f = t - i, face = (i + smooth(0.3, 0.95, f) * 0.82 + 0.18 * f) / steps, high = 0.72 + 0.5 * n.at(x / (S * 3.4) + 4, z / (S * 3.4)), up = smooth(0.7, 3.4, u); return H * (Math.min(1.35, face) * high + up * (0.2 + 0.75 * n.ridge(x / (S * 4.2) + 2, z / (S * 4.2), 5, 0.46))) + 0.8 * n.sum(x / 7, z / 7, 3) * smooth(0, 0.3, u); }
         const q = this.off(this.side, a - (this.side === 'both' ? 0.9 * S * n.at(b / (S * 2.6), 2) + 0.25 * S * n.at(b / (S * 0.8), 8) : 0), b), u = (q - this.from + 0.42 * S * n.sum(x / (S * 0.95), z / (S * 0.95), 2, 0.4)) / (S * 0.62); if (u <= 0) return 0.35 * n.sum(x / 9, z / 9, 3);
         const steps = 4.4, t = Math.min(u, 1.6) * steps, i = Math.floor(t), f = t - i, face = (i + smooth(0.48, 0.92, f) + 0.12 * f) / steps; return H * Math.min(1.25, face * 1.05) * (0.86 + 0.3 * n.at(x / (S * 3), z / (S * 3) + 9)) + 0.6 * n.sum(x / 7, z / 7, 3) * smooth(0, 0.3, u);
       }
@@ -212,9 +214,20 @@ export class Ground {
   private get each(): number { const wet = this.water?.kind === 'flood' || (this.spec.water && /flood|terrace|padd|rice/i.test(String((this.spec.water as WaterSpec).kind ?? this.spec.water))), one = this.steps ? this.tall / this.steps : this.tall <= 4 ? this.tall : this.tall / 14; return wet ? clamp(one, 0.75, 1.5) : clamp(one, 0.25, 6); }
   /** How broad one step is; it is a slope that was cut into steps, and no plain. */
   private get tread(): number { return clamp(this.size, 2.6 * this.each, 7 * this.each); }
+  /** A deep arm of water between steep walls, as a fjord is: how far from its middle they rise. It winds, so that they stand one behind the other into the distance. */
+  arm: { half: number } | null = null;
+  /** How far inside a wall a place is, below 0 over the water. The middle of the water is where the viewer is. */
+  private wallOf(x: number, z: number): number { const S = this.size, n = this.noise, half = this.arm!.half, L = Math.max(2.6 * S, 4.6 * half), [a, b] = this.seen(x, z), m = (b: number): number => (0.9 * S + 0.85 * half) * n.at(b / L, 2) + 0.2 * S * n.at(b / (S * 0.8), 8); return Math.abs(a - (m(b) - m(-10)) * smooth(-10, 0.7 * half, b)) - this.from + Math.min(0.34 * S, 0.45 * half) * n.sum(x / (S * 0.95), z / (S * 0.95), 2, 0.4); }
+  /** The land becomes one, whatever steep land it was said to be. */
+  narrows(): boolean {
+    if (this.arm || this.great || this.isle || this.cave || this.mouth || ['headland', 'edge', 'dunes', 'terraces', 'hill'].includes(this.kind)) return false; const w = (this.spec.water && typeof this.spec.water === 'object' ? this.spec.water : {}) as WaterSpec, r = (this.spec.relief && typeof this.spec.relief === 'object' ? this.spec.relief : {}) as ReliefSpec;
+    const high = typeof r.height === 'number' && r.height >= 40 ? Math.min(400, r.height) : 170, half = clamp((typeof w.wide === 'number' && w.wide >= 12 ? w.wide : 110) / 2, 0.3 * high, 400); this.kind = 'gorge'; this.side = 'both'; this.tall = high; this.size = clamp(0.42 * high, 16, 130); this.arm = { half }; this.from = half + 2; this.clear = Math.min(this.clear, 2.5); this.spec = { ...this.spec, path: undefined, water: { ...w, kind: 'lake', side: undefined, from: undefined, along: undefined, at: undefined, wide: 2 * half, waves: w.waves ?? 0.12 } }; this.trail = null; this.face(this.turn, this.mid); return true;
+  }
   /** How far over the land one stands to see what it is known by, steps full of water or the bends of a river, and how far off that lies; nothing where one looks from the height of one's eyes. `dx`, `dz`: towards where the viewer is. */
-  lift(dx: number, dz: number): { up: number; far: number } | null {
+  lift(dx: number, dz: number): { up: number; far: number; /** How high that lies, where it is not the land there. */ on?: number } | null {
     if (this.kind === 'terraces') { const D = clamp(this.tread * 11, 24, 260); return { up: clamp(0.2 * D, 6, 34), far: 0.95 * D }; }
+    // Along an arm of water, from a boat or its bank.
+    if (this.arm) return { up: clamp(0.09 * this.arm.half, 1.5, 9), far: clamp(4 * this.arm.half, 60, 420), on: this.water?.level ?? 0 };
     // A river that was laid in bends: its whole run is seen, and not one strip of it from the bank.
     const w = this.spec.water, l = w && typeof w === 'object' && Array.isArray(w.along) ? w.along.filter((p): p is V2 => Array.isArray(p) && p.length >= 2 && p.every(q => Number.isFinite(q))).map(p => [p[0], p[p.length - 1]] as V2) : []; if (l.length < 4 || !['level', 'rolling', 'valley'].includes(this.kind)) return null;
     let bends = 0, far = 0; for (let i = 0; i < l.length; i++) { far = Math.max(far, -((l[i][0] - this.mid[0]) * dx + (l[i][1] - this.mid[1]) * dz)); if (i > 1) { const a = Math.atan2(l[i - 1][0] - l[i - 2][0], l[i - 1][1] - l[i - 2][1]), b = Math.atan2(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1]); bends += Math.abs(((b - a + 3 * Math.PI) % (2 * Math.PI)) - Math.PI); } }
@@ -225,7 +238,7 @@ export class Ground {
   /** The nearest place on the rim of a step, or at the foot of the next, no further off than a corner of the land's mesh may be moved. */
   rim(x: number, z: number, cell: number): V2 | null {
     if (this.kind !== 'terraces') return null; const t = this.terrace(x, z), e = 0.15, gx = (this.terrace(x + e, z) - this.terrace(x - e, z)) / (2 * e), gz = (this.terrace(x, z + e) - this.terrace(x, z - e)) / (2 * e), g = Math.hypot(gx, gz); if (g < 1e-4) return null;
-    for (const f of [this.water?.kind === 'flood' ? 0.05 : 0, 0.84]) { const d = (Math.round(t - f) + f - t) / g; if (Math.abs(d) < 0.5 * cell) return [x + (gx / g) * d, z + (gz / g) * d]; } return null;
+    for (const f of this.edged ? [0.03, 0.135] : [this.water?.kind === 'flood' ? 0.05 : 0, 0.84]) { const d = (Math.round(t - f) + f - t) / g; if (Math.abs(d) < 0.5 * cell) return [x + (gx / g) * d, z + (gz / g) * d]; } return null;
   }
   /** The nearest place on the water's edge, no further off than a corner of the land's mesh may be moved, and a hair above the water: the shore is a line then, and no saw, however large the squares are there. */
   shore(x: number, z: number, cell: number): [number, number, number] | null {
@@ -240,7 +253,10 @@ export class Ground {
   private behind(x: number, z: number): number { const s = this.swell; if (!s) return 0; const dx = x - s.at[0], dz = z - s.at[1], d = dx * s.way[0] + dz * s.way[1]; if (d < 0.4 * s.from) return 0; const a = dx * s.way[1] - dz * s.way[0], n = this.noise, wide = 2.2 * s.from + 2 * s.long, t = d - s.from * (1 + 0.35 * n.at(a / (1.5 * s.from) + 5, 2)); return s.high * smooth(0, s.long, t) * clamp(0.82 + 0.75 * n.at(a / wide, d / (1.6 * wide) + 7) + 0.25 * n.at(a / (0.37 * wide) + 3, d / wide), 0.3, 1.5); }
   /** How high the land lies. */
   /** Where the ground itself lies: under a sea with a great wave in it far below what one can stand on there. */
-  floor(x: number, z: number): number { const B = this.breaker, L = B ? B.level : this.open ? this.water?.level ?? 0 : null; if (L === null) return this.height(x, z); const y = this.far ? this.away(x, z) : 0; return y > 1 ? L - 1 + y : L - 9; }
+  /** The banks between its steps are drawn by themselves (steps.ts): the mesh of the land goes up behind them and under the water there. */
+  edged = false; slopes(x: number, z: number): number { return this.terrace(x, z); }
+  private behindBank(x: number, z: number): number { const { i, f } = this.step(x, z), each = this.each, wet = this.water?.kind === 'flood', own = each * (i + smooth(0.84, 0.985, f)) + (wet ? 0.24 * smooth(0.0, 0.03, f) * smooth(0.12, 0.07, f) - 0.1 * smooth(0.08, 0.13, f) * smooth(0.86, 0.8, f) : 0), low = each * (i - 1 + smooth(0.03, 0.13, f)) - (wet ? 0.1 : 0) - 0.02 * smooth(0.3, 0.1, f); return Math.max(0, own - low); }
+  floor(x: number, z: number): number { if (this.edged && this.kind === 'terraces') return this.height(x, z) - this.behindBank(x, z); const B = this.breaker, L = B ? B.level : this.open ? this.water?.level ?? 0 : null; if (L === null) return this.height(x, z); const y = this.far ? this.away(x, z) : 0; return y > 1 ? L - 1 + y : L - 9; }
   height(x: number, z: number): number {
     if (this.breaker) return this.breaker.height(x, z); if (this.open) return (this.water?.level ?? 0) + this.seaAt(x, z);
     const far = this.out(x, z), soft = Math.max(1.5, Math.min(40, this.kind === 'terraces' ? 1.5 : this.kind === 'headland' || this.kind === 'hill' ? 0.8 : this.kind === 'cliff' || this.kind === 'edge' || this.kind === 'gorge' || this.kind === 'valley' ? Math.max(1, this.from - this.clear) : Math.max(this.size * 0.42, this.tall * 1.5))), /* Level ground in the middle is for what stands there: where nothing does, the land has its shape there too. */ m = this.mouth || this.bare && (this.kind === 'terraces' || this.kind === 'dunes' || this.kind === 'rolling' || this.kind === 'hills' || this.kind === 'level' || this.kind === 'slope') ? 1 : smooth(this.clear, this.clear + soft, far);
@@ -319,7 +335,7 @@ export class Ground {
     const run = flows ? new Line(line, half * 1.3 + 14) : null; if (run && kind === 'fall') { const [px, pz] = this.place(this.head!.at, this.head!.from - wide * 0.55), pool = wide * 0.95; edge = (x, z) => { const d = run.near(x, z), a = !d ? 14 : d.d - half * 0.62 * (1 + 0.25 * n.at(d.t / (3 + wide), 7)) + 0.3 * n.at(x / 1.7, z / 1.7), b = Math.hypot(x - px, z - pz) - pool * (1 + 0.16 * n.at(x / 3.1, z / 3.1)) + 0.25 * n.at(x / 1.3, z / 1.3); return Math.min(a, b); }; }
     else if (run && canal) edge = (x, z) => { const d = run.near(x, z); return !d ? 14 : d.d - half; };
     else if (run) edge = (x, z) => { const d = run.near(x, z); return !d ? 14 : d.d - half * (1 + 0.2 * n.at(d.t / (3 + wide), 7)) + 0.12 * Math.min(wide, 4) * n.at(x / 1.7, z / 1.7); };
-    else if (great || wide0) edge = () => -40;
+    else if (great || wide0) edge = () => -40; else if (this.arm) edge = (x, z) => Math.max(-40, Math.min(40, this.wallOf(x, z)));
     else if (isle) edge = (x, z) => { const [a, b] = this.seen(x, z), d = Math.hypot(a, b), t = Math.atan2(a, b); return from * (1 + 0.16 * n.at(Math.cos(t) * 1.6 + 3, Math.sin(t) * 1.6)) - d + 0.05 * from * n.at(a / (0.4 * from), b / (0.4 * from) + 6) + 0.25 * n.at(x / 1.6, z / 1.6); };
     else if (sea && this.kind === 'headland') edge = (x, z) => this.brink(x, z) + this.drop * 0.95;
     else if (sea) edge = (x, z) => { const [a, b] = this.seen(x, z); return from + flats - this.off(side, a, b) + 5 * n.at((side === 'left' || side === 'right' ? b : a) / 34, 6) + 1.2 * n.at((side === 'left' || side === 'right' ? b : a) / 7, 9) + 0.35 * n.at(x / 1.6, z / 1.6); };

@@ -94,6 +94,8 @@ export class Heap {
     const o = 3 * i; this.P[o] = x; this.P[o + 1] = y; this.P[o + 2] = z; this.N[o] = nx; this.N[o + 1] = ny; this.N[o + 2] = nz; this.U[2 * i] = u; this.U[2 * i + 1] = v; this.C[o] = r; this.C[o + 1] = g; this.C[o + 2] = b; if (this.S.length) { const q = 4 * i, w = this.sway; this.S[q] = y - this.root; this.S[q + 1] = w[0]; this.S[q + 2] = w[1]; this.S[q + 3] = w[2]; } this.n = i + 1; return i;
   }
   tri(a: number, b: number, c: number): void { if (this.m + 3 > this.I.length) { const q = new Uint32Array(this.I.length * 2); q.set(this.I); this.I = q; } this.I[this.m++] = a; this.I[this.m++] = b; this.I[this.m++] = c; }
+  /** Whether three of its points, in this order, show their upper side to whoever looks down on them. */
+  faces(a: number, b: number, c: number): boolean { const P = this.P, [i, j, k] = [3 * a, 3 * b, 3 * c]; return (P[j + 2] - P[i + 2]) * (P[k] - P[i]) - (P[j] - P[i]) * (P[k + 2] - P[i + 2]) > 0; }
   quad(a: number, b: number, c: number, d: number): void { this.tri(a, b, c); this.tri(a, c, d); }
   get triangles(): number { return this.m / 3; }
   /** Another heap put in as it stands, moved, turned about the upright and sized, its colours times one; `grain` takes the place of where its points are in a picture. */

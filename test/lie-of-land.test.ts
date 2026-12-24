@@ -73,3 +73,18 @@ test('fire leaves its place black, with coals about it that glow in the middle, 
   const c = coals(list, () => 0.5, 7), box = c.dark.geometry(); box.computeBoundingBox(); assert.ok(c.hot.triangles > 20 && c.dark.triangles > 400 && c.dark.triangles + c.hot.triangles < 9200, `${c.hot.triangles} hot, ${c.dark.triangles} dark`); assert.ok(box.boundingBox!.min.y > 0.4 && box.boundingBox!.max.y < 1, 'they lie on the ground'); const hot = c.hot.geometry(); hot.computeBoundingBox(); assert.ok(hot.boundingBox!.max.x < 4, 'what went out long ago does not glow');
   assert.equal(coverOf('land cover', { kind: 'embers' as 'ash' }, 'grass').kind, 'ash'); assert.ok((coverOf('land cover', { kind: 'embers' as 'ash' }, 'grass').skin.hot ?? 0) < 0, 'embers glow'); assert.equal(coverOf('land cover', 'ash', 'grass').skin.hot, undefined);
 });
+
+test('an arm of water between steep walls is one wherever its word was said: water in the middle, a wall on either side, and one looks along it', () => {
+  const g = new Ground({ relief: { kind: 'gorge', height: 160 }, water: { kind: 'river', wide: 100 }, path: { wide: 2 } }, 5); g.bare = true; assert.ok(g.narrows()); g.face(0); const at = (a: number, b: number): number => { const [x, z] = g.place(a, b); return g.height(x, z); }, w = g.water!;
+  assert.equal(w.kind, 'lake'); assert.ok(at(0, 0) < w.level && at(0, -10) < w.level, 'the viewer is over water'); for (const side of [-1, 1]) { let most = -9; for (let a = 40; a < 200; a += 5) most = Math.max(most, at(side * a, 40)); assert.ok(most > 60, `a wall on side ${side}: ${most.toFixed(0)} m`); }
+  assert.equal(g.path, null); const l = g.lift(0, 1)!; assert.ok(l.up >= 1.5 && l.up <= 9 && l.on === w.level); assert.equal(new Ground({ relief: 'headland' }, 5).narrows(), false);
+});
+
+test('the banks of terraces are lines along the slope, each at one height of it', async () => {
+  const { contours } = await import('../src/page/nature/steps.ts'), round = contours((x, z) => 5 - Math.hypot(x, z) / 4, -30, -30, 60, 1.5).filter(q => q.level < 5 && q.level > -3); /* those that lie wholly within the square */ assert.equal(round.length, 7); for (const q of round) { const R = (5 - q.level) * 4; assert.ok(q.line.length > 8); assert.deepEqual(q.line[0], q.line[q.line.length - 1], 'a ring is closed'); for (const [x, z] of q.line) assert.ok(Math.abs(Math.hypot(x, z) - R) < 0.2, `${Math.hypot(x, z)} where ${R} was meant`); }
+});
+
+test('a bush that is dry, or that the wind rolls along, is a tangle of twigs without leaves', async () => {
+  const { plantKind, growPlant } = await import('../src/page/nature/plants.ts'); for (const id of ['tumbleweed', 'dead-bush', 'dry-shrubs']) assert.equal(plantKind(id, { form: 'bush' }, 1).form, 'tumbleweed', id); for (const id of ['bush', 'berry-bush', 'laundry']) assert.equal(plantKind(id, { form: 'bush' }, 1).form, 'bush', id);
+  const k = plantKind('tumbleweed', { height: 0.8, width: 0.8 }, 1), h = growPlant(k, 0, 3), r = h.reach(); assert.ok(h.triangles > 1500 && h.triangles < 24_000, `${h.triangles}`); assert.ok(r.low > -0.02 && r.top > 0.6 && r.top < 1.05 && r.r > 0.3 && r.r < 0.62, JSON.stringify(r));
+});
