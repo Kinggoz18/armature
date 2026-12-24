@@ -340,6 +340,7 @@ MAIN PARTS first. Without on they stand by themselves, at: [x, y, z] the middle 
   case { size: [w, h, d], edge, corner 0 to 0.5, shape: box slope arch oval taper soft (a cushion), outline: [[across, up], ...] cut out flat, holes: [{ at, size }], seam, feet, open, inside: 'red velvet', shelves: 3, slats: 7 apart, fire: true in a stove }
   bag { size, flap: 0.5, straps: 2, pocket, handle, shoulders, open }, or { tied: true } a sack; ball { width }
   frame, a stand, a chair { bars: [[[x, y, z], [x, y, z]], ...], thick: 0.03 or [w, d] }; lattice, a mast, a girder { height or path, width: [foot, top] }
+  shell, a thin curved piece { size: [w, h], shape: fan leaf petal feather oval drop shield square, or outline: [[across, up], ...], deep: 0.3 hollow or bulge: 0.3 standing out, ribs: 11, rings, edge: wavy scalloped toothed torn, curl, fold, twist: degrees }: half a mussel, a petal, a spoon's bowl, a mask, a fin
   sheet, cloth or board { corners: 3 or 4 points, sag } or over a rail { over: [a, b], drop: [front, back] }
   cast, a curved arm { path: [[x, y, z], ...], thick: [[w, h] at each point], square 0 to 1, open }; tube, a pipe { path, thick, bend, closed, section: round flat square, open }
   mitt, a glove { size, fingers, padded }; upper, a shoe { size: [w, h, long], cut: low ankle calf knee, sole, cap }, laces on its top; garment { cut: shirt dress coat robe skirt trousers, hanger: true }; canopy, on ribs { width, shaft, open: 1, 1.4 inside out }
