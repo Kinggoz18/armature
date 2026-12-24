@@ -70,7 +70,7 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
 }
 
 /** What belongs in the air, by its name: it is left there, and the check says that it is. */
-export const FLIES = /balloon|kite|bubble|moon|\bsun\b|cloud|ufo|saucer|drone|rocket|missile|comet|meteor|\bstars?\b|planet|satellite|airship|zeppelin|blimp|glider|parachut|leaf|leaves|petal|snowflake|feather|confetti|spark|ember|helicopter|chopper|jet|plane|biplane|bird|butterfly|\bbee\b|angel|fairy|ghost|spirit|splash|drop|spray|smoke|steam|flame|swing|trapeze|chandelier|pendant|mobile/i;
+export const FLIES = /balloon|cable-?car|chair-?lift|ski-?lift|ropeway|kite|bubble|moon|\bsun\b|cloud|ufo|saucer|drone|rocket|missile|comet|meteor|\bstars?\b|planet|satellite|airship|zeppelin|blimp|glider|parachut|leaf|leaves|petal|snowflake|feather|confetti|spark|ember|helicopter|chopper|jet|plane|biplane|bird|butterfly|\bbee\b|angel|fairy|ghost|spirit|splash|drop|spray|smoke|steam|flame|swing|trapeze|chandelier|pendant|mobile/i;
 /** What was described hangs over a table or the ground, or beside a wall that does not carry it, and nothing says that it should: it is put down. A model that gives the height of a
  * chair's middle, or takes the second number of a place for how far it is in front, sees a chair in the air and cannot tell why; the check knows to the millimetre what it wants. */
 export function putDown(arm: Arm, facts: Facts, bodies: Body[]): { moved: Moved[]; lines: string[] } {

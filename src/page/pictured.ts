@@ -61,6 +61,19 @@ export function pictured(arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, num
   } finally { for (const m of veils) m.visible = true; c.aspect = was.aspect; c.fov = was.fov; c.updateProjectionMatrix(); }
 }
 
+/** Where something stands, in the numbers a program is written in. */
+export interface Stood { name: string; /** It is made, and nothing of it is in the picture. */ unseen: boolean; line: string }
+/** Where everything stands that somebody described: what was written was moved, set down or made smaller since, and of a thing that nobody sees the picture does not say that it is there. "No straw" is answered with more of it in the same
+ * place, unless one is told that it lies inside the barn and where the barn's door is. */
+export function standing(arm: Arm, seen: Seen[], most = 10): Stood[] {
+  const n = (v: number): string => String(Math.abs(v) < 0.005 ? 0 : Math.abs(v) < 1 ? +v.toFixed(2) : Math.abs(v) < 20 ? +v.toFixed(1) : Math.round(v)), list = arm.scene.children.filter(o => o.name && o.visible && wholeOf(o) === o && !COUNTRY.has(o) && !GROWN.has(o) && !LAID.has(o) && !STREWN.has(o) && !isBackdropMesh(o) && !o.userData.armatureExtra && !o.userData.armatureAir && !o.userData.armatureShell).map(o => { const b = new THREE.Box3().setFromObject(o); return { o, b, s: b.getSize(new THREE.Vector3()), c: b.getCenter(new THREE.Vector3()) }; }).filter(q => !q.b.isEmpty());
+  const inPicture = new Map(seen.map(q => [q.name, q])), gone = (name: string): boolean => { const q = inPicture.get(name); return !q || !!q.where || q.hidden > 0.9; }, doors = (o: THREE.Object3D): string[] => { const P = (o as THREE.Object3D & { places?: Record<string, number[]> }).places ?? {}; return ['doorway', 'door', 'entrance', 'mouth', 'opening', 'inside'].filter((k, i, l) => P[k] && !(k !== 'doorway' && l.slice(0, i).some(m => P[m] && /door|entrance/.test(m) && /door|entrance/.test(k)))).slice(0, 2).map(k => `${k} at [${n(P[k][0])}, ${n(P[k][1])}, ${n(P[k][2])}]`); };
+  return list.sort((a, b) => Number(gone(b.o.name)) - Number(gone(a.o.name)) || Number(b.o.userData.armatureDescribed === 'subject') - Number(a.o.userData.armatureDescribed === 'subject') || b.s.length() - a.s.length()).slice(0, most).map(({ o, b, s, c }) => {
+    const q = inPicture.get(o.name), unseen = gone(o.name), round = unseen ? list.filter(r => r.o !== o && r.s.y > 0.5 * s.y && r.s.x * r.s.z > 1.2 * s.x * s.z && r.b.containsPoint(c)).sort((x, y) => x.s.length() - y.s.length())[0] : undefined, ways = round ? doors(round.o) : [];
+    return { name: o.name, unseen, line: `${o.name}: its middle at [${n(c.x)}, ${n(c.z)}]${b.min.y > 0.06 ? `, ${n(b.min.y)} above the ground` : ''}, ${n(s.x)} wide, ${n(s.z)} deep, ${n(s.y)} high${typeof o.userData.armatureFacing === 'number' && Math.abs(o.userData.armatureFacing as number) > 1 ? `, facing ${Math.round(o.userData.armatureFacing as number)}` : ''}${!unseen && doors(o).length ? `; ${doors(o).join(', ')}` : ''}${round ? `; it is INSIDE ${round.o.name}, where nobody sees it${ways.length ? ` (${round.o.name} has its ${ways.join(' and its ')}; its front is at z ${n(round.b.max.z)})` : ` (that reaches to z ${n(round.b.max.z)})`}` : unseen && q?.where ? `; NOT IN THE PICTURE, it is ${q.where}` : unseen && q?.behind ? `; nobody sees it, it is behind ${q.behind}` : unseen ? '; nobody sees it: it is behind something or outside the picture' : ''}` };
+  });
+}
+
 /** How large what the picture is of came out, by its parts, in metres: how long a neck is beside its body is hard to see in a picture and plain in two numbers. */
 export function sizes(subject: THREE.Object3D[]): string[] {
   const n = (v: number): string => String(v < 0.1 ? +v.toFixed(3) : v < 10 ? +v.toFixed(2) : Math.round(v)), of = (s: number[]): string => s.map(n).join(' x '), v = new THREE.Vector3();
