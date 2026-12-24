@@ -47,7 +47,9 @@ export class Meter {
   /** Subject coverage and occlusion from a camera: visible subject pixels as a share of the frame,
    * and one minus visible over projected. */
   view(camera: THREE.Camera, subject: Set<THREE.Object3D>, size: number): { coverage: number; occlusion: number; projected: number; visible: number; occluders: Map<THREE.Object3D, number>; ids: Uint32Array } {
-    const full = this.ids(camera, size), alone = this.alone(camera, subject, size);
+    // Flames and smoke leave no pixels in the ID picture: a body as large as they reach stands in for them, under their own number, so that a wall before a fire hides it and nothing else does.
+    const air: THREE.Mesh[] = []; for (const o of subject) { const box = reachOf(o as THREE.Mesh), id = this.idOf.get(o); if (!box || id === undefined) continue; const g = new THREE.IcosahedronGeometry(1, 2), s = box.getSize(new THREE.Vector3()).multiplyScalar(0.42), c = box.getCenter(new THREE.Vector3()), p = new THREE.Mesh(g, STAND_IN); g.scale(s.x, s.y, s.z); g.translate(c.x, c.y, c.z); o.updateWorldMatrix(true, false); p.matrixAutoUpdate = false; p.matrix.copy(o.matrixWorld); this.arm.scene.add(p); p.updateMatrixWorld(true); this.idOf.set(p, id); air.push(p); }
+    let full: Uint32Array, alone: Uint32Array; try { full = this.ids(camera, size); alone = this.alone(camera, air.length ? new Set([...subject, ...air]) : subject, size); } finally { for (const p of air) { p.removeFromParent(); p.geometry.dispose(); this.idOf.delete(p); } }
     let projected = 0, visible = 0; const occluders = new Map<THREE.Object3D, number>();
     for (let i = 0; i < full.length; i++) {
       const a = alone[i] ? this.meshOf[alone[i]] : undefined, f = full[i] ? this.meshOf[full[i]] : undefined;
@@ -92,6 +94,13 @@ export function meshesUnder(objs: THREE.Object3D[]): Set<THREE.Object3D> {
   return out;
 }
 
+/** Flames, smoke and beams are drawn in a way of their own, all their corners in one point: what is known of them is how far they reach, in their own measure. Null for everything else. */
+export function reachOf(m: THREE.Mesh): THREE.Box3 | null {
+  const p = m.geometry?.attributes.position, box = m.geometry?.boundingBox; if (!p || !box || box.isEmpty() || p.count < 3 || (m as THREE.InstancedMesh).isInstancedMesh) return null;
+  return [1, p.count >> 1, p.count - 1].every(i => p.getX(i) === p.getX(0) && p.getY(i) === p.getY(0) && p.getZ(i) === p.getZ(0)) && box.max.distanceTo(box.min) > 0 ? box : null;
+}
+const STAND_IN = new THREE.MeshBasicMaterial();
+
 /** World-space points whose projection bounds the meshes' silhouettes: vertices, at most `cap`
  * in all (evenly strided); instanced and skinned meshes contribute their box corners. */
 export function silhouettePoints(meshes: Iterable<THREE.Object3D>, cap = 3000): THREE.Vector3[] {
@@ -115,9 +124,8 @@ export function silhouettePoints(meshes: Iterable<THREE.Object3D>, cap = 3000): 
       }
       continue;
     }
-    // Flames, smoke and beams are drawn in a way of their own, all their corners in one point: what is known of them is how far they reach.
-    const box = m.geometry.boundingBox; if (box && !box.isEmpty() && pos.count > 2 && [1, pos.count >> 1, pos.count - 1].every(i => pos.getX(i) === pos.getX(0) && pos.getY(i) === pos.getY(0) && pos.getZ(i) === pos.getZ(0))) {
-      const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()); if (s.length() > 0) { for (const y of [0, 0.45, 0.9]) for (let a = 0; a < 8; a++) out.push(new THREE.Vector3(c.x + 0.42 * s.x * Math.cos((a * Math.PI) / 4), box.min.y + y * s.y, c.z + 0.42 * s.z * Math.sin((a * Math.PI) / 4)).applyMatrix4(m.matrixWorld)); continue; }
+    const box = reachOf(m); if (box) {
+      const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()); { for (const y of [0, 0.45, 0.9]) for (let a = 0; a < 8; a++) out.push(new THREE.Vector3(c.x + 0.42 * s.x * Math.cos((a * Math.PI) / 4), box.min.y + y * s.y, c.z + 0.42 * s.z * Math.sin((a * Math.PI) / 4)).applyMatrix4(m.matrixWorld)); continue; }
     }
     for (let k = 0; k < pos.count; k += stride) out.push(new THREE.Vector3().fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld));
   }
