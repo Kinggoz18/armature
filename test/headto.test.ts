@@ -1,8 +1,10 @@
 // A place of the head brought to a point: the stance that has it there, tried on the bones of people of several sizes, with no scene and no browser.
+import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bonesOf, type PoseSpec } from '../src/page/people/bones.ts';
 import { headPlace, waysTo, type HeadPlace, type Way } from '../src/page/people/headto.ts';
+import { flatness, layBack, WRITES } from '../src/page/people/flat.ts';
 import { heaveSpec, heaveTo, PULLS } from '../src/page/people/heave.ts';
 import { measured } from '../src/page/people/measured.ts';
 
@@ -42,4 +44,11 @@ test('who pulls something out of the ground has both hands on it with the arms n
     assert.ok(h.knee > 20 && b.pelvis.at[2] < 0, `knees ${h.knee}, hips at ${b.pelvis.at[2]}`); assert.ok(b.chest.at[1] < last + 1e-6, 'lower for what is lower'); last = b.chest.at[1];
   }
   for (const t of ['pulling a stubborn root out of the soil', 'heaves the stake up', 'uprooting weeds']) assert.ok(PULLS.test(t), t); for (const t of ['pulling a rope', 'pulls the door open', 'drawing a picture']) assert.ok(!PULLS.test(t), t);
+});
+
+test('a book on its edge that is written in is laid on its back, its top away from who writes, on what bore it; one that lies already and what is no sheet stay as they are', () => {
+  const made = (s: [number, number, number], turn = 0): THREE.Group & { places: Record<string, number[]> } => { const o = new THREE.Group() as THREE.Group & { places: Record<string, number[]> }, m = new THREE.Mesh(new THREE.BoxGeometry(...s)); m.position.y = s[1] / 2; o.add(m); o.position.set(1, 0.74, 0.2); o.rotation.y = turn; o.updateMatrixWorld(true); o.places = { top: new THREE.Vector3(0, s[1], 0).applyMatrix4(o.matrixWorld).toArray(), front: new THREE.Vector3(0, s[1] / 2, s[2] / 2).applyMatrix4(o.matrixWorld).toArray() }; return o; };
+  for (const turn of [0, 0.7, Math.PI]) { const o = made([0.22, 0.3, 0.03], turn), from: [number, number, number] = [1, 0, 0.9]; assert.equal(layBack(o, from), true); const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()); assert.ok(Math.abs(b.min.y - 0.74) < 1e-6 && s.y < 0.09 && s.z > 0.28, `it lies: ${s.toArray()}`); assert.ok(o.places.top[2] < 0.1 && o.places.top[1] > 0.78, `its top is away from them and a little up: ${o.places.top}`); assert.equal(layBack(o, from), false); }
+  assert.equal(layBack(made([0.3, 0.03, 0.4]), [1, 0, 0.9]), false); assert.equal(flatness(made([0.2, 0.3, 0.2])), null); assert.equal(flatness(made([1.6, 1, 0.03])), null);
+  for (const t of ['writes', 'drawing a portrait', 'sketching', 'signs the letter', 'taking notes']) assert.ok(WRITES.test(t), t); for (const t of ['draws water', 'drawing the curtain', 'reads', 'draws a bow']) assert.ok(!WRITES.test(t), t);
 });

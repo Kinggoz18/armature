@@ -22,7 +22,7 @@ import { deedOf } from './self.ts';
 import { shapeOf } from './shape.ts';
 import { armour } from './armour.ts';
 import { atWrist, badge, bands, clasp, ermine, fur, reins, sporran, stethoscope, trailing, tutu } from './trims.ts';
-import { hungBy, ownOf, planWork, putBack, type Attitude, type Own, type World } from './work.ts';
+import { hungBy, limpBy, ownOf, planWork, putBack, type Attitude, type Own, type World } from './work.ts';
 import { footMap, footOf, moved, shaftAt, shoeOf, toeNails, SHOES, type Shoe } from './feet.ts';
 import { blend, geometryOf, matrixOf, metric, paintBody, paintHead, rgb, skinMaterial, skinWord as skinTone, times, toneOf, TONES, type RGB } from './paint.ts';
 import { carrier, clip, Cover } from './cloth.ts';
@@ -96,7 +96,7 @@ export function human(name: string, given: HumanSpec, kit: Lent): Made {
   // before the eyes. What the program says of the arm stays as it is; the thing is upright in it all the same.
   const level: ({ thing: unknown; under: V3 } | null)[] = [null, null], sticks: (Tells | null)[] = [null, null], put: Made['grips'] = [], tells = (t: unknown): Tells | null => ((t as THREE.Object3D | null)?.userData?.armatureHow as Tells | undefined) ?? null, asHad = (t: Tells, i: number) => hadAs(t, i ? 1 : -1, { size, seat: stance === 'sit' ? num(seatAs.seat) ?? size.knee * 0.955 : null, front: size.waistD + size.belly + pad.trunk, k: scale }), reads = pair && !pair.long && /^(read|knit)$/.test(String(tells(pair.thing)?.how)) ? asHad(tells(pair.thing)!, 0) : null;
   for (const i of [0, 1]) {
-    const q = holds[i]; if (!q?.thing || q.use || pair || doingNow?.arms[i] || plan?.arms0?.[i]) continue; const told2 = tells(q.thing) ?? levelled(q.thing), walks = told2 || typeof arms[i].to === 'object' || arms[i].exact /* a hand that is sent to a place is there with it as it is */ ? null : walkedWith(q.thing, size.height * scale), hung = told2 || walks ? null : hungBy(shapeOf(q.thing), scale), t: Tells | null = told2 ?? walks ?? (hung ? { how: 'hangs', r: hung.r * scale, grip: [0, 0, 0], wide: ((hung.lie.box.max.x - hung.lie.box.min.x) / 2) * scale, low: hung.lie.tail * scale } : null); if (!t?.how) continue;
+    const q = holds[i]; if (!q?.thing || q.use || pair || doingNow?.arms[i] || plan?.arms0?.[i]) continue; const told2 = tells(q.thing) ?? levelled(q.thing), walks = told2 || typeof arms[i].to === 'object' || arms[i].exact /* a hand that is sent to a place is there with it as it is */ ? null : walkedWith(q.thing, size.height * scale), hung = told2 || walks ? null : ((S: ReturnType<typeof shapeOf>) => hungBy(S, scale) ?? limpBy(S, scale, String((q.thing as { name?: string }).name ?? ''), size.height * scale, i ? 1 : -1))(shapeOf(q.thing)), t: Tells | null = told2 ?? walks ?? (hung ? { how: 'hangs', r: hung.r * scale, grip: [0, 0, 0], wide: ((hung.lie.box.max.x - hung.lie.box.min.x) / 2) * scale, low: hung.lie.tail * scale } : null); if (!t?.how) continue;
     const j = 1 - i, said = (k: number) => ['to', 'reach', 'bend', 'elbow', 'raise', 'swing'].some(n => (arms[k] as Record<string, unknown>)[n] !== undefined); q.r = t.r / scale; q.broad = null; q.own = hung ?? { g: t.grip, F: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], lie: lieOf(q.thing), r: q.r, broad: null }; if (t.how === 'mouth') { if (!said(i)) q.use = { to: 'mouth', across: null, along: 0.33 }; continue; }
     const A = asHad(t, i); if (!A) continue;
     // A stick to walk with is on the ground: where the program has the arm, it is taken at the height that the hand has there.
