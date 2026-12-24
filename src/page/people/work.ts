@@ -231,7 +231,7 @@ function withShaft(m: Shared, L: Long): Plan {
 
 /** What is stuck on one end of a long tool, no larger than two hands can shape. */
 function atEnd(tool: THREE.Object3D, S: Shape, world: World, k: number): THREE.Object3D | null {
-  let best = 0.06 * k, got: THREE.Object3D | null = null; tool.updateMatrixWorld(true); for (const s of [S.tail, S.head]) { const p = new THREE.Vector3(...add3(S.on, S.way, s)).applyMatrix4(tool.matrixWorld); for (const o of world.near?.(p.toArray() as V3, 0.12 * k) ?? []) { if (o === tool || world.places(o)?.['left-hand']) continue; const b = boxOf(o), z = b.getSize(new THREE.Vector3()), most = Math.max(z.x, z.y, z.z), d = b.distanceToPoint(p); if (most > 0.7 * k || most < 0.03 * k || d >= best) continue; best = d; got = o; } } return got;
+  let best = 0.06 * k, got: THREE.Object3D | null = null; tool.updateMatrixWorld(true); for (const s of [S.tail, S.head]) { const p = new THREE.Vector3(...add3(S.on, S.way, s)).applyMatrix4(tool.matrixWorld); for (const o of world.near?.(p.toArray() as V3, 0.12 * k) ?? []) { if (o === tool || world.places(o)?.['left-hand'] || o.userData.armatureSatOn /* a stool that stands where a guitar does is not stuck on it */) continue; const b = boxOf(o), z = b.getSize(new THREE.Vector3()), most = Math.max(z.x, z.y, z.z), d = b.distanceToPoint(p); if (most > 0.7 * k || most < 0.03 * k || d >= best) continue; best = d; got = o; } } return got;
 }
 /** A long tool with the work on its end lies across before them: one hand turns it, the other is at the work, bare or with what it is shaped with, and the eyes are there. */
 function withPiece(m: Shared, piece: THREE.Object3D, more: THREE.Object3D[]): Plan {
