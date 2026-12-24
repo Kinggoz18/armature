@@ -95,3 +95,22 @@ test('a glacier that ends in the water is a wall of towers there, with open wate
   const h = icefront({ place: (a, b) => g.place(a, b), line: a => g.frontAt(a), high: 40, level: g.water!.level, seed: 9, from: -90, to: 90, falls: null, most: 60_000 }), box = h.geometry(); box.computeBoundingBox(); const b = box.boundingBox!; assert.ok(h.triangles > 4000 && h.triangles < 60_100, `${h.triangles}`); assert.ok(b.max.y > 34 && b.max.y < 60 && b.min.y < g.water!.level, `${b.min.y.toFixed(1)} to ${b.max.y.toFixed(1)}`); assert.ok(b.max.x - b.min.x > 150);
   const l = g.lift(0, 1)!; assert.ok(l.back! > 100, 'it is seen from the water, far enough off to see all of it');
 });
+
+test('a tree in a strong wind goes over the way the wind goes, all in one piece, and what hangs from it streams', async () => {
+  const { galeOf, sweep } = await import('../src/page/nature/gale.ts'), { Heap } = await import('../src/page/nature/tools.ts');
+  assert.equal(galeOf([1, 0], 0.2, { tall: 8, thick: 0.3 }), null, 'a breeze only stirs it'); const own = galeOf([1, 0], 0.9, { tall: 8, thick: 0.27 })!, bent = galeOf([1, 0], 0.9, { tall: 8, thick: 0.27, bend: 0.9 })!, stout = galeOf([1, 0], 0.9, { tall: 8, thick: 2 })!; assert.ok(own.turn > 0.4 && own.turn < 1.1 && bent.turn > 1.9 && stout.turn < 0.3, `${own.turn.toFixed(2)} ${bent.turn.toFixed(2)} ${stout.turn.toFixed(2)}`);
+  // A post of rings with a switch that hangs from beside its top.
+  const post = (g: typeof bent): { top: number[]; foot: number[]; end: number[] } => { const h = new Heap(); for (let i = 0; i <= 8; i++) h.at(0, i, 0, 1, 0, 0, 0, 0, 1, 1, 1); const n = h.n; for (let i = 0; i <= 4; i++) h.at(0.5, 7 - i, 0, 1, 0, 0, 0, 0, 1, 1, 1); sweep(h, [0, 0, 0], 8, 6, g, [{ from: n, to: h.n, at: [0.5, 7, 0] }]); const P = h.geometry().getAttribute('position'), p = (i: number): number[] => [P.getX(i), P.getY(i), P.getZ(i)]; return { foot: p(0), top: p(8), end: p(h.n - 1) }; };
+  const a = post(own), b = post(bent); assert.deepEqual(a.foot.map(v => Math.round(v * 100)), [0, 0, 0]); assert.ok(a.top[0] > 1.2 && a.top[1] < 8, 'its top has gone over'); assert.ok(b.top[1] < 4.5 && b.top[0] > 3.5, `almost double: ${b.top.map(v => v.toFixed(1))}`); assert.ok(b.end[0] > b.top[0], 'the switch streams out beyond it');
+});
+
+test('round things in a pile lie in the hollows of those under them, and earth is thrown up round a hole', async () => {
+  const { stacked, torn } = await import('../src/page/nature/heaped.ts'), p = stacked(14, 0.2, 3), up = [...new Set(p.map(q => q[1].toFixed(3)))]; assert.equal(up.length, 3, 'three layers of nine, four and one'); for (let i = 0; i < p.length; i++) for (let j = 0; j < i; j++) assert.ok(Math.hypot(p[i][0] - p[j][0], p[i][1] - p[j][1], p[i][2] - p[j][2]) > 0.199, 'none is in another');
+  assert.equal(stacked(15, 0.2, 3).length, 15); const h = torn([{ x: 1, z: 2, r: 0.1 }], () => 0, [0.1, 0.06, 0.03], [0.1, 0.3, 0.05], 4).geometry(); h.computeBoundingBox(); const b = h.boundingBox!; assert.ok(b.max.y > 0.025 && b.max.y < 0.15 && b.max.x - b.min.x > 0.3, `${b.max.y.toFixed(3)}`);
+});
+
+test('a log is known by its name or by lying level, short and thick; a bough that bears leaves or a perch up in a tree is none', async () => {
+  const { lies } = await import('../src/page/nature/bough.ts'), flat = (): number => 0;
+  assert.ok(lies('log1', { from: [-0.4, 0.1, 0], to: [0.4, 0.1, 0], thick: 0.18 }, flat)); assert.ok(lies('log4', { from: [-0.2, 1.4, 0], to: [0.2, 1.4, 0], thick: 0.12 }, flat)); assert.ok(lies('firewood', { at: [0, 0, 0] }, flat)); assert.ok(lies('beam', { from: [-1, 0.1, 0], to: [1, 0.12, 0], thick: 0.2 }, flat));
+  assert.ok(!lies('perch', { from: [-0.5, 1.2, 0], to: [0.5, 1.25, 0], thick: 0.05 }, flat)); assert.ok(!lies('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, leaf: 'broad' }, flat)); assert.ok(!lies('stick', { from: [0, 0, 0], to: [0, 1, 0], thick: 0.03 }, flat), 'what stands up does not lie');
+});

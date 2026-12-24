@@ -13,6 +13,7 @@ export interface FlutterSpec {
   /** 0 a few, 1 the air is full of it. */ thick?: number;
   /** One colour or several. */ color?: string | string[];
   /** How large one is, in metres. */ size?: number;
+  /** How far the wind takes it on its way down, in metres to the right (and nearer). */ drift?: number | number[];
 }
 interface Kind { colors: string[]; size: number; /** How long one is beside its width. */ long: number; /** Its outline: how wide it is at a share of its length. */ wide: (u: number) => number; /** How far it is bent along its length and across it. */ bend: number; fold: number; many: number; /** The share that has come down and lies. */ lies: number; /** Metres in a second, down; up when below zero. */ fast: number; rough: number }
 const oval = (u: number): number => Math.sqrt(Math.max(0, 1 - (2 * u - 1) ** 2)), KINDS: Record<Fluttered, Kind> = {
@@ -38,7 +39,7 @@ export interface Flutter { mesh: THREE.InstancedMesh; /** Seconds until it is ag
 export function flutter(where: string, kind: Fluttered, spec: FlutterSpec, seed: number): Flutter {
   const g = spec && typeof spec === 'object' ? spec : {}, K = KINDS[kind], num = (what: string, x: unknown, lo: number, hi: number, d: number): number => { if (typeof x !== 'number' || !Number.isFinite(x)) return d; const v = Math.max(lo, Math.min(hi, x)); if (v !== x) mended(`${where} ${what} is from ${lo} to ${hi} and was ${brief(x)}; ${v} is used`); return v; };
   // Given a place up in the air, it comes from there and falls to the ground under it.
-  const from = [Number(g.at?.[0]) || 0, Number(g.at?.[1]) || 0, Number(g.at?.[2]) || 0], up = K.fast > 0.1 && from[1] > 0.6 ? from[1] : 0, foot = up ? 0 : from[1], high = up || num('height', g.height, 0.05, 40, 2.4), wide = num('width', g.width, 0.05, 80, 2.8), thick = num('thick', g.thick, 0, 1, 0.5), deep = Math.min(wide, 0.35 * wide + 2.5);
+  const from = [Number(g.at?.[0]) || 0, Number(g.at?.[1]) || 0, Number(g.at?.[2]) || 0], up = K.fast > 0.1 && from[1] > 0.6 ? from[1] : 0, foot = up ? 0 : from[1], high = up || num('height', g.height, 0.05, 40, 2.4), gone = typeof g.drift === 'number' ? [g.drift, 0] : Array.isArray(g.drift) ? [Number(g.drift[0]) || 0, Number(g.drift[g.drift.length - 1]) || 0] : [0, 0], wide = num('width', g.width, 0.05, 80, 2.8), thick = num('thick', g.thick, 0, 1, 0.5), deep = Math.min(wide, 0.35 * wide + 2.5);
   const small = Math.max(0.2, Math.min(1, Math.max(wide, high) / 1.2)), size = num('size', g.size, 0.0005, 1.5, K.size * small), room = Math.min(3, Math.max(0.5, Math.sqrt((wide * high) / 6.7))), n = Math.max(6, Math.round(K.many * (0.15 + 1.7 * thick ** 1.4) * room)), rnd = seeded(seed * 211 + 31 + FLUTTERS.indexOf(kind));
   const said = [g.color].flat().filter((c): c is string => typeof c === 'string' && c.length > 0), tints = (said.length ? said : K.colors).map(c => new THREE.Color(c));
   const shape = kind === 'bubbles' ? new THREE.SphereGeometry(0.5, 20, 14) : kind === 'sparkles' ? new THREE.OctahedronGeometry(0.5, 0) : piece(K);
@@ -51,10 +52,10 @@ export function flutter(where: string, kind: Fluttered, spec: FlutterSpec, seed:
   const M = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler(), s = new THREE.Vector3(), seconds = kind === 'sparkles' ? 4 : Math.max(2, Math.min(24, high / Math.abs(K.fast))), T = 2 * Math.PI;
   const pose = (t: number): void => {
     const c = t / seconds; own.forEach((o, i) => {
-      if (o.lies) { p.set(o.x, foot + 0.004 + 0.12 * o.size, o.z); e.set(-Math.PI / 2 + 0.16 * o.tip, 0, o.yaw, 'YXZ'); s.setScalar(o.size); }
+      if (o.lies) { p.set(o.x + gone[0], foot + 0.004 + 0.12 * o.size, o.z + gone[1]); e.set(-Math.PI / 2 + 0.16 * o.tip, 0, o.yaw, 'YXZ'); s.setScalar(o.size); }
       else if (kind === 'sparkles') { const k = 0.5 + 0.5 * Math.sin(T * (o.beat * c + o.u)); p.set(o.x, foot + high * (((i * 0.618) % 1) * 0.96 + 0.02), o.z); e.set(o.tip, o.yaw, o.roll); s.setScalar(o.size * (0.25 + 1.1 * k * k)); }
       else {
-        const u = (((o.u + (K.fast > 0 ? -c : c)) % 1) + 1) % 1, w = T * (o.beat * c + o.u); p.set(o.x + o.sway * Math.sin(w), foot + 0.01 + high * u, o.z + 0.6 * o.sway * Math.cos(w)); const rise = K.fast < 0 ? Math.min(1, 5 * u) * Math.min(1, 8 * (1 - u)) : 1;
+        const u = (((o.u + (K.fast > 0 ? -c : c)) % 1) + 1) % 1, w = T * (o.beat * c + o.u); p.set(o.x + o.sway * Math.sin(w) + gone[0] * (K.fast > 0 ? 1 - u : u), foot + 0.01 + high * u, o.z + 0.6 * o.sway * Math.cos(w) + gone[1] * (K.fast > 0 ? 1 - u : u)); const rise = K.fast < 0 ? Math.min(1, 5 * u) * Math.min(1, 8 * (1 - u)) : 1;
         if (kind === 'bubbles') e.set(0, o.yaw, 0); else e.set(o.tip + 0.7 * Math.sin(w), o.yaw + 0.5 * Math.cos(w), o.roll + o.flip * T * o.turns * c); s.setScalar(o.size * rise);
       }
       mesh.setMatrixAt(i, M.compose(p, q.setFromEuler(e), s));

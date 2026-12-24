@@ -5,13 +5,14 @@ export const FRAME = `ARMATURE: you write one ES module that describes a scene; 
   export default async function (arm) {
     const { CALLS } = arm.sdk;
     ...
-    photo({ of: subject, fill: 0.65, shows: ['cup on table', 'girl holds kite'] });
+    photo({ of: subject, fill: 0.65, touches: ['cook right hand > ladle', 'ladle > soup-pot inside'], shows: ['shelf behind cook'] });
     await solve();
   }
 Metres, the ground at y = 0. The viewer stands at +z and looks towards -z: +x is right, +z is nearer, -z is farther away. The back wall, the far end of a street, the wood behind the subject have a negative z; the subject is at 0, and nothing stands between it and the viewer. A thing faces +z, the viewer; facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
 Describe, do not model. Everything in the scene is made by one of the calls below, and a few numbers and words become finished detail there. Give the numbers thought: they are what makes it this thing and no other. Every tool, machine, sign, pot or small object that no other call makes is a thing(), put together from its parts; no bare boxes or cylinders, no three.js.
 What stands on something else is made after it and says on: 'its name' and at: [right, nearer] from the middle of its top; its height is found. Hands and paws hold what they are given. What is really in the air has air: true.
-shows: says in short sentences what must be so in the picture, each by the names in your calls, name, word, name: on, in, holds, beside, against, in front of, behind, under, over, faces. Everything the request says of who does what with what, and what is where, goes in there; the kit puts it right where it can and tells you where it is not so.
+touches: what touches what. The happening of a picture is made of these, and the kit makes each one so: it brings the hand, the tool and whoever holds it there, so give no numbers for them. 'ID PLACE > ID PLACE', by the names in your calls, the one that comes to the other first, the most telling first, at most 8. A shirt is ironed: 'maid right hand > iron handle', 'iron > shirt', 'maid left hand > shirt'. A shepherd rests by a rock: 'shepherd seat > ground', 'shepherd back > rock'. A baby is given its spoon: 'father right hand > spoon', 'spoon tip > baby mouth'. PLACE, of people: right hand, left hand, both hands, mouth, ear, hair, shoulder, back, lap, knees, right foot, seat; of animals: mouth, nose, forepaws, feet, back, belly; of things: top, inside, front, handle, tip, rim, the id of a part, or nothing. The ground, the water and the wall are there by name. 'dog > cat near': close by and turned to it; 'boy eyes > bird': he looks at it. Every verb of the request is one or two of these: go through it word by word.
+shows: where things are besides, in short sentences by the same names: 'barn behind cart', 'lamp over table', 'cat beside stove' (on, in, beside, against, in front of, behind, under, over).
 Colours are what things are by daylight; the hour and the light change them. Say '#rrggbb'.`;
 
 export interface Page { /** What it is for, in a line. */ about: string; /** The calls of the kit it explains. */ calls: string[]; text: string }
@@ -175,7 +176,7 @@ A long body of rings with a pair of legs to each: legs: { pairs: 19 } (flat, lon
 i.places.head .back ['wing-tip-left'] are [x, y, z].
 To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 0.05 on thorax, elbow antennae 0.3. Butterfly 0.03, thorax wide 0.17, abdomen long wide 0.12, scaled wings length 1.4, club antennae, legs 0.6 thick 0.018, pattern veins, edge and edge-spots. Dragonfly 0.07, head 0.1 wide 0.17, thorax 0.2 wide 0.14, abdomen 0.7 wide 0.06 long rings 9, wings length 0.72 breadth 0.2 spread. Ladybird 0.007, thorax 0.16 wide 0.5, abdomen 0.74 round wide 0.8 deep 0.74, shell with spots size 0.22, legs 0.5. Ant 0.01, head 0.24, thorax wide 0.15, waisted wide 0.3. Spider 0.015, head 0.16, thorax wide 0.4, abdomen round wide 0.5 rings 0, fangs 0.16, fur 0.05.` },
 
-  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: land, trees, plants, rocks: a place out to the horizon, round a subject or alone. All have defaults. Add look.outdoor (weather: 'storm' rain snow hail fog; wind: 0.3).
+  nature: { about: 'the land, near and far: ground and what grows on it, water, trees, plants, flowers, rocks, mountains', calls: ['land', 'trees', 'plants', 'rocks', 'branch'], text: `NATURE: a place out to the horizon, round a subject or alone. All has defaults. Add look.outdoor (weather: 'storm' rain snow hail fog; wind: 0.3, 0.9 bends trees).
   const ground = land({
     relief: 'rolling', // level rolling hills dunes craters; valley gorge cliff terraces slope; the subject ON it: hill, headland (over sea or valley), edge (looks down); island; glacier (its front); tunnel, cave: below. ONE great form behind: cone (volcano; crater: 0.4) peak mesa dome ridge crater. Or { kind, height, size, side, from }
     streams: 'lava', snow: 0.3, // down a great form: lava water snow ice scree; how far white
@@ -183,15 +184,15 @@ To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 
     rock: '#8b857b', bands: 0.25, // steep places: a colour, basalt, chalk
     path: { wide: 1.5, kind: 'earth' }, // gravel tarmac cobbles paving; kerb: true; along: [[x, z], ...]
     tracks: 'wheels', // behind the subject: wheels feet paws hooves sledge skis
-    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' }, // lake pond river canal stream sea (tide: 'low') ocean (no land at all) fjord (steep walls) shallows (deep: 0.3) fall (height: 13) flood (on terraces) puddles; waves: 1 a storm, breaking: true one great wave, the middle on its face; ice: true, 0.4 floes; from: metres to its edge; side: 'middle': the subject is in it
+    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' }, // lake pond river canal stream sea (tide: 'low') ocean (no land) fjord shallows (deep: 0.3) fall (height: 13) flood (on terraces) puddles; waves: 1 a storm, breaking: true one great wave, the middle on its face; ice: true, 0.4 floes; from: metres to its edge; side: 'middle': the subject is in it
     far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 }, // mountains hills mesas cliffs islands; volcano; or 'none'
     falling: 'snow', // rain hail leaves petals ash; or { kind, amount }
   });
-  trees('wood', { // with at a tree, else a wood
+  trees('wood', { // with at: one tree
     leaf: 'broad', // broad needle palm bare
     crown: 'round', // round oval spreading flat column cone weeping open
     height: [9, 13], width: 8, bare: 0.2, density: 0.6, droop: 0.1, // bare: stem without boughs
-    trunk: 0.4, stems: 1, roots: 'stilts', bark: 'furrowed', barkColor: '#7a6754', // roots: buttress surface aerial; bark: smooth papery plates ringed
+    trunk: 0.4, stems: 1, bend: 0, roots: 'stilts', bark: 'furrowed', barkColor: '#7a6754', // bend: 1 bows double in wind, else crooked; roots: buttress surface aerial; bark: smooth papery plates ringed
     season: 'summer', // or color: '#5f8430'
     leafShape: 'oval', leafSize: 0.1, blossom: '#f6cfdc', fruit: { color: '#c42a1e', size: 0.08 }, snow: 0, moss: 0, // oval round long lobed hand heart
     where: 'behind', from: 12, to: 90, amount: 0.6,
@@ -202,11 +203,10 @@ To start from: honey bee length 0.014, thorax wide 0.36, abdomen wide 0.36, fur 
     head: 'club', flower: '#5c3b22', headSize: 0.18, petals: 14, // daisy cup bell spike ball umbel plume ear club none; flower is its colour; fruit as trees
     where: 'shore', each: 0.5,
   });
-  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.5, tall: 0.7, color: '#8b857b', moss: 0.3, where: 'around', from: 3, to: 60 }); // boulder slab spire columns (basalt) floe (in water); sharp: 0 worn, 1 broken; slab, tall: 0.9: standing stones
-  branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, moss: 0.4, twigs: 0.5, leaf: 'broad' }); // on: bough sits there; lying: true a log, stump: true
-WHERE: at: [x, z] (or a list): single ones, in: 'pot'; else where, in the picture: left right sides near behind front, or around shore water path; from, to: metres from the middle; count, or amount 0 to 1; each: metres apart; rows: between rows; along: [[x, z], ...].
+  rocks('boulders', { shape: 'boulder', size: [0.3, 2], sharp: 0.5, tall: 0.7, color: '#8b857b', moss: 0.3, where: 'around', from: 3, to: 60 }); // boulder slab spire columns (basalt) floe; sharp: 0 worn, 1 broken; slab, tall: 0.9: standing stones
+  branch('bough', { from: [-1.6, 1.1, 0], to: [1.5, 1.25, 0], thick: 0.12, bend: 0.2, moss: 0.4, twigs: 0.5, leaf: 'broad' }); // on: bough sits there; lying: true a log, or id 'log'; stump: true
+WHERE: at: [x, z] (or a list): single ones, in: 'pot'; else where, in the picture: left right sides near behind front, or around shore water path; from, to: metres from the middle; count (id 'cabbage-pile': a pile), or amount 0 to 1; each: metres apart; rows: between rows; along: [[x, z], ...].
 ground.at(x, z): its height; .perches of a tree or rock: [{ at: [x, y, z] }].
-Picture: photo({ of: 'land', lens: 30 }).
 A CAVE from within: relief: { kind: 'cave', wide: 16, height: 8, deep: 24, opening: 'end', hangs: 0.3, stands: 0.2 }, rock: 'sandstone'. opening: above end front left right none (then a lamp); rock: limestone (drips) basalt sandstone ice granite; also mine overhang slot ice-cave sea-cave.
 From OUTSIDE: relief: { kind: 'tunnel', wide: 6, height: 6, mouth: 'stone' }: a hillside with a mouth; a train facing the viewer comes out. mouth: brick concrete timber rock; { kind: 'cave', seen: 'outside' }.` },
 

@@ -107,6 +107,8 @@ export class Heap {
   }
   /** All that is in it drawn in towards the upright, by as much as is said for each height. */
   squeeze(by: (y: number) => number): void { for (let i = 0; i < this.n; i++) { const k = by(this.P[3 * i + 1]); this.P[3 * i] *= k; this.P[3 * i + 2] *= k; } }
+  /** Each of its points, or some of them, and the way its skin looks there, put where `fn` says; what hangs on it with a skin of its own is another heap. */
+  warp(fn: (p: V3, n: V3, i: number) => void, from = 0, to = this.n): void { const p: V3 = [0, 0, 0], n: V3 = [0, 0, 0]; for (let i = Math.max(0, from); i < Math.min(to, this.n); i++) { const k = 3 * i; for (let z = 0; z < 3; z++) { p[z] = this.P[k + z]; n[z] = this.N[k + z]; } fn(p, n, i); for (let z = 0; z < 3; z++) { this.P[k + z] = p[z]; this.N[k + z] = n[z]; } } }
   /** All of it lower by so much. */ sink(by: number): void { for (let i = 0; i < this.n; i++) this.P[3 * i + 1] -= by; }
   /** How far it reaches: across from the upright, and up. */
   reach(): { r: number; top: number; low: number } { let r = 0, top = -Infinity, low = Infinity; for (let i = 0; i < this.n; i++) { r = Math.max(r, Math.hypot(this.P[3 * i], this.P[3 * i + 2])); top = Math.max(top, this.P[3 * i + 1]); low = Math.min(low, this.P[3 * i + 1]); } return { r, top, low }; }
