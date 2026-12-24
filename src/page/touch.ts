@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { COUNTRY, GROWN, LIVES } from './marks.ts';
 
-export interface End { words: string; o: THREE.Object3D | null; /** The place on it, in plain words; nothing for all of it. */ place: string; /** The ground, the water, the air. */ ground: boolean }
+export interface End { words: string; /** What of the words was the name, where it was not quite that of anything. */ loose?: string; o: THREE.Object3D | null; /** The place on it, in plain words; nothing for all of it. */ place: string; /** The ground, the water, the air. */ ground: boolean }
 export interface Contact { said: string; a: End; b: End; /** They do not touch: one is close to the other and turned to it. */ near: boolean }
 /** How the scene knows a name: as it was given, and as somebody means it who has it nearly right. */
 export interface Names { exact(name: string): THREE.Object3D | null; close(name: string): THREE.Object3D | null }
@@ -28,7 +28,7 @@ export function endOf(words: string, names: Names): End {
   const t = words.toLowerCase().replace(/['\u2019]s\b/g, '').replace(/[._,:"'()]+/g, ' ').replace(/^\s*(?:the|a|an)\s+/, '').replace(/\s+/g, ' ').trim(), w = t.split(' ');
   for (let n = w.length; n > 0; n--) { const o = names.exact(w.slice(0, n).join(' ')); if (o) return { words, o, place: w.slice(n).join(' '), ground: COUNTRY.has(o) }; }
   if (GROUND.test(t) || GROUND.test(w.at(-1)!) && w.length < 3) return { words, o: null, place: '', ground: true };
-  for (let n = w.length; n > 0; n--) { const name = w.slice(0, n).join(' '), rest = w.slice(n).join(' '); if (PLACE.test(name) || (rest && !PLACE.test(rest) && n < w.length && n > 1)) continue; const o = names.close(name); if (o) return { words, o, place: rest, ground: false }; }
+  for (let n = w.length; n > 0; n--) { const name = w.slice(0, n).join(' '), rest = w.slice(n).join(' '); if (PLACE.test(name) || (rest && !PLACE.test(rest) && n < w.length && n > 1)) continue; const o = names.close(name); if (o) return { words, loose: name, o, place: rest, ground: false }; }
   return { words, o: null, place: w.slice(1).join(' '), ground: false };
 }
 
@@ -100,6 +100,9 @@ export function personAsks(who: THREE.Object3D, all: Contact[], had: Record<stri
       if (sideOf(h.place) && !doing) { doing = { what: 'holds the hand of', with: T }; taken.add('right'); continue; } if (h.side === 'both' && !doing && !h.place) { doing = { what: /\b(?:hug|cuddl|embrac|carr|cradl|lift|danc|push|pull|wrestl|help|hold)/i.test(what) ? what : 'hugs', with: T }; taken.add('right').add('left'); continue; }
       const p = pointOn(T, h.place || 'shoulder', me); if (p) for (const s of h.side === 'both' ? ['right', 'left'] : [h.side]) if (!taken.has(s)) { arms[s] = { to: p.toArray().map(x => +x.toFixed(3)), hand: 'flat' }; taken.add(s); } continue;
     }
+    // At a fire and into a beam of light hands are held out, and what is far up is pointed at.
+    if (T.userData.armatureAir || /\b(?:fire|bonfire|flames?|campfire|stove|heater|radiator|embers|light|beam|sun|smoke|steam)\b/.test(T.name.replace(/[-_]+/g, ' ')) && !heldBy(T, tall, false)) { const c = boxOf(T).getCenter(new THREE.Vector3()), turn = Math.atan2(c.x - me.x, c.z - me.z), d = Math.hypot(c.x - me.x, c.z - me.z), out = Math.min(0.42 * tall, Math.max(0.24 * tall, d - 0.3)); is.facing = Math.round(THREE.MathUtils.radToDeg(turn)); for (const s of h.side === 'both' ? ['right', 'left'] as const : [h.side]) if (!taken.has(s)) { const w = (s === 'left' ? 1 : -1) * 0.1 * tall; arms[s] = { to: [me.x + Math.sin(turn) * out + Math.cos(turn) * w, me.y - 0.02 * tall, me.z + Math.cos(turn) * out - Math.sin(turn) * w].map(x => +x.toFixed(3)), hand: 'open', palm: 'forward' }; taken.add(s); } continue; }
+    { const b = boxOf(T), far = b.distanceToPoint(me); if (far > 2.2 * tall && !doing && (b.min.y > 1.4 * tall || /\b(?:point|wav|call|beckon|throw|shoot|aim)/i.test(what))) { doing = { what: /\b(?:wav|call|beckon|throw|shoot|aim)/i.test(what) ? what : 'points at', at: T, ...(h.side === 'left' ? { hand: 'left' } : {}) }; taken.add('right'); continue; } }
     const body = mine.find(m => m.other.o === T && !sideOf(m.at.place) && m.at.place && !m.c.near), rest = all.find(c => !c.near && ((c.a.o === T && c.b.o !== who) || (c.b.o === T && c.a.o !== who)) && !(c.a.o && c.b.o && sideOf(c.a.o === T ? c.b.place : c.a.place))), to = rest ? (rest.a.o === T ? rest.b : rest.a) : null, can = heldBy(T, tall, h.side === 'both');
     if (body && /\b(?:back|head|shoulders?|chin|forehead|lap|knees?)\b/.test(body.at.place) && !/comb|brush|hat|cap|crown|phone/.test(T.name) && boxOf(T).getSize(new THREE.Vector3()).length() > 0.3 * tall) { meant.push({ a: T.name, how: 'on', b: `${who.name}'s ${/back|shoulders/.test(body.at.place) ? 'back' : body.at.place.replace(/^(?:right|left|both)\s+/, '')}`, said: body.c.said }); continue; }
     if (body && can && /mouth|teeth|lips?|tongue|nose|ear|eye|cheek|chin|beard|moustache|forehead|brow|hair|head|face/.test(body.at.place)) { put(h.side, { part: T, to: body.at.place.replace(/^(?:right|left|both)\s+/, '') }); continue; }

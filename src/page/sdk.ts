@@ -519,7 +519,11 @@ export class Kit {
   private readonly touchSaid: ReturnType<typeof pairsIn> = []; private readonly bound = new Set<string>(); private touched = false;
   private contacts(): Contact[] {
     const exact = (k: string): THREE.Object3D | null => { const n = normalId(k); return this.arm.scene.children.find(o => o.name === n && WHOLE.has(o)) ?? null; }, close = (k: string): THREE.Object3D | null => { const o = this.close(k); if (o && WHOLE.has(o)) return o; const l = this.alive(k.split(' ').at(-1)!); return l[0] ?? this.named(k).find(x => !x.at)?.o ?? null; };
-    return this.touchSaid.map(q => ({ said: q.said, near: q.near, a: endOf(q.a, { exact, close }), b: endOf(q.b, { exact, close }) }));
+    const l = this.touchSaid.map(q => ({ said: q.said, near: q.near, a: endOf(q.a, { exact, close }), b: endOf(q.b, { exact, close }) })), whose = new Map<THREE.Object3D, THREE.Object3D>();
+    // "neighbour1 both hands > spade", and there are two spades: it is the one called after them, or else the nearest that is nobody else's; and wherever that name stands after it, it is that one.
+    let now: { name: string; o: THREE.Object3D } | null = null; for (const c of l) for (const [e, f] of [[c.a, c.b], [c.b, c.a]] as const) {
+      if (!e.loose || !e.o || LIVES.has(e.o)) continue; const all = this.named(e.loose).filter(x => !x.at && !LIVES.has(x.o)).map(x => x.o); if (all.length < 2) continue; if (!f.o || !LIVES.has(f.o)) { if (now?.name === e.loose) e.o = now.o; continue; }
+      const by = f.o, mid = (o: THREE.Object3D): THREE.Vector3 => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), own = all.find(o => o.userData.armatureHeldBy === by) ?? all.find(o => o.name.startsWith(`${by.name}-`) || o.name.endsWith(`-${by.name}`)) ?? all.filter(o => !whose.has(o) || whose.get(o) === by).sort((a, b) => mid(a).distanceTo(mid(by)) - mid(b).distanceTo(mid(by)))[0]; if (own) { e.o = own; whose.set(own, by); now = { name: e.loose, o: own }; } } return l;
   }
   /** Each contact made so, by the members that whoever or whatever is in it is told by. Whoever is touched is put there first, and whoever touches them after. */
   private inTouch(): void {
