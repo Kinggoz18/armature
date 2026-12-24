@@ -69,16 +69,21 @@ function meant(list: Call[], name: string): Call | null {
 /** Every change of a reply put into the program. `done`: how many were, `lost`: the names of nothing in it. */
 export function changes(program: string, reply: string): { code: string; done: number; lost: string[] } {
   let code = program, done = 0; const lost: string[] = [], blocks = [...reply.matchAll(/```(?:js|javascript|ts|typescript|mjs|changes?)?[ \t]*\r?\n([\s\S]*?)(?:\r?\n```|$)/g)].map(m => m[1]).filter(b => !/export\s+default/.test(b)), said = blocks.length ? blocks.join('\n') : /^\s*(?:change|drop)\s*\(/m.test(reply) ? reply : ''; if (!said) return { code, done, lost };
-  for (const c of callsIn(said)) {
-    const list = callsIn(code), put = (s: Span, t: string): void => { code = code.slice(0, s.from) + t + code.slice(s.to); done++; };
-    if (/^(?:change|update|set|edit)$/.test(c.name) || /^(?:drop|remove|delete|take)$/.test(c.name)) {
+  const asked = callsIn(said), TAKES = /^(?:drop|remove|delete|take)$/, TELLS = /^(?:change|update|set|edit|drop|remove|delete|take)$/, body = (c: Call): string => said.slice(c.from, c.to).replace(/;?$/, ';').replace(/^(?:const|let|var)\s+[\w$]+\s*=\s*/, ''), placed = new Set<Call>();
+  // Made anew where the old one stood: under the name that the program knows it by, and under the one the reply gives it.
+  const anew = (at: Call, c: Call): string => { const was = at.kept, now = c.kept ?? was; return `${now ? `const ${now} = ` : ''}${body(c)}${was && now !== was ? ` const ${was} = ${now};` : ''}`; };
+  for (const [i, c] of asked.entries()) {
+    if (placed.has(c)) continue; const list = callsIn(code), put = (s: Span, t: string): void => { code = code.slice(0, s.from) + t + code.slice(s.to); done++; };
+    if (TELLS.test(c.name)) {
       const name = c.id ?? (c.args[0] ? bare(text(said, c.args[0])) : ''), at = meant(list, name); if (!at) { lost.push(name.slice(0, 40)); continue; }
-      if (/^(?:drop|remove|delete|take)$/.test(c.name)) { const used = at.kept && new RegExp(`\\b${at.kept.replace(/\$/g, '\\$')}\\b`).test(code.slice(0, at.from) + code.slice(at.to)); if (used) put(at, `const ${at.kept} = null;`); else { const from = code.lastIndexOf('\n', at.from), own = from >= 0 && !code.slice(from, at.from).trim() && /^[ \t]*(?:\n|$)/.test(code.slice(at.to)); put(own ? { from, to: at.to } : at, ''); } continue; }
+      if (TAKES.test(c.name)) { /* taken out to be made otherwise: the new one takes its place, or whatever speaks of it would speak of nothing */ const next = asked.slice(i + 1).find(x => !TELLS.test(x.name) && !placed.has(x) && ((x.id !== null && at.id !== null && plain(x.id) === plain(at.id)) || (x.kept !== null && x.kept === at.kept))); if (next) { put(at, anew(at, next)); placed.add(next); continue; } const used = at.kept && new RegExp(`\\b${at.kept.replace(/\$/g, '\\$')}\\b`).test(code.slice(0, at.from) + code.slice(at.to)); if (used) put(at, `const ${at.kept} = null;`); else { const from = code.lastIndexOf('\n', at.from), own = from >= 0 && !code.slice(from, at.from).trim() && /^[ \t]*(?:\n|$)/.test(code.slice(at.to)); put(own ? { from, to: at.to } : at, ''); } continue; }
       if (!c.spec) { lost.push(name.slice(0, 40)); continue; } const v = text(said, c.spec); if (at.spec) put(at.spec, into(text(code, at.spec), v, lost)); else { const end = code.lastIndexOf(')', at.to); put({ from: end, to: end }, `${at.args.length ? ', ' : ''}${v}`); } continue;
     }
     // Any other call is new; or, where one of that name stands already, it is made this way from now on.
     if (/^(?:solve|photo|land|look\.\w+)$/.test(c.name) || c.id === null) { const had = c.id === null ? list.find(x => x.name === c.name || (c.name.startsWith('look.') && x.name.startsWith('look.'))) : null; if (had && c.args.length) { put({ from: had.from, to: had.to }, `${had.kept ? `const ${had.kept} = ` : ''}${said.slice(c.from, c.to).replace(/^(?:const|let|var)\s+[\w$]+\s*=\s*/, '')}`); continue; } if (c.name === 'solve') continue; }
-    const own = c.id !== null ? list.find(x => x.id !== null && plain(x.id) === plain(c.id!) && x.name === c.name) : null, fresh = said.slice(c.from, c.to).replace(/;?$/, ';'); if (own) { put({ from: own.from, to: own.to }, `${own.kept ? `const ${own.kept} = ` : ''}${fresh.replace(/^(?:const|let|var)\s+[\w$]+\s*=\s*/, '')}`); continue; }
+    const own = (c.id !== null ? list.find(x => x.id !== null && plain(x.id) === plain(c.id!)) : null) ?? (c.kept !== null ? list.find(x => x.kept === c.kept) : null), fresh = said.slice(c.from, c.to).replace(/;?$/, ';'); if (own) { put({ from: own.from, to: own.to }, anew(own, c)); continue; }
+    // A name that was left with nothing is given to what is made under it now.
+    const empty = c.kept !== null ? new RegExp(`\\b(?:const|let|var)\\s+${c.kept.replace(/\$/g, '\\$')}\\s*=\\s*(?:null|undefined)\\s*;?`).exec(code) : null; if (empty) { put({ from: empty.index, to: empty.index + empty[0].length }, fresh); continue; }
     const before = list.find(x => /^(?:photo|shot)$/.test(x.name)) ?? list.find(x => x.name === 'solve'), at = before ? code.lastIndexOf('\n', before.from) + 1 : code.lastIndexOf('}'), pad = before ? /^[ \t]*/.exec(code.slice(at))![0] : '  '; put({ from: at, to: at }, `${pad}${fresh}\n`);
   }
   // A call that the program did not take from the kit yet is taken from it.
