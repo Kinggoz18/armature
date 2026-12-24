@@ -99,7 +99,7 @@ export function vapour(where: string, spec: SmokeSpec, seed: number): Smoke {
   const mesh = new THREE.Mesh(geometry, m); mesh.position.copy(at).add(mid); mesh.renderOrder = 6; mesh.frustumCulled = false /* its corners are known to its own way of being drawn only: measured anew it is a point, and gone when that is out of the picture */; mesh.castShadow = false; mesh.receiveShadow = false; if (lies) mesh.userData.armatureBank = lies; const round = (2 * lump) / Math.max(0.02, W.rise * Math.sqrt(Math.max(0.1, high)));
   // It is drawn where the mesh is by then: what it comes out of may have taken it along since its own time was set.
   mesh.onBeforeRender = () => { u.vapAt.value.setFromMatrixPosition(mesh.matrixWorld).sub(mid); };
-  // How wide it is where it comes out, once it is known what of (sdk.ts, airFrom).
+  // How wide it is where it comes out, once it is known what of (airFrom in rules/setting.ts).
   if (!W.bank) mesh.userData.armatureRoot = (r: number) => { u.vapForm.value.z = Math.max(0.03, Math.min(1, r / wide)); };
   return { mesh, round, at: t => { const f = t / round; u.vapTime.value = 2 * (f - Math.floor(f)); } };
 }

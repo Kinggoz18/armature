@@ -4,7 +4,7 @@
 // builds can be measured and replayed.
 import * as THREE from 'three';
 import { itself, mended } from './mend.ts';
-import { Kit } from './sdk.ts';
+import { Kit } from './rules/index.ts';
 
 import { guardKit } from './guard.ts';
 export interface OrbitRange {
