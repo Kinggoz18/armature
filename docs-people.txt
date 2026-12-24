@@ -1,12 +1,12 @@
-PEOPLE: human(id, spec) makes any person, dressed, in any pose or work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
-CALLED WHAT THEY ARE ('ski-racer', 'violinist', 'graduate', 'mermaid') they have what goes with it: clothes, tools, pose.
+PEOPLE: human(id, spec) makes any person, dressed, in any pose or work. What is left out is usual. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+CALLED WHAT THEY ARE ('ski-racer', 'violinist', 'mermaid') they have what goes with it: clothes, tools, pose.
 AT WORK: what somebody does goes in doing, not in arms. Make what it is done to first:
   human('gardener', { doing: { what: 'dig', with: 'spade', at: [0.6, 0, 0.8] } })
   human('clerk', { on: 'chair', doing: { what: 'type', at: typewriter } })   // the chair is drawn up to it
 what: push sweep dig chop hammer cut stir toss pour write paint sew knead wipe carry reach point feed play type drink kick, or any other word; with: what is in the hands: a thing you made, [violin, bow], or a word: spoon brush pencil knife cup cloth broom spade rake hose; at: the thing, the person or the point [x, y, z] it is done to. Hands, place and gaze are found from the shapes: give no facing, arms, spine, legs, look or hold with it.
 By themselves: doing: 'waves', 'claps', 'sleeping'; pose: 'skis', 'dives', 'leaps', 'handstand'.
-WITH SOMEBODY made before: doing: { what: 'dances with', with: 'father' }, or hugs, shakes hands with, whispers to, carries, holds the hand of; tell only the second of the two. { what: 'combs the hair', at: 'child' }.
-ON SOMETHING made before: on: 'bench' (a chair, a step, a rock, a bed) and they sit on it; on: 'bike' (a scooter, an animal) and they ride it. On the ground: pose: 'cross-legged', 'lying', 'face down', 'one knee'.
+WITH SOMEBODY made before: doing: { what: 'dances with', with: 'father' }, or hugs, shakes hands with, whispers to, carries, holds the hand of; tell only the second. { what: 'combs the hair', at: 'child' }.
+ON SOMETHING made before: on: 'bench' (a chair, a step, a bed) and they sit on it; on: 'bike' (a scooter, an animal) and they ride it. On the ground: pose: 'cross-legged', 'lying', 'face down', 'one knee'. against: 'rock' has it at their back, pose: 'sit' or standing.
 TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
   const m = human('neighbour', {
@@ -26,7 +26,7 @@ WHO:
     expression: 'calm',   // smile laughing angry sad surprised thoughtful; mouth: 'open'; eyes: 'closed'
     face: { jaw: 1, chin: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } },   // 1 is usual
   });
-HURT: sling: 'left', plaster: 'right leg', patch: 'left' (over an eye). OF TALES: any height and skin; wings: 'butterfly' (dragonfly feathers bat, { kind, color, span, open }); horns: 'ram' (goat bull antlers feelers halo); tail: 'fish', for legs; ears: 'pointed'; fangs: true; eyes: { count: 3 }.
+HURT: sling: 'left', plaster: 'right leg', patch: 'left' (over an eye). OF TALES: wings: 'butterfly' (dragonfly feathers bat, { kind, color, span, open }); horns: 'ram' (goat bull antlers feelers halo); tail: 'fish', for legs; ears: 'pointed'; fangs: true; eyes: { count: 3 }.
 TO WEAR: shirt blouse t-shirt jumper hoodie waistcoat jacket suit coat cloak lab-coat scrubs uniform armour dress gown robe sari kimono overalls spacesuit apron; trousers jeans shorts skirt kilt; shoes boots trainers sandals heels; hat cap hard-hat helmet crown wizard-hat headscarf; glasses belt tie scarf shawl gloves backpack; others by name.
 Any may have color, material (wool denim silk leather), pattern (stripes check tartan dots flowers), fit (tight loose), length (waist hip thigh knee calf floor), sleeves (none short rolled long wide), collar (crew v shirt stand lapels hood), open (0 to 1), buttons.
 m.places.eyes, .chest, .lap, ['head-top'], ['finger-right'], ['tool-tip'] ... are [x, y, z]. made: 'white marble', stand: 'plinth' is a statue.
