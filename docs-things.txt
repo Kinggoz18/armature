@@ -1,23 +1,21 @@
-THINGS: thing(id, { parts: [...] }) makes any object of parts.
+THINGS: thing(id, { real, build(g, mat) { ... } }) makes any object. Its form is yours, in three.js, as well as you would model it alone; the kit does the rest: its true size, its foot on what it stands on, the hand that holds it, contacts, light.
   look.studio({ background: '#d8d7d3' });
-  const t = thing('kettle', { real: [0.29, 0.27, 0.21], facing: 20, metal: 'brass', material: 'copper', wear: 0.3, parts: [   // real: wide, high, deep in life; metal: its small parts
-    { part: 'vessel', id: 'pot', width: 0.21, height: 0.14, profile: [[0.88, 0], [1, 0.05], [1, 0.3], [0.9, 0.62], [0.6, 0.9], [0.5, 1]] },   // [radius, up], shares
-    { part: 'spout', on: 'pot right', at: [0, -0.2] }, { part: 'lid', on: 'pot top', knob: 'brass' }, { part: 'handle', style: 'bail', on: 'pot top', size: 0.17 } ] });
+  const t = thing('kettle', { real: [0.29, 0.27, 0.21], facing: 20, build(g, mat) {   // real: wide, high, deep in life
+    const copper = mat('worn copper'), brass = mat('brass');
+    const put = (shape, stuff, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(shape, stuff); m.position.set(x, y, z); g.add(m); return m; };
+    const turned = line => new THREE.LatheGeometry(new THREE.SplineCurve(line.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(48), 64);   // smooth; without SplineCurve its corners stay
+    const tube = (points, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 48, r, 16);
+    put(turned([[0, 0], [0.09, 0], [0.105, 0.012], [0.105, 0.05], [0.094, 0.09], [0.062, 0.125], [0.05, 0.14], [0, 0.14]]), copper).name = 'body';
+    put(turned([[0.052, 0], [0.056, 0.004], [0.04, 0.018], [0, 0.024]]), copper, 0, 0.14).name = 'lid';
+    put(new THREE.SphereGeometry(0.012, 24, 16), brass, 0, 0.172);
+    put(tube([[0.09, 0.05, 0], [0.13, 0.07, 0], [0.15, 0.11, 0], [0.175, 0.13, 0]], 0.014), copper).name = 'spout';
+    put(tube([[-0.07, 0.13, 0], [-0.075, 0.2, 0], [0, 0.245, 0], [0.075, 0.2, 0], [0.07, 0.13, 0]], 0.007), brass).name = 'handle';
+    for (const x of [-0.07, 0.07]) put(new THREE.CylinderGeometry(0.009, 0.009, 0.02, 16), brass, x, 0.128);
+  } });
   photo({ of: t, side: 30, height: 14, fill: 0.85 });
-PLACE: on: '<id> <face>', faces front back left right top bottom, inside, end or start of a tube. at: [across, up] from -1 to 1 as you look at that face; on a top, up is to the back. size: its width, or [w, h]. roll, tilt, turn: degrees. Beside parts, lay: [-90, 0, 0] lays the whole on its back, stands: true keeps up what has no foot.
-MANY of a part: row: 5, rows: 3; around: 8, ring: 0.7; mirror: true, 'back' or 'both'; copies: 4, by: [dx, dy, dz], shrink: 0.8.
-MAIN PARTS first. Without on they stand by themselves, at: [x, y, z] the middle of their foot, 0 the ground.
-  vessel, anything turned { width, height, profile, section: square oval flat six, lie: true or 'front' on its side, fill: { color, level } }; staves, hoops: 6 of wood; also conical-flask beaker test-tube; turned, the same but solid, wedge: 50 cut out, inside: ['sponge', 'cream', 'sponge']
-  case { size: [w, h, d], edge, corner 0 to 0.5, shape: box slope arch oval taper soft (a cushion), outline: [[across, up], ...] cut out flat, holes: [{ at, size }], seam, feet, open, inside: 'red velvet', shelves: 3, slats: 7 apart, fire: true in a stove }
-  bag { size, flap: 0.5, straps: 2, pocket, handle, shoulders, open }, or { tied: true } a sack; ball { width }
-  frame, a stand, a chair { bars: [[[x, y, z], [x, y, z]], ...], thick: 0.03 or [w, d] }; lattice, a mast, a girder { height or path, width: [foot, top] }
-  shell, a thin curved piece { size: [w, h], shape: fan leaf petal feather oval drop shield square, or outline: [[across, up], ...], deep: 0.3 hollow or bulge: 0.3 standing out, ribs: 11, rings, edge: wavy scalloped toothed torn, curl, fold, twist: degrees }: half a mussel, a petal, a spoon's bowl, a mask, a fin
-  sheet, cloth or board { corners: 3 or 4 points, sag } or over a rail { over: [a, b], drop: [front, back] }
-  cast, a curved arm { path: [[x, y, z], ...], thick: [[w, h] at each point], square 0 to 1, open }; tube, a pipe { path, thick, bend, closed, section: round flat square, open }
-  mitt, a glove { size, fingers, padded }; upper, a shoe { size: [w, h, long], cut: low ankle calf knee, sole, cap }, laces on its top; garment { cut: shirt dress coat robe skirt trousers, hanger: true }; canopy, on ribs { width, shaft, open: 1, 1.4 inside out }
-  bars: 24, rings: 3 or mesh: 0.02 on a vessel, case or ball makes it of wire
-  heap of small things, or a tangle of spaghetti, hay, wool, rope { of: 'coins' or a list, on: 'box inside' or a top, high: 0.1, 0 is strewn, size, style: 'hang' }; slice, limp { size, thick, limp }
-  fruit, nuts, leaves, sweets, bread, piped cream by name: { part: 'raspberry', on: 'tart top', around: 8, ring: 0.7 } (walnut mint-leaf bagel pretzel rosette); icing { on: 'tart', drips: 12 } runs down it
-FITTINGS and their styles: knob (fluted pointer pull), button, switch (toggle rocker lever), controls { rows: ['screens 2', 'dials 6'], lit }, keys { letters: ['QWERTY'] } (round square piano), dial (gauge clock compass finger scale) { value, time, text }, pointer (a hand), gem, screen, lens, lamp, bulb, flame, window, grille (bars slats mesh holes cloth), drawer, door (panel flat glass oven), hob, handle (bail bar strap ear ring), hinge, latch, wheel { spokes }, crank, gear, belt { to }, spring, screw, foot, leg (taper turned hairpin tube; splay: 20), plate, label, sticker or text { text }, laces { rows, bow }, ring round a vessel (bead band groove), cord { from, to, coil }, chain, strap { wide, buckle }, tuft { long, count }, spout, lid (dome flat screw cork), tap, antenna, horn, roller, spool, disc, blades (fan propeller paddle), bell, strings.
-OPEN: a lid, door or drawer with open: true, 'half' or degrees. HURT: broken: true, chips: 4, cracks: 3, dents: 2, damage: 'smashing' ('smashed'); missing: ['knob']; leaks: '#5a0f1c'.
-MATERIALS are words, colour first: 'worn brass', 'dark green enamel'. Metals, woods, stones, cloths, foods, gems by name (oak marble velvet), enamel paint lacquer matt plastic rubber porcelain leather rope paper wax glass. Any part takes material, color, lit: true or a colour (it glows), stripes: ['red', 'white'], or checks, dots, plaid, flowers.
+g is its group: metres, y up, standing on y = 0 round the middle, its front to +z. THREE is there.
+First what everybody knows it by: its outline, then its parts where they join, each in the right proportion. 15 to 80 meshes for what the picture is about, 3 to 10 for what stands behind. What is round is turned (LatheGeometry) or a tube along a curve; what is flat is an ExtrudeGeometry with a bevel; what is soft has its vertices moved; what is repeated comes from a loop. Parts reach into each other a little, so that nothing hangs loose. No bare boxes, lights, images, loaders or lines.
+mat('dark green enamel'): the kit's materials by words, colour first, with their wear and grain. Metals, woods, stones, cloths and foods by name (worn brass, oak, marble, red velvet), enamel paint lacquer matt plastic rubber porcelain leather rope paper wax glass. A MeshPhysicalMaterial of your own is as good.
+Name what a hand holds or something touches: m.name = 'handle'. Then it is said by its name: 'cook right hand > kettle handle'.
+Beside build: on: 'table', at: [right, nearer]; lay: [-90, 0, 0] lays it on its back, [0, 0, 90] on its side; stands: true keeps up what has no foot; air: true what is in the air.
+A line of the reference book that shows the thing, or nearly, is the better start: change that line.

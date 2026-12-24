@@ -4,6 +4,7 @@ import { build } from 'esbuild';
 import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
+import * as THREE from 'three';
 
 const KEYWORDS = new Set('await break case catch class const continue debugger default delete do else enum export extends false finally for function if import in instanceof let new null return static super switch this throw true try typeof var void while with yield async of get set from as undefined NaN Infinity arguments eval implements interface package private protected public THREE'.split(' '));
 const BROWSER = new Set('window document self globalThis console performance navigator OffscreenCanvas OffscreenCanvasRenderingContext2D CanvasRenderingContext2D HTMLCanvasElement ImageData ImageBitmap createImageBitmap Path2D DOMMatrix requestAnimationFrame cancelAnimationFrame setTimeout clearTimeout setInterval clearInterval queueMicrotask structuredClone Image Blob URL TextEncoder TextDecoder atob btoa fetch crypto screen innerWidth innerHeight devicePixelRatio'.split(' '));
@@ -146,8 +147,13 @@ export function tidy(code: string): { code: string; signs: number } {
   return { code: out, signs };
 }
 /** A program as it was meant, as far as its text alone can tell, and what was changed in it, in words. */
+/** Names of three.js written bare, `new MeshStandardMaterial(...)`: they are taken from THREE. */
+function bareThree(code: string, missing: string[]): { code: string; names: string[]; missing: string[] } {
+  const names = missing.filter(n => n in THREE && /^[A-Z]/.test(n)); for (const n of names) code = code.replace(new RegExp(`(?<![\\w.$'"\`])${n}\\b(?!\\s*:)`, 'g'), `THREE.${n}`); return { code, names, missing: missing.filter(n => !names.includes(n)) };
+}
 export async function putRight(code: string): Promise<{ code: string; said: string[] }> {
-  const said: string[] = [], a = tidy(code), own = sdkOf(a.code), q = quoted(own.code), b = apart(q.code), f = forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), w = worded(c.code, c.missing);
+  const said: string[] = [], a = tidy(code), own = sdkOf(a.code), q = quoted(own.code), b = apart(q.code), f = forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), three = bareThree(c.code, c.missing), w = worded(three.code, three.missing);
+  if (three.names.length) said.push(`${three.names.slice(0, 5).join(', ')}: ${three.names.length > 1 ? 'names' : 'a name'} of three.js, taken from THREE`);
   if (own.moved.length) said.push(`${own.moved.slice(0, 5).map(n => `arm.${n}`).join(', ')}: ${own.moved.length > 1 ? 'they are calls' : 'it is a call'} of arm.sdk, which is used`);
   if (q.quotes) said.push(`${q.quotes} quote${q.quotes > 1 ? 's' : ''} left out in the program ${q.quotes > 1 ? 'are' : 'is'} put in`);
   if (f.early.length) said.push(`${f.early.slice(0, 5).join(', ')}: used before ${f.early.length > 1 ? 'they are' : 'it is'} made; the call waits for ${f.early.length > 1 ? 'them' : 'it'}`);

@@ -9,7 +9,7 @@ export const FRAME = `ARMATURE: you write one ES module that describes a scene; 
     await solve();
   }
 Metres, the ground at y = 0. The viewer stands at +z and looks towards -z: +x is right, +z is nearer, -z is farther away. The back wall, the far end of a street, the wood behind the subject have a negative z; the subject is at 0, and nothing stands between it and the viewer. A thing faces +z, the viewer; facing: degrees turns it to its left. No canvas, renderer, loop or loader: the harness has them.
-Describe, do not model. Everything in the scene is made by one of the calls below, and a few numbers and words become finished detail there. Give the numbers thought: they are what makes it this thing and no other. Every tool, machine, sign, pot or small object that no other call makes is a thing(), put together from its parts; no bare boxes or cylinders, no three.js.
+Describe, do not model. Everything in the scene is made by one of the calls below, and a few numbers and words become finished detail there. Give the numbers thought: they are what makes it this thing and no other. Every tool, machine, sign, pot, toy, food or small object that no other call makes is a thing(): its form, and that alone, you model yourself, in three.js. Nothing else is modelled by hand: people, animals, plants, land, rooms, furniture, buildings and vehicles have calls that make them better.
 What stands on something else is made after it and says on: 'its name' and at: [right, nearer] from the middle of its top; its height is found. Hands and paws hold what they are given. What is really in the air has air: true.
 touches: what touches what. The happening of a picture is made of these, and the kit makes each one so: it brings the hand, the tool and whoever holds it there, so give no numbers for them. 'ID PLACE > ID PLACE', by the names in your calls, the one that comes to the other first, the most telling first, at most 8. A shirt is ironed: 'maid right hand > iron handle', 'iron > shirt', 'maid left hand > shirt'. A shepherd rests by a rock: 'shepherd seat > ground', 'shepherd back > rock'. A baby is given its spoon: 'father right hand > spoon', 'spoon tip > baby mouth'. PLACE, of people: right hand, left hand, both hands, mouth, ear, hair, shoulder, back, lap, knees, right foot, seat; of animals: mouth, nose, forepaws, feet, back, belly; of things: top, inside, front, handle, tip, rim, the id of a part, or nothing. The ground, the water and the wall are there by name. 'dog > cat near': close by and turned to it; 'boy eyes > bird': he looks at it. Every verb of the request is one or two of these: go through it word by word.
 shows: where things are besides, in short sentences by the same names: 'barn behind cart', 'lamp over table', 'cat beside stove' (on, in, beside, against, in front of, behind, under, over).
@@ -327,7 +327,29 @@ WORLDS. planet('saturn', { kind: 'gas', color: ['#d9c08c', '#b8966a', '#efe0b9']
 What the picture is of is as large as size says, in metres: photo({ of: 'saturn', fill: 0.8 }). Behind anything else a world hangs in the sky by itself, a little to one side: across: how many degrees of the sky it takes (a far moon 3, a large one 25, the Earth under who floats above it 120), right and up: degrees from the middle of the picture.
 OVER LAND. look.outdoor({ time: 'dusk', planets: [{ kind: 'gas', color: '#7a4fb0', rings: true, across: 24 }, { kind: 'moon', across: 4 }] }) with land() and rocks() is a place on another world. The Moon itself: look.space({ planet: 'earth' }) with land({ relief: 'rolling', cover: 'dust' }). Mars: look.outdoor({ sky: 'mars' }) with the same land in red.` },
 
-  things: { about: 'made objects: tools, machines, instruments, lamps, pots, toys', calls: ['thing'], text: `THINGS: thing(id, { parts: [...] }) makes any object of parts.
+  things: { about: 'made objects: tools, machines, instruments, lamps, pots, toys, food', calls: ['thing'], text: `THINGS: thing(id, { real, build(g, mat) { ... } }) makes any object. Its form is yours, in three.js, as well as you would model it alone; the kit does the rest: its true size, its foot on what it stands on, the hand that holds it, contacts, light.
+  look.studio({ background: '#d8d7d3' });
+  const t = thing('kettle', { real: [0.29, 0.27, 0.21], facing: 20, build(g, mat) {   // real: wide, high, deep in life
+    const copper = mat('worn copper'), brass = mat('brass');
+    const put = (shape, stuff, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(shape, stuff); m.position.set(x, y, z); g.add(m); return m; };
+    const turned = line => new THREE.LatheGeometry(new THREE.SplineCurve(line.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(48), 64);   // smooth; without SplineCurve its corners stay
+    const tube = (points, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 48, r, 16);
+    put(turned([[0, 0], [0.09, 0], [0.105, 0.012], [0.105, 0.05], [0.094, 0.09], [0.062, 0.125], [0.05, 0.14], [0, 0.14]]), copper).name = 'body';
+    put(turned([[0.052, 0], [0.056, 0.004], [0.04, 0.018], [0, 0.024]]), copper, 0, 0.14).name = 'lid';
+    put(new THREE.SphereGeometry(0.012, 24, 16), brass, 0, 0.172);
+    put(tube([[0.09, 0.05, 0], [0.13, 0.07, 0], [0.15, 0.11, 0], [0.175, 0.13, 0]], 0.014), copper).name = 'spout';
+    put(tube([[-0.07, 0.13, 0], [-0.075, 0.2, 0], [0, 0.245, 0], [0.075, 0.2, 0], [0.07, 0.13, 0]], 0.007), brass).name = 'handle';
+    for (const x of [-0.07, 0.07]) put(new THREE.CylinderGeometry(0.009, 0.009, 0.02, 16), brass, x, 0.128);
+  } });
+  photo({ of: t, side: 30, height: 14, fill: 0.85 });
+g is its group: metres, y up, standing on y = 0 round the middle, its front to +z. THREE is there.
+First what everybody knows it by: its outline, then its parts where they join, each in the right proportion. 15 to 80 meshes for what the picture is about, 3 to 10 for what stands behind. What is round is turned (LatheGeometry) or a tube along a curve; what is flat is an ExtrudeGeometry with a bevel; what is soft has its vertices moved; what is repeated comes from a loop. Parts reach into each other a little, so that nothing hangs loose. No bare boxes, lights, images, loaders or lines.
+mat('dark green enamel'): the kit's materials by words, colour first, with their wear and grain. Metals, woods, stones, cloths and foods by name (worn brass, oak, marble, red velvet), enamel paint lacquer matt plastic rubber porcelain leather rope paper wax glass. A MeshPhysicalMaterial of your own is as good.
+Name what a hand holds or something touches: m.name = 'handle'. Then it is said by its name: 'cook right hand > kettle handle'.
+Beside build: on: 'table', at: [right, nearer]; lay: [-90, 0, 0] lays it on its back, [0, 0, 90] on its side; stands: true keeps up what has no foot; air: true what is in the air.
+A line of the reference book that shows the thing, or nearly, is the better start: change that line.` },
+
+  parts: { about: 'things made of parts, as the reference book has them', calls: [], text: `PARTS: the lines of the reference book make a thing of parts, thing(id, { parts: [...] }). Change such a line by the same members; what no line shows you build yourself.
   look.studio({ background: '#d8d7d3' });
   const t = thing('kettle', { real: [0.29, 0.27, 0.21], facing: 20, metal: 'brass', material: 'copper', wear: 0.3, parts: [   // real: wide, high, deep in life; metal: its small parts
     { part: 'vessel', id: 'pot', width: 0.21, height: 0.14, profile: [[0.88, 0], [1, 0.05], [1, 0.3], [0.9, 0.62], [0.6, 0.9], [0.5, 1]] },   // [radius, up], shares
@@ -369,6 +391,8 @@ CAMERA: photo({ of: thing, fill: 0.65, lens: 60, side: 0, height: 'eye' }): the 
 AIR, when there is some to be seen: smoke('steam', { kind: 'steam', from: kettle, width: 0.3, height: 0.5, drift: 0.15, thick: 0.6 }); kinds: steam smoke breath rise from their place (at: [x, y, z]) or from what they come out of, to width across at height above it, drift metres to the right with the wind; mist dust lie along the ground round at. thick: 0 a veil to 1 a wall; color; thrown up and falling again: snow (from under a ski) splash sand earth sparks { at or from, drift or to: [x, z] where it comes down, width, height }; shining: fire (flames, width at the foot, height), beam (of light) and jet (of water from a hose or a fountain) from at to: [x, y, z] or a thing, fireworks; whirl: a tornado, magic smoke that winds; floating down or up: petals leaves confetti feathers paper money bubbles sparkles { at, width, height, color: [several] }; moves: true in a scene that moves.`;
 /** The page that is not offered with the others: bare shapes. */
 export const LAST = 'shapes';
+/** The page that comes with the lines of the reference book that need it, and is not offered by itself: the language of parts they are written in. */
+export const BOOKISH = 'parts';
 
 /** Read as well when the scene is to move. */
 export const MOVES_TOO = `MOVEMENT: the scene is to move. Everything that moves is a function of time, so any moment can be looked at.
@@ -385,6 +409,6 @@ export const MOVES_TOO = `MOVEMENT: the scene is to move. Everything that moves 
   smoke(id, { ..., moves: true }) rises and drifts.
   Anything else: arm.sdk.animate('name', t => { thing.rotation.y = t * 0.8; thing.position.y = 1 + 0.1 * Math.sin(t * 2); }, { duration: 8, loop: 'repeat', objects: [thing] }) with t in seconds; let a loop end as it began (whole turns, whole waves). part() and assembly() return three.js objects with position and rotation.`;
 /** The frame, the pages of these names (all of them but the last when none are given) and the light. */
-export const book = (names: string[] = Object.keys(PAGES).filter(n => n !== LAST)): string => [FRAME.replace('CALLS', [...Object.keys(PAGES).filter(n => names.includes(n)).flatMap(n => PAGES[n].calls), 'look', 'smoke', 'photo', 'solve'].join(', ')), ...Object.keys(PAGES).filter(n => names.includes(n)).map(n => PAGES[n].text), LIGHT].join('\n\n');
+export const book = (names: string[] = Object.keys(PAGES).filter(n => n !== LAST && n !== BOOKISH)): string => [FRAME.replace('CALLS', [...Object.keys(PAGES).filter(n => names.includes(n)).flatMap(n => PAGES[n].calls), 'look', 'smoke', 'photo', 'solve'].join(', ')), ...Object.keys(PAGES).filter(n => names.includes(n)).map(n => PAGES[n].text), LIGHT].join('\n\n');
 /** The pages whose calls a program makes. */
-export const pagesOf = (program: string): string[] => Object.keys(PAGES).filter(n => PAGES[n].calls.some(c => new RegExp(`\\b${c}\\s*\\(`).test(program)));
+export const pagesOf = (program: string): string[] => Object.keys(PAGES).filter(n => (n === 'parts' ? /\bparts\s*:\s*\[/.test(program) && /\bthing\s*\(/.test(program) : false) || PAGES[n].calls.some(c => new RegExp(`\\b${c}\\s*\\(`).test(program)));
