@@ -9,7 +9,7 @@ export interface Face {
   nose: { length: number; width: number; bridge: number; tip: number; bump: number; size: number };
   lips: number; mouth: number; brow: number;
   eyes: { size: number; color: string; tilt: number; open: number; fold: number; apart: number; deep: number };
-  ears: number; earsOut: number; /** How far the ears run out into a point: 0 round, 1 an elf's. */ earTip?: number; /** One eye in the middle, two, or a third above them. */ count?: 1 | 2 | 3; /** Eye teeth that are long and sharp. */ fangs?: boolean; /** A front tooth is not there. */ gap?: boolean; age: number; woman: number; child: number; fat: number;
+  ears: number; earsOut: number; /** How far the ears run out into a point: 0 round, 1 an elf's. */ earTip?: number; /** One eye in the middle, two, or a third above them. */ count?: 1 | 2 | 3; /** Eye teeth that are long and sharp. */ fangs?: boolean; /** A front tooth is not there. */ gap?: boolean; /** The tongue is put out. */ tongue?: boolean; age: number; woman: number; child: number; fat: number;
   /** What the face is doing, each 0 to 1. */
   smile: number; gape: number; teeth: number; frown: number; press: number; squint: number; lift: number; sad: number; asym: number;
 }
