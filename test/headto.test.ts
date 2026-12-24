@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bonesOf, type PoseSpec } from '../src/page/people/bones.ts';
 import { headPlace, waysTo, type HeadPlace, type Way } from '../src/page/people/headto.ts';
+import { leaners, leanOn } from '../src/page/people/backed.ts';
 import { flatness, layBack, WRITES } from '../src/page/people/flat.ts';
 import { heaveSpec, heaveTo, PULLS } from '../src/page/people/heave.ts';
 import { measured } from '../src/page/people/measured.ts';
@@ -51,4 +52,11 @@ test('a book on its edge that is written in is laid on its back, its top away fr
   for (const turn of [0, 0.7, Math.PI]) { const o = made([0.22, 0.3, 0.03], turn), from: [number, number, number] = [1, 0, 0.9]; assert.equal(layBack(o, from), true); const b = new THREE.Box3().setFromObject(o), s = b.getSize(new THREE.Vector3()); assert.ok(Math.abs(b.min.y - 0.74) < 1e-6 && s.y < 0.09 && s.z > 0.28, `it lies: ${s.toArray()}`); assert.ok(o.places.top[2] < 0.1 && o.places.top[1] > 0.78, `its top is away from them and a little up: ${o.places.top}`); assert.equal(layBack(o, from), false); }
   assert.equal(layBack(made([0.3, 0.03, 0.4]), [1, 0, 0.9]), false); assert.equal(flatness(made([0.2, 0.3, 0.2])), null); assert.equal(flatness(made([1.6, 1, 0.03])), null);
   for (const t of ['writes', 'drawing a portrait', 'sketching', 'signs the letter', 'taking notes']) assert.ok(WRITES.test(t), t); for (const t of ['draws water', 'drawing the curtain', 'reads', 'draws a bow']) assert.ok(!WRITES.test(t), t);
+});
+
+test('who leans has the shoulders at what is behind them: upright at a wall, further back where a rock goes back, and no further than a log is high', () => {
+  for (const size of [people.man, people.child]) for (const how of ['sit', 'stand'] as const) {
+    const H = size.height, l = leaners(size, how), wall = leanOn(l, H, how, () => 0), rock = leanOn(l, H, how, y => -0.55 * y), log = leanOn(l, H, how, y => (y < 0.2 * H ? 0 : null)); assert.ok(wall && rock, how);
+    assert.ok(wall.gap < 0.02 * H, `${how}: the shoulders are ${wall.gap} m from the wall`); assert.ok(rock.by >= wall.by + 5, `${how}: ${rock.by} degrees back on a rock and ${wall.by} at a wall`); assert.ok(wall.bones.pelvis.at[2] - wall.bones.chest.at[2] >= -0.02 * H, 'the hips are no further back than the shoulders'); if (how === 'sit') assert.ok(log, 'a log is leant against sitting'); else assert.equal(log, null);
+  }
 });

@@ -3,14 +3,16 @@
 // bones, so that the place is at the point and not near it; from which side it can be come to, and what is under it, says where they stand.
 import * as THREE from 'three';
 import { bonesOf, type Bones, type PoseSpec, type Size } from './bones.ts';
-import { add3, by, clamp, type V3 } from './field.ts';
+import { add3, by, clamp, smooth, type V3 } from './field.ts';
 import { measured } from './measured.ts';
 import { feel, type Ground } from './place.ts';
 
 export type HeadPlace = 'eyes' | 'mouth' | 'ear' | 'nose' | 'forehead';
 const RAD = Math.PI / 180, wrap = (a: number): number => ((((a + 180) % 360) + 360) % 360) - 180, plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && Object.getPrototypeOf(x) === Object.prototype, solid = (x: unknown): x is THREE.Object3D => !!(x as THREE.Object3D | null)?.isObject3D;
 /** Where each is on the head, from its middle, in thousandths of a head's height over 232; the ear is the left one, the eye between the two. */
-const SPOT: Record<HeadPlace, V3> = { eyes: [0, 0, 101], mouth: [0, -68, 100], ear: [84, -20, 14], nose: [0, -32, 119], forehead: [0, 52, 100] };
+const SPOT: Record<HeadPlace, V3> = { eyes: [0, 0, 101], mouth: [0, -60, 98], ear: [84, -20, 14], nose: [0, -34, 107], forehead: [0, 52, 100] };
+/** The same for somebody of an age: a child's mouth and nose are higher up in a flatter face. */
+const spotOf = (place: HeadPlace, age: number): V3 => { const c = smooth(18.5, 6, age), s = SPOT[place]; return place === 'mouth' ? [0, s[1] + 12 * c, s[2] - 11 * c] : place === 'nose' ? [0, s[1] + 13 * c - 3 * smooth(50, 80, age), s[2] - 3 * c] : s; };
 /** How far before it each stops, in metres: a nose has to have room before an eye that is at a keyhole. */
 const SHORT: Record<HeadPlace, number> = { eyes: 0.028, mouth: 0.004, ear: 0.005, nose: 0.01, forehead: 0.001 };
 /** How far down the face is turned, in degrees, where nothing else says it. */
@@ -28,7 +30,7 @@ function specFor(f: Family, t: number, turn: number, pitch: number, bowed: numbe
 }
 /** Every way somebody of these measures has a place of the head at a height over the ground they stand on, the most natural first. `pitch` is how far down the face has to be turned for it, `turn` how far aside. */
 export function waysTo(size: Size, place: HeadPlace, high: number, o: { pitch?: number; turn?: number; left?: boolean; bowed?: number; /** What the program said of the stance. */ like?: Way['pose'] | null } = {}): Way[] {
-  const H = size.height, k = size.head / 232, want0 = o.pitch ?? DOWN[place], turn = o.turn ?? 0, s = SPOT[place], spot: V3 = [s[0] * k * (o.left === false ? -1 : 1), (s[1] + 25) * k, (s[2] + 8) * k] /* the middle of the face is a little over the top of the neck */, old = Math.max(0, (size.age - 55) / 30), out: Way[] = [];
+  const H = size.height, k = size.head / 232, want0 = o.pitch ?? DOWN[place], turn = o.turn ?? 0, s = spotOf(place, size.age), spot: V3 = [s[0] * k * (o.left === false ? -1 : 1), (s[1] + 25) * k, (s[2] + 8) * k] /* the middle of the face is a little over the top of the neck */, old = Math.max(0, (size.age - 55) / 30), out: Way[] = [];
   const flat = (z: number, x: number, heel?: number): { z: number; x: number; out: number; heel?: number } => ({ z, x, out: 9, ...(heel ? { heel } : {}) });
   const all: Family[] = [
     { pose: 'stand', at: t => ({ bend: 0, carriage: { knee: 2, feet: [flat(0.012, 0.05, 34 * t), flat(-0.012, 0.05, 34 * t)] } }), cost: t => 0.1 + 0.35 * t, up: true },
@@ -51,9 +53,12 @@ function nearest(size: Size, place: HeadPlace, high: number, o: Parameters<typeo
 function placeOn(o: THREE.Object3D, place: HeadPlace, natural: number, from: V3): V3 {
   o.updateMatrixWorld(true); const box = new THREE.Box3().setFromObject(o), named = { eyes: /key.?hole|peep|eye.?piece|ocular|\blens\b|\bhole\b|slit|crack|letter.?box/i, mouth: /spout|\bjet|nozzle|\btap\b|faucet|mouth.?piece|straw|blossom|bloom|flower|petal/i, nose: /blossom|bloom|flower|petal|\brose\b/i, ear: /^$/, forehead: /^$/ }[place], l: THREE.Box3[] = [];
   o.traverse(q => { const m = q as THREE.Mesh; if (m.isMesh && named.test(m.name.replace(o.name, '')) && !(m as THREE.InstancedMesh).isInstancedMesh) l.push(new THREE.Box3().setFromObject(m)); });
+  // Its parts say where they are by their names, whatever they are made of; a spout says where it ends.
+  const P = Object.entries((o as { places?: Record<string, unknown> }).places ?? {}).filter((q): q is [string, V3] => Array.isArray(q[1]) && q[1].length === 3 && named.test(q[0].replace(/-/g, ' '))), end = place === 'mouth' ? P.find(([k]) => /(?:spout|nozzle|tap|faucet|jet|pipe|straw)[\w-]*-(?:tip|end|mouth)$/.test(k))?.[1] : undefined;
+  if (end) { let low = end[1]; const v = new THREE.Vector3(), e = new THREE.Vector3(...end); o.traverse(q => { const m = q as THREE.Mesh, A = m.isMesh && !(m as THREE.InstancedMesh).isInstancedMesh ? m.geometry.getAttribute('position') : null; if (A) for (let i = 0; i < A.count; i++) if (v.fromBufferAttribute(A, i).applyMatrix4(m.matrixWorld).distanceTo(e) < 0.045) low = Math.min(low, v.y); }); return [end[0], low - 0.012, end[2]]; }
   // Out of a spout it comes at its far end, and a little lower.
   if (place === 'mouth') { const mid = box.getCenter(new THREE.Vector3()), v = new THREE.Vector3(), ends: V3[] = []; let far = -1; o.traverse(q => { const m = q as THREE.Mesh, P = m.isMesh && /spout|\btap\b|nozzle|faucet/i.test(m.name.replace(o.name, '')) ? m.geometry.getAttribute('position') : null; if (P) for (let i = 0; i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld); ends.push(v.toArray() as V3); far = Math.max(far, Math.hypot(v.x - mid.x, v.z - mid.z)); } }); const tip = ends.filter(q => Math.hypot(q[0] - mid.x, q[2] - mid.z) > far - 0.02); if (tip.length && far > 0.04) return [tip.reduce((a, q) => a + q[0], 0) / tip.length, Math.min(...tip.map(q => q[1])) - 0.012, tip.reduce((a, q) => a + q[2], 0) / tip.length]; }
-  const c = new THREE.Vector3(), near = l.filter(b => !b.isEmpty()).map(b => { b.getCenter(c); return { p: [c.x, place === 'mouth' || place === 'nose' ? b.max.y - 0.2 * (b.max.y - b.min.y) : c.y, c.z] as V3, d: Math.abs(c.y - natural) + 0.4 * Math.hypot(c.x - from[0], c.z - from[2]) }; }).sort((a, b) => a.d - b.d)[0]; if (near) return near.p;
+  const c = new THREE.Vector3(), near = l.filter(b => !b.isEmpty()).map(b => { b.getCenter(c); return { p: [c.x, place === 'mouth' || place === 'nose' ? b.max.y - 0.2 * (b.max.y - b.min.y) : c.y, c.z] as V3, d: Math.abs(c.y - natural) + 0.4 * Math.hypot(c.x - from[0], c.z - from[2]) }; }).concat(P.filter(([k]) => !/-(?:top|bottom|front|back|left|right|end|tip)$/.test(k)).map(([, p]) => ({ p: [...p] as V3, d: Math.abs(p[1] - natural) + 0.4 * Math.hypot(p[0] - from[0], p[2] - from[2]) - 0.01 }))).sort((a, b) => a.d - b.d)[0]; if (near) return near.p;
   box.getCenter(c); if (box.max.y < natural - 0.12 && place !== 'ear' && place !== 'forehead') return [c.x, box.max.y, c.z]; const y = Math.min(natural - 0.03, box.max.y - 0.04), q = box.clampPoint(new THREE.Vector3(from[0], y, from[2]), new THREE.Vector3()), out = new THREE.Vector3(from[0] - q.x, 0, from[2] - q.z); /* what juts out over it is not its face at that height */ if (out.length() > 0.02) { out.normalize(); if (Math.abs(out.x) > Math.abs(out.z)) out.set(Math.sign(out.x), 0, 0); else out.set(0, 0, Math.sign(out.z)); const hit = new THREE.Raycaster(q.clone().addScaledVector(out, 0.25), out.clone().negate(), 0, 0.6).intersectObject(o, true)[0]; if (hit) return hit.point.toArray() as V3; } return [q.x, y, q.z];
 }
 
