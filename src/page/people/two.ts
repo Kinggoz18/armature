@@ -26,7 +26,7 @@ const KINDS: [string, RegExp][] = [
   ['face', /\b(each other|one another|face.to.face|facing off|head to head|nose to nose|eye to eye)\b|\b(duel|wrestl|spar|fenc|joust|grappl|box|fight|clash|compet|battl|play)\w*\b.*\b(with|against|versus|vs)\b(?! (?:the|a|an|his|her|their)? ?(?:sword|bat|racket|ball|toys?|dolls?|blocks?|wall|wind|gloves|puppy|dog|cat|kitten|hands?|glass|time)\b)|\bbeat(s|ing)?\b.*\bat\b(?! (?:the|a|his|her) )|\babout to clash/],
 ];
 /** How far apart the feet of two are who do this against each other, in heights of the two; null where any distance will do. */
-export const reachOf = (t: string): number | null => (/\b(sumo|wrestl|grappl|clash|head to head|nose to nose|judo)/.test(t) ? 0.6 : /\b(fenc|sword|duel|rapier|foils?\b|sabre|epee|spear|joust|lung)/.test(t) ? 1.12 : /\b(box|spar|punch|karate|fight|martial|brawl|kick)/.test(t) ? 0.46 : null);
+export const reachOf = (t: string): number | null => (/\b(sumo|wrestl|grappl|judo)/.test(t) && /about to|ready to|before the|face.to.face|crouch|squat|wait/.test(t) ? 1.16 /* they have not met yet, and there is air between their brows */ : /\b(sumo|wrestl|grappl|clash|head to head|nose to nose|judo)/.test(t) ? 0.6 : /\b(fenc|sword|duel|rapier|foils?\b|sabre|epee|spear|joust|lung)/.test(t) ? 1.12 : /\b(box|spar|punch|karate|fight|martial|brawl|kick)/.test(t) ? 0.46 : null);
 /** What kind of being together a few words mean; null when it is something else, a work done to somebody or none at all. */
 export const kindOf = (text: string): string | null => KINDS.find(([, re]) => re.test(text.toLowerCase()))?.[0] ?? null;
 
