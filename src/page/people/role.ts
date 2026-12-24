@@ -91,7 +91,7 @@ const ROLES: [RegExp, Role][] = [
   [/\bchef\b|\bcook\b|\bbaker\b|\bpizza/, { wear: () => [w('chef-jacket', '#f4f4f0'), w('trousers', '#3a3d44', { pattern: { kind: 'checks', color: '#c9ccd0' } }), w('apron', '#f4f4f0', { bib: false }), 'toque', 'clogs'] }],
   [/\bbutcher|\bfishmonger|\bgrocer|\bgreengrocer|\bbarista|\bflorist|\bshopkeeper/, { wear: () => [w('shirt', '#e8ecef', { sleeves: 'rolled' }), w('trousers', '#3a3d44'), w('apron', '#3f6b52'), 'shoes'] }],
   [/\bgardener|\bfarmer|\bfarm (hand|worker)|\bharvest/, { wear: () => [w('shirt', '#b0563f', { pattern: { kind: 'checks', color: '#e8dcc0' }, sleeves: 'rolled' }), w('dungarees', '#4f6280'), w('boots', '#4a5a3a', { height: 0.3, material: 'rubber', laces: false }), 'straw-hat'] }],
-  [/\b(portrait |landscape )?painter\b|\bartist\b|\bsculptor/, { wear: () => [w('smock', '#d8d2c2'), w('trousers', '#4b4f58'), w('beret', '#2b3550'), 'shoes'] }],
+  [/\b(portrait |landscape )?painter\b|\bartist\b|\bsculptor/, { wear: () => [w('smock', '#d8d2c2'), w('trousers', '#4b4f58'), 'shoes'] }],
   [/\bjudge\b/, { wear: () => [w('robe', '#17181d', { sleeves: 'long' }), w('shirt', '#f3f2ee'), 'shoes'] }],
   [/\bninja\b/, { strict: true, wear: () => [w('tunic', '#1b1d22'), w('trousers', '#1b1d22'), w('belt', '#1b1d22'), w('hood', '#1b1d22'), w('boots', '#1b1d22', { laces: false })] }],
   [/\bsuper.?(hero|man|woman|girl|boy)/, { strict: true, wear: () => [w('leotard', '#2b56a0', { sleeves: 'long' }), w('leggings', '#2b56a0'), w('cloak', '#b3262b'), w('boots', '#b3262b', { height: 0.3, laces: false }), w('belt', '#e0a82e')] }],
@@ -129,6 +129,7 @@ export function uprightBeing(id: string, spec: Spec): Spec | null {
 export function roleOf(words: string): Role | null { const t = words.toLowerCase().replace(/[_]+/g, ' ').trim(); return t ? ROLES.find(([re]) => re.test(t))?.[1] ?? null : null; }
 
 const PLACES: [string, RegExp][] = [
+  ['top', /^chef-?s?-?(jacket|coat|whites)$/], /* a cook's jacket is what they have on, and goes over no shirt */
   ['whole', /suit(?!case)|overalls|dress(?!ing)|robe|gown|dungarees|leotard|kimono|cassock|habit|costume|armou?r|uniform|tunic|scrubs|pyjama|smock/], ['over', /jacket|coat|blazer|cardigan|cloak|cape|parka|anorak|waistcoat|gilet/], ['top', /shirt|jumper|vest|top$|blouse|polo|hoodie|sweater|jersey|bodice|camisole|bra$|bralette|bandeau|singlet|tank/],
   ['legs', /trousers|jeans|shorts|skirt|leggings|pants|breeches|chinos|kilt|joggers|slacks|tights|tutu|mawashi|loin/], ['feet', /shoe|boot|trainer|sandal|heel|slipper|barefoot|clogs|ballet|sneaker|plimsoll/], ['head', /hat|cap$|helmet|beanie|beret|toque|bowler|hood|crown|bonnet|headscarf/], ['hands', /glove|mitten/], ['eyes', /goggles|glasses/], ['neck', /tie$|scarf|necklace|collar/], ['waist', /belt|apron|sash/], ['socks', /sock|stocking/],
 ];
@@ -144,7 +145,7 @@ export function dressFor(role: Role, given: unknown, woman: boolean, child: bool
   for (const o of own) {
     const p = placeOf(o), k = kindOf(o); if (light && /^(scarf|gloves|mittens|beanie|jumper|jacket|coat)$/.test(k)) continue; /* over a dress for the stage goes nothing for the cold */ if (whole && (p === 'top' || p === 'legs' || p === 'over' || p === 'whole' || (p === 'neck' && uniform))) continue; if (p === 'whole' && (has.has('top') && has.has('legs'))) continue;
     // The same garment said in one word is the one that goes with it: a skier's jacket is padded and closed up to the chin.
-    const i = keep.findIndex(x => placeOf(x) === p && (kindOf(x) === k || kindOf(x).split('-').at(-1) === k)); if (i >= 0) { const at = out.indexOf(keep[i]), mine = keep[i]; if (typeof o === 'object') { out[at] = { ...o, ...(typeof mine === 'object' && mine ? mine as Spec : {}), kind: k }; new2 = true; } continue; }
+    const i = keep.findIndex(x => placeOf(x) === p && (kindOf(x) === k || kindOf(x).split('-').at(-1) === k)); if (i >= 0 && kindOf(keep[i]) !== k) continue; /* a t-shirt is not made into a shirt */ if (i >= 0) { const at = out.indexOf(keep[i]), mine = keep[i]; if (typeof o === 'object') { out[at] = { ...o, ...(typeof mine === 'object' && mine ? mine as Spec : {}), kind: k }; new2 = true; } continue; }
     if (p !== null && has.has(p) || (p === 'top' && has.has('over') && !has.has('top') && false)) continue; out.push(o); new2 = true;
   }
   return new2 ? out : null;
