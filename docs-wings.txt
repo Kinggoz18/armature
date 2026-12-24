@@ -8,7 +8,7 @@ BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours m
     upright: 44,                      // degrees the body is raised: 5 to 20 on the ground or on water, 45 on a twig, 62 a puffin, 75 an owl, 82 a penguin; bank: 25 leans a flying one
     neck: { hold: 's' },              // s up tucked forward down; hackles: 1 gives a cock's long neck feathers
     head: { look: 'viewer' },         // or [x, y, z], or turn and nod in degrees; flat: 1 a broad flat face with both eyes in front, an owl's; brow: 1 stern
-    bill: { shape: 'straight', color: '#3a3432' },   // straight down up hooked flat (duck) spoon bent (flamingo); color: one, or a list from root to tip; lower: another colour.
+    bill: { shape: 'straight', color: '#3a3432' },   // straight down up hooked flat (duck) spoon bent (flamingo); pouch: 0.3; color: one, or a list from root to tip; lower: another colour.
     eyes: { color: '#241a14' },       // ring: a colour round it
     legs: { feet: 'perching', color: '#5a4a40', feathered: 0.4 },   // feet: perching webbed wading talons running; feathered: 0.4 to the heel, 0.95 to the toes
     tail: { shape: 'round' },         // square round forked wedge fan streamers sickle (a cock's) train (long plumes); hold: degrees above level; spread: 15 closed; a fan of 150, a train of 200 degrees stands up behind it as a wheel

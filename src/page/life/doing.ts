@@ -7,6 +7,9 @@ type Bag = Record<string, unknown>; type Is = string | [string, Bag];
 export type Doer = 'body' | 'long' | 'squat' | 'bird' | 'fish' | 'insect';
 const back = { look: 'back' }, half = { hold: 'half', beat: 0.4 }, wide = { hold: 'spread' }, preens: Is = ['standing', { head: { turn: 128, nod: 26 } }];
 const DOING = ([
+  ['settl', { bird: 'landing', insect: 'landing' }],
+  ['land|alight|touch(?:es|ing)?-?down|descend|com(?:es|ing)-in', { body: 'leap', long: 'crawl', squat: 'leap', bird: 'landing', insect: 'landing', fish: 'swimming' }],
+  ['tumbl|fall|toppl|somersault', { insect: ['flying', { roll: 52, pitch: -26 }] }],
   ['surfac|emerg|com(?:e|es|ing)-up|snorkel', { body: ['swim', { head: { look: 'up' } }], long: 'swim', squat: 'swim', bird: 'swimming', fish: 'upright' }],
   ['breach', { body: 'leap', long: 'loops', squat: 'leap', bird: 'swimming' }],
   ['chas|flee|rac(?:e|es|ing)\\b|sprint|dash|pursu|stamped|bolt|hurtl|escap|rush|scurr|scamper|scuttl', { body: 'gallop', long: 'crawl', squat: 'leap', insect: 'walking' }],
@@ -36,7 +39,7 @@ const DOING = ([
   ['dry|air-dry', { bird: ['standing', { wings: wide }] }],
   ['display|court|show|fan|puff|fluff|ruffl|shak|proud', { body: 'stand', long: 'raised', squat: 'sit', bird: ['standing', { fluff: 0.85 }], insect: 'standing', fish: 'swimming' }],
   ['defen|aggress|threat|menac|warn|fight|battl|spar|wrestl|guard|protect|hiss|snarl', { body: ['crouch', { mouth: 'wide' }], long: 'raised', squat: 'sit', bird: 'threatening', insect: 'standing', fish: 'turning' }],
-  ['coil|curl|wrap|knot|entwin|twin(?:e|ed|ing)\\b', { long: 'coiled', body: 'lie', squat: 'sit', bird: 'sitting', insect: 'resting', fish: 'turning' }],
+  ['coil|curl|wrap|knot|entwin|twin(?:e|ed|ing)\\b', { long: 'coiled', body: 'lie', squat: 'sit', bird: 'sitting', fish: 'turning' }],
   ['climb|hang|cling|swing|dangl|scal|grip', { long: 'hang', squat: 'climb', bird: 'clinging', insect: 'walking' }],
   ['turn|twist|spin|whirl|wheel|curv|writh', { body: 'leap', long: 'crawl', squat: 'leap', bird: 'gliding', insect: 'flying', fish: 'turning' }],
   ['call|sing|crow|squawk|screech|chirp|hoot|honk|cackl|cry|cri(?:es|ed)|beg', { bird: 'calling', body: 'sit', long: 'raised', squat: 'sit', insect: 'standing' }],

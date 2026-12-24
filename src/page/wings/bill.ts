@@ -6,7 +6,7 @@ import { clamp, chance, deg, lerp, light, mixed, rgb, smooth, type RGB } from '.
 export const BILLS = ['straight', 'down', 'up', 'hooked', 'flat', 'spoon', 'bent'] as const;
 export type BillShape = (typeof BILLS)[number];
 export const BILL_LIKE: Record<string, BillShape> = { dagger: 'straight', pointed: 'straight', cone: 'straight', conical: 'straight', short: 'straight', needle: 'straight', stout: 'straight', chisel: 'straight', curved: 'down', 'down-curved': 'down', decurved: 'down', sickle: 'down', 'curved-down': 'down', 'up-curved': 'up', recurved: 'up', upturned: 'up', hook: 'hooked', raptor: 'hooked', parrot: 'hooked', duck: 'flat', broad: 'flat', 'duck-bill': 'flat', spatulate: 'spoon', kinked: 'bent' };
-export interface Bill { length: number; deep: number; wide: number; shape: BillShape; colors: string[]; lower?: string; cere?: string; open: number }
+export interface Bill { length: number; deep: number; wide: number; shape: BillShape; colors: string[]; lower?: string; cere?: string; open: number; /** Skin that hangs under the lower half, 1 as deep as half its length. */ pouch?: number }
 export interface BillMade { upper: THREE.BufferGeometry; lower: THREE.BufferGeometry; dark: THREE.BufferGeometry; tip: THREE.Vector3; mouth: THREE.Vector3 }
 
 /** Where its root stands in the head, and which way it sets off, in degrees over level. */
@@ -29,7 +29,7 @@ export function billOf(b: Bill, root: Root, seed: number): BillMade {
       const t = (i / N) * (isLow ? 1 : 1), u = Math.min(t, 0.998), h = Math.max(isLow ? lowH(u) : upH(u), b.deep * 0.008), w = Math.max(wide(isLow && k === 'hooked' ? u * 0.92 : u) * (isLow ? 0.9 : 1), b.wide * 0.008), sy = Math.cos(way[i]), sz = -Math.sin(way[i]), swell = cere && !isLow ? 1 + 0.07 * (1 - smooth(0.16, 0.22, t)) : 1;
       for (let j = 0; j < M; j++) {
         // Over the top from edge to edge in twelve steps, back under it in six, where it is a little hollow.
-        const top = j <= 11, a = top ? (j / 11) * Math.PI : Math.PI, x = top ? Math.cos(a) : -1 + (2 * (j - 11)) / 7, y = top ? Math.sin(a) ** roof : 0.16 * (1 - x * x), s = isLow ? -1 : 1, X = x * w * swell, Y = s * y * h * swell;
+        const top = j <= 11, a = top ? (j / 11) * Math.PI : Math.PI, x = top ? Math.cos(a) : -1 + (2 * (j - 11)) / 7, y = top ? Math.sin(a) ** roof : 0.16 * (1 - x * x), s = isLow ? -1 : 1, X = x * w * swell, Y = s * y * h * swell - (isLow && b.pouch && top ? y ** 1.2 * b.pouch * 0.5 * b.length * Math.sin(Math.PI * clamp((t + 0.03) / 0.93) ** 0.62) : 0);
         pos.push(X + p[i].x, p[i].y + sy * Y, p[i].z + sz * Y); const c = hue(t, isLow ? 7 + a : a, isLow), edge = top ? 1 - 0.42 * (1 - smooth(0.02, 0.22, y)) : 0.4, L = light(top ? c : mixed(c, dark, 0.3)); col.push(L[0] * edge, L[1] * edge, L[2] * edge);
       }
     }

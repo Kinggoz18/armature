@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { LIVES } from './marks.ts';
 
 export type How = 'peeks' | 'drags' | 'hangs' | 'lands' | 'mouths' | 'on' | 'in' | 'holds' | 'at' | 'beside' | 'front' | 'behind' | 'under' | 'over' | 'against' | 'faces';
-export interface Meant { said: string; a: string; how: How; b: string; /** From the story, which is told in whole sentences: put right where it can be, and said to be amiss only where there is no doubt. */ story?: boolean }
+export interface Meant { said: string; a: string; how: How; b: string; /** From the story, which is told in whole sentences: put right where it can be, and said to be amiss only where there is no doubt. */ story?: boolean; /** Said word by word as something that touches another (touch.ts), and not read out of a sentence. */ touch?: boolean }
 /** A whole thing; with `at`, the part of it that was named, by where it is. */
 export interface Named { o: THREE.Object3D; at: THREE.Vector3 | null }
 export interface Around { /** Water at a place, and the nearest to one. */ water(x: number, z: number): { top: number } | null; shore(x: number, z: number): [number, number] | null; /** What somebody has in hand, paw or mouth. */ holds(o: THREE.Object3D): THREE.Object3D[]; eye: THREE.Vector3 | null }

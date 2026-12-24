@@ -28,7 +28,9 @@ const MEMBERS = ['length', 'width', 'height', 'clearance', 'wheelbase', 'at', 'f
 
 /** What is far smaller than its kind is a toy: it is made as large as life, seats and lamps and all, and then as small as it was said to be. */
 let toy = 1;
-export function vehicle(id: string, given: VehicleSpec, kit: Lent): Built { const was = edges.full, had = toy, k = toyOf(String(id), given as Spec); edges.full = false; toy = k; try { return made(id, k === 1 ? given : asLarge(given as Spec, 1 / k) as VehicleSpec, kit); } finally { edges.full = was; toy = had; } }
+/** Its load as words or a description; what was made already and is only named here is set on it by the scene. */
+const unladen = (s: VehicleSpec): VehicleSpec => { const l = (s as Spec | null)?.load, made1 = (x: unknown): boolean => !!x && typeof x === 'object' && (x as { isObject3D?: boolean }).isObject3D === true; if (!made1(l) && !(Array.isArray(l) && l.some(made1))) return s; const { load: _l, ...rest } = s as Spec, left = Array.isArray(l) ? l.filter(x => !made1(x)) : []; void _l; return (left.length ? { ...rest, load: left } : rest) as VehicleSpec; };
+export function vehicle(id: string, given0: VehicleSpec, kit: Lent): Built { const given = unladen(given0), was = edges.full, had = toy, k = toyOf(String(id), given as Spec); edges.full = false; toy = k; try { return made(id, k === 1 ? given : asLarge(given as Spec, 1 / k) as VehicleSpec, kit); } finally { edges.full = was; toy = had; } }
 /** A crane on a mast has no body and no wheels: it is made of lattice (truss.ts). Called so, or a crane far too high for one that drives. */
 const onMast = (id: string, g: Spec): boolean => { const w = `${String(g.kind ?? '')} ${id}`.toLowerCase().replace(/[_-]+/g, ' '), h = typeof g.height === 'number' ? g.height : 0; return /tower ?crane|luffing|hammerhead crane|building crane|construction crane/.test(w) || (some(g.mast) && /crane/.test(w)) || (/crane/.test(w) && h > 14 && !['wheels', 'axles', 'tracks'].some(k => some(g[k]))); };
 function made(id: string, given0: VehicleSpec, kit: Lent): Built {
