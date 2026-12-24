@@ -73,7 +73,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Models | `src/host/models.ts`, `doctor.ts` | Small clients for hosted and local models, and the test that finds what a model can do |
 | Research | `src/host/research.ts`, `fetch.ts`, `extractor.ts`, `factcheck.ts` | Reads sources with no tools in reach, and turns agreed facts into checks |
 | Critic | `src/host/critic.ts` | Yes-or-no questions about what can't be measured, answered in a fresh conversation |
-| Exports | `src/host/export.ts`, `src/page/player.ts`, `glb.ts` | HTML file, module, GLB |
+| Exports | `src/host/export.ts`, `doors.ts`, `src/page/used.ts`, `player.ts`, `glb.ts` | HTML file, module, GLB. The page notes which families of the describing kit a scene called on, and an export takes along those and no others |
 | Armature files | `src/app/pack.ts` | A scene with its whole history, out and in |
 | Kit | `src/page/sdk.ts`, `geo/`, `surface.ts`, `outdoor.ts`, `water.ts` | Parts, shapes, materials, relations, skies |
 | Describing calls | `src/page/life/` (animals), `people/`, `wings/` (birds, fish, insects), `nature/`, `places/`, `things/` | Turn facts, proportions and poses into form |
