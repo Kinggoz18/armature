@@ -10,10 +10,10 @@ import { finely, moved, OUT, type Piece, type V2, type V3 } from './mesh.ts';
 
 export type Spec = Record<string, unknown>;
 /** What the kit lends. */
-export interface Lent { form(m: { path?: V3[]; r?: number | (number | [number, number])[]; at?: V3; size?: V3; turn?: V3; square?: number; blend?: number; cut?: boolean; mirror?: boolean; up?: V3; color?: number }[], o: Record<string, unknown>): THREE.BufferGeometry; seed: number }
+export interface Lent { form(m: { path?: V3[]; r?: number | (number | [number, number])[]; at?: V3; size?: V3; turn?: V3; square?: number; blend?: number; cut?: boolean; mirror?: boolean; up?: V3; color?: number }[], o: Record<string, unknown>): THREE.BufferGeometry; seed: number; /** How much less fine it may be: one of many, or far away. */ far?: number }
 /** What one part was given, read with patience: a word for a number, a colour by its name, a member nobody has. */
 export class Said {
-  readonly where: string; readonly o: Spec; private used = new Set<string>(['part', 'kind', 'id', 'on', 'face', 'at', 'size', 'mm', 'turn', 'roll', 'row', 'rows', 'gap', 'around', 'ring', 'mirror', 'square', 'tilt', 'sink', 'hang', 'inset']);
+  readonly where: string; readonly o: Spec; private used = new Set<string>(['part', 'kind', 'id', 'on', 'face', 'at', 'size', 'mm', 'turn', 'roll', 'row', 'rows', 'gap', 'around', 'ring', 'mirror', 'square', 'tilt', 'sink', 'hang', 'inset', 'stoodOpen']);
   constructor(where: string, o: Spec) { this.where = where; this.o = o; }
   private read(k: string): void { this.used.add(k); reading.where = this.where; reading.key = k; }
   has(k: string): boolean { this.read(k); return this.o[k] !== undefined && this.o[k] !== null && this.o[k] !== false && this.o[k] !== 'none'; }
@@ -37,7 +37,7 @@ export class Said {
   font(d: keyof typeof FONTS): string { this.used.add('font'); return FONTS[named(`${this.where} font`, this.o.font, Object.keys(FONTS), String(d))] ?? FONTS.sans; }
   /** Members the part does not have are said once: a silent one teaches nothing. */
   rest(all: string): void { const over = Object.keys(this.o).filter(k => !this.used.has(k)); if (over.length) mended(`${this.where}: it has no ${over.slice(0, 5).map(k => `"${k.slice(0, 24)}"`).join(', ')}${all ? ` (it has ${all})` : ''}`); }
-  known(): string { return [...this.used].filter(k => !['part', 'kind', 'colour', 'square', 'sink'].includes(k)).join(', '); }
+  known(): string { return [...this.used].filter(k => !['part', 'kind', 'colour', 'square', 'sink', 'stoodOpen'].includes(k)).join(', '); }
 }
 export class Job {
   readonly m: Maker; readonly q: Said; readonly s: Seat; /** Its size on the face in metres. */ readonly w: number; readonly h: number; readonly n: number; readonly count: number; readonly kit: Lent; readonly metal: StuffSpec | undefined; private readonly stand: THREE.Matrix4;
