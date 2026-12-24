@@ -7,6 +7,7 @@ import { Heap, clamp, colours, lerp, mixed, seeded, smooth, times, varied, TAU, 
 import type { Eye, Ground, Line } from './ground.ts';
 import type { Cover } from './covers.ts';
 import { hueAt, leafMaterial, mownAt, rockMaterial, type Air } from './shade.ts';
+import { singed, type Burn } from './burnt.ts';
 import { blade, card, fineBlade, petals, tube } from './sprigs.ts';
 import { BRIGHT, groundSheet, grainSheet, sheetTexture, type Cell } from './sprites.ts';
 import { some } from './rock.ts';
@@ -16,7 +17,7 @@ export interface Site {
   ground: Ground; eye: Eye; seed: number; air: Air; covers: [Cover, Cover | null];
   /** The colours of its rock. */ stone: [RGB, RGB];
   /** Which of the two covers lies at a place, how much of a path, and how high something may stand there. */
-  /** The two colours of what grows on the banks between steps, if the land has any. */ bank: [RGB, RGB] | null; /** Whether nobody asked for rocks: a few lie about then, as they do. */ plain: boolean; /** The stripes of a mown lawn: which way across them, how wide one is, and which cover it is. */ mown: [number, number, number, number] | null; second(x: number, z: number): number; onPath(x: number, z: number): number; room(x: number, z: number): number; /** How steep the land is where it is built of beds of rock: nothing small lies there. */ walls: ((x: number, z: number) => number) | null;
+  /** Where something burns on the land, or burnt. */ burns?: readonly Burn[]; /** The two colours of what grows on the banks between steps, if the land has any. */ bank: [RGB, RGB] | null; /** Whether nobody asked for rocks: a few lie about then, as they do. */ plain: boolean; /** The stripes of a mown lawn: which way across them, how wide one is, and which cover it is. */ mown: [number, number, number, number] | null; second(x: number, z: number): number; onPath(x: number, z: number): number; room(x: number, z: number): number; /** How steep the land is where it is built of beds of rock: nothing small lies there. */ walls: ((x: number, z: number) => number) | null;
 }
 type Rnd = () => number;
 /** Which way the ground faces. */
@@ -48,7 +49,7 @@ export function bed(s: Site, budget: number): { name: string; geometry: THREE.Bu
   const steep = (n: V3) => n[1] < 0.8;
   /** Where nothing lives: dust, lava, ash. */ const barren = covers.some(c => c && (c.kind === 'dust' || c.kind === 'lava' || c.kind === 'ash' || c.kind === 'salt'));
   covers.forEach((c, i) => {
-    if (!c) return; blades.gives(); cards.gives(); const [t0, t1] = c.tints, k = c.kind, mow = k === 'lawn' ? s.mown : null, hue = mow ? (x: number, z: number) => times(hueAt(i, t0, t1, x, z, c.skin.patchy), mownAt(mow, x, z)) : (x: number, z: number) => hueAt(i, t0, t1, x, z, c.skin.patchy), half = covers[1] ? 0.6 : 1;
+    if (!c) return; blades.gives(); cards.gives(); const [t0, t1] = c.tints, k = c.kind, mow = k === 'lawn' ? s.mown : null, own1 = mow ? (x: number, z: number) => times(hueAt(i, t0, t1, x, z, c.skin.patchy), mownAt(mow, x, z)) : (x: number, z: number) => hueAt(i, t0, t1, x, z, c.skin.patchy), fires = s.burns?.length ? s.burns : null, hue = fires ? (x: number, z: number): RGB => { const k = singed(fires, x, z); return k > 0 ? mixed(own1(x, z), [0.05, 0.032, 0.017], 0.92 * k) : own1(x, z); } : own1, half = covers[1] ? 0.6 : 1;
     if (k === 'grain') grain(c, i, hue, budget * half); if (k === 'stubble') stubble(c, i, hue, budget * half); if (k === 'grass' || k === 'meadow' || k === 'lawn' || k === 'heath') grass(c, i, hue, budget * half); blades.gives(); cards.gives(); if (k === 'leaves') litter(c, i, budget * half * 0.75); if (k === 'needles' || k === 'earth' || k === 'mud' || k === 'moss' || k === 'leaves') twigs(i, budget * 0.07);
     if (k === 'moss') fuzz(i, hue, budget * half * 0.6); if (k === 'needles' || k === 'earth' || k === 'moss') weeds(i, k === 'earth' ? 0.5 : 1.1, budget * 0.08); if (k === 'furrows' || k === 'cobbles' || k === 'paving' || k === 'concrete' || k === 'tarmac') weeds(i, k === 'furrows' ? 0.12 : k === 'cobbles' ? 0.16 : 0.05, budget * 0.03);
     if (k === 'gravel' || k === 'stones' || k === 'earth' || k === 'sand' || k === 'mud' || k === 'rock' || k === 'needles' || k === 'furrows' || k === 'concrete' || k === 'tarmac' || k === 'dust' || k === 'lava' || k === 'ash') pebbles(c, i, budget * half * (k === 'gravel' || k === 'stones' ? 0.8 : k === 'dust' ? 0.45 : k === 'lava' || k === 'ash' ? 0.14 : k === 'concrete' || k === 'tarmac' ? 0.03 : 0.2)); if (s.plain && (k === 'grass' || k === 'meadow' || k === 'heath' || k === 'moss' || k === 'leaves' || k === 'snow' || k === 'sand' || k === 'dust')) boulders(i, budget * 0.09); if (!barren) if (k === 'snow' || k === 'sand' || k === 'gravel' || k === 'stones' || k === 'rock') if (!(k === 'snow' && water && ground.ends === 'ice') && !ground.cave) straws(i, k === 'snow' ? 0.3 : 0.22, budget * 0.1, k === 'snow'); if (c.flowers.length) flowers(c, i, budget * half * 0.3);

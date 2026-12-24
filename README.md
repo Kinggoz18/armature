@@ -79,7 +79,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 
 | Feature | What it does | Why it helps a smaller model |
 |---|---|---|
-| A plan first | What the subject is known by, its real measures, what happens, and which line of the reference book it starts from. | Fewer forgotten parts, better proportions. |
+| A plan first | What the subject is known by, its real measures, what happens and where, and which line of the reference book it starts from. | Fewer forgotten parts, better proportions. |
 | Slips put right | A name used too early, a missing quote or a call by another name is mended before it costs a turn. | Its commonest failures cost nothing. |
 | Several first versions | A model that can't tell a better picture from a worse one writes more of them, and the one with the least wrong is kept. | Its first try is sometimes good and sometimes poor. |
 | The camera from the picture | With a reference picture, works out the camera's height, distance and lens. | A common failure for any model, solved by arithmetic. |
@@ -89,7 +89,10 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Feature | What it does | Why it helps a smaller model |
 |---|---|---|
 | What is where, in words | How large each thing is in the picture, what hides it, what is cut off, which hand is empty. | It can act on a number where its eyes fail. |
-| As many looks as its eyes are worth | A model that sees well looks again, names what is wrong and mends a few lines. A version stays only if it is judged better. | No money is spent on opinions that are guesses. |
+| The words for what is missing | When it finds something missing in its picture, it gets the lines of the pages and of the reference book that make such a thing. | It sees that the roses are absent. It did not know how to ask for them. |
+| Sizes in numbers | How large the main thing and each of its parts came out, in meters. | A neck twice too long is hard to see and plain in two numbers. |
+| Changes by name | It says which call and which members change; the harness puts them into the program. | Nothing to copy and nothing to lose, in half the words. |
+| As many looks as its eyes are worth | A model that sees well looks twice, names what is wrong and also picks the side the picture is taken from. A version stays only if it is judged better. | No money is spent on opinions that are guesses. |
 | Repairs without the model | Closes small gaps, lifts what has sunk, separates what stands in each other, sets brightness and color. | None of it costs a turn. |
 | Deep build | A switch for more first versions and more looks. It shows the cost before it starts. | For when a scene is worth more. |
 
