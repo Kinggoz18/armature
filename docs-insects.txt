@@ -1,7 +1,8 @@
 INSECTS, SPIDERS, CRABS, LOBSTERS, PRAWNS, CENTIPEDES, all with jointed legs and a shell: insect(id, spec), not body(). Such a name as id gives it its claws, its tail and as many legs; your numbers and colours do the rest. Leave out what it does not have; put the camera close.
   const i = insect('insect', {
-    real: { length: 0.03, span: 0.09 },   // FIRST its sizes in metres (12 mm is 0.012), as a book gives them: front of the head to the end of the hind body, wing tip to wing tip (a spider: across its legs); and leg antenna jaw horn where you know them. What follows is in shares of its length
+    real: { length: 0.03, span: 0.09 },   // FIRST its sizes in metres, as a book gives them: front of the head to the end of the hind body, wing tip to wing tip (a spider: across its legs); and leg antenna jaw horn where you know them. What follows is in shares of its length
     on: 'daisy',                      // what it stands on: a part, or flower('daisy', { form: 'rays', height: 0.3, size: 0.05 }), with leaves out of focus behind; at: [x, y, z] another place on it, or in the air
+    hold: 'crumb',                    // in its jaws or claws
     facing: 50,                       // 0 faces the viewer, 90 a side view, head to the right, -90 to the left
     pose: 'standing',                 // standing walking resting (wings spread flat) feeding flying; pitch: degrees nose up
     head: { length: 0.17, wide: 0.26 },                          // deep; nod: degrees it looks down
