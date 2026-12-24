@@ -10,7 +10,7 @@ import { finely, moved, OUT, type Piece, type V2, type V3 } from './mesh.ts';
 
 export type Spec = Record<string, unknown>;
 /** What the kit lends. */
-export interface Lent { form(m: { path?: V3[]; r?: number | (number | [number, number])[]; at?: V3; size?: V3; turn?: V3; square?: number; blend?: number; cut?: boolean; mirror?: boolean; up?: V3; color?: number }[], o: Record<string, unknown>): THREE.BufferGeometry; seed: number }
+export interface Lent { form(m: { path?: V3[]; r?: number | (number | [number, number])[]; at?: V3; size?: V3; turn?: V3; square?: number; blend?: number; cut?: boolean; mirror?: boolean; up?: V3; color?: number }[], o: Record<string, unknown>): THREE.BufferGeometry; seed: number; /** How much less fine it may be: one of many, or far away. */ far?: number }
 /** What one part was given, read with patience: a word for a number, a colour by its name, a member nobody has. */
 export class Said {
   readonly where: string; readonly o: Spec; private used = new Set<string>(['part', 'kind', 'id', 'on', 'face', 'at', 'size', 'mm', 'turn', 'roll', 'row', 'rows', 'gap', 'around', 'ring', 'mirror', 'square', 'tilt', 'sink', 'hang', 'inset']);
