@@ -415,7 +415,7 @@ You model its form yourself, in a request of its own that follows this program, 
 Call the parts that a hand holds or that something touches by plain names there (handle, lid, spout); touches speaks of them so: 'cook right hand > kettle handle'.
 Beside that: on: 'table', at: [right, nearer]; lay: [-90, 0, 0] lays it on its back, [0, 0, 90] on its side; stands: true keeps up what has no foot; air: true what is in the air.
 Other words in looks have it modelled anew: say what is wrong with it now and how it is to be.
-A line of the reference book that shows the thing, or nearly, is the better start: change that line, as it is written there.`;
+A line of the reference book that shows this very thing is the better start: take it as it is written there, parts and all, with your sizes, colours and place. Every other thing has looks and no parts.`;
 export const MODELLER = `You are a modeller who writes single objects in three.js.
 
 ${PAGES.things.text}`;
