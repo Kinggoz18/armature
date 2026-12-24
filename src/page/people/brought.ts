@@ -28,12 +28,12 @@ export const sizes = (o: THREE.Object3D): V3 => { o.updateMatrixWorld(true); con
 export const takesTwo = (o: THREE.Object3D, what: string): boolean => { const [a, b] = sizes(o); return /drink|sip|gulp/i.test(what) ? b > 0.13 : /play|blow/i.test(what) ? a < 0.5 && b > 0.09 && a < 2.2 * b : a > 0.13 && b > 0.075; };
 
 /** What one does to one's own head with a tool in the hand: which tool where nobody names one, and where on the head it works. Null when nothing is needed for it, or when it is done to somebody else. */
-export function toolOnSelf(text: string): { tool: string; to: 'mouth' | 'ear' | 'cheek'; expression?: string; mouth?: string } | null {
-  const t = text.toLowerCase(), mine = !/\b(?:\w+'s|another|each other|one another|horse|dog|cat|camel|client|customer|patient|doll)\b/.test(t.replace(/\b(?:his|her|their|one's) own\b/g, '')); if (!mine) return null;
-  if (/\b(?:brush|clean|scrub|polish)\w*\b.*\bteeth\b|\bteeth\b.*\bbrush/.test(t)) return { tool: 'toothbrush', to: 'mouth', mouth: 'open' };
-  if (/\b(?:comb|brush|groom|twirl|wax|smooth)\w*\b.*\b(?:moustache|mustache|beard|whiskers)\b/.test(t)) return { tool: 'comb', to: 'mouth' };
-  if (/\bshav\w*\b/.test(t) && !/\b(?:wood|plank|ice|head of)\b/.test(t)) return { tool: 'razor', to: 'cheek' };
-  if (/\b(?:comb|brush)\w*\b.*\bhair\b/.test(t)) return { tool: /comb/.test(t) ? 'comb' : 'hairbrush', to: 'ear' };
+export function toolOnSelf(text: string): { tool: string; to: 'mouth' | 'ear' | 'cheek'; /** Which way it points from the hand. */ points?: string; mouth?: string } | null {
+  const t = text.toLowerCase(), mine = !/\b(?:\w+'s|another|each other|one another|horse|dog|cat|camel|client|customer|patient|doll|shoes?|boots?|tiles?|floor|grout|silver|jewel\w*|coins?)\b/.test(t.replace(/\b(?:his|her|their|one's) own\b/g, '')); if (!mine) return null;
+  if (/\b(?:brush|clean|scrub|polish)\w*\b.*\bteeth\b|\bteeth\b.*\bbrush|\btooth.?brush/.test(t)) return { tool: 'toothbrush', to: 'mouth', mouth: 'open' };
+  if (/\b(?:comb|brush|groom|twirl|wax|smooth)\w*\b.*\b(?:moustache|mustache|beard|whiskers)\b/.test(t)) return { tool: 'comb', to: 'mouth', points: 'in' };
+  if (/\bshav\w*\b|\brazor\b/.test(t) && !/\b(?:wood|plank|ice|head of)\b/.test(t)) return { tool: 'razor', to: 'cheek' };
+  if (/\b(?:comb|brush)\w*\b.*\bhair\b|\b(?:groom|comb|tidy|brush)\w*\b.*\b(?:comb|hair.?brush)\b/.test(t)) return { tool: /comb/.test(t) ? 'comb' : 'hairbrush', to: 'ear' };
   if (/\b(?:lip.?stick|paint\w*\b.*\blips?)\b/.test(t)) return { tool: 'lipstick', to: 'mouth' };
   return null;
 }

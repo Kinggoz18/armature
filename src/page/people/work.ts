@@ -108,7 +108,7 @@ const downOf = (S: Shape): V3 => { let best: V3 = S.broad, far = 0; const h = S.
 
 /** Where somebody stands for a piece of work, how they are turned to it, and what their body and hands do at any moment of it. Null when nothing is to be worked out. */
 export function planWork(given: unknown, who: Who, world: World, say: Say): Plan | null {
-  const p = planned(given, who, world, say), w = (asked(given) as { with?: unknown }).with, there = (x: unknown): boolean => !!(x as { isBufferGeometry?: boolean } | null)?.isBufferGeometry || !!world.find(x); if (p && typeof given === 'object' && w !== undefined && w !== null && ![w].flat().some(there)) p.failed = true; return p;
+  const p = planned(given, who, world, say), { with: w, at: a, to: b } = asked(given) as { with?: unknown; at?: unknown; to?: unknown }, there = (x: unknown): boolean => !!(x as { isBufferGeometry?: boolean } | null)?.isBufferGeometry || !!world.find(x); if (p && typeof given === 'object' && w !== undefined && w !== null && ![w].flat().some(there) && !Array.isArray(a) && ![a, b].some(q => q !== undefined && there(q))) p.failed = true; return p;
 }
 function planned(given: unknown, who: Who, world: World, say: Say): Plan | null {
   const said = typeof given === 'string' ? { what: given } as Record<string, unknown> : asked(given), text = String(said.what ?? said.kind ?? said.do ?? said.how ?? (said.with ? 'hold' : 'reach')), known = workOf(text), word = known ?? (said.with !== undefined ? 'use' : said.at !== undefined || said.to !== undefined ? 'reach' : null);
