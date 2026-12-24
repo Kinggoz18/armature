@@ -57,17 +57,17 @@ export default async function (arm) {
 }`;
 const js = (code: string) => '```js\n' + code + '\n```', edit = (from: string, to: string) => '```edit\n' + from + '\n=====\n' + to + '\n```', order = { brief: 'a red cube on the grass', tier: 'T2' as const, finishLook: true, seedRequest: true };
 
-test('a build: a program that does not run is mended, a look that is given more is kept, one that is given less is taken back', async () => {
-  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333').replace('photo({', 'fotograf({')), edit('  fotograf({ of: cube, fill: 0.5 });', '  photo({ of: cube, fill: 0.5 });'), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }"), edit("{ color: '#cc2222' }", "{ color: '#111111' }")], () => 1, undefined, n => [3, 4, 2][n - 1] ?? 5);
+test('a build: a program that does not run is mended, the better of two versions is built on, and a look that is given more is kept', async () => {
+  const events: Record<string, unknown>[] = [], m = scripted([js(scene('#aa3333').replace('photo({', 'fotograf({')), edit('  fotograf({ of: cube, fill: 0.5 });', '  photo({ of: cube, fill: 0.5 });'), js(scene('#111111')), edit("{ color: '#aa3333' }", "{ color: '#cc2222' }")], () => 1, undefined, n => [3, 2, 4][n - 1] ?? 5);
   const r = await drive({ host, client: m.client, ...order, session: 'build', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); assert.ok(r.passes, r.failing.join(' '));
   assert.match(m.asked[0], /ARMATURE: you write one ES module/); assert.match(m.asked[0], /THE REQUEST: a red cube on the grass/); assert.match(m.asked[1], /It does not run\.[\s\S]*fotograf/);
-  // Whoever asked saw each version by itself, once: the first look was given more than what it changed, the second less.
+  // Whoever asked saw each version by itself, once: the second was given less than the first, the look more than what it changed.
   const s = (await host.harness()).session('build'), now = s.program(s.standing()!); assert.match(now, /#cc2222/); assert.doesNotMatch(now, /#111111/); assert.equal(m.judged.length, 0); assert.equal(m.eyed.length, 3);
-  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [3, 3]); assert.equal(r.usage.turns, 10, 'two of them ask from which side it is taken'); assert.equal(m.views.length, 2);
-  assert.doesNotMatch(m.asked[2], /LIKENESS/); assert.match(m.asked[2], /says:\n1\. Middle: it is too small/);
+  assert.deepEqual(events.filter(e => e.event === 'review').map(e => e.kept), [4]); assert.equal(r.usage.turns, 10, 'two of them ask from which side it is taken'); assert.equal(m.views.length, 2);
+  assert.doesNotMatch(m.asked[3], /LIKENESS/); assert.match(m.asked[3], /says:\n1\. Middle: it is too small/);
   // It read the pages it asked for and no others, and is told what is where in the picture it looks at.
   assert.equal(m.planned.length, 1); assert.match(m.planned[0], /nature: the land, near and far/); assert.match(m.asked[0], /\nNATURE: /); assert.doesNotMatch(m.asked[0], /\nVEHICLES: /); assert.match(m.asked[0], /vehicles \(whatever goes on wheels/);
-  assert.match(m.asked[2], /Measured in the picture:\n- cube \(what photo\(\) is of\): \d+% of the picture's width, \d+% of its height/);
+  assert.match(m.asked[3], /Measured in the picture:\n- cube \(what photo\(\) is of\): \d+% of the picture's width, \d+% of its height/);
 });
 
 test('a model that cannot tell the better of two pictures of its own makes three first versions, keeps the best, and mends only what was measured in it', async () => {
@@ -122,6 +122,8 @@ test('a change is made to the scene that stands, and to nothing else in it; "con
   // Said by name, as it is asked for: the member changes where it stands.
   const named = scripted([js("change('photo', { fill: 0.62 });"), 'DONE'], () => 1); await drive({ host, client: named.client, ...order, session: 'build', change: 'a little larger' }); assert.match(named.asked[0], /change\('sofa', \{ color/); assert.match(s.program(s.standing()!), /photo\(\{ of: cube, fill: 0\.62/); await s.revert(kept!);
   const again = scripted(['DONE', 'DONE'], () => 1); await drive({ host, client: again.client, ...order, session: 'build', change: 'continue' }); assert.match(again.asked[0], /A scene stands, not finished/); assert.equal(s.standing(), kept);
+  // A look that is given less than what it changed is taken back.
+  const worse = scripted([edit("{ color: '#cc2222' }", "{ color: '#111111' }"), 'DONE'], () => 1, undefined, n => [4, 2][n - 1] ?? 5); await drive({ host, client: worse.client, ...order, session: 'build', change: 'continue' }); assert.doesNotMatch(s.program(s.standing()!), /#111111/); assert.equal(s.standing(), kept);
 });
 
 test('a model that cannot see mends what the checks say and is shown no picture', async () => {
