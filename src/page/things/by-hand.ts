@@ -15,6 +15,8 @@ const WORDS = Symbol('said in words'), tidy = (n: string): string => n.toLowerCa
 function byWords(said: unknown, o?: unknown): THREE.Material {
   const m = new THREE.MeshPhysicalMaterial({ color: '#8a8a8a', roughness: 0.6 }), more = o && typeof o === 'object' ? o as Record<string, unknown> : null; (m as unknown as Record<symbol, unknown>)[WORDS] = typeof said === 'string' ? (more ? { material: said, ...more } : said) : said && typeof said === 'object' ? said : 'matt grey'; return m;
 }
+/** Forms that have no inside of their own. */
+const OPEN = /^(?:Lathe|Plane|Shape|Circle|Ring|Tube|Parametric|Buffer)Geometry$/;
 type Points = unknown[] | undefined;
 const pairs = (l: Points): boolean => Array.isArray(l) && l.length > 1 && l.every(p => Array.isArray(p) && p.length > 1 && p.every(v => typeof v === 'number')), v2 = (p: unknown): THREE.Vector2 => (Array.isArray(p) ? new THREE.Vector2(p[0], p[1]) : p as THREE.Vector2), v3 = (p: unknown): THREE.Vector3 => (Array.isArray(p) ? new THREE.Vector3(p[0], p[1], p[2] ?? 0) : p as THREE.Vector3);
 /** Points written as [x, y] and [x, y, z], where three.js wants vectors and makes nothing that has a size: taken as they were meant. */
@@ -33,6 +35,8 @@ function piecesOf(q: THREE.Mesh, M: THREE.Matrix4): { piece: Piece; material: TH
   for (const r of runs) { const I: number[] = [], to = Math.min(all, r.start + r.count); for (let i = r.start; i + 2 < to; i += 3) { const [a, b, c] = [at(i), at(i + 1), at(i + 2)]; if (a !== b && b !== c && a !== c) I.push(a, back ? c : b, back ? b : c); } if (!I.length) continue;
     // Only the points that are used: two materials on one body do not carry each other's.
     const map = new Map<number, number>(), piece: Piece = { P: [], N: [], U: [], I: [] }; for (const i of I) { let k = map.get(i); if (k === undefined) { k = map.size; map.set(i, k); piece.P.push(P[3 * i], P[3 * i + 1], P[3 * i + 2]); piece.N.push(N[3 * i], N[3 * i + 1], N[3 * i + 2]); piece.U.push(U[2 * i], U[2 * i + 1]); } piece.I.push(k); }
+    // A cup turned from one line, a sheet, a pipe that is open: seen from its other side as well.
+    if (OPEN.test(g.type) || (g as unknown as { parameters?: { openEnded?: boolean } }).parameters?.openEnded) { const c = piece.P.length / 3, m0 = piece.I.length; for (let i = 0; i < c; i++) { piece.P.push(piece.P[3 * i], piece.P[3 * i + 1], piece.P[3 * i + 2]); piece.N.push(-piece.N[3 * i], -piece.N[3 * i + 1], -piece.N[3 * i + 2]); piece.U.push(piece.U[2 * i], piece.U[2 * i + 1]); } for (let i = 0; i < m0; i += 3) piece.I.push(piece.I[i] + c, piece.I[i + 2] + c, piece.I[i + 1] + c); }
     out.push({ piece, material: list[Math.min(list.length - 1, r.materialIndex ?? 0)] ?? new THREE.MeshStandardMaterial({ color: '#999999' }) }); }
   return out;
 }
@@ -50,7 +54,7 @@ export function byHand(where: string, build: unknown, seed: number): Hand | null
   const box = new THREE.Box3(), v = new THREE.Vector3(); for (const l of bodies.values()) for (const { piece } of l) for (let i = 0; i < piece.P.length; i += 3) box.expandByPoint(v.set(piece.P[i], piece.P[i + 1], piece.P[i + 2])); const s = box.getSize(new THREE.Vector3()), size = Math.max(s.x, s.y, s.z, 1e-4); if (size > 60) mended(`${where}: it is ${brief(size)} m large; sizes are metres`);
   return { size, make: go => {
     const m = new Maker(where, seed, size), made = new Map<THREE.Material, Stuff>(), stuffFor = (q: Laid): Stuff => {
-      let had = made.get(q.material); if (had) return had; const o = q.material as THREE.MeshPhysicalMaterial, own = !q.words && (!!o.map || o.vertexColors || (o.emissive && o.emissive.getHex() > 0 && (o.emissiveIntensity ?? 1) > 0) || typeof (o as unknown as { uniforms?: unknown }).uniforms === 'object' || o.side !== THREE.FrontSide || o.flatShading);
+      let had = made.get(q.material); if (had) return had; const o = q.material as THREE.MeshPhysicalMaterial, own = !q.words && (!!o.map || o.vertexColors || (o.emissive && o.emissive.getHex() > 0 && (o.emissiveIntensity ?? 1) > 0) || typeof (o as unknown as { uniforms?: unknown }).uniforms === 'object' || o.flatShading);
       had = q.words ? m.stuff(q.words, 'matt') : own ? m.own(`own-${made.size + 1}`, q.material) : m.stuff(q.material as unknown as StuffSpec, 'matt'); made.set(q.material, had); return had;
     };
     for (const [id, l] of bodies) { const off = go?.get(id) ?? [0, 0, 0], T = new THREE.Matrix4().makeTranslation(...off), b = m.carrier(id, T, false, () => { for (const q of l) { const f = stuffFor(q); m.lay(q.piece, f, T, q.tint ? q.tint.clone().multiply(f.color) : undefined); } }); b.stuff = stuffFor(l[0]); if (!/^piece-\d+$/.test(id)) m.spot(id, b.box.getCenter(new THREE.Vector3()).applyMatrix4(T)); }

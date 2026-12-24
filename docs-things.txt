@@ -1,7 +1,7 @@
 THINGS: thing(id, { real, build(g, mat) { ... } }) makes any object. Its form is yours, in three.js, as well as you would model it alone; the kit does the rest: its true size, its foot on what it stands on, the hand that holds it, contacts, light.
   look.studio({ background: '#d8d7d3' });
   const t = thing('kettle', { real: [0.29, 0.27, 0.21], facing: 20, build(g, mat) {   // real: wide, high, deep in life
-    const copper = mat('worn copper'), brass = mat('brass');
+    const copper = mat('worn copper'), brass = mat('polished brass #c9a24b');
     const put = (shape, stuff, x = 0, y = 0, z = 0) => { const m = new THREE.Mesh(shape, stuff); m.position.set(x, y, z); g.add(m); return m; };
     const turned = line => new THREE.LatheGeometry(new THREE.SplineCurve(line.map(([r, y]) => new THREE.Vector2(r, y))).getPoints(48), 64);   // smooth; without SplineCurve its corners stay
     const tube = (points, r) => new THREE.TubeGeometry(new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p))), 48, r, 16);
@@ -15,7 +15,7 @@ THINGS: thing(id, { real, build(g, mat) { ... } }) makes any object. Its form is
   photo({ of: t, side: 30, height: 14, fill: 0.85 });
 g is its group: metres, y up, standing on y = 0 round the middle, its front to +z. THREE is there.
 First what everybody knows it by: its outline, then its parts where they join, each in the right proportion, then the small things that make it real: rims, seams, rivets, grips, stitches, wear. 20 to 80 meshes for what the picture is about, and most of your program; 3 to 10 for what stands behind. What is round is turned (LatheGeometry) or a tube along a curve; what is flat is an ExtrudeGeometry with a bevel; what is soft has its vertices moved; what is repeated comes from a loop. Parts reach into each other a little, so that nothing hangs loose. No bare boxes, lights, images, loaders or lines.
-mat('dark green enamel'): the kit's materials by words, colour first, with their wear and grain. Metals, woods, stones, cloths and foods by name (worn brass, oak, marble, red velvet), enamel paint lacquer matt plastic rubber porcelain leather rope paper wax glass. A MeshPhysicalMaterial of your own is as good.
+mat('glossy enamel #d8232a'): the kit's materials by words, with their wear and grain, and the exact colour as you know it, clear and not dull. Metals, woods, stones, cloths and foods by name (worn brass, oak, marble, red velvet), enamel paint lacquer matt plastic rubber porcelain leather rope paper wax glass. A MeshPhysicalMaterial of your own is as good.
 Name what a hand holds or something touches: m.name = 'handle'. Then it is said by its name: 'cook right hand > kettle handle'.
 Beside build: on: 'table', at: [right, nearer]; lay: [-90, 0, 0] lays it on its back, [0, 0, 90] on its side; stands: true keeps up what has no foot; air: true what is in the air.
 A line of the reference book that shows the thing, or nearly, is the better start: change that line.
