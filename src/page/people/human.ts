@@ -32,6 +32,7 @@ import { bubbles, hadAs, type Tells } from './handy.ts';
 import { underfoot, type Underfoot } from './underfoot.ts';
 import { eyePatch, plaster, sideOf, sling } from './hurt.ts';
 import { headLamp, maskKind, maskOf } from './mask.ts';
+import { strungOf, type StringKind } from './strung.ts';
 import { fishTail, hornsOf, readHorns, readTail, readWings, tailOf, wingsOf, type Tail } from './tale.ts';
 import { covers, garmentOf, garmentWords, isGarment, stuffWord, wear, type Garment, type Piece, type Room, type WearSpec, type Worn } from './clothes.ts';
 import { apronStrings, backpack, bag, belt, braces, glasses, hatOf, HATS, kerchief, scarf, tie, type Dressed, type Hat } from './extras.ts';
@@ -261,6 +262,7 @@ export function human(name: string, given: HumanSpec, kit: Lent): Made {
   { const t = things.find(t => t.word === 'head-lamp'); if (t) pieces.push(...headLamp(F, things.some(o => (HATS as readonly string[]).includes(o.word) && !(o.spec as { air?: unknown }).air), (t.spec.color ?? t.spec.colour ?? null) as string | null).map(p => ({ ...p, geometry: p.geometry.applyMatrix4(M) }))); }
   // ----- what they have on who are hurt
   if (g.patch) pieces.push(...eyePatch(F, sideOf(g.patch), '#17171a').map(p => ({ ...p, geometry: p.geometry.applyMatrix4(M) }))); if (g.sling && from !== 'waist') pieces.push(...sling(b, sideOf(g.sling), 0.5 * pad.trunk, '#efece2')); if (g.plaster && !half) pieces.push(...plaster(b, /arm|wrist|hand|elbow/i.test(String(g.plaster)) ? 'arm' : 'leg', sideOf(g.plaster), 0.7 * pad.legs));
+  { const t = g.strung as { kind?: StringKind; colors?: string[] } | undefined; if (t?.kind && from !== 'waist') pieces.push(...strungOf(b, t.kind, t.colors ?? [])); }
   // ----- what people have not: wings on the back, a tail, horns
   if (winged && from !== 'waist') pieces.push(...wingsOf(winged, b, clothed as Volume | null, torso, seed)); if (tail && !half) pieces.push(...(fishy ? fishTail(tail, b, (x, y, z) => Math.min(field(torso, x, y, z), (clothed as Volume | null)?.at(x, y, z) ?? 1), seed) : tailOf(tail, b, pad.trunk + pad.legs, greyed))); if (horned) for (const p of hornsOf(horned, F)) pieces.push({ ...p, geometry: p.geometry.applyMatrix4(M) });
   // ----- what is on the head; hair lies flat under it, and falls over what is worn
