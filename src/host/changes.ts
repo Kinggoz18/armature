@@ -86,7 +86,7 @@ export function changes(program: string, reply: string): { code: string; done: n
   return { code, done, lost };
 }
 /** How a model is told to say what it changes. */
-export const CHANGES = `Reply with nothing but one \`\`\`js block of changes, as few as do it; never the program, and nothing that stays as it is:
+export const CHANGES = `Reply with nothing but one \`\`\`js block of changes, as few as do it; never the program, no remarks, and nothing that stays as it is:
 change('sofa', { color: '#5a3a2a', at: [0.4, -0.6] });   // a call of the program by its id, with only the members that change
 change('hall', { walls: { color: '#e8e0d0' } });   // inside a member in braces, too, only what changes
 change('clock', { parts: { hand: { long: 0.2 }, 'back-plate': null } });   // parts of a thing by their id or kind; null takes a member or a part away
