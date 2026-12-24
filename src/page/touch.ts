@@ -74,6 +74,17 @@ export function apart(c: Contact): number | null {
   for (const m of meshes) { const P = m.geometry.getAttribute('position'), I = m.geometry.index, k = (I ? I.count : P.count) / 3, near = new THREE.Box3().setFromObject(m); if (pts.every(x => near.distanceToPoint(x) > d)) continue; for (let i = 0; i < k; i += skip) { const g = (j: number): number => (I ? I.getX(3 * i + j) : 3 * i + j); t.a.fromBufferAttribute(P, g(0)).applyMatrix4(m.matrixWorld); t.b.fromBufferAttribute(P, g(1)).applyMatrix4(m.matrixWorld); t.c.fromBufferAttribute(P, g(2)).applyMatrix4(m.matrixWorld); for (const x of pts) { t.closestPointToPoint(x, at); const e = at.distanceToSquared(x); if (e < d * d) d = Math.sqrt(e); } } }
   return Number.isFinite(d) ? Math.max(0, d - p.r) : null;
 }
+const downward = (T: THREE.Object3D, x: number, z: number, from: number, way: 1 | -1): number | undefined => new THREE.Raycaster(new THREE.Vector3(x, from, z), new THREE.Vector3(0, way, 0)).intersectObject(T, true).find(h => (h.object as THREE.Mesh).isMesh && !h.object.userData.armatureAir)?.point.y;
+/** Whether whoever has their feet at a place stands in the body of a thing: it goes up over their knees there, and comes down to their feet. */
+export function amidst(T: THREE.Object3D, x: number, z: number, foot: number, tall: number): boolean {
+  const b = boxOf(T); if (x < b.min.x || x > b.max.x || z < b.min.z || z > b.max.z || b.max.y < foot + 0.3 * tall) return false; const up = downward(T, x, z, b.max.y + 1, -1), low = downward(T, x, z, b.min.y - 1, 1); return up !== undefined && up > foot + 0.3 * tall && (low === undefined || low < foot + 0.3 * tall);
+}
+/** Where they stand clear of it: before the side that is seen if that is as near, and near what they reach for. */
+export function wayOut(T: THREE.Object3D, x: number, z: number, side: number, aim: THREE.Vector3 | null, clear: number): [number, number] {
+  const b = boxOf(T), c = b.getCenter(new THREE.Vector3()), f = THREE.MathUtils.degToRad(Number(T.userData.armatureFacing) || 0), v = THREE.MathUtils.degToRad(side), to = aim ? new THREE.Vector2(aim.x - c.x, aim.z - c.z) : null; let best: [number, number] = [x, z], least = Infinity; if (to && to.length() > 0.05) to.normalize();
+  for (const a of [0, 90, 180, 270]) { const r = f + THREE.MathUtils.degToRad(a), dx = Math.sin(r), dz = Math.cos(r), out = (d: number, lo: number, hi: number, p: number): number => (d > 1e-6 ? (hi - p) / d : d < -1e-6 ? (lo - p) / d : Infinity), t = Math.min(out(dx, b.min.x, b.max.x, x), out(dz, b.min.z, b.max.z, z)) + clear, cost = t + 0.9 * Math.max(0, -(dx * Math.sin(v) + dz * Math.cos(v))) + (to && to.length() > 0.05 ? 0.5 * (1 - (dx * to.x + dz * to.y)) : 0); if (cost < least) { least = cost; best = [x + dx * t, z + dz * t]; } }
+  return best;
+}
 /** How far apart may still be called touching: a finger's breadth, more for what is large. */
 export const touching = (c: Contact, d: number): boolean => { if (c.near) return d < 2.5; const s = Math.min(...[c.a.o, c.b.o].filter((o): o is THREE.Object3D => !!o).map(o => boxOf(o).getSize(new THREE.Vector3()).length())); return d < 0.03 + 0.012 * Math.min(4, s); };
 
@@ -83,7 +94,7 @@ export interface Asks {
   /** For the kit's own ways of putting one thing on, in or against another. */ meant: { a: string; how: 'on' | 'in' | 'against' | 'holds' | 'mouths' | 'faces' | 'beside'; b: string; said: string }[];
 }
 /** Deeds done to a thing where it stands, by what they say and not by what the thing is. */
-const WORKED = /\b(?:pick(?:s|ing)?(?!\s+up)|pluck\w*|gather\w*|harvest\w*|pull\w*|tug\w*|uproot\w*|dig\w*|plant(?:s|ing)|weed(?:s|ing)|press(?:es|ing)|push\w*|ring(?:s|ing)|light(?:s|ing)|strok\w*|pat(?:s|ting)|pet(?:s|ting)|touch\w*|pok\w*|tap(?:s|ping)|knock\w*|scrub\w*|wash\w*|polish\w*|wip(?:es|ing)|knead\w*|carv\w*|repair\w*|mend(?:s|ing)|fix(?:es|ing)|open(?:s|ing)|clos(?:es|ing)|lock\w*|unlock\w*|wind(?:s|ing)|pump(?:s|ing)|squeez\w*|crush\w*|uncover\w*|brush\w*)\b/i;
+export const WORKED = /\b(?:pick(?:s|ing)?(?!\s+up)|pluck\w*|gather\w*|harvest\w*|pull\w*|tug\w*|uproot\w*|dig\w*|plant(?:s|ing)|weed(?:s|ing)|press(?:es|ing)|push\w*|ring(?:s|ing)|light(?:s|ing)|strok\w*|pat(?:s|ting)|pet(?:s|ting)|touch\w*|pok\w*|tap(?:s|ping)|knock\w*|scrub\w*|wash\w*|polish\w*|wip(?:es|ing)|knead\w*|carv\w*|repair\w*|mend(?:s|ing)|fix(?:es|ing)|open(?:s|ing)|clos(?:es|ing)|lock\w*|unlock\w*|wind(?:s|ing)|pump(?:s|ing)|squeez\w*|crush\w*|uncover\w*|brush\w*)\b/i;
 interface Mine { c: Contact; at: End; other: End }
 export const sideOf = (place: string): 'right' | 'left' | 'both' | null => (!HAND.test(place) ? null : /\bleft\b/.test(place) ? 'left' : /\bright\b/.test(place) ? 'right' : /\bboth\b|hands\b|arms\b|palms\b/.test(place) ? 'both' : 'right');
 export const mineOf = (who: THREE.Object3D, all: Contact[]): Mine[] => all.flatMap(c => [...(c.a.o === who ? [{ c, at: c.a, other: c.b }] : []), ...(c.b.o === who && c.a.o !== who ? [{ c, at: c.b, other: c.a }] : [])]);
