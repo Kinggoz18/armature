@@ -106,7 +106,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
         // Turn about the point on the camera's own line of sight nearest the middle of the scene, so the view starts exactly as it was solved.
         const c = box.getCenter(new THREE.Vector3()), along = Math.max(0.05, c.sub(e.camera.position).dot(dir));
         controls.target.copy(e.camera.position).addScaledVector(dir, along);
-        const r = box.getSize(new THREE.Vector3()).length() / 2; controls.minDistance = Math.max(0.02, r * 0.05); controls.maxDistance = Math.max(1, r * 12, along * 4);
+        const r = box.getSize(new THREE.Vector3()).length() / 2; controls.minDistance = Math.max(0.02, Math.min(r * 0.05, along * 0.2)); /* a wide land round it does not push the viewer away from what the picture is about */ controls.maxDistance = Math.max(1, r * 12, along * 4);
       }
       controls.update();
     }

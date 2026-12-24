@@ -56,6 +56,17 @@ test('an exported page develops the same picture while nothing moves', async () 
   } finally { await b.close(); }
 });
 
+test('a scene with a wide land round a small thing can be turned from where its picture was taken, not from far off', async () => {
+  const h = await host.harness(), s = h.session('wide'); s.assist = true; s.shape = 1.5;
+  const r = await s.run("export default async function (arm) {\n const { thing, look, land, photo, solve } = arm.sdk; look.outdoor({ time: 'day' }); land({ cover: 'grass' });\n const t = thing('pot', { parts: [{ part: 'vessel', width: 0.2, height: 0.24, material: 'ceramic', color: '#3a6a8a' }] });\n photo({ of: t, fill: 0.6 }); await solve();\n}"); assert.ok(r.facts, r.digest);
+  const e = await exportRevision(s, { formats: ['html'], allowFailing: true }), b = await chromium.launch({ headless: true, executablePath: h.launched.choice.executablePath, channel: h.launched.choice.channel });
+  try {
+    const eye = async (hash: string): Promise<number[]> => { const page = await (await b.newContext({ viewport: { width: 300, height: 200 }, offline: true })).newPage(); await page.goto('file://' + path.join(e.dir, 'scene.html') + hash); await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean }).armatureReady === true, null, { timeout: 60000 });
+      return page.evaluate(() => { const a = (window as unknown as { armature: { renderAt(t: number): void; scene: { getObjectByName(n: string): { modelViewMatrix: { elements: number[] } } | undefined; traverse(f: (o: { isMesh?: boolean; name: string; modelViewMatrix: { elements: number[] } }) => void): void } } }).armature; a.renderAt(0); let at: number[] = []; a.scene.traverse(o => { if (o.isMesh && /^pot/.test(o.name)) at = o.modelViewMatrix.elements.slice(12, 15); }); return at; }); };
+    const kept = await eye(''), free = await eye('#explore'); assert.equal(kept.length, 3); assert.ok(kept.every((v, k) => Math.abs(v - free[k]) < 0.01), `the pot is seen from ${kept} in the picture and from ${free} in the free view`);
+  } finally { await b.close(); }
+});
+
 test('described things that stand in each other are set apart with what is on them, and what hangs over a table is put down on it', async () => {
   const h = await host.harness(), s = h.session('apart'); s.assist = true; s.shape = 1.5;
   const r = await s.run("export default async function (arm) {\n const { vehicle, table, thing, look, photo, solve } = arm.sdk; look.outdoor({ time: 'day', ground: { kind: 'grass' } });\n const van = vehicle('van', { length: 4.4, width: 1.8, height: 2, facing: 30, paint: '#d97e28' });\n table('picnic', { made: 'wood', width: 1.6, depth: 0.8, legs: 'trestle', at: [1.6, 0, 1.0] });\n thing('jug', { at: [1.7, 0.95, 1.1], parts: [{ part: 'vessel', width: 0.14, height: 0.24, material: 'ceramic', color: '#fff' }] });\n photo({ of: van, fill: 0.55 }); await solve();\n}");
