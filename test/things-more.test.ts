@@ -7,7 +7,7 @@ import { onMend } from '../src/page/mend.ts';
 import { askedOf } from '../src/page/things/moving.ts';
 import { PATTERNS, tile } from '../src/page/things/pattern.ts';
 import { stuffs } from '../src/page/things/stuff.ts';
-import { thing, vehicle, type Built } from '../src/page/things/index.ts';
+import { asSaid, boat, letIn, thing, toldOf, vehicle, type Built } from '../src/page/things/index.ts';
 import type { Lent, Spec } from '../src/page/things/job.ts';
 
 // Letters are drawn on a canvas, of which there is none here: one that takes everything and shows nothing does for shapes.
@@ -76,4 +76,63 @@ test('trains that go fast, three-wheelers and what drives on the moon are known 
   const box = (id: string, s: Spec): { v: THREE.Vector3; l: string[]; b: Built } => { const r = noted(() => vehicle(id, s as never, kit)); return { v: extent(r.it).getSize(new THREE.Vector3()), l: r.l, b: r.it }; }, train = box('x', { kind: 'high-speed train' }); assert.deepEqual(train.l, []); assert.ok(train.v.z > 15 && train.v.x < 3.4, `${train.v.toArray()}`); assert.ok(box('express-train', { kind: 'diesel' }).l.some(x => /by its name it is a high-speed train/.test(x)));
   const tuk = box('x', { kind: 'auto rickshaw' }), rover = box('moon-buggy', {}); assert.deepEqual([...tuk.l, ...rover.l], []); assert.equal([...tuk.b.pivots.keys()].filter(k => /^wheel/.test(k)).length, 3); assert.equal([...rover.b.pivots.keys()].filter(k => /^wheel/.test(k)).length, 6);
   const own = box('moon-buggy', { kind: 'jeep', length: 2.5, parts: [{ part: 'case', id: 'body', size: [1.8, 0.5, 0.6], color: '#a84a2a' }] }); assert.ok(own.l.some(x => /among its parts is its body/.test(x)), own.l.join('; ')); assert.equal(noted(() => vehicle('taxi', { kind: 'saloon' } as never, kit)).l.length, 0, 'a taxi may be a saloon');
+});
+
+/** Every corner of it in its own frame. */
+const corners = (b: Built, of: RegExp = /./): THREE.Vector3[] => b.made.filter(g => of.test(g.name)).flatMap(g => { const p = g.geometry.getAttribute('position'), o = g.group ? b.pivots.get(g.group) : undefined; return Array.from({ length: p.count }, (_, i) => new THREE.Vector3().fromBufferAttribute(p as THREE.BufferAttribute, i).add(o ?? new THREE.Vector3())); });
+const tris = (b: Built): number => b.made.reduce((n, g) => n + (g.geometry.getIndex()?.count ?? 0) / 3, 0), size = (b: Built): THREE.Vector3 => extent(b).getSize(new THREE.Vector3());
+
+test('what a name says and the numbers do not deny is taken from the name: a churn is round, a bangle a hoop, the plate of a machine flat', () => {
+  const churn = make([{ part: 'case', id: 'churn', size: [0.3, 0.5, 0.3], material: 'zinc' }]); assert.ok(churn.l.some(x => /is a churn: it is round/.test(x)), churn.l.join('; ')); assert.ok(corners(churn.it).every(p => Math.hypot(p.x, p.z) < 0.17), 'no corner sticks out');
+  const bangle = make([{ part: 'turned', id: 'bangle', lie: 'front', width: 0.07, height: 0.008, material: 'silver' }]), mid = extent(bangle.it).getCenter(new THREE.Vector3()); assert.ok(corners(bangle.it).every(p => Math.hypot(p.x - mid.x, p.y - mid.y) > 0.02), 'one can put a hand through it');
+  const saucer = make([{ part: 'turned', id: 'saucer', width: 0.15, height: 0.01, material: 'porcelain' }]), disc = make([{ part: 'turned', id: 'plate', width: 0.15, height: 0.01, material: 'steel' }, { part: 'leg', on: 'plate bottom', around: 3, size: 0.01, long: 0.1 }]); assert.ok(corners(saucer.it).some(p => p.y < 0.6 * size(saucer.it).y && Math.hypot(p.x, p.z) < 0.03), 'it is hollow in its middle'); assert.ok(!disc.l.some(x => /plate" is/.test(x)), disc.l.join('; '));
+});
+
+test('a wedge is cut out of what is round, its inside in layers, and what is smashing or smashed is in pieces that keep above the ground', () => {
+  const loaf = make([{ part: 'turned', id: 'loaf', width: 0.2, height: 0.1, material: 'bread', wedge: 60, inside: ['bread', 'butter', 'bread'] }]); assert.deepEqual(clean(loaf), []); assert.ok(corners(loaf.it).every(p => { const r = Math.hypot(p.x, p.z), a = (Math.atan2(p.x, p.z) * 180) / Math.PI; return r < 0.03 || a < 12 - 28 || a > 12 + 28; }), 'nothing is left where the wedge was'); assert.ok(loaf.it.made.length > 1);
+  const jug: Spec = { part: 'vessel', id: 'jug', width: 0.2, height: 0.28, material: 'porcelain' }, whole = size(make([jug]).it), burst = make([jug], { damage: 'smashing' }).it, flat = make([jug], { damage: 'smashed' }).it; assert.ok(size(burst).x > 1.25 * whole.x, 'it flies apart'); assert.ok(size(flat).y < 0.45 * whole.y && size(flat).x > whole.x, 'it lies in pieces'); for (const b of [burst, flat]) { assert.ok(extent(b).min.y > -0.002, `${extent(b).min.y}`); assert.ok(corners(b).every(p => Number.isFinite(p.x + p.y + p.z))); assert.ok(tris(b) < 60000, `${tris(b)}`); }
+});
+
+test('small things of nature and kitchen have their own shapes, rest on the ground, and a ball that is called one is one', () => {
+  for (const n of ['raspberry', 'blueberry', 'grape', 'orange-slice', 'pear', 'plum', 'banana', 'mushroom', 'walnut', 'coffee-bean', 'hazelnut', 'acorn', 'pine-cone', 'mint-leaf', 'oak-leaf', 'maple-leaf', 'macaron', 'wrapped-sweet', 'candy-cane', 'rosette', 'dollop']) { const r = make([{ part: n, size: 0.05 }]), b = extent(r.it), s = size(r.it); assert.deepEqual(clean(r), [], n); assert.ok(Math.abs(b.min.y) < 0.002, `${n} rests at ${b.min.y}`); assert.ok(Math.max(s.x, s.z) > 0.03 && Math.max(s.x, s.y, s.z) < 0.16, `${n}: ${s.toArray()}`); assert.ok(tris(r.it) < 9000 && tris(r.it) > 60, `${n}: ${tris(r.it)} triangles`); }
+  const nut = make([{ part: 'ball', id: 'hazelnut-2', width: 0.02 }]), wood = make([{ part: 'ball', id: 'cherry-ball', width: 0.02 }]); assert.ok(nut.l.some(x => /is a hazelnut by its name/.test(x))); assert.deepEqual(clean(wood), [], 'a cherry ball is a ball');
+  const heap = make([{ part: 'vessel', id: 'dish', width: 0.24, height: 0.06, profile: [[0.6, 0], [1, 1]] }, { part: 'heap', on: 'dish inside', of: ['acorns', 'walnuts'], spill: false }]), top = extent(heap.it); assert.deepEqual(clean(heap), []); assert.ok(top.max.y > 0.05 && top.max.y < 0.16, `${top.max.y}`); assert.ok(tris(heap.it) < 150000);
+});
+
+test('icing lies over what it is on and runs down it in drips', () => {
+  const tart = (more: Spec): THREE.Vector3[] => { const r = make([{ part: 'turned', id: 'tart', width: 0.2, height: 0.08, material: 'pastry', crisp: true }, { part: 'icing', on: 'tart', material: 'chocolate', ...more }]); assert.deepEqual(clean(r), []); return corners(r.it, /chocolate/); }, low = (l: THREE.Vector3[]): number => Math.min(...l.map(p => p.y)), run = tart({ drips: 11 }), plain = tart({ drips: false }); assert.ok(Math.max(...run.map(p => Math.hypot(p.x, p.z))) > 0.1, 'it goes round the edge'); assert.ok(low(run) > 0.02 && low(run) < 0.065, `the longest drip ends at ${low(run)}`); assert.ok(low(plain) > low(run) + 0.004); assert.ok(Math.max(...run.map(p => p.y)) > 0.08);
+});
+
+test('the glass of a laboratory has its own outlines, also where a jar is called a flask', () => {
+  const wide = (parts: Spec[], u: number, more: Spec = {}): number => { const r = make(parts, more), b = extent(r.it), y = b.min.y + u * (b.max.y - b.min.y); return Math.max(...corners(r.it, /glass/).filter(p => Math.abs(p.y - y) < 0.06 * (b.max.y - b.min.y)).map(p => Math.hypot(p.x - (b.min.x + b.max.x) / 2, p.z - (b.min.z + b.max.z) / 2))); }, W = 0.09, H = 0.16;
+  for (const n of ['conical-flask', 'round-flask']) assert.ok(wide([{ part: n, width: W, height: H }], 0.86) < 0.45 * wide([{ part: n, width: W, height: H }], n[0] === 'c' ? 0.05 : 0.3), `${n} has a narrow neck`); const jar: Spec = { part: 'vessel', id: 'flask-blue', width: W, height: H, material: 'glass', profile: [[0.4, 0], [0.9, 0.1], [1, 0.3], [0.95, 0.65], [0.5, 0.95], [0.45, 1]] }; assert.ok(wide([jar], 0.86) < 0.4 * W / 2 + 0.004); assert.ok(wide([{ ...jar, id: 'hip-flask' }], 0.8) > 0.6 * W / 2, 'one to drink from stays as it was'); assert.deepEqual(clean(make([{ part: 'beaker', width: 0.08, height: 0.1 }, { part: 'test-tube', at: [0.1, 0, 0], width: 0.02, height: 0.14 }])), []);
+});
+
+test('what something is to lie in is opened, and what is in a bag looks out of it', () => {
+  const chest: Spec = { parts: [{ part: 'case', id: 'chest', size: [0.4, 0.2, 0.3] }, { part: 'case', id: 'lid', on: 'chest top', size: [0.4, 0.05, 0.3] }] }, open = letIn(chest) as { parts: Spec[] }; assert.equal(open.parts[0].open, true); assert.equal(open.parts[1].open, 'wide'); assert.equal((chest.parts as Spec[])[0].open, undefined, 'what was given stays as it was'); assert.equal(letIn({ parts: [{ part: 'vessel', id: 'bowl', width: 0.2, height: 0.1 }] }), null); assert.equal(letIn({ parts: [] }), null);
+  const bag = make([{ part: 'bag', id: 'bag', size: [0.4, 0.3, 0.14], flap: 0.6, material: 'leather' }, { part: 'case', id: 'folder', on: 'bag inside', size: [0.2, 0.25, 0.02], material: 'green card' }, { part: 'case', id: 'atlas', on: 'bag inside', at: [0.2, 0.1], size: [0.22, 0.27, 0.02], material: 'red card' }]); assert.ok(bag.l.some(x => /look out of it/.test(x))); assert.ok(Math.max(...corners(bag.it, /card/).map(p => p.y)) > 0.29, 'they stand above its mouth');
+});
+
+test('sentences speak of the thing whose name they say, and what they say of it is what changes in it', () => {
+  const told = toldOf(['A cracked bell hangs beside a glowing stove with its door open'], [{ key: 'a', name: 'ship-bell', parts: [] }, { key: 'b', name: 'stove', parts: ['door'] }]); assert.ok(told.some(q => q.key === 'a' && /cracked/.test(q.text) && !/glowing/.test(q.text))); assert.ok(told.some(q => q.key === 'b' && /glowing/.test(q.text) && /open/.test(q.text) && !/cracked/.test(q.text))); assert.deepEqual(toldOf(['Nothing here'], []), []);
+  const jug: Spec = { material: 'porcelain', parts: [{ part: 'vessel', id: 'jug', width: 0.1, height: 0.2 }] }; assert.equal((asSaid('thing', 'smashing on the tiles', jug) as Spec).damage, 'smashing'); assert.equal((asSaid('thing', 'smashed to pieces', jug) as Spec).damage, 'smashed'); assert.equal(asSaid('thing', 'about to smash', jug)?.damage, undefined); assert.equal(asSaid('thing', 'on a table', jug), null);
+  assert.equal((asSaid('boat', 'racing across the bay, leaving a long white trail', { kind: 'motorboat' }) as Spec).wake, true); assert.equal(asSaid('boat', 'moored in the bay', { kind: 'motorboat' }), null); assert.deepEqual((asSaid('vehicle', 'with its headlights blazing', { kind: 'van' }) as Spec).lamps, { lit: true });
+});
+
+test('a toy is as small as it was said to be, seats and lamps and all, and a kind that is known by its parts keeps its proportions', () => {
+  for (const [kind, long] of [['van', 0.3], ['bus', 0.4], ['tractor', 0.2], ['bulldozer', 0.25]] as const) { const r = noted(() => vehicle('toy', { kind, length: long } as never, kit)), s = size(r.it); assert.ok(s.z < 1.45 * long && s.z > 0.8 * long && s.y < long && s.x < long, `${kind}: ${s.toArray()}`); }
+  const chair = noted(() => vehicle('x', { kind: 'wheelchair' } as never, kit)), s = size(chair.it); assert.deepEqual(chair.l.filter(x => !/counted from the middle/.test(x)), []); assert.ok(s.x > 0.5 && s.x < 0.8 && s.y > 0.8 && s.y < 1.1, `${s.toArray()}`);
+  const cart = noted(() => vehicle('x', { kind: 'cart', wheels: [{ at: 0.2, diameter: 0.6 }, { at: 0.8, diameter: 0.6 }] } as never, kit)); assert.equal([...cart.it.pivots.keys()].filter(k => /^wheel/.test(k)).length, 4, 'wheels in a list are its axles');
+});
+
+test('what only stands on a table does not make it smaller, and a top that hovers comes down onto its frame', () => {
+  const r = make([{ part: 'frame', bars: [[[0.6, 0, 0.3], [0.6, 0.76, 0.3]], [[0.6, 0, -0.3], [0.6, 0.76, -0.3]]], thick: 0.07, mirror: true }, { part: 'case', id: 'top', at: [0, 0.8, 0], size: [1.2, 0.05, 0.6] }, { part: 'vessel', id: 'pot', on: 'top top', width: 0.2, height: 0.3 }], { real: [1.2, 0.85, 0.6], material: 'oak' }); assert.ok(!r.l.some(x => /times smaller/.test(x)), r.l.join('; ')); const top = r.it.sizes.find(q => q.id === 'top')!; assert.ok(Math.abs(top.size[0] - 1.2) < 0.01, `${top.size}`); assert.ok(r.it.places['top-top'][1] < 0.83, `its top is at ${r.it.places['top-top'][1]}`);
+});
+
+test('a neck is as long as its strings are said to be less what lies over the body, and a string that has snapped curls', () => {
+  const lute = (more: Spec): { it: Built; l: string[] } => make([{ part: 'soundbox', id: 'body', shape: 'guitar', size: [0.38, 0.49, 0.1], material: 'spruce' }, { part: 'neck', on: 'body top', strings: 6, frets: 19, ...more }]), long = lute({ long: 0.65 }), own = lute({ long: 0.35 }); assert.ok(long.l.some(x => /length of its strings/.test(x)), long.l.join('; ')); assert.ok(size(long.it).y < 1.05, `${size(long.it).y}`); assert.ok(!own.l.some(x => /length of its strings/.test(x))); const deep = (b: Built): number => size(b).z; assert.ok(deep(lute({ long: 0.35, snapped: true }).it) > deep(own.it) + 0.02, 'its ends stand off the board');
+});
+
+test('a boat with a screen has a deck before it, a wheel and motors on its stern, and leaves a wake', () => {
+  const r = noted(() => boat('x', { kind: 'motorboat', open: true, engines: 2, wake: true } as never, kit, true)); for (const k of ['deck', 'screen', 'helm', 'engine', 'engine-2', 'bow-rail']) assert.ok(r.it.pieces.includes(k), `${k} is missing of ${r.it.pieces}`); assert.ok(r.it.places.wheel); assert.ok(r.it.made.some(g => /wake/.test(g.name)) && !noted(() => boat('x', { kind: 'motorboat', open: true } as never, kit, true)).it.made.some(g => /wake/.test(g.name)));
 });
