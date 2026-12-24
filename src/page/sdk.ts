@@ -600,13 +600,34 @@ export class Kit {
       mended(`"${said.slice(0, 70)}": ${b.o.name} burns, and the program made no fire: flames are put to it (smoke('fire', { kind: 'fire', at, width, height }) says them your own way)`); return;
     }
   }
+  /** What is said to spill, pour or tumble out of something was often put inside it, where nobody sees it: it comes out at its door or its mouth, the first of it on the threshold and the rest before it. */
+  private spillsOut(): void {
+    const done = new Set<THREE.Object3D>(), OUT = /\b([a-z-]+)\s+(?:is |are |was |were )?(?:spill(?:s|ing|ed)?|pour(?:s|ing|ed)?|tumbl(?:es?|ing|ed)|cascad(?:es?|ing|ed)|burst(?:s|ing)?|overflow(?:s|ing|ed)?|flood(?:s|ing|ed)?|stream(?:s|ing|ed)?|roll(?:s|ing|ed)?|fall(?:s|ing|en)?|com(?:es?|ing))\s+(?:right |all )?(?:out|from|through|onto|over)\b/g;
+    for (const text of this.said) for (const m of text.toLowerCase().matchAll(OUT)) {
+      const what = this.named(m[1]).filter(x => !x.at && !LIVES.has(x.o) && !COUNTRY.has(x.o) && !x.o.userData.armatureAir && !done.has(x.o)).map(x => x.o); if (!what.length) continue;
+      for (const b of this.arm.scene.children) {
+        const P = (b as { places?: Record<string, number[]> }).places, door = P?.doorway ?? P?.entrance ?? P?.door ?? P?.mouth; if (!door || what.includes(b) || b.userData.armatureShell || !WHOLE.has(b)) continue; const B = new THREE.Box3().setFromObject(b), S = B.getSize(new THREE.Vector3()), inside = what.filter(o => { const c = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()), s = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); return c.x > B.min.x && c.x < B.max.x && c.z > B.min.z && c.z < B.max.z && Math.max(s.x, s.z) < 0.8 * Math.max(S.x, S.z); }); if (!inside.length || S.y < 1.2) continue;
+        const c = B.getCenter(new THREE.Vector3()), way = P!.front ? new THREE.Vector3(P!.front[0] - c.x, 0, P!.front[2] - c.z) : new THREE.Vector3(door[0] - c.x, 0, door[2] - c.z); if (way.lengthSq() < 1e-6) continue; way.normalize(); const across = new THREE.Vector3(way.z, 0, -way.x); let out = 0;
+        inside.sort((p, q) => { const v = (o: THREE.Object3D): number => { const s = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); return s.x * s.y * s.z; }; return v(q) - v(p); }).forEach((o, i) => { const A = new THREE.Box3().setFromObject(o), s = A.getSize(new THREE.Vector3()), a = A.getCenter(new THREE.Vector3()), deep = Math.abs(way.x) * s.x + Math.abs(way.z) * s.z; if (!i) out = 0.28 * deep; else out += 0.5 * deep; const to = new THREE.Vector3(door[0], door[1], door[2]).addScaledVector(way, out).addScaledVector(across, i ? (i % 2 ? 0.3 : -0.3) * deep : 0), by = new THREE.Vector3(to.x - a.x, door[1] - A.min.y, to.z - a.z); out += 0.5 * deep; for (const q of this.along(o)) this.carryBy(q, by); done.add(o); });
+        mended(`"${m[0]}": ${inside.map(o => o.name).join(', ')} lay inside ${b.name}, out of sight; ${inside.length > 1 ? 'they come' : 'it comes'} out at its ${P!.doorway || P!.entrance || P!.door ? 'door' : 'mouth'}`); break;
+      }
+    }
+  }
+  /** Looked at along its length a lorry is its blade, and a train its buffers: what is long is seen from well round to one side, unless it was to come straight at the viewer or go away from them. */
+  private fromTheSide(): void {
+    const shot = this.shots[0] as unknown as { from?: { side?: number }; photo?: unknown; solved?: unknown } | undefined; if (!shot?.photo || shot.solved || this.brought) return; const now = this.photoOf.map(o => this.standsFor.get(o) ?? o), long = now.filter(o => ['vehicle', 'boat', 'aircraft'].includes(this.askedAs.get(o)?.call ?? '')); if (long.length !== 1 || now.some(o => LIVES.has(o) && !o.userData.armatureHeldBy)) return; const o = long[0], face = o.userData.armatureFacing as number | undefined; if (typeof face !== 'number') return;
+    if (/\b(?:head[- ]?on|front view|rear view|from (?:the front|behind|in front)|(?:straight|right|directly) (?:at|towards?)|(?:at|towards?) (?:us|you|me|the (?:viewer|camera)))\b/i.test(this.said.join(' . '))) return;
+    const f = deg(face), u = new THREE.Vector3(Math.sin(f), 0, Math.cos(f)), v = new THREE.Vector3(u.z, 0, -u.x), p = new THREE.Vector3(), reach = [Infinity, -Infinity, Infinity, -Infinity]; o.updateMatrixWorld(true); o.traverse(m => { const g = (m as THREE.Mesh).isMesh ? (m as THREE.Mesh).geometry : null; if (!g) return; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox!; for (let i = 0; i < 8; i++) { p.set(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).applyMatrix4(m.matrixWorld); const a = p.dot(u), c = p.dot(v); reach[0] = Math.min(reach[0], a); reach[1] = Math.max(reach[1], a); reach[2] = Math.min(reach[2], c); reach[3] = Math.max(reach[3], c); } });
+    if (reach[1] - reach[0] < 1.7 * (reach[3] - reach[2])) return; const norm = (d: number): number => ((d % 360) + 540) % 360 - 180, side = Number(shot.from?.side) || 0, off = norm(side - face), back = Math.abs(off) > 90, end = back ? norm(off - 180) : off; if (Math.abs(end) >= 27) return;
+    const to = Math.round(norm(face + (back ? 180 : 0) + (end < 0 ? -36 : 36))); shot.from = { ...shot.from, side: to }; mended(`photo: ${o.name} was looked at along its length, where its ${back ? 'tail' : 'nose'} hides the rest of it; it is seen from side ${to} (say "head-on" in story where it is to come straight at the viewer)`);
+  }
   private readonly sat = new Set<Meant>();
   private fires = 0;
   private readonly burning = new Set<THREE.Object3D>();
   /** What was said to be on something is put there, before anything is measured; what bears others comes first. */
   private makeSo(): void {
     if (this.said.length) { this.asTold(); this.facesSeen(); this.pairSeen(); } this.byLine(); this.toPlace(); this.onSomebody(); this.airborne();
-    this.takeOff(); this.leansOn(); this.lieDown(); this.outOf();
+    this.takeOff(); this.leansOn(); this.lieDown(); this.outOf(); this.spillsOut(); this.fromTheSide();
     for (const m of this.toBeSo) if (!['holds', 'at', 'faces'].includes(m.how)) m.a = this.meantBy(m.a, m.b);
     // An animal that was to hold something, said in the picture's sentences only: it is given it, if it is small enough to be held.
     for (const m of this.toBeSo) if (m.how === 'holds' || (m.how === 'in' && /bill|beak|mouth|paw|teeth|jaw/i.test(m.b))) { const turned = m.how === 'in', word = turned ? m.b.replace(/['’]?s?\s*(bill|beak|mouth|paws?|teeth|jaws?)\b.*$/i, '') : m.a, thing = (turned ? m.a : m.b).replace(/\s+(?:in|between|with|across|crosswise|under)\b.*$/i, ''), who = this.named(word.trim() || 'animal').find(x => LIVES.has(x.o) && !x.o.userData.armatureHands), what = this.named(thing).find(x => x.o !== who?.o && !x.at && !LIVES.has(x.o)); if (!who || !what || what.o.userData.armatureHeldBy || this.round().holds(who.o).length) continue;
