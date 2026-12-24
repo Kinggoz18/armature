@@ -1807,6 +1807,8 @@ export class Kit {
   private readonly loose: THREE.Object3D[] = [];
   private hangUp(): void {
     const box = new THREE.Box3(), ray = new THREE.Raycaster(), n = new THREE.Vector3(); let solid: THREE.Mesh[] | null = null;
+    // What was laid on somebody lies on them as they are now: they may have sat down or bent since.
+    for (const o of this.arm.scene.children) { const had = this.askedAs.get(o), on = had?.call === 'thing' && typeof had.spec.on === 'string' ? this.named(had.spec.on)[0]?.o : undefined; if (on && !this.loose.includes(o) && /^(?:human|body)$/.test(this.askedAs.get(on)?.call ?? '')) this.loose.push(o); }
     for (const o of this.loose.splice(0)) {
       if (o.userData.armatureStays) continue;   // it was put up there by what a sentence said of it
       // What is held hangs from nothing: it is held.
