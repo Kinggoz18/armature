@@ -5,7 +5,7 @@ import type { Arm } from './arm.ts';
 import { Meter, meshesUnder, silhouettePoints, defaultSubject } from './meter.ts';
 import { minimizeBox, bisect, rng } from '../shared/optim.ts';
 import { bodies, inside, isBackdropMesh, normaliseId, type Body } from './sense.ts';
-import { COUNTRY, GROWN, LAID, STREWN, type Country } from './marks.ts';
+import { COUNTRY, GROWN, LAID, LIVES, STREWN, type Country } from './marks.ts';
 import { mended } from './mend.ts';
 
 export type Framing = 'front' | 'three-quarter' | 'side' | 'back' | 'high' | 'low' | 'top';
@@ -336,8 +336,10 @@ export function solveShot(arm: Arm, meter: Meter, spec: ShotSpec, terms: ShotTer
     // Under an open sky the horizon stays in the picture: whoever climbs until it is gone has lost what stands behind there, a range of hills or a storm that comes.
     const open = !hall && !canal && arm.scene.children.some(o => COUNTRY.has(o as THREE.Mesh)), rim = THREE.MathUtils.radToDeg(Math.atan(t / Math.min(1, ph.shape))) - 2;
     const worth = (az: number, el: number): number => { const q = cost(az, az, el, u.s, SEARCH_PX), wrong = q.c.inside !== null || q.c.distance < room || (ground && q.f.eye.y < room), away = faces === null || /* along a canal it is seen from the end where more is built */ canal ? 0 : Math.abs(((az - faces + 540) % 360) - 180); return 2.2 * Math.max(0, q.v.occlusion - under(q.v) - within(q.v) - 0.04) + 1.8 * Math.max(0, barred(q.f) - 0.08) + 1.5 * Math.max(0, shut() - 0.22) + (wrong ? 5 : 0) + 0.0035 * Math.abs(az - u.az) + steep * Math.max(0, el - u.el) + (open && el > u.el && el > rim && u.el <= rim ? 0.45 : 0) + (away > 105 ? 0.3 : 0) + 1.1 * Math.max(0, 0.6 - seenWith(q.f)) + 0.75 * unseen(q.f); };
+    // Nobody walks round to where all they see of somebody is a back: what is told of them is on their front. Whoever was to be seen from behind stays so.
+    const alive = objs.filter(o => LIVES.has(o) && typeof o.userData.armatureFacing === 'number').map(o => o.userData.armatureFacing as number), backs = (az: number): number => (alive.length ? alive.filter(f => Math.abs(((((az - f + 540) % 360) + 360) % 360) - 180) > 100).length / alive.length : 0), backs0 = backs(u.az), shy = (az: number): number => 0.8 * Math.max(0, backs(az) - backs0);
     const asked = worth(u.az, u.el); if (asked > (canal ? 0.5 : 0.2)) {
-      let at = { az: u.az, el: u.el }, least = asked; for (const up of [0, 8, 18, 30]) for (const round of [0, 12, -12, 25, -25, 40, -40, 58, -58, 80, -80, 110, -110, 150, -150, 180]) { if (!up && !round) continue; if (0.0035 * Math.abs(round) + steep * up >= least) continue; const w = worth(u.az + round, u.el + up); if (w < least - 0.03) { least = w; at = { az: u.az + round, el: u.el + up }; } }
+      let at = { az: u.az, el: u.el }, least = asked; for (const up of [0, 8, 18, 30]) for (const round of [0, 12, -12, 25, -25, 40, -40, 58, -58, 80, -80, 110, -110, 150, -150, 180]) { if (!up && !round) continue; const dear = shy(u.az + round); if (0.0035 * Math.abs(round) + steep * up + dear >= least) continue; const w = worth(u.az + round, u.el + up) + dear; if (w < least - 0.03) { least = w; at = { az: u.az + round, el: u.el + up }; } }
       if (at.az !== u.az || at.el !== u.el) { mended(`photo "${spec.name}": from side ${Math.round(u.az)} something stands before ${subjectLabel(objs)}, or what is round it lies behind the viewer; the camera has gone round to side ${Math.round(((at.az + 540) % 360) - 180)}${at.el > u.el ? `, ${Math.round(at.el)} degrees up` : ''}`); u.az = at.az; u.rawAz = at.az; u.el = at.el; }
     }
   }
