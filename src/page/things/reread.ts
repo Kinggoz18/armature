@@ -6,6 +6,7 @@ import { morselOf } from './morsels.ts';
 import { byItsName, covered, footed, heldAtRim, pocketed, pointing, type Parts } from './known.ts';
 import { NOT_TURNED } from './baked.ts';
 import { nearest } from './nearest.ts';
+import { belongs } from './belongs.ts';
 import { strandOf } from './strands.ts';
 import type { Spec } from './job.ts';
 
@@ -15,7 +16,7 @@ const SHUT = /^(tin|can|drum|keg|canister|battery|candle|column|pillar|pillbox|l
 const hostOf = (p: Spec): [string, string] => { const w = low(String(p.on ?? '').replace(/\s+/g, ' ')).split('-'), all = String(p.on ?? '').toLowerCase().trim().split(/\s+/); void w; return [all.slice(0, -1).join('-') || (all[0] ?? ''), all.length > 1 ? all[all.length - 1] : low(p.face)]; };
 /** The parts of a thing read once more. `name` is what the whole is called, `real` how large it is in life. */
 export function reread(where: string, name: string, given: Spec[], real: unknown, spec?: Spec): Spec[] {
-  const whole = last(low(name)), R = Array.isArray(real) ? nums(real) : [], said: string[] = [], tell = (id: string, s: string): void => { said.push(`"${id}" ${s}`); }, parts = nearest(given, name), mains = parts.filter(p => p.on === undefined), idOf = (p: Spec): string => low(p.id ?? p.part ?? p.kind ?? 'part');
+  const whole = last(low(name)), R = Array.isArray(real) ? nums(real) : [], said: string[] = [], tell = (id: string, s: string): void => { said.push(`"${id}" ${s}`); }, parts = belongs(nearest(given, name), name, tell), mains = parts.filter(p => p.on === undefined), idOf = (p: Spec): string => low(p.id ?? p.part ?? p.kind ?? 'part');
   if (spec) for (const p of parts) if (p.rust !== undefined) { if (p.rust !== false) p.wear ??= 0.9; delete p.rust; }
   const o: Parts = { list: parts, name, real: R, idOf, hostOf, tell }, was = R[2]; pocketed(o, spec); footed(o); heldAtRim(o); if (spec && R[2] !== was) spec.real = R;
   // Strands of it that were drawn one by one, going up from where the others lie: a bunch that hangs.
