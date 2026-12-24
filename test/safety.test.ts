@@ -70,7 +70,7 @@ test('F2: a program that never returns fails `runs` with a timeout, and the harn
   const t0 = performance.now();
   const spin = await s.run(scene(box('cube', 0, 0.5), 'setTimeout(() => { for (;;) {} }, 0);'));
   assert.equal(spin.ok, false);
-  assert.match(spin.gates.find(g => g.gate === 'runs')!.message ?? '', /measuring the scene timed out after 5 s/);
+  assert.match(spin.gates.find(g => g.gate === 'runs')!.message ?? '', /measuring the scene timed out after 5 s|timed out after 3 s while the program ran; it was at line \d+ then: setTimeout/); // whichever of the two it falls in
   assert.ok(performance.now() - t0 < 20_000, `took ${Math.round(performance.now() - t0)} ms`);
   const good = await s.run(scene(box('cube', 0, 0.5)));
   assert.equal(good.ok, true, good.digest);

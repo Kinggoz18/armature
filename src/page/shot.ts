@@ -55,7 +55,7 @@ export interface ShotSpec {
   from?: { side?: number; height?: number };
   /** A photograph (photo()): the viewer stands at +Z whichever way the subject faces; the camera is held where a photographer would
    * hold it for a thing of that size; the picture's own shape is what it fills; and what looks to one side has room before it. */
-  photo?: { view: View; shape: number; lead?: [number, number]; /** Points that have to be seen as well: what the request names beside what the picture is of (the fire of a room, somebody at a window). */ seen?: THREE.Vector3[]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean; /** Nobody said how much of the picture it fills. */ open?: boolean; /** Nor what stands where in it (at), nor with what lens. */ loose?: { at: boolean; lens: boolean }; /** How far down the rock it stands on is seen, in metres. */ below?: number;
+  photo?: { /** The side it was asked for from, where that was a word. */ asked?: string; view: View; shape: number; lead?: [number, number]; /** Points that have to be seen as well: what the request names beside what the picture is of (the fire of a room, somebody at a window). */ seen?: THREE.Vector3[]; /** It lives: it is met at its own height, however small, with what is behind it behind it. */ alive?: boolean; /** Nobody said how much of the picture it fills. */ open?: boolean; /** Nor what stands where in it (at), nor with what lens. */ loose?: { at: boolean; lens: boolean }; /** How far down the rock it stands on is seen, in metres. */ below?: number;
     /** The picture's lower edge cuts its subject here: a head and shoulders, a half figure. */ crop?: Crop };
 }
 export type View = 'eye' | 'low' | 'high' | 'above' | number;

@@ -385,7 +385,7 @@ export class Session {
   private async openOnce(code: string, seed: number, opts: LoadOptions, ranBefore: boolean): Promise<Opened> {
     // A program that has run once is known to end. Opened again on a busier machine it may need longer than it did, and was then said not to load.
     // What a program describes and the kit makes (a person dressed, a wood) takes the kit longer than parts a program places, and no line of the program can be made quicker.
-    const limit = this.harness.loadMs * (ranBefore || pagesOf(code).length ? 3 : 1);
+    const limit = this.harness.loadMs * (ranBefore || pagesOf(code).some(p => p !== 'shapes' /* parts of its own, in geo and mat */) ? 3 : 1);
     await this.harness.makeRoom(this); const page = await this.harness.newPage({ seed });
     // A revision opened again is given the picture's shape it was built with, not that of a reference attached since.
     const shape = opts.reference !== undefined ? opts.reference : this.referenceSize();

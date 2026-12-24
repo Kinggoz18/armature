@@ -15,9 +15,11 @@ test('in a scene: a lion on a pole, a bird on a plinth and somebody of marble st
 export default async function (arm) {
   const { body, bird, human, look, photo, solve } = arm.sdk; look.studio();
   const lion = body('lion', { at: [-1.6, 0, 0], height: 1, pose: 'walk', made: 'painted wood', color: '#e2b04a', stand: 'pole' }), goose = bird('goose', { at: [0, 0, 0.6], length: 0.8, made: 'grey stone', stand: 'plinth' }), queen = human('queen', { at: [1.6, 0, 0], sex: 'female', height: 1.7, wear: ['gown'], made: 'white marble', stand: { kind: 'plinth', height: 0.5 } });
-  photo({ of: [lion, goose, queen], fill: 0.8 }); await solve(); const box = o => new THREE.Box3().setFromObject(o), kinds = o => { const l = new Set(); o.traverse(m => { if (m.isMesh) l.add(m.material.name); }); return [...l]; };
-  arm.notes.push('OUT ' + JSON.stringify({ lion: box(lion).min.y, queen: box(queen).min.y, of: kinds(queen), pole: box(arm.scene.getObjectByName('lion-pole')).max.y - box(lion).max.y, goose: box(goose).min.y - box(arm.scene.getObjectByName('goose-stand')).max.y }));
+  photo({ of: [lion, goose, queen], fill: 0.8, shows: ['queen raises her right arm'] }); await solve(); const box = o => new THREE.Box3().setFromObject(o), kinds = o => { const l = new Set(); o.traverse(m => { if (m.isMesh) l.add(m.material.name); }); return [...l]; };
+  arm.notes.push('OUT ' + JSON.stringify({ lion: box(lion).min.y, queen: box(arm.scene.getObjectByName('queen')).min.y, of: kinds(arm.scene.getObjectByName('queen')), arm: arm.scene.getObjectByName('queen').places['right-hand'][1], stands: arm.scene.children.filter(o => /^queen-stand/.test(o.name)).length, pole: box(arm.scene.getObjectByName('lion-pole')).max.y - box(lion).max.y, goose: box(goose).min.y - box(arm.scene.getObjectByName('goose-stand')).max.y }));
 }`);
-  assert.deepEqual(r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const o = JSON.parse(r.notes.find(n => n.startsWith('OUT '))!.slice(4)) as { lion: number; queen: number; of: string[]; pole: number; goose: number };
+  assert.deepEqual(r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); const o = JSON.parse(r.notes.find(n => n.startsWith('OUT '))!.slice(4)) as { lion: number; queen: number; of: string[]; pole: number; goose: number; arm: number; stands: number };
   assert.ok(o.lion > 0.3 && o.lion < 0.7, `the lion hangs ${o.lion} m up`); assert.ok(o.pole > 0.2); assert.ok(Math.abs(o.queen - 0.5) < 0.02, `${o.queen}`); assert.ok(Math.abs(o.goose) < 0.01, `${o.goose}`); assert.ok(o.of.every(n => n === 'stuff-marble'), `${o.of}`);
+  // What the picture tells of her is done, and she is of marble still, on the one plinth she had.
+  assert.ok(o.arm > 1.8, `her hand is ${o.arm} m up`); assert.equal(o.stands, 1);
 });

@@ -105,7 +105,8 @@ test('exports run without the harness: the HTML opens offline at the solved came
     const dragged = async (hash: string) => {
       await page.goto('about:blank'); await page.goto('file://' + path.join(dir, 'scene.html') + hash);
       await page.waitForFunction(() => (window as unknown as { armatureReady?: boolean }).armatureReady === true, null, { timeout: 30000 });
-      const still = () => page.evaluate(() => { (window as unknown as { armature: { renderAt(t: number): void } }).armature.renderAt(0); }).then(() => page.screenshot());
+      // A page at rest develops its picture for a while: it is looked at when two looks show the same.
+      const still = async () => { await page.evaluate(() => { (window as unknown as { armature: { renderAt(t: number): void } }).armature.renderAt(0); }); let was = await page.screenshot(); for (let i = 0; i < 40; i++) { await page.waitForTimeout(300); const now = await page.screenshot(); if (now.equals(was)) break; was = now; } return was; };
       const before = await still();
       await page.mouse.move(128, 128); await page.mouse.down(); await page.mouse.move(190, 110, { steps: 6 }); await page.mouse.up(); await page.mouse.wheel(0, -300);
       await page.waitForTimeout(200); await still();
