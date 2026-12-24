@@ -7,7 +7,7 @@ You may. Armature is open source under the [GNU Affero General Public License 3.
 | What you do | What the license asks |
 |---|---|
 | Use Armature as it is, at work or for a client | Nothing more |
-| Change it and use it only inside your own company | Nothing more |
+| Change it and use it only inside your own company | Nothing more, unless people reach it over a network (last line) |
 | Give Armature, or something built from its code, to others, for money or not | Give them the whole source code under the same license |
 | Let others use your changed version over a network | Offer those users its source code |
 
