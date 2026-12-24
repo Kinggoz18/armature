@@ -619,7 +619,7 @@ export class Kit {
   }
   /** How each contact stands now: how far apart the two sides of it are, in metres, and whether that is touching. Null where it cannot be told. */
   touchesNow(): { said: string; apart: number | null; ok: boolean | null; lost: string | null }[] {
-    if (!this.touchSaid.length) return []; this.arm.scene.updateMatrixWorld(true); return this.contacts().map(c => { const lost = [c.a, c.b].filter(e => !e.o && !e.ground).map(e => e.words); if (lost.length) return { said: c.said, apart: null, ok: false, lost: lost.join(' and ') }; const d = c.a.ground || c.b.ground ? null : apart(c); return { said: c.said, apart: d === null ? null : +d.toFixed(3), ok: d === null ? null : touching(c, d), lost: null }; });
+    if (!this.touchSaid.length) return []; this.arm.scene.updateMatrixWorld(true); return this.contacts().map(c => { const lost = [c.a, c.b].filter(e => !e.o && !e.ground).map(e => e.words); if (lost.length) return { said: c.said, apart: null, ok: false, lost: lost.join(' and ') }; const d = c.a.ground || c.b.ground || /* light falls on something from afar */ /\b(?:lights?|headlights?|headlamps?|lamps?|beams?|glow|rays?|sun|shine|shadow|smoke|steam|spray)\b/.test(`${c.a.words} ${c.a.place}`.toLowerCase()) ? null : apart(c); return { said: c.said, apart: d === null ? null : +d.toFixed(3), ok: d === null ? null : touching(c, d), lost: null }; });
   }
   /** Whoever chases, follows or herds another is behind them, turned the way they go and going as they do; and both are seen, from beside or half from before. */
   private goesAfter(): void {
