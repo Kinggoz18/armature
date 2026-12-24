@@ -1,0 +1,24 @@
+// A fire where one belongs: in the opening of an oven, a stove or a fireplace, or in a bowl that stands on legs. Embers heaped up, charred wood across them,
+// tongues of fire over it, and its light on what is before it. No flame stands in the air beside an oven.
+import * as THREE from 'three';
+import { facets } from './lying.ts';
+import type { Maker } from './maker.ts';
+import { at, ball, block, flow, mix, moved, rod, turn, warp, type V2 } from './mesh.ts';
+
+export const burns = (x: unknown): boolean => x !== undefined && x !== null && x !== false && x !== 0 && !/^(none|no|out|off|false|cold)$/i.test(String(x).trim());
+/** The fire itself, on a floor `w` wide and `d` deep whose middle M is, no higher than `h`. */
+export function fireOn(m: Maker, M: THREE.Matrix4, w: number, d: number, h: number, given: unknown): void {
+  const word = typeof given === 'string' ? given.toLowerCase() : '', low = /ember|coal|glow|dying|low/.test(word), tint = /#[0-9a-f]{3,8}/.exec(word)?.[0], s = Math.min(w, d), up = Math.min(h * 0.34, s * 0.24), coal = m.stuff('coal', 'matt'), ember = m.glow(tint ?? '#ff4d12', 2.4), hot = m.glow('#ff8a2a', 3.4), top = (x: number, z: number): number => up * Math.max(0, 1 - ((2 * x) / w) ** 2 * 0.8) * (0.75 + 0.25 * Math.cos((2.4 * z) / d));
+  const shapes = [0, 1, 2].map(i => facets(warp(ball(0.5, 7), (x, y, z) => { const k = 1 + 0.2 * Math.sin(x * 7 + i * 2) * Math.cos(z * 6 + i); return [x * k, y * 0.78 * k, z * k]; }))), n = 90, size = s * 0.075;
+  for (let i = 0; i < n; i++) { const x = (m.rnd() - 0.5) * w * 0.94, z = (m.rnd() - 0.5) * d * 0.9, k = size * mix(0.7, 1.35, m.rnd()), y = top(x, z) * mix(0.25, 1, m.rnd()), near = 1 - Math.hypot((2 * x) / w, (2 * z) / d), of = m.rnd() < 0.34 + 0.4 * near ? (m.rnd() < 0.4 ? hot : ember) : coal; m.lay(shapes[i % 3], of, M.clone().multiply(new THREE.Matrix4().compose(new THREE.Vector3(x, y + k * 0.3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(m.rnd() * 6, m.rnd() * 6, 0)), new THREE.Vector3(k, k, k)))); }
+  if (!low && !/coal|gas/.test(word)) { const bark = m.stuff('bark #2a1d16', 'bark'); for (let i = 0; i < 3; i++) { const a = (i - 1) * 0.5 + 0.12, l = w * 0.36, r = s * 0.055, x = (i - 1) * w * 0.05; m.lay(rod([x - Math.cos(a) * l, up * (0.6 + 0.18 * i), -Math.sin(a) * l * (d / w)], [x + Math.cos(a) * l, up * (0.9 + 0.1 * i), Math.sin(a) * l * (d / w)], r, 10), bark, M); } }
+  const outer = m.glow('#ff7a18', 2.2), core = m.glow('#ffc860', 4.2), many = low ? 3 : 9; for (let i = 0; i < many; i++) { const u = many > 1 ? i / (many - 1) - 0.5 : 0, x = u * w * 0.62, z = (m.rnd() - 0.5) * d * 0.34, tall = (h - up) * (low ? 0.3 : mix(0.42, 0.86, 1 - Math.abs(u) * 1.4)) * mix(0.75, 1, m.rnd()), r = Math.min(tall * 0.24, w * 0.075), bend = (m.rnd() - 0.5) * 0.5, line = (k: number, l: number): V2[] => flow([[0, 0], [r * 0.75 * k, tall * 0.06 * l], [r * k, tall * 0.22 * l], [r * 0.72 * k, tall * 0.48 * l], [r * 0.3 * k, tall * 0.76 * l], [0, tall * l]], 4), lick = (k: number, l: number) => warp(turn(line(k, l), 10), (a, b, c) => { const t = b / tall; return [a + bend * tall * 0.5 * t * t + r * 0.35 * Math.sin(t * 7 + i), b, c + r * 0.3 * Math.sin(t * 6 + i * 2)]; }), F = M.clone().multiply(at(x, up * 0.55, z)); m.lay(lick(1, 1), outer, F); m.lay(lick(0.52, 0.6), core, F); }
+  const c = new THREE.Vector3(0, up + (h - up) * 0.4, d * 0.3).applyMatrix4(M); m.glows.push({ at: [c.x, c.y, c.z], color: new THREE.Color(tint ?? '#ff8a3c'), size: Math.max(w, h) * 0.8 });
+}
+/** In an opening: walled with bricks black from it. */
+export function burning(m: Maker, R: THREE.Matrix4, k: { x: number; y: number; w: number; h: number; from: number; to: number }, given: unknown): void {
+  const deep = k.to - k.from, e = Math.min(k.w, k.h) * 0.012, brick = m.stuff('brick #5a2c1e', 'terracotta'), soot = brick.color.clone().multiplyScalar(0.55), rows = 7, bh = k.h / rows, X = R.clone().multiply(at(k.x, k.y, k.from));
+  // Courses of brick at the back and on both sides, each a little out of the next.
+  for (let r = 0; r < rows; r++) { const y = -k.h / 2 + bh * (r + 0.5), n = Math.max(2, Math.round(k.w / (bh * 2.3))), l = k.w / n; for (let i = -1; i < n; i++) { const a = Math.max(-k.w / 2, -k.w / 2 + (i + (r % 2 ? 0.5 : 0)) * l), b = Math.min(k.w / 2, -k.w / 2 + (i + 1 + (r % 2 ? 0.5 : 0)) * l); if (b - a > l * 0.1) m.lay(moved(block(b - a - e, bh - e, e * 1.6, e * 0.4), at((a + b) / 2, y, e * 0.8)), brick, X, soot.clone().multiplyScalar(0.8 + 0.5 * m.rnd())); } for (const s of [-1, 1]) for (let i = 0; i < 3; i++) m.lay(moved(block(e * 1.6, bh - e, deep / 3 - e, e * 0.4), at(s * (k.w / 2 - e * 0.8), y, (deep * (i + 0.5)) / 3)), brick, X, soot.clone().multiplyScalar(0.8 + 0.5 * m.rnd())); }
+  for (const s of [-1, 1]) m.lay(moved(block(k.w, e, deep, 0), at(0, s * (k.h / 2 - e / 2), deep / 2)), brick, X, soot); fireOn(m, X.clone().multiply(at(0, -k.h / 2 + e, deep * 0.42)), k.w * 0.82, deep * 0.66, k.h * 0.8, given);
+}
