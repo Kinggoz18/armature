@@ -3,13 +3,14 @@
 // members that everybody and everything here is told by, and measures in the end how far apart the two still are. No verb is known here, and no subject.
 import * as THREE from 'three';
 import { COUNTRY, GROWN, LIVES } from './marks.ts';
+import { steady } from './things/lies.ts';
 
 export interface End { words: string; /** What of the words was the name, where it was not quite that of anything. */ loose?: string; o: THREE.Object3D | null; /** The place on it, in plain words; nothing for all of it. */ place: string; /** The ground, the water, the air. */ ground: boolean }
 export interface Contact { said: string; a: End; b: End; /** They do not touch: one is close to the other and turned to it. */ near: boolean }
 /** How the scene knows a name: as it was given, and as somebody means it who has it nearly right. */
 export interface Names { exact(name: string): THREE.Object3D | null; close(name: string): THREE.Object3D | null }
 
-const GROUND = /^(?:ground|floor|land|earth|soil|snow|sand|grass|lawn|pavement|road|street|path|ice|mud|water|sea|river|lake|pond|air|sky)$/;
+const GROUND = /^(?:ground|floor|floorboards|tiles|land|earth|soil|dirt|turf|moss|gravel|cobbles|snow|sand|grass|lawn|meadow|field|garden|beach|desert|hill|hillside|slope|bank|shore|pavement|road|street|path|track|yard|ice|mud|puddle|water|sea|river|lake|pond|stream|air|sky|ether)$/;
 const PLACE = /^(?:(?:both|right|left|upper|lower|front|hind|back|far|near|top|bottom|two)\s+)*(?:hands?|palms?|fingers?|fingertips?|thumbs?|fists?|wrists?|arms?|elbows?|mouth|teeth|lips?|tongue|jaws?|nose|snout|muzzle|eyes?|ears?|chin|cheeks?|forehead|brow|hair|head|face|moustache|beard|neck|throat|shoulders?|chest|breast|back|belly|stomach|waist|side|lap|hips?|legs?|knees?|foot|feet|toes?|heels?|seat|bottom|paws?|forepaws?|hooves|claws?|talons|horns?|antlers|tail|bill|beak|wings?|trunk|top|front|left|right|middle|centre|center|rim|handle|tip|edge|end|inside|surface|underside|base)$/;
 export const HAND = /\b(?:hands?|palms?|fingers?|fingertips?|thumbs?|fists?|arms?)\b/, MOUTH = /\b(?:mouth|teeth|lips?|tongue|jaws?|bill|beak|snout|muzzle)\b/;
 
@@ -37,8 +38,13 @@ export function endOf(words: string, names: Names): End {
   for (let n = w.length; n > 0; n--) { const o = names.exact(w.slice(0, n).join(' ')); if (o) return { words, o, place: w.slice(n).join(' '), ground: COUNTRY.has(o) }; }
   if (GROUND.test(t) || GROUND.test(w.at(-1)!) && w.length < 3) return { words, o: null, place: '', ground: true };
   for (let n = w.length; n > 0; n--) { const name = w.slice(0, n).join(' '), rest = w.slice(n).join(' '); if (PLACE.test(name) || (rest && !PLACE.test(rest) && n < w.length && n > 1)) continue; const o = names.close(name); if (o) return { words, loose: name, o, place: rest, ground: false }; }
-  return { words, o: null, place: w.slice(1).join(' '), ground: false };
+  // A part alone, "handle": that of the thing which has one.
+  if (/^(?:handle|tip|rim|edge|top|end|surface)$/.test(t)) { const o = names.close(t); if (o) return { words, o, place: t, ground: false }; }
+  // A place alone, "hip" or "lap", is one of whoever the other side belongs to.
+  return { words, o: null, place: PLACE.test(t) ? t : w.slice(1).join(' '), ground: false };
 }
+/** "woman left hand > hip": the hip is hers. */
+export const ownPlace = (e: End): boolean => !e.o && !e.ground && !!e.place && PLACE.test(e.words.toLowerCase().replace(/[^a-z\s]+/g, ' ').replace(/^\s*(?:the|her|his|its|their|own|a)\s+/, '').trim()) && !/^(?:top|front|left|right|middle|cent(?:re|er)|rim|handle|tip|edge|end|inside|surface|underside|base|bottom)$/.test(e.place);
 
 const v3 = (p: number[]): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 const placesOf = (o: THREE.Object3D): Record<string, number[]> => (o as { places?: Record<string, number[]> }).places ?? {};
@@ -85,20 +91,22 @@ export interface Asks {
   /** Members of the call that makes them, over those it was given. */ is: Record<string, unknown>;
   /** For the kit's own ways of putting one thing on, in or against another. */ meant: { a: string; how: 'on' | 'in' | 'against' | 'holds' | 'mouths' | 'faces' | 'beside'; b: string; said: string }[];
 }
+/** Deeds done to a thing where it stands, by what they say and not by what the thing is. */
+const WORKED = /\b(?:pick(?:s|ing)?(?!\s+up)|pluck\w*|gather\w*|harvest\w*|pull\w*|tug\w*|uproot\w*|dig\w*|plant(?:s|ing)|weed(?:s|ing)|press(?:es|ing)|push\w*|ring(?:s|ing)|light(?:s|ing)|strok\w*|pat(?:s|ting)|pet(?:s|ting)|touch\w*|pok\w*|tap(?:s|ping)|knock\w*|scrub\w*|wash\w*|polish\w*|wip(?:es|ing)|knead\w*|carv\w*|repair\w*|mend(?:s|ing)|fix(?:es|ing)|open(?:s|ing)|clos(?:es|ing)|lock\w*|unlock\w*|wind(?:s|ing)|pump(?:s|ing)|squeez\w*|crush\w*|uncover\w*|brush\w*)\b/i;
 interface Mine { c: Contact; at: End; other: End }
 /** Places of one's own body that a hand is laid on, by the word an arm knows them by. */
 const OWN: [RegExp, string][] = [[/\bcoat.?pockets?\b/, 'coat-pocket'], [/\bpockets?\b/, 'pocket'], [/\b(?:hips?|waist|side|belt)\b/, 'hip'], [/\b(?:belly|stomach|tummy|bump)\b/, 'belly'], [/\b(?:chest|heart|breast)\b/, 'chest'], [/\b(?:chin|beard|jaw)\b/, 'chin'], [/\b(?:cheeks?|face)\b/, 'cheek'], [/\b(?:mouth|lips?|nose|teeth)\b/, 'mouth'], [/\b(?:forehead|brow|eyes?|temple)\b/, 'brow'], [/\bears?\b/, 'ear'], [/\b(?:head|hair|hat)\b/, 'head'], [/\bneck\b/, 'neck'], [/\bback\b/, 'behind'], [/\bknees?\b/, 'knee'], [/\b(?:thighs?|lap|legs?)\b/, 'thigh'], [/\bshoulders?\b/, 'shoulder'], [/\b(?:elbows?|arms?)\b/, 'elbow']];
-export const ownPlace = (words: string): string | null => OWN.find(([re]) => re.test(words.toLowerCase()))?.[1] ?? null;
+export const bodyWord = (words: string): string | null => OWN.find(([re]) => re.test(words.toLowerCase()))?.[1] ?? null;
 export const sideOf = (place: string): 'right' | 'left' | 'both' | null => (!HAND.test(place) ? null : /\bleft\b/.test(place) ? 'left' : /\bright\b/.test(place) ? 'right' : /\bboth\b|hands\b|arms\b|palms\b/.test(place) ? 'both' : 'right');
 export const mineOf = (who: THREE.Object3D, all: Contact[]): Mine[] => all.flatMap(c => [...(c.a.o === who ? [{ c, at: c.a, other: c.b }] : []), ...(c.b.o === who && c.a.o !== who ? [{ c, at: c.b, other: c.a }] : [])]);
 /** Its length, breadth and thickness, however it is turned. */
-function measures(o: THREE.Object3D): number[] {
+export function measures(o: THREE.Object3D): number[] {
   o.updateMatrixWorld(true); const back = o.matrixWorld.clone().invert(), k = o.getWorldScale(new THREE.Vector3()), all = new THREE.Box3(), b = new THREE.Box3(); o.traverse(q => { const m = q as THREE.Mesh; if (!m.isMesh || m.userData.armatureAir) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); all.union(b.copy(m.geometry.boundingBox!).applyMatrix4(back.clone().multiply(m.matrixWorld))); });
   return all.isEmpty() ? [0, 0, 0] : all.getSize(new THREE.Vector3()).multiply(k).toArray().map(Math.abs).sort((x, y) => y - x);
 }
 /** Whether two hands, or one, can have it: a pole is long and a chest is broad, and what is built or grown stays where it is. */
 export function heldBy(o: THREE.Object3D, tall: number, both: boolean): boolean {
-  if (COUNTRY.has(o) || GROWN.has(o) || LIVES.has(o) || o.userData.armatureShell || ['building', 'room', 'vehicle', 'boat', 'aircraft', 'fence', 'street', 'table', 'seat', 'bed', 'shelf', 'basin'].includes(String(o.userData.armatureKind ?? ''))) return false; const s = measures(o), k = tall / 1.7;
+  if (COUNTRY.has(o) || GROWN.has(o) || LIVES.has(o) || o.userData.armatureShell || o.userData.armatureDraped || ['building', 'room', 'vehicle', 'boat', 'aircraft', 'fence', 'street', 'table', 'seat', 'bed', 'shelf', 'basin'].includes(String(o.userData.armatureKind ?? ''))) return false; const s = measures(o), k = tall / 1.7; if (!both && s[0] > 0.7 * k) { /* what stands on a foot of its own, a pump, a post, a machine, is not picked up with one hand; a spade falls over */ const q = steady(o); if (q && q.size.y > 0.6 * s[0] && q.lean > 6.5) return false; }
   return s[0] < 0.62 * k || (s[1] < 0.24 * k && s[0] < 3.4 * k) || (both && s[0] < 1.25 * k && s[1] < 0.95 * k) || (s[2] < 0.05 * k && s[1] < 0.75 * k && s[0] < 1.3 * k);
 }
 export function personAsks(who: THREE.Object3D, all: Contact[], had: Record<string, unknown>, /** What the sentences say that they do. */ deed: string, /** Whether a word is one for work that is done on the ground. */ groundwork: (deed: string) => boolean): Asks {
@@ -112,29 +120,33 @@ export function personAsks(who: THREE.Object3D, all: Contact[], had: Record<stri
   for (const T of [...has.keys()]) { const at = (o: THREE.Object3D): number => all.findIndex(c => (c.a.o === T && c.b.o === o && sideOf(c.b.place)) || (c.b.o === T && c.a.o === o && sideOf(c.a.place))), other = all.flatMap(c => (c.a.o === T && sideOf(c.b.place) ? [c.b.o] : c.b.o === T && sideOf(c.a.place) ? [c.a.o] : [])).find((o): o is THREE.Object3D => !!o && o !== who && LIVES.has(o) && (Number(o.userData.armatureTall) || 0) > 0); if (!other || LIVES.has(T) || !heldBy(T, tall, false) || measures(T)[0] > 0.6 * tall) continue; has.delete(T); if (at(who) < at(other) && !doing) { doing = { what: /\b(?:hand|giv|pass|offer|present|sell|pay|return|deliver|serv)/i.test(what) ? what : 'gives', with: T, to: other }; taken.add('right').add('left'); } }
   for (const [T, h] of [...has].sort((a, b) => Number(all.some(c => c.b.o === b[0] && c.a.o !== who || c.a.o === b[0] && c.b.o !== who)) - Number(all.some(c => c.b.o === a[0] && c.a.o !== who || c.a.o === a[0] && c.b.o !== who)))) {
     if (LIVES.has(T)) {
-      if (sideOf(h.place) && !doing) { doing = { what: 'holds the hand of', with: T }; taken.add('right'); continue; } if (h.side === 'both' && !doing && !h.place) { doing = { what: /\b(?:hug|cuddl|embrac|carr|cradl|lift|danc|push|pull|wrestl|help|hold)/i.test(what) ? what : 'hugs', with: T }; taken.add('right').add('left'); continue; }
+      if (sideOf(h.place) && !doing) { doing = { what: /\bshak/i.test(what) ? 'shakes hands' : 'holds the hand of', with: T }; taken.add('right'); continue; } if (h.side === 'both' && !doing && !h.place) { doing = { what: /\b(?:hug|cuddl|embrac|carr|cradl|lift|danc|push|pull|wrestl|help|hold)/i.test(what) ? what : 'hugs', with: T }; taken.add('right').add('left'); continue; }
       const p = pointOn(T, h.place || 'shoulder', me); if (p) for (const s of h.side === 'both' ? ['right', 'left'] : [h.side]) if (!taken.has(s)) { arms[s] = { to: p.toArray().map(x => +x.toFixed(3)), hand: 'flat' }; taken.add(s); } continue;
     }
     // At a fire and into a beam of light hands are held out, and what is far up is pointed at.
     if (T.userData.armatureAir || /\b(?:fire|bonfire|flames?|campfire|stove|heater|radiator|embers|light|beam|sun|smoke|steam)\b/.test(T.name.replace(/[-_]+/g, ' ')) && !heldBy(T, tall, false)) { const c = boxOf(T).getCenter(new THREE.Vector3()), turn = Math.atan2(c.x - me.x, c.z - me.z), d = Math.hypot(c.x - me.x, c.z - me.z), out = Math.min(0.42 * tall, Math.max(0.24 * tall, d - 0.3)); is.facing = Math.round(THREE.MathUtils.radToDeg(turn)); for (const s of h.side === 'both' ? ['right', 'left'] as const : [h.side]) if (!taken.has(s)) { const w = (s === 'left' ? 1 : -1) * 0.1 * tall; arms[s] = { to: [me.x + Math.sin(turn) * out + Math.cos(turn) * w, me.y - 0.02 * tall, me.z + Math.cos(turn) * out - Math.sin(turn) * w].map(x => +x.toFixed(3)), hand: 'open', palm: 'forward' }; taken.add(s); } continue; }
     { const b = boxOf(T), far = b.distanceToPoint(me); if (far > 2.2 * tall && !doing && (b.min.y > 1.4 * tall || /\b(?:point|wav|call|beckon|throw|shoot|aim)/i.test(what))) { doing = { what: /\b(?:wav|call|beckon|throw|shoot|aim)/i.test(what) ? what : 'points at', at: T, ...(h.side === 'left' ? { hand: 'left' } : {}) }; taken.add('right'); continue; } }
-    const body = mine.find(m => m.other.o === T && !sideOf(m.at.place) && m.at.place && !m.c.near), rest = all.find(c => !c.near && ((c.a.o === T && c.b.o !== who) || (c.b.o === T && c.a.o !== who)) && !(c.a.o && c.b.o && sideOf(c.a.o === T ? c.b.place : c.a.place))), to = rest ? (rest.a.o === T ? rest.b : rest.a) : null, can = heldBy(T, tall, h.side === 'both');
+    const body = mine.find(m => m.other.o === T && !sideOf(m.at.place) && m.at.place && !m.c.near), rest = all.find(c => !c.near && /* how its own parts join is not what it is used on */ c.a.o !== c.b.o && ((c.a.o === T && c.b.o !== who) || (c.b.o === T && c.a.o !== who)) && !(c.a.o && c.b.o && sideOf(c.a.o === T ? c.b.place : c.a.place))), to = rest ? (rest.a.o === T ? rest.b : rest.a) : null, can = heldBy(T, tall, h.side === 'both');
     if (body && /\b(?:back|head|shoulders?|chin|forehead|lap|knees?)\b/.test(body.at.place) && !/comb|brush|hat|cap|crown|phone/.test(T.name) && boxOf(T).getSize(new THREE.Vector3()).length() > 0.3 * tall) { meant.push({ a: T.name, how: 'on', b: `${who.name}'s ${/back|shoulders/.test(body.at.place) ? 'back' : body.at.place.replace(/^(?:right|left|both)\s+/, '')}`, said: body.c.said }); continue; }
     if (body && can && /mouth|teeth|lips?|tongue|nose|ear|eye|cheek|chin|beard|moustache|forehead|brow|hair|head|face/.test(body.at.place)) { put(h.side, { part: T, to: body.at.place.replace(/^(?:right|left|both)\s+/, '') }); continue; }
     if (to && (to.o || (to.ground && groundwork(what))) && !doing && (!to.o || !T.userData.armatureOn || can)) {
       const at = to.o ? (to.place || LIVES.has(to.o) ? pointOn(to.o, to.place || 'chest', me)?.toArray() ?? to.o : to.o) : (() => { const f = THREE.MathUtils.degToRad(Number(who.userData.armatureFacing) || 0), b = boxOf(who); return [me.x + 0.42 * tall * Math.sin(f), b.min.y + 0.01, me.z + 0.42 * tall * Math.cos(f)]; })();
       doing = { ...(own ?? {}), what: what || 'use', with: T, at }; if (h.side === 'left') doing.hand = 'left'; taken.add('right'); if (h.side === 'both') taken.add('left'); continue;
     }
-    // What is picked, stroked or looked at where it lies or grows is not in the hand yet: the hand goes down to it.
-    if (can && !doing && /\b(?:pick|pluck|gather|harvest|uproot|pull|touch|strok|pet|pat|pok|prod|tap|press|examin|inspect|reach|feel|tend|weed|prun|plant)/i.test(what) && !/\bpick\w* up\b/i.test(what) && !T.userData.armatureHeldBy && boxOf(T).max.y - boxOf(who).min.y < 0.5 * tall) { doing = { ...(own ?? {}), what, at: T }; delete doing.with; if (h.side === 'left') doing.hand = 'left'; taken.add(h.side === 'left' ? 'left' : 'right'); if (h.side === 'both') taken.add('left'); continue; }
+    // The other hand on what a tool is used on lies there and steadies it: the loaf that is cut is not lifted off its board.
+    if (doing && (doing.at === T || (to && to.o === doing.with && doing.with !== T))) { for (const s of h.side === 'both' ? ['right', 'left'] : [taken.has(h.side) && !taken.has('left') ? 'left' : h.side]) if (!taken.has(s)) { const p = pointOn(T, h.place, me) ?? boxOf(T).clampPoint(me, new THREE.Vector3()); arms[s] = { to: p.toArray().map(x => +x.toFixed(3)), hand: 'flat' }; taken.add(s); } continue; }
+    // What stands in its place and is worked on there is reached for: a flower that is being picked, a parsnip that is being pulled out, a bell that is being rung.
+    if (can && !doing && !T.userData.armatureAir && !T.userData.armatureHeldBy && WORKED.test(what)) { doing = { ...(own ?? {}), what, at: h.place ? pointOn(T, h.place, me)?.toArray() ?? T : T }; delete doing.with; taken.add('right'); if (h.side === 'both') taken.add('left'); continue; }
+    // What is examined, tended or felt where it lies or grows is not in the hand either: the hand goes down to it.
+    if (can && !doing && /\b(?:examin|inspect|reach|feel|tend|prun)/i.test(what) && !T.userData.armatureHeldBy && boxOf(T).max.y - boxOf(who).min.y < 0.5 * tall) { doing = { ...(own ?? {}), what, at: T }; delete doing.with; if (h.side === 'left') doing.hand = 'left'; taken.add(h.side === 'left' ? 'left' : 'right'); if (h.side === 'both') taken.add('left'); continue; }
     if (can) { put(h.side, T); continue; }
     // What is too large to be had in the hand is touched where it was said, or pushed, pulled, opened as the sentence has it.
     if (!doing) { doing = { ...(own ?? {}), what: what || 'touch', at: h.place ? pointOn(T, h.place, me)?.toArray() ?? T : T }; delete doing.with; taken.add('right'); if (h.side === 'both') taken.add('left'); } else for (const s of h.side === 'both' ? ['right', 'left'] : [h.side]) if (!taken.has(s)) { const p = pointOn(T, h.place, me) ?? boxOf(T).clampPoint(me, new THREE.Vector3()); arms[s] = { to: p.toArray().map(x => +x.toFixed(3)), hand: 'flat' }; taken.add(s); }
   }
   // ----- a hand at a place of their own; and what nobody made is had by its name, a plain one of it, at the mouth where that is said
   for (const m of mine) {
-    const side = sideOf(m.at.place), self = m.other.o === who ? m.other.place : !m.other.o && !m.other.ground && ownPlace(m.other.words) && m.other.words.trim().split(/\s+/).length < 3 ? m.other.words : null; if (!side || m.c.near || spare.has(m) || (m.other.o && m.other.o !== who) || m.other.ground) continue; spare.add(m); const sides = (side === 'both' ? ['right', 'left'] : [side]).filter(s => !taken.has(s)); if (!sides.length) continue;
-    if (self !== null) { const to = HAND.test(self) && !/\b(?:arms?|elbows?)\b/.test(self) ? (/sit/.test(String(had.pose ?? '')) ? 'thigh' : 'belly') : ownPlace(self); if (to) for (const s of HAND.test(self) && to !== 'elbow' ? ['right', 'left'].filter(q => !taken.has(q)) : sides) { arms[s] = { to }; taken.add(s); } continue; }
+    const side = sideOf(m.at.place), self = m.other.o === who ? m.other.place : !m.other.o && !m.other.ground && bodyWord(m.other.words) && m.other.words.trim().split(/\s+/).length < 3 ? m.other.words : null; if (!side || m.c.near || spare.has(m) || (m.other.o && m.other.o !== who) || m.other.ground) continue; spare.add(m); const sides = (side === 'both' ? ['right', 'left'] : [side]).filter(s => !taken.has(s)); if (!sides.length) continue;
+    if (self !== null) { const to = HAND.test(self) && !/\b(?:arms?|elbows?)\b/.test(self) ? (/sit/.test(String(had.pose ?? '')) ? 'thigh' : 'belly') : bodyWord(self); if (to) for (const s of HAND.test(self) && to !== 'elbow' ? ['right', 'left'].filter(q => !taken.has(q)) : sides) { arms[s] = { to }; taken.add(s); } continue; }
     const word = m.other.words.trim().toLowerCase().replace(/^(?:the|a|an|his|her)\s+/, '').replace(/\s+(?:handle|grip|shaft|stem|body|end|edge)$/, ''), at = all.find(c => c !== m.c && !c.near && [c.a, c.b].some(e => !e.o && e.words.toLowerCase().includes(word)) && [c.a, c.b].some(e => e.o === who && !sideOf(e.place))), place = at ? (at.a.o === who ? at.a : at.b).place : ''; if (word.length > 2) put(side, place ? { part: word, to: place.replace(/^(?:right|left|both)\s+/, '') } : word);
   }
   // ----- a hand on the ground bears some of their weight: they are down there, bent over it

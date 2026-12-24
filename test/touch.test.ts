@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as THREE from 'three';
-import { apart, endOf, heldBy, ownPlace, pairsIn, partNamed, personAsks, sideOf, type Contact, type Names } from '../src/page/touch.ts';
+import { apart, bodyWord, endOf, heldBy, pairsIn, partNamed, personAsks, sideOf, type Contact, type Names } from '../src/page/touch.ts';
 import { LIVES } from '../src/page/marks.ts';
 
 const box = (name: string, size: [number, number, number], at: [number, number, number]): THREE.Mesh => { const m = new THREE.Mesh(new THREE.BoxGeometry(...size)); m.name = name; m.position.set(...at); m.updateMatrixWorld(true); return m; };
@@ -36,7 +36,7 @@ test('what the hands are told: a cup goes to the mouth, a spade to its work, a s
 });
 test('a hand at a place of their own goes there; what nobody made is had by its name; the head goes to what stays where it is, and what is small and loose comes to the head', () => {
   const cook = person('cook'), other = person('guest', 1), door = box('door', [0.9, 2, 0.05], [0, 1, -1]), rose = box('rose', [0.08, 0.3, 0.08], [0.4, 0.9, 0.3]), vase = box('vase', [0.2, 0.3, 0.2], [0.4, 0.6, 0.3]), l = [cook, other, door, rose, vase], ask = (deed: string, ...said: string[]) => personAsks(cook, contacts(l, ...said), {}, deed, () => false).is;
-  assert.deepEqual(ask('', 'cook right hand > pocket', 'cook left hand > cook hip').arms, { right: { to: 'pocket' }, left: { to: 'hip' } }); assert.equal(ownPlace('her own heart'), 'chest'); assert.equal(ownPlace('ladder'), null);
+  assert.deepEqual(ask('', 'cook right hand > pocket', 'cook left hand > cook hip').arms, { right: { to: 'pocket' }, left: { to: 'hip' } }); assert.equal(bodyWord('her own heart'), 'chest'); assert.equal(bodyWord('ladder'), null);
   assert.deepEqual(ask('brushing her teeth', 'cook right hand > toothbrush handle', 'toothbrush > cook teeth').hold, { right: { part: 'toothbrush', to: 'teeth' } }); assert.deepEqual(ask('', 'cook left hand > umbrella').hold, { left: 'umbrella' });
   assert.deepEqual(ask('listening', 'cook ear > door').reachHead, { ear: door }); assert.deepEqual(ask('smelling a rose', 'cook nose > rose', 'rose > vase inside').reachHead, { nose: rose }); assert.deepEqual(ask('smelling a rose', 'cook nose > rose').hold, { right: { part: rose, to: 'nose' } });
   const weeps = ask('weeping', 'cook head > guest shoulder').reachHead as Record<string, number[]>; assert.deepEqual(weeps.forehead.map(x => +x.toFixed(2)), [0.82, 1.4, 0]);
