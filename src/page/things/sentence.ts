@@ -115,6 +115,7 @@ function tipping(kind: MadeKind, t: string, spec: Spec, out: Spec, says: (r: Reg
 }
 /** What goes over water leaves a wake, and a small fast boat lifts its bow. */
 function sailing(t: string, spec: Spec, out: Spec, says: (r: RegExp) => boolean): void {
+  if (says(/\b(?:search|spot|flood)-?lights?\b/)) { const l = Array.isArray(spec.gear) ? spec.gear as unknown[] : some(spec.gear) ? [spec.gear] : [], is = (x: unknown): boolean => /search|spot|flood/.test(String(isSpec(x) ? x.kind ?? x.part ?? '' : x)), lit = !says(/\blights? (?:off|out)\b/); if (!l.some(x => is(x) && isSpec(x) && some(x.lit))) out.gear = [...l.filter(x => !is(x)), { kind: 'searchlight', lit }]; }
   if (some(spec.wake) || some(spec.trail) || /wake|trail|spray/.test(String(spec.foam ?? '')) || spec.foam === false || spec.foam === 'none' || says(/\b(?:moored|anchored|at anchor|becalmed|adrift|drifting|tied up|aground|beached|stranded|waiting|at rest|motionless|still)\b/)) return;
   if (!says(/\b(?:wake|white trail|trail of (?:foam|white)|long trail|rac(?:es|ing)|speed(?:s|ing)|at (?:full |high |top )?speed|bouncing|skimming|planing|surging|charging|plough(?:s|ing)|plow(?:s|ing)|steam(?:s|ing) (?:along|through|across|past)|cut(?:s|ting) through|cross(?:es|ing) the|under way)\b/)) return; out.wake = true;
   const small = !num(spec.length) || spec.length < 12, sails = some(spec.sails) || some(spec.mast) || some(spec.oars); if (small && !sails && !some(spec.pitch) && says(/\b(?:rac(?:es|ing)|speed(?:s|ing)|at (?:full |high |top )?speed|bouncing|skimming|planing)\b/)) out.pitch = 5;
