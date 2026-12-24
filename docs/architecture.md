@@ -22,7 +22,7 @@ app        command line        MCP client        HTTP client
 2. **The host opens a fresh page.** Its network is blocked except for the runtime itself. Nothing survives from the run before.
 3. **The program describes the scene** with the kit (`arm.sdk`), or builds it with plain three.js. A guard turns a wrong name into a sentence that says the right one, and takes a word such as `people()` for the call it means.
 4. **Solvers fill in what the program asked for without numbers:** where things stand, how the camera frames them, how bright the light is.
-5. **What the picture is to show is made so.** `photo()` takes short sentences such as "cup on table" or "girl holds kite". Each is held against where things are, put right where that is possible, and reported where it isn't.
+5. **What touches what is made so.** `photo()` takes a list of contacts by name, such as `'cook right hand > ladle'` and `'ladle > soup-pot inside'`, with no numbers. The kit brings hands, tools, animals and people there (`src/page/touch.ts`), lays cloth over what it touches (`drape.ts`), and measures how far apart the two sides are in the end. It also takes short sentences such as "cup on table". They fill in what the contacts leave open, and never overrule what the program says itself.
 6. **The harness puts right what needs no decision,** such as a hairline gap.
 7. **The live scene is measured,** never the source code.
 8. **The checks run.** Each failure names the part, the distance and the way to move it.
@@ -53,7 +53,7 @@ await solve();
 1. **It says what the scene needs.** The model picks the pages to read and up to six lines of the reference book to start from.
 2. **It plans, then writes.** The plan says what the subject is known by, its measures, where it all goes on, and what it changes in the line it starts from.
 3. **Slips are put right before the run** (`names.ts`): a name used before it is made, a missing quote, a name that was never made.
-4. **What the sentences say is made so.** The request and the plan go into the program as sentences, and the kit holds the scene against them (`src/page/meant.ts`): who holds, sits on, leans on or works at what. Where it can, it puts that right; where it can't, it says so.
+4. **What the plan says happens is made so.** The plan names what touches what, and the program carries that list. The request goes in as sentences, and the kit holds the scene against both (`src/page/touch.ts`, `src/page/meant.ts`). Where it can, it puts the scene right; where it can't, it says what is apart and by how much.
 5. **It looks at the result as whoever asked for it would.** It names the faults, the costliest first. For each thing that is missing, the harness looks up the lines of the pages and of the reference book that make such a thing (`src/shared/remedy.ts`), and hands them over with the sizes of the main parts in meters. Afterwards it asks of each fault whether it is put right. A later version is kept only if it is judged better.
 6. **How it looks depends on its eyes.** We measured which models can tell a better picture from a worse one. Those that can look twice, at everything, and also choose the side the picture is taken from among small views of the scene. Those that can't write several first versions instead, and look once, only at what the request names and the picture lacks.
 7. **It says a change by name,** such as `change('sofa', { color: '#5a3a2a' })`, and the harness puts it into the program (`src/host/changes.ts`). Nothing has to be copied, and the rest stays letter for letter.
