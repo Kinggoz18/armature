@@ -619,6 +619,23 @@ export class Kit {
       }
     }
   }
+  /** A mouse that runs from a cat, a snail before a bus: framed whole with what is many times its size, the one that the sentence is about was a speck. The picture is taken from close by it, from hardly above its own height, with the large one behind it. */
+  private byTheSmall(): void {
+    const [name, hero] = this.arm.cameras.entries().next().value ?? [], cam = hero?.camera as THREE.PerspectiveCamera | undefined, said = this.said[0]; if (!cam?.isPerspectiveCamera || !said || cam.userData.armatureBySmall || this.lastPhoto?.[0] !== name || (this.lastPhoto?.[1] as { crop?: unknown } | undefined)?.crop) return;
+    const list = [...new Set(this.photoOf.map(o => this.standsFor.get(o) ?? o))].filter(o => o.parent); if (list.length < 2 || list.length > 4 || list.some(o => Array.isArray(o.userData.armatureWay))) return; const box = (o: THREE.Object3D): THREE.Box3 => new THREE.Box3().setFromObject(o), size = (b: THREE.Box3): THREE.Vector3 => b.getSize(new THREE.Vector3()); let lead: THREE.Object3D | null = null;
+    for (const w of said.toLowerCase().match(/[a-z]{3,}/g) ?? []) { const x = this.named(w).find(q => list.includes(q.o)); if (x) { lead = x.o; break; } } if (!lead || lead.userData.armatureHeldBy) return; this.arm.scene.updateMatrixWorld(true);
+    const A = box(lead), s = size(A), long = Math.max(s.x, s.y, s.z), [large, B] = list.filter(o => o !== lead).map(o => [o, box(o)] as const).sort((p, q) => size(q[1]).length() - size(p[1]).length())[0], S = size(B), a = A.getCenter(new THREE.Vector3()), b = B.getCenter(new THREE.Vector3()), apart = Math.hypot(Math.max(B.min.x - a.x, 0, a.x - B.max.x), Math.max(B.min.z - a.z, 0, a.z - B.max.z)); if (Math.max(S.x, S.y, S.z) < 4.5 * long || apart < 0.6 * long || Math.abs(A.min.y - B.min.y) > 0.35 * S.y) return;
+    const u0 = Math.atan2(a.x - b.x, a.z - b.z), foot = A.min.y, eye = foot + Math.max(0.045, 0.85 * s.y), ls = Math.max(s.y, 0.72 * Math.max(s.x, s.z)), ray = new THREE.Raycaster(), solid = this.arm.scene.children.filter(o => !o.userData.armatureAir && !HORIZON.has(o)), of = (o: THREE.Object3D, top: THREE.Object3D): boolean => { for (let q: THREE.Object3D | null = o; q; q = q.parent) if (q === top) return true; return false; };
+    const clear = (from: THREE.Vector3, to: THREE.Vector3, but: THREE.Object3D[]): boolean => { const way = to.clone().sub(from), far = way.length(); ray.set(from, way.normalize()); ray.near = 0; ray.far = far; return !ray.intersectObjects(solid, true).some(h => { const m = h.object as THREE.Mesh; return m.isMesh && m.visible && !isBackdropMesh(m) && !m.userData.armatureAir && !GROWN.has(m) && !but.some(o => of(m, o)); }); };
+    for (const off of [22, -22, 34, -34, 10, -10, 50, -50, 68, -68]) {
+      const w = u0 + deg(off), dir = new THREE.Vector3(Math.sin(w), 0, Math.cos(w)); let best: { fov: number; at: THREE.Vector3; low: number; high: number } | null = null;
+      for (let fov = 34; fov <= 62; fov += 4) { const d = ls / (2 * 0.34 * Math.tan(deg(fov) / 2)) + 0.5 * Math.max(s.x, s.z), at = new THREE.Vector3(a.x + dir.x * d, eye, a.z + dir.z * d), low = Math.atan2(foot - 0.1 * s.y - eye, d - 0.4 * Math.max(s.x, s.z)), high = Math.atan2(B.max.y - eye, Math.hypot(b.x - at.x, b.z - at.z)); best = { fov, at, low, high }; if (high - low < 0.92 * deg(fov)) break; }
+      const { fov, at, low, high } = best!; if (high - low > 1.5 * deg(fov) || !clear(a, at, [lead, large]) || !clear(at, b, [lead, large]) || (high - low < deg(fov) && !clear(at, new THREE.Vector3(b.x, B.max.y - 0.06 * S.y, b.z), [lead, large]))) continue;
+      const pitch = Math.max(low + 0.5 * deg(fov) - 0.03, Math.min(low + 0.5 * deg(fov), (low + high) / 2)), ya = Math.atan2(a.x - at.x, a.z - at.z), yb = Math.atan2(b.x - at.x, b.z - at.z), turn = Math.atan2(Math.sin(yb - ya), Math.cos(yb - ya)), yaw = ya + 0.42 * turn, aim = at.clone().add(new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch)).multiplyScalar(at.distanceTo(a)));
+      const shape = this.arm.shape; cam.fov = shape >= 1 ? fov : THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(deg(fov) / 2) / Math.max(0.75, shape))); cam.near = Math.min(cam.near, 0.1 * at.distanceTo(a)); cam.position.copy(at); cam.up.set(0, 1, 0); cam.lookAt(aim); cam.updateProjectionMatrix(); cam.updateMatrixWorld(true); cam.userData.armatureBySmall = true; this.aims.delete(name!); const spec = this.shots.find(q => q.name === name); if (spec?.solved) spec.solved = { ...spec.solved, position: at.clone(), aim: aim.clone() };
+      mended(`photo: ${lead.name} is ${Math.round(Math.max(S.x, S.y, S.z) / long)} times smaller than ${large.name}, and framed with all of it was a speck; the picture is taken from close by ${lead.name}, with ${large.name} behind it`); return;
+    }
+  }
   /** Looked at along its length a lorry is its blade, and a train its buffers: what is long is seen from well round to one side, unless it was to come straight at the viewer or go away from them. */
   private fromTheSide(): void {
     const shot = this.shots[0] as unknown as { from?: { side?: number }; photo?: unknown; solved?: unknown } | undefined; if (!shot?.photo || shot.solved || this.brought) return; const now = this.photoOf.map(o => this.standsFor.get(o) ?? o), long = now.filter(o => ['vehicle', 'boat', 'aircraft'].includes(this.askedAs.get(o)?.call ?? '')); if (long.length !== 1 || now.some(o => LIVES.has(o) && !o.userData.armatureHeldBy)) return; const o = long[0], face = o.userData.armatureFacing as number | undefined; if (typeof face !== 'number') return;
@@ -2588,6 +2605,7 @@ export class Kit {
       if (spec === this.shots[0] && this.natureInstance?.turn(spec.camera)) spec.solved = solve(); if (spec === this.shots[0]) this.meetsEyes(spec.camera);
       done.push(`shot "${spec.name}"`);
     }
+    this.byTheSmall();
     // The town round a paved place is laid when it is known where the picture is taken from: laid before, it stood in the way, and the camera went round it into one of its houses.
     this.placed?.beyond();
     for (const rig of this.rigs) if (!pendingOnly || !rig.solved) {
