@@ -1,31 +1,34 @@
-PEOPLE: human(id, spec) makes any person, dressed, in any pose or at any work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+PEOPLE: human(id, spec) makes any person, dressed, in any pose or work. What you leave out is what most have. Metres, kilograms, degrees, hair in centimetres. right and left are the person's own.
+CALLED WHAT THEY ARE ('ski-racer', 'violinist', 'graduate', 'mermaid') they have what goes with it: clothes, tools, pose.
 AT WORK: what somebody does goes in doing, not in arms. Make what it is done to first:
   human('gardener', { doing: { what: 'dig', with: 'spade', at: [0.6, 0, 0.8] } })
   human('clerk', { on: 'chair', doing: { what: 'type', at: typewriter } })   // the chair is drawn up to it
-what: push sweep dig chop hammer cut stir toss pour write paint sew shape knead wipe lift carry reach point feed play type drink, or the word for the job; with: what is in the hands: a thing you made, [violin, bow], or a word: spoon brush pencil chalk knife cup cloth rolling-pin broom spade rake hoe; at: the thing, or the point [x, y, z], it is done to. Hands, place and gaze are found from the shapes: give no facing, arms, spine, legs, look or hold with it.
-With nothing but themselves: doing: 'waves', 'thinks', 'ties her shoe', 'blows bubbles', 'claps', 'boxing', 'sleeping'; { what: 'holds the hand of', with: 'father' } for two hand in hand.
-ON SOMETHING made before: on: 'bench' (a chair, a step, a low wall, a bed) and they sit on it; on: 'bike' (a scooter, a sledge, an animal) and they ride it. On the ground: pose: 'cross-legged', 'lying', 'one knee'.
+what: push sweep dig chop hammer cut stir toss pour write paint sew knead wipe carry reach point feed play type drink kick, or any other word; with: what is in the hands: a thing you made, [violin, bow], or a word: spoon brush pencil knife cup cloth broom spade rake hose; at: the thing, the person or the point [x, y, z] it is done to. Hands, place and gaze are found from the shapes: give no facing, arms, spine, legs, look or hold with it.
+By themselves: doing: 'waves', 'claps', 'sleeping'; pose: 'skis', 'dives', 'leaps', 'handstand'.
+WITH SOMEBODY made before: doing: { what: 'dances with', with: 'father' }, or hugs, shakes hands with, whispers to, carries, holds the hand of; tell only the second of the two. { what: 'combs the hair', at: 'child' }.
+ON SOMETHING made before: on: 'bench' (a chair, a step, a rock, a bed) and they sit on it; on: 'bike' (a scooter, an animal) and they ride it. On the ground: pose: 'cross-legged', 'lying', 'face down', 'one knee'.
 TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
-  const m = human('waiter', {
+  const m = human('neighbour', {
     at: [0, 0, 0], facing: 20,   // 0 looks at the viewer, 90 to the right
-    sex: 'female', age: 34, height: 1.68, weight: 61,   // 'girl' or 'boy' with its age is a child; build: 'athletic' (slim stocky frail)
+    sex: 'female', age: 34, height: 1.68, weight: 61,   // build: 'athletic' (slim stocky frail pregnant)
     skin: 'light',   // pale fair light medium olive tan brown dark deep, or a colour
-    hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3 },   // bald cropped short medium bob shoulder long, or cm; curl: 0.9 is tight; sweep: back side; tied: bun ponytail plaits pigtails; fringe: true; grey: 0 to 1
-    beard: 'full',   // stubble short full long goatee moustache; { length: 'very long', color: 'white' }
+    hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3 },   // bald cropped short bob long, or cm; curl: 0.9 is tight; tied: bun ponytail plaits; fringe: true; grey: 0 to 1
+    beard: 'full',   // stubble goatee moustache, { length: 'very long' }
     wear: [
       { kind: 'shirt', color: 'light blue', pattern: { kind: 'stripes', color: '#334' }, sleeves: 'rolled' },
-      { kind: 'waistcoat', color: '#2a2c33' }, { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
-    pose: 'stand',   // stand walk run sit kneel crouch lean; arms and legs only to change it
-    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: hip pocket thigh knee chest belly together pray elbow (arms folded) chin head back, or [x, y, z]; or reach: down forward out up across; hand: relaxed fist flat point
+      { kind: 'trousers', color: '#2a2c33' }, 'shoes' ],
+    pose: 'stand',   // walk run sit kneel crouch lean; arms and legs only to change it
+    arms: { right: { reach: 'forward', bend: 80 }, left: { to: 'hip' } },   // to: pocket knee chest elbow (folded) chin head, or [x, y, z]; reach: down forward out up; hand: fist flat point
     spine: { bend: 10, twist: 0 }, head: { turn: 0, nod: 0, tilt: 0 },   // + is forward, to the person's left, down
     look: 'viewer',
-    hold: { right: 'umbrella' },   // only held; a thing you made, or a word: walking-stick basket bucket briefcase handbag newspaper open-book letters tray microphone bouquet balloons ice-cream (both: for a tray, a book); { part: cup, to: 'mouth' }
-    expression: 'calm',   // smile grin laughing stern angry sad surprised thoughtful
+    hold: { right: 'umbrella' },   // only held; a thing you made, or a word: basket bucket handbag newspaper open-book tray bouquet (both: for a tray); { part: cup, to: 'mouth' }
+    expression: 'calm',   // smile laughing angry sad surprised thoughtful; mouth: 'open'; eyes: 'closed'
     face: { jaw: 1, chin: 1, lips: 1, nose: { length: 1, width: 1 }, eyes: { color: 'brown' } },   // 1 is usual
   });
-TO WEAR: shirt blouse t-shirt vest jumper cardigan hoodie waistcoat jacket puffer suit coat cloak lab-coat chef-jacket scrubs uniform armour dress gown robe leotard tutu overalls spacesuit apron; trousers jeans shorts tights skirt; shoes boots trainers sandals slippers heels ballet socks; hat straw-hat cowboy-hat cap flat-cap peaked-cap beanie toque hard-hat helmet crown wizard-hat tricorn headscarf veil; glasses headphones; belt braces tie bow-tie scarf neckerchief shawl gloves badge stethoscope; bag backpack.
-Any may have color, material (cotton wool tweed denim knit silk leather nylon), pattern (stripes check tartan dots flowers lace), fit (tight loose), length (waist hip thigh knee calf ankle floor), sleeves (none short elbow rolled long wide), collar (crew v scoop shirt stand roll lapels hood), open (0 to 1), buttons, pockets, trim, bands (that shine), fur (its edge).
-m.places.eyes, .chest, .lap, ['head-top'], ['right-hand'] ... are [x, y, z]. made: 'white marble', stand: 'plinth' is a statue.
+HURT: sling: 'left', plaster: 'right leg', patch: 'left' (over an eye). OF TALES: any height and skin; wings: 'butterfly' (dragonfly feathers bat, { kind, color, span, open }); horns: 'ram' (goat bull antlers feelers halo); tail: 'fish', for legs; ears: 'pointed'; fangs: true; eyes: { count: 3 }.
+TO WEAR: shirt blouse t-shirt jumper hoodie waistcoat jacket suit coat cloak lab-coat scrubs uniform armour dress gown robe sari kimono overalls spacesuit apron; trousers jeans shorts skirt kilt; shoes boots trainers sandals heels; hat cap hard-hat helmet crown wizard-hat headscarf; glasses belt tie scarf shawl gloves backpack; others by name.
+Any may have color, material (wool denim silk leather), pattern (stripes check tartan dots flowers), fit (tight loose), length (waist hip thigh knee calf floor), sleeves (none short rolled long wide), collar (crew v shirt stand lapels hood), open (0 to 1), buttons.
+m.places.eyes, .chest, .lap, ['head-top'], ['finger-right'], ['tool-tip'] ... are [x, y, z]. made: 'white marble', stand: 'plinth' is a statue.
 A PORTRAIT: photo({ of: m, crop: 'bust' }) head and shoulders, 'half' to the hips.
 At most three people in a scene.
