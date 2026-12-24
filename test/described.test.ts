@@ -117,7 +117,7 @@ test('an object that a program only says the looks of is modelled in a request o
   const form = js(`thing('kettle', { real: [0.3, 0.3, 0.3], build(g, mat) { const m = new THREE.Mesh(new THREE.SphereGeometry(0.15, 32, 24), mat('copper')); m.position.y = 0.15; m.name = 'body'; g.add(m); } });`), m = scripted([js(program), form, js(program), 'DONE'], () => 1);
   const r = await drive({ host, client: m.client, ...order, brief: 'a copper kettle', session: 'form', onLog: e => events.push(e) }); assert.equal(r.stop, 'complete', r.error); const s = (await host.harness()).session('form'), now = s.program(s.standing()!);
   assert.match(now, /^import \* as THREE from 'three';/); assert.match(now, /new THREE\.SphereGeometry/); assert.deepEqual(events.filter(e => e.event === 'forms').map(e => e.of), [['kettle']], 'asked once, for both versions'); assert.match(m.asked[1], /One single object is modelled here[\s\S]*a round copper kettle/); assert.doesNotMatch(m.asked[1], /ARMATURE: you write one ES module/);
-  const told = events.filter(e => e.event === 'tool').map(e => String(e.text)).join('\n'); assert.doesNotMatch(told, /build stops|has no parts/); assert.match(told, /kettle/);
+  const told = events.filter(e => e.event === 'tool').map(e => String(e.text)).join('\n'); assert.doesNotMatch(told, /build stops|has no parts|put right/, 'nothing of it had to be put right'); assert.match(told, /· 2 objects ·/, 'the stage and the kettle');
 });
 
 test('a change is made to the scene that stands, and to nothing else in it; "continue" looks at it again', async () => {
