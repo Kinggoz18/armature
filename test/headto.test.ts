@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bonesOf, type PoseSpec } from '../src/page/people/bones.ts';
 import { headPlace, waysTo, type HeadPlace, type Way } from '../src/page/people/headto.ts';
+import { heaveSpec, heaveTo, PULLS } from '../src/page/people/heave.ts';
 import { measured } from '../src/page/people/measured.ts';
 
 const sizeOf = (g: Record<string, unknown>) => measured('somebody', g, () => {}).size, people = { man: sizeOf({ sex: 'male', age: 35 }), woman: sizeOf({ sex: 'female', age: 74 }), child: sizeOf({ sex: 'female', age: 6 }) };
@@ -32,4 +33,13 @@ test('an ear is turned to it, the face aside; words for places of the head are k
 
 test('nobody of one year is a man\'s height: the height that was said is so', () => {
   const said: string[] = [], m = measured('skeleton', { age: 0, height: 1.7 }, t => said.push(t)); assert.ok(m.age > 17 && m.scale === 1 && Math.abs(m.H - 1.7) < 1e-9, JSON.stringify([m.age, m.scale, m.H])); assert.ok(said.some(t => /grown up/.test(t))); assert.equal(measured('kid', { age: 12, height: 1.62 }, () => {}).age, 12); assert.equal(measured('tot', { age: 4, height: 1.05 }, () => {}).age, 4);
+});
+
+test('who pulls something out of the ground has both hands on it with the arms nearly straight, the knees bent, the hips behind the feet; the lower it is the further down they are', () => {
+  const { man } = people, H = man.height, long = man.upper + man.fore; let last = Infinity;
+  for (const y of [0.75, 0.5, 0.3, 0.15]) {
+    const h = heaveTo(man, y); assert.ok(h, `no way to pull at ${y} m`); const b = bonesOf(man, heaveSpec(h, H), 0), to = h.ahead * H, far = b.arms.map(a => Math.hypot(a.shoulder[0], a.shoulder[1] - y, a.shoulder[2] - to)); assert.ok(far.every(d => d < 0.99 * long + 0.35 * man.hand && d > 0.8 * long), `the shoulders are ${far} from it and an arm is ${long}`);
+    assert.ok(h.knee > 20 && b.pelvis.at[2] < 0, `knees ${h.knee}, hips at ${b.pelvis.at[2]}`); assert.ok(b.chest.at[1] < last + 1e-6, 'lower for what is lower'); last = b.chest.at[1];
+  }
+  for (const t of ['pulling a stubborn root out of the soil', 'heaves the stake up', 'uprooting weeds']) assert.ok(PULLS.test(t), t); for (const t of ['pulling a rope', 'pulls the door open', 'drawing a picture']) assert.ok(!PULLS.test(t), t);
 });

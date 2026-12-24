@@ -18,10 +18,6 @@ export function brought(all: string): Brought | null {
     ?? g(/\b(?:look|peer|squint|gaz|star|spy|watch|observ|inspect|examin|stud)\w*\s+(?:[\w-]+\s+){0,5}?(?:through|with|down)\s+(.+)$/i.exec(t), 'looks through', 'eye', /telescope|spyglass|binocular|magnif|\blens|loupe|camera|opera glass|monocle|kaleidoscope/i);
 }
 
-/** Where on the body something is balanced that a sentence has standing there, or null: what it is, and the place. */
-export function balanced(all: string): { thing: string; on: 'chin' | 'nose' | 'forehead' | 'head' | 'finger' | 'palm' } | null {
-  const m = /\bbalanc\w*\s+(.+?)\s+(?:up\s+)?(?:on|upon|atop)\s+(?:top\s+of\s+)?(?:(?:the|his|her|their|its|one|a)\s+)?(?:tip\s+of\s+(?:his|her|their)\s+)?(?:own\s+|outstretched\s+|raised\s+|index\s+)?(chin|nose|forehead|brow|head|finger(?:tip)?|palm|hand)\b/i.exec(all.replace(/\s+/g, ' ')); if (!m) return null; const on = m[2].toLowerCase(), thing = cut(m[1].replace(/^(?:an?|the|his|her|their)\s+(?:[\w-]+\s+){0,2}?(?:pile|stack|tower|column|heap)\s+of\s+/i, '')); return thing ? { thing, on: /^brow/.test(on) ? 'forehead' : /^finger/.test(on) ? 'finger' : on === 'hand' ? 'palm' : on as 'chin' } : null;
-}
 /** The size of a thing, its greatest measure first. */
 export const sizes = (o: THREE.Object3D): V3 => { o.updateMatrixWorld(true); const s = new THREE.Box3().setFromObject(o).getSize(new THREE.Vector3()); return [s.x, s.y, s.z].sort((a, b) => b - a) as V3; };
 /** Whether what is brought to the mouth takes both hands: a slice as wide as the face, a big sandwich, a set of pipes, a bowl; not a cup, a bottle, an apple, a flute. */
