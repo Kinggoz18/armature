@@ -74,7 +74,7 @@ test('surfaces, a sky and a sun: the same scene has shadows, something behind it
   // A 4 by 2 by 3 m box: its UVs span the box in metres, and the plaster's pattern repeats every 2.5 m on any part.
   assert.ok(Math.abs(seen.span[0] - 4) < 0.03 && Math.abs(seen.span[1] - 3) < 0.03, JSON.stringify(seen.span)); assert.equal(seen.repeat, 0.4); assert.equal(seen.sameImage, true); assert.equal(seen.bump, true);
   assert.deepEqual([seen.shadowMap, seen.sunCasts, seen.groundReceives, seen.wallsCast, seen.sky, seen.env, seen.fog], [true, true, true, true, true, true, true]);
-  assert.equal(seen.kinds, 24); assert.deepEqual(seen.times, ['day', 'morning', 'golden', 'overcast', 'dusk', 'night']);
+  assert.equal(seen.kinds, 24); assert.deepEqual(seen.times, ['day', 'morning', 'golden', 'overcast', 'dusk', 'night', 'space']);
   const ms = s.measures(r.revision);
   assert.deepEqual([value(ms, 'look.shadows'), value(ms, 'look.background'), value(ms, 'look.flat-share')], [1, 2, 0]);
   // Its ground is a small square seen from near by, so the one thing left to say is that the world has an edge.
