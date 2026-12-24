@@ -6,6 +6,7 @@ export { makeSea, padsOf, type SeaOptions, type Bed } from './sea.ts';
 export { coralsOf, coralSkin, littleFish } from './reef.ts';
 export { leavesBehind, SEASONS, type Season } from './leaves.ts';
 export { sizeInsect, insectSaid, type InsectSpec } from './insect.ts';
+export { jointedAs, jointedIn, asJointed } from './names.ts';
 export { BIRD_MOVES, BIRD_MOVE_LIKE, builtIn, inAir } from './flight.ts';
 export { INSECT_MOVES, INSECT_MOVE_LIKE, borne } from './crawl.ts';
 export { FISH_MOVES, FISH_MOVE_LIKE } from './swim.ts';

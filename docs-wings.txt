@@ -1,10 +1,10 @@
 BIRDS: bird(id, spec), not body(). It knows no species: your facts and colours make it one. Leave out what is as on most.
   const b = bird('bird', {
     real: { length: 0.47, span: 0.95, weight: 0.5, tail: 0.18 },   // FIRST every size, in metres, as a reference book gives it: length from the tip of the bill to the end of the tail, span from wing tip to wing tip, weight in kg; and what else shows: bill billDeep leg neck head crest comb wattle; a long-legged or upright one its height. Body, neck, head, legs and wings follow: say no other sizes
-    on: branch,                       // what it sits or lands on (a branch(), post, wire, wall, rock), made before it: its toes close round it; at: [x, y, z] picks the place on it. Without on, at is where it stands, swims or flies
-    hold: fish,                       // only if it has something in its bill, made before it: it lies across
+    on: branch,                       // what it sits or lands on (a branch(), post, wire, wall, rock), made before it; at: [x, y, z] picks the place on it. Without on, at is where it stands, swims or flies
+    hold: fish,                       // only if it has something in its bill, made before it, or a list: it lies across
     facing: 60,                       // 0 faces the viewer, 90 a side view, head to the right, -90 to the left; 30 to 65 is best
-    pose: 'perched',                  // perched standing one-leg walking wading sitting swimming pecking calling (singing) sleeping; in the air: gliding flapping hovering diving landing
+    pose: 'perched',                  // perched standing one-leg walking wading sitting swimming pecking calling (singing) sleeping clinging hammering (these two on: a trunk, a wall); in the air: gliding flapping hovering diving landing
     upright: 44,                      // degrees the body is raised: 5 to 20 on the ground or on water, 45 on a twig, 62 a puffin, 75 an owl, 82 a penguin; bank: 25 leans a flying one
     neck: { hold: 's' },              // s up tucked forward down; hackles: 1 gives a cock's long neck feathers
     head: { look: 'viewer' },         // or [x, y, z], or turn and nod in degrees; flat: 1 a broad flat face with both eyes in front, an owl's; brow: 1 stern

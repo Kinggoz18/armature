@@ -116,7 +116,7 @@ export class Heap {
 /** What programs call the members of these descriptions besides their own names: taken for what they mean, where the member itself was not given. */
 const AKA: Record<'land' | 'trees' | 'plants' | 'rocks', string> = {
   land: 'terrain:relief shape:relief ground:cover surface:cover covers:cover road:path track:path background:far distance:far horizon:far rocks:rock rockColor:rock precipitation:falling weather:falling',
-  trees: 'leafColor:color leavesColor:color foliageColor:color foliage:color leaves:leaf trunkColor:barkColor trunkWidth:trunk trunkThickness:trunk spread:width crownWidth:width spacing:each every:each position:at blossoms:blossom blossomColor:blossom flowerColor:blossom fruits:fruit shape:crown canopy:crown snowy:snow number:count',
+  trees: 'leafColor:color leavesColor:color foliageColor:color foliage:color leaves:leaf trunkColor:barkColor trunkWidth:trunk trunkThickness:trunk spread:width crownWidth:width spacing:each every:each position:at blossoms:blossom blossomColor:blossom flowerColor:blossom fruits:fruit shape:crown canopy:crown snowy:snow number:count twist:bend twisted:bend gnarled:bend crooked:bend curve:bend curved:bend',
   plants: 'flowerColor:flower petalColor:flower bloom:flower leafColor:color stemColor:color foliage:color kind:form type:form spacing:each every:each position:at fruits:fruit rowSpacing:rows spread:width number:count pot:in',
   rocks: 'kind:shape type:shape form:shape spacing:each every:each position:at mossy:moss snowy:snow number:count sharpness:sharp',
 };

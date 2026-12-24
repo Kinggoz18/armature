@@ -115,6 +115,10 @@ export function silhouettePoints(meshes: Iterable<THREE.Object3D>, cap = 3000): 
       }
       continue;
     }
+    // Flames, smoke and beams are drawn in a way of their own, all their corners in one point: what is known of them is how far they reach.
+    const box = m.geometry.boundingBox; if (box && !box.isEmpty() && pos.count > 2 && [1, pos.count >> 1, pos.count - 1].every(i => pos.getX(i) === pos.getX(0) && pos.getY(i) === pos.getY(0) && pos.getZ(i) === pos.getZ(0))) {
+      const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()); if (s.length() > 0) { for (const y of [0, 0.45, 0.9]) for (let a = 0; a < 8; a++) out.push(new THREE.Vector3(c.x + 0.42 * s.x * Math.cos((a * Math.PI) / 4), box.min.y + y * s.y, c.z + 0.42 * s.z * Math.sin((a * Math.PI) / 4)).applyMatrix4(m.matrixWorld)); continue; }
+    }
     for (let k = 0; k < pos.count; k += stride) out.push(new THREE.Vector3().fromBufferAttribute(pos, k).applyMatrix4(m.matrixWorld));
   }
   return out.filter(p => Number.isFinite(p.x) && Number.isFinite(p.y) && Number.isFinite(p.z));
