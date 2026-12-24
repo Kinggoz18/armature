@@ -9,7 +9,7 @@ export interface Contact { said: string; a: End; b: End; /** They do not touch: 
 /** How the scene knows a name: as it was given, and as somebody means it who has it nearly right. */
 export interface Names { exact(name: string): THREE.Object3D | null; close(name: string): THREE.Object3D | null }
 
-const GROUND = /^(?:ground|floor|land|earth|soil|snow|sand|grass|lawn|pavement|road|street|path|ice|mud|water|sea|river|lake|pond|air|sky)$/;
+const GROUND = /^(?:ground|floor|floorboards|tiles|land|earth|soil|dirt|turf|moss|gravel|cobbles|snow|sand|grass|lawn|meadow|field|garden|beach|desert|hill|hillside|slope|bank|shore|pavement|road|street|path|track|yard|ice|mud|puddle|water|sea|river|lake|pond|stream|air|sky|ether)$/;
 const PLACE = /^(?:(?:both|right|left|upper|lower|front|hind|back|far|near|top|bottom|two)\s+)*(?:hands?|palms?|fingers?|fingertips?|thumbs?|fists?|wrists?|arms?|elbows?|mouth|teeth|lips?|tongue|jaws?|nose|snout|muzzle|eyes?|ears?|chin|cheeks?|forehead|brow|hair|head|face|moustache|beard|neck|throat|shoulders?|chest|breast|back|belly|stomach|waist|side|lap|hips?|legs?|knees?|foot|feet|toes?|heels?|seat|bottom|paws?|forepaws?|hooves|claws?|talons|horns?|antlers|tail|bill|beak|wings?|trunk|top|front|left|right|middle|centre|center|rim|handle|tip|edge|end|inside|surface|underside|base)$/;
 export const HAND = /\b(?:hands?|palms?|fingers?|fingertips?|thumbs?|fists?|arms?)\b/, MOUTH = /\b(?:mouth|teeth|lips?|tongue|jaws?|bill|beak|snout|muzzle)\b/;
 
@@ -29,8 +29,13 @@ export function endOf(words: string, names: Names): End {
   for (let n = w.length; n > 0; n--) { const o = names.exact(w.slice(0, n).join(' ')); if (o) return { words, o, place: w.slice(n).join(' '), ground: COUNTRY.has(o) }; }
   if (GROUND.test(t) || GROUND.test(w.at(-1)!) && w.length < 3) return { words, o: null, place: '', ground: true };
   for (let n = w.length; n > 0; n--) { const name = w.slice(0, n).join(' '), rest = w.slice(n).join(' '); if (PLACE.test(name) || (rest && !PLACE.test(rest) && n < w.length && n > 1)) continue; const o = names.close(name); if (o) return { words, loose: name, o, place: rest, ground: false }; }
-  return { words, o: null, place: w.slice(1).join(' '), ground: false };
+  // A part alone, "handle": that of the thing which has one.
+  if (/^(?:handle|tip|rim|edge|top|end|surface)$/.test(t)) { const o = names.close(t); if (o) return { words, o, place: t, ground: false }; }
+  // A place alone, "hip" or "lap", is one of whoever the other side belongs to.
+  return { words, o: null, place: PLACE.test(t) ? t : w.slice(1).join(' '), ground: false };
 }
+/** "woman left hand > hip": the hip is hers. */
+export const ownPlace = (e: End): boolean => !e.o && !e.ground && !!e.place && PLACE.test(e.words.toLowerCase().replace(/[^a-z\s]+/g, ' ').replace(/^\s*(?:the|her|his|its|their|own|a)\s+/, '').trim()) && !/^(?:top|front|left|right|middle|cent(?:re|er)|rim|handle|tip|edge|end|inside|surface|underside|base|bottom)$/.test(e.place);
 
 const v3 = (p: number[]): THREE.Vector3 => new THREE.Vector3(p[0], p[1], p[2]);
 const placesOf = (o: THREE.Object3D): Record<string, number[]> => (o as { places?: Record<string, number[]> }).places ?? {};
@@ -80,13 +85,13 @@ interface Mine { c: Contact; at: End; other: End }
 export const sideOf = (place: string): 'right' | 'left' | 'both' | null => (!HAND.test(place) ? null : /\bleft\b/.test(place) ? 'left' : /\bright\b/.test(place) ? 'right' : /\bboth\b|hands\b|arms\b|palms\b/.test(place) ? 'both' : 'right');
 export const mineOf = (who: THREE.Object3D, all: Contact[]): Mine[] => all.flatMap(c => [...(c.a.o === who ? [{ c, at: c.a, other: c.b }] : []), ...(c.b.o === who && c.a.o !== who ? [{ c, at: c.b, other: c.a }] : [])]);
 /** Its length, breadth and thickness, however it is turned. */
-function measures(o: THREE.Object3D): number[] {
+export function measures(o: THREE.Object3D): number[] {
   o.updateMatrixWorld(true); const back = o.matrixWorld.clone().invert(), k = o.getWorldScale(new THREE.Vector3()), all = new THREE.Box3(), b = new THREE.Box3(); o.traverse(q => { const m = q as THREE.Mesh; if (!m.isMesh || m.userData.armatureAir) return; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); all.union(b.copy(m.geometry.boundingBox!).applyMatrix4(back.clone().multiply(m.matrixWorld))); });
   return all.isEmpty() ? [0, 0, 0] : all.getSize(new THREE.Vector3()).multiply(k).toArray().map(Math.abs).sort((x, y) => y - x);
 }
 /** Whether two hands, or one, can have it: a pole is long and a chest is broad, and what is built or grown stays where it is. */
 export function heldBy(o: THREE.Object3D, tall: number, both: boolean): boolean {
-  if (COUNTRY.has(o) || GROWN.has(o) || LIVES.has(o) || o.userData.armatureShell || ['building', 'room', 'vehicle', 'boat', 'aircraft', 'fence', 'street', 'table', 'seat', 'bed', 'shelf', 'basin'].includes(String(o.userData.armatureKind ?? ''))) return false; const s = measures(o), k = tall / 1.7;
+  if (COUNTRY.has(o) || GROWN.has(o) || LIVES.has(o) || o.userData.armatureShell || o.userData.armatureDraped || ['building', 'room', 'vehicle', 'boat', 'aircraft', 'fence', 'street', 'table', 'seat', 'bed', 'shelf', 'basin'].includes(String(o.userData.armatureKind ?? ''))) return false; const s = measures(o), k = tall / 1.7;
   return s[0] < 0.62 * k || (s[1] < 0.24 * k && s[0] < 3.4 * k) || (both && s[0] < 1.25 * k && s[1] < 0.95 * k) || (s[2] < 0.05 * k && s[1] < 0.75 * k && s[0] < 1.3 * k);
 }
 export function personAsks(who: THREE.Object3D, all: Contact[], had: Record<string, unknown>, /** What the sentences say that they do. */ deed: string, /** Whether a word is one for work that is done on the ground. */ groundwork: (deed: string) => boolean): Asks {
@@ -114,6 +119,8 @@ export function personAsks(who: THREE.Object3D, all: Contact[], had: Record<stri
     // What is too large to be had in the hand is touched where it was said, or pushed, pulled, opened as the sentence has it.
     if (!doing) { doing = { ...(own ?? {}), what: what || 'touch', at: h.place ? pointOn(T, h.place, me)?.toArray() ?? T : T }; delete doing.with; taken.add('right'); if (h.side === 'both') taken.add('left'); } else for (const s of h.side === 'both' ? ['right', 'left'] : [h.side]) if (!taken.has(s)) { const p = pointOn(T, h.place, me) ?? boxOf(T).clampPoint(me, new THREE.Vector3()); arms[s] = { to: p.toArray().map(x => +x.toFixed(3)), hand: 'flat' }; taken.add(s); }
   }
+  // ----- a hand on oneself: on the hip, at the chin, in the lap
+  for (const m of mine) if (m.other.o === who && m.other.place && !m.c.near) { const s = sideOf(m.at.place), p = m.other.place.replace(/^(?:right|left|both|own|her|his|their)\s+/, ''); if (!s || sideOf(p) || taken.has(s)) continue; for (const q of s === 'both' ? ['right', 'left'] : [s]) if (!taken.has(q)) { arms[q] = { to: /mouth|lips/.test(p) ? 'mouth' : /eye/.test(p) ? 'eyes' : /ear\b|cheek|face/.test(p) ? 'cheek' : /head|hair|forehead|brow/.test(p) ? 'head' : /heart|breast/.test(p) ? 'chest' : p.replace(/s$/, '') }; taken.add(q); } }
   // ----- the mouth, with nothing said of a hand: what is small is brought there
   for (const m of mine) if (MOUTH.test(m.at.place) && !m.c.near && m.other.o && !has.has(m.other.o)) { const T = m.other.o; if (LIVES.has(T)) { doing ??= { what: /kiss|whisper|bit/i.test(what) ? what : 'kisses', with: T }; } else if (heldBy(T, tall, false)) put('right', { part: T, to: 'mouth' }); }
   // ----- the body: what it sits, stands, kneels or lies on, and what a foot is at
