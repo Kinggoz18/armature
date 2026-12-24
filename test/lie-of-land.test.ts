@@ -88,3 +88,10 @@ test('a bush that is dry, or that the wind rolls along, is a tangle of twigs wit
   const { plantKind, growPlant } = await import('../src/page/nature/plants.ts'); for (const id of ['tumbleweed', 'dead-bush', 'dry-shrubs']) assert.equal(plantKind(id, { form: 'bush' }, 1).form, 'tumbleweed', id); for (const id of ['bush', 'berry-bush', 'laundry']) assert.equal(plantKind(id, { form: 'bush' }, 1).form, 'bush', id);
   const k = plantKind('tumbleweed', { height: 0.8, width: 0.8 }, 1), h = growPlant(k, 0, 3), r = h.reach(); assert.ok(h.triangles > 1500 && h.triangles < 24_000, `${h.triangles}`); assert.ok(r.low > -0.02 && r.top > 0.6 && r.top < 1.05 && r.r > 0.3 && r.r < 0.62, JSON.stringify(r));
 });
+
+test('a glacier that ends in the water is a wall of towers there, with open water before it and the ice going up behind', async () => {
+  const { icefront } = await import('../src/page/nature/icefront.ts'), g = new Ground({ relief: { kind: 'glacier' as 'cliff', height: 40, from: 20 }, water: 'sea' }, 9); g.bare = true; assert.ok(g.calves()); g.face(0); const at = (a: number, b: number): number => { const [x, z] = g.place(a, b); return g.height(x, z); };
+  assert.ok(at(0, 0) < g.water!.level && at(30, -40) < g.water!.level, 'water before it'); assert.ok(at(0, 120) > 30 && at(-60, 120) > 30, `the ice behind it is high: ${at(0, 120).toFixed(0)}`);
+  const h = icefront({ place: (a, b) => g.place(a, b), line: a => g.frontAt(a), high: 40, level: g.water!.level, seed: 9, from: -90, to: 90, falls: null, most: 60_000 }), box = h.geometry(); box.computeBoundingBox(); const b = box.boundingBox!; assert.ok(h.triangles > 4000 && h.triangles < 60_100, `${h.triangles}`); assert.ok(b.max.y > 34 && b.max.y < 60 && b.min.y < g.water!.level, `${b.min.y.toFixed(1)} to ${b.max.y.toFixed(1)}`); assert.ok(b.max.x - b.min.x > 150);
+  const l = g.lift(0, 1)!; assert.ok(l.back! > 100, 'it is seen from the water, far enough off to see all of it');
+});

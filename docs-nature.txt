@@ -1,12 +1,12 @@
 NATURE: land, trees, plants, rocks: a place out to the horizon, round a subject or alone. All have defaults. Add look.outdoor (weather: 'storm' rain snow hail fog; wind: 0.3).
   const ground = land({
-    relief: 'rolling', // level rolling hills dunes craters; valley gorge cliff terraces slope; the subject ON it: hill, headland (over sea or valley), edge (looks down); island; tunnel, cave: below. ONE great form behind: cone (volcano; crater: 0.4) peak mesa dome ridge crater. Or { kind, height, size, side, from }
+    relief: 'rolling', // level rolling hills dunes craters; valley gorge cliff terraces slope; the subject ON it: hill, headland (over sea or valley), edge (looks down); island; glacier (its front); tunnel, cave: below. ONE great form behind: cone (volcano; crater: 0.4) peak mesa dome ridge crater. Or { kind, height, size, side, from }
     streams: 'lava', snow: 0.3, // down a great form: lava water snow ice scree; how far white
     cover: ['grass', 'stones'], // one, or two in patches: grass meadow lawn heath moss leaves needles earth mud cracked sand dust salt snow gravel stones rock lava ash embers wheat barley stubble furrows; paving cobbles tarmac concrete; deep snow in drifts: { kind: 'snow', height: 0.5 }; or { kind: 'meadow', color: ['#667b38'], height: 0.36, flowers: ['#fff', '#f2c832'] }
     rock: '#8b857b', bands: 0.25, // steep places: a colour, basalt, chalk
     path: { wide: 1.5, kind: 'earth' }, // gravel tarmac cobbles paving; kerb: true; along: [[x, z], ...]
     tracks: 'wheels', // behind the subject: wheels feet paws hooves sledge skis
-    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' }, // lake pond river canal stream sea (tide: 'low') ocean (no land at all) fjord (steep walls) shallows (deep: 0.3) fall (height: 13) flood (on terraces) puddles; waves: 1 a storm, breaking: true one great wave, the middle on its face; ice: true, 0.4 floes; from: metres to its edge; side: 'middle': the subject is in it, 'all': an island
+    water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' }, // lake pond river canal stream sea (tide: 'low') ocean (no land at all) fjord (steep walls) shallows (deep: 0.3) fall (height: 13) flood (on terraces) puddles; waves: 1 a storm, breaking: true one great wave, the middle on its face; ice: true, 0.4 floes; from: metres to its edge; side: 'middle': the subject is in it
     far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 }, // mountains hills mesas cliffs islands; volcano; or 'none'
     falling: 'snow', // rain hail leaves petals ash; or { kind, amount }
   });

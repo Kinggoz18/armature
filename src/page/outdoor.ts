@@ -25,6 +25,8 @@ const TIMES: Record<string, Time> = {
   /** Where there is no air: one hard white light, and next to none from anywhere else. */
   space: { zenith: '#000000', horizon: '#000000', ground: '#000000', sun: 0xffffff, sunPower: 4.4, sky: 0.5, elevation: 32, haze: 0x000000, glow: 'rgba(255,255,255,', fill: '#39404c' },
 };
+/** While the moon hides the sun: deep twilight overhead, and the glow of an evening low down on all sides at once. */
+const ECLIPSED: Time = { zenith: '#0e1730', horizon: '#c98456', mid: '#38456a', ground: '#23252f', sun: 0xcdd8f2, sunPower: 0.85, sky: 0.9, elevation: 45, haze: 0x5a5262, glow: 'rgba(210,220,255,', fill: '#56648c' };
 /** What people call the weather. */
 export const WEATHERS = ['clear', 'fair', 'overcast', 'rain', 'storm', 'snow', 'fog'] as const; export type Weather = (typeof WEATHERS)[number];
 /** The weather that words speak of, or null. */
@@ -45,7 +47,7 @@ export interface OutdoorOptions { time?: string; sun?: { azimuth?: number; eleva
   /** In space: clouds of glowing gas among the stars, in a colour. */ nebula?: string;
   /** Ground out to the horizon: a surface kind, or { kind, color, y }. Laid by the kit. */
   ground?: string | { kind: string; color?: THREE.ColorRepresentation; y?: number } }
-const SEEN_UP_THERE: [keyof Omit<Shows, 'moon' | 'auroraTint' | 'view' | 'nebula'>, RegExp, number][] = [['aurora', /aurora|borealis|australis|(?:northern|southern|polar) lights?/, 0.9], ['milky', /milky|galaxy|galactic|star(?:ry|s) band|starlit sky/, 0.9], ['rainbow', /rainbow/, 0.85], ['bolts', /lightning|thunder/, 1], ['meteors', /shooting|meteor|falling star|perseid/, 3]];
+const SEEN_UP_THERE: [keyof Omit<Shows, 'moon' | 'auroraTint' | 'view' | 'nebula'>, RegExp, number][] = [['aurora', /aurora|borealis|australis|(?:northern|southern|polar) lights?/, 0.9], ['milky', /milky|galaxy|galactic|star(?:ry|s) band|starlit sky/, 0.9], ['rainbow', /rainbow/, 0.85], ['eclipse', /(?<!lunar )(?<!moon )\beclips/, 1], ['bolts', /lightning|thunder/, 1], ['meteors', /shooting|meteor|falling star|perseid/, 3]];
 /** What words say is to be seen in the sky, and of the moon; null when nothing is. */
 export function showsOf(sky: unknown, moon?: unknown): Shows | null {
   const out: Shows = {}, read = (v: unknown): void => { if (typeof v === 'string') { const t = v.toLowerCase(); for (const [k, r, d] of SEEN_UP_THERE) if (r.test(t)) out[k] = d; const m = /\bmoon\b/.test(t) ? moonOf((t.match(/(?:[\w-]+\s+){0,3}moon\b(?:\s+[\w-]+){0,2}/g) ?? [t]).join(' ')) : null; if (m) out.moon = m; } else if (Array.isArray(v)) v.forEach(read); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v as object)) { const hit = SEEN_UP_THERE.find(([n, r]) => n === k || r.test(k.toLowerCase().replace(/_|-/g, ' '))); if (hit) { if (x === true) out[hit[0]] = hit[2]; else if (typeof x === 'number' && x > 0) out[hit[0]] = hit[0] === 'bolts' || hit[0] === 'meteors' ? Math.max(1, x) : Math.min(1, x); else if (x && typeof x === 'object' && hit[0] === 'aurora') { out.aurora = Math.min(1, Number((x as { amount?: unknown }).amount) || 0.9); const c = (x as { color?: unknown }).color; if (typeof c === 'string') out.auroraTint = [c, '#a35cff']; } } else if (/moon/i.test(k)) out.moon = moonOf(x) ?? out.moon; } };
@@ -95,7 +97,7 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
   // The weather may be said by itself or in place of the hour ("stormy", "a foggy morning").
   const weather = weatherOf(opts.weather) ?? (typeof opts.time === 'string' && !TIMES[opts.time] ? weatherOf(opts.time) : null), grey = weather !== null && weather !== 'clear' && weather !== 'fair'; if (typeof opts.time === 'string' && !TIMES[opts.time] && weather) { const hour = Object.keys(SAID_OF_TIME).concat(TIMES_OF_DAY).find(k => new RegExp(`\\b${k}\\b`, 'i').test(opts.time!) && weatherOf(k) === null); opts.time = hour ? SAID_OF_TIME[hour] ?? hour : 'overcast'; }
   let time = opts.time ?? (grey ? 'overcast' : 'day'); if (weather && weather !== 'storm' && grey && time !== 'night' && time !== 'dusk') time = 'overcast'; if (!TIMES[time]) { const like = (SAID_OF_TIME[String(time).toLowerCase().trim()] ?? nearest(String(time), TIMES_OF_DAY) ?? fail(`look.outdoor: unknown time "${String(time).slice(0, 40)}"; use one of ${TIMES_OF_DAY.join(', ')}`)) as typeof time; mended(`look.outdoor: there is no time "${String(time).slice(0, 40)}"; "${like}" is used (the times are ${TIMES_OF_DAY.join(', ')})`); time = like; }
-  const red = time !== 'space' && [opts.sky].flat().some(ofMars), t = red ? MARS : weather === 'storm' ? stormy(time) : TIMES[time], within = (name: string, v: unknown, lo: number, hi: number, d: number): number => (typeof v !== 'number' || !Number.isFinite(v) ? d : num('look.outdoor', name, v, lo, hi));
+  const red = time !== 'space' && [opts.sky].flat().some(ofMars), hid = !red && time !== 'space' && !!showsOf(opts.sky)?.eclipse, t = red ? MARS : hid ? ECLIPSED : weather === 'storm' ? stormy(time) : TIMES[time], within = (name: string, v: unknown, lo: number, hi: number, d: number): number => (typeof v !== 'number' || !Number.isFinite(v) ? d : num('look.outdoor', name, v, lo, hi));
   if (opts.sun !== undefined && (typeof opts.sun !== 'object' || opts.sun === null)) { mended('look.outdoor: sun is { azimuth, elevation } in degrees; what was given is left out'); delete opts.sun; }
   const azimuth = within('sun.azimuth', opts.sun?.azimuth, -360, 360, -40), elevation = within('sun.elevation', opts.sun?.elevation, 2, 90, weather === 'storm' && time === 'overcast' ? 34 : t.elevation);
   const clouds = time === 'space' || red ? 0 : within('clouds', opts.clouds, 0, 1, weather === 'clear' ? 0.06 : weather === 'fair' ? 0.35 : grey || time === 'overcast' ? 1 : 0.4), haze = time === 'space' ? 0 : within('haze', opts.haze, 0, 1, red ? 0.45 : weather === 'fog' ? 0.95 : weather === 'rain' || weather === 'snow' ? 0.6 : weather === 'storm' ? 0.35 : 0.3), shadows = opts.shadows !== false;
@@ -111,7 +113,7 @@ export function makeOutdoor(arm: Arm, opts: OutdoorOptions, fail: (m: string) =>
   sun.userData.armatureSize = time === 'overcast' && weather !== 'storm' ? 12 : weather === 'storm' ? (time === 'overcast' ? 7 : 1.6) : 0.4 + 1.1 * clouds * clouds + 0.9 * haze;
   const fog = haze > 0 ? new THREE.Fog(t.haze, 1e5, 1e6) : null; arm.scene.fog = fog;
   NIGHT.value = time === 'night' ? 1 : time === 'dusk' ? 0.2 : 0;
-  const out: Outdoor = { time, azimuth, elevation, clouds, haze, shadows, sun, fog, sky, lit, active: true, lines: [], weather, paints, shows: null, ...(weather === 'storm' || red ? { tone: t } : {}) };
+  const out: Outdoor = { time, azimuth, elevation, clouds, haze, shadows, sun, fog, sky, lit, active: true, lines: [], weather, paints, shows: null, ...(weather === 'storm' || red || hid ? { tone: t } : {}) };
   if (shows) showInSky(arm, out, shows); return out;
 }
 /** The same sky with something to be seen in it, and the light that comes from there: green from northern lights, a flash from where the lightning is. */

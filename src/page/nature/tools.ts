@@ -107,6 +107,7 @@ export class Heap {
   }
   /** All that is in it drawn in towards the upright, by as much as is said for each height. */
   squeeze(by: (y: number) => number): void { for (let i = 0; i < this.n; i++) { const k = by(this.P[3 * i + 1]); this.P[3 * i] *= k; this.P[3 * i + 2] *= k; } }
+  /** All of it lower by so much. */ sink(by: number): void { for (let i = 0; i < this.n; i++) this.P[3 * i + 1] -= by; }
   /** How far it reaches: across from the upright, and up. */
   reach(): { r: number; top: number; low: number } { let r = 0, top = -Infinity, low = Infinity; for (let i = 0; i < this.n; i++) { r = Math.max(r, Math.hypot(this.P[3 * i], this.P[3 * i + 2])); top = Math.max(top, this.P[3 * i + 1]); low = Math.min(low, this.P[3 * i + 1]); } return { r, top, low }; }
   /** How it gives in the wind from here on; nothing said, it stands still. */

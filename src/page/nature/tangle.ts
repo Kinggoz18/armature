@@ -15,4 +15,6 @@ export function tangle(h: Heap, o: { tall: number; wide: number; many: number; f
       if (!fine) for (let m = 0; m < 4; m++) { const s = Q[1 + Math.floor(r() * (Q.length - 1))], b = r() * TAU; line(round(s, unit([Math.cos(b), 1.2 * (r() - 0.4), Math.sin(b)]), size * (0.25 + 0.4 * r()), 2), w0 * 0.2, 0.5, 3, times(c, 1.05 + 0.3 * r())); }
     }
   }
+  // It lies on the ground on whatever of it is lowest.
+  h.sink(h.reach().low + 0.006);
 }
