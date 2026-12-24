@@ -12,7 +12,7 @@ import type { ArmPose, Size } from './bones.ts';
 
 export type How = 'hangs' | 'stands' | 'up' | 'palm' | 'read' | 'front' | 'mouth' | 'low' | 'knit';
 /** What such a thing says of how it is had: nothing, for a staff and a flag, which stand on the ground and are taken where a hand comes to them. */
-export interface Tells { how: How | null; /** How thick it is in the hand, and where on it that is. */ r: number; grip: V3; /** Half its width, and its lowest point under the grip. */ wide: number; low: number }
+export interface Tells { how: How | null; /** How thick it is in the hand, and where on it that is. */ r: number; grip: V3; /** Half its width, and its lowest point under the grip. */ wide: number; low: number; /** For what lies on the palm: the middle of its underside, where that is not its own nothing. */ under?: V3 }
 export interface Handy { tells: Tells; pieces: { name: string; geometry: THREE.BufferGeometry; material: THREE.Material }[] }
 const W: RGB = [1, 1, 1], TAU = 6.2832;
 const loop = (n: number, f: (a: number) => V3): V3[] => Array.from({ length: n }, (_, i) => f((i / n) * TAU));
@@ -109,7 +109,7 @@ export function hadAs(t: Tells, e: 1 | -1, o: { size: Size; /** How high the sea
       return { ...none, arms: side(held(to, [0, 0, 1]), sits ? handAt(s, -e as 1 | -1, [0, top + 0.022 * H, to[2]], [e * 0.45, -0.1, 1], [0, -1, 0], [0.7, -0.6, -0.4]) : null), at, turn };
     }
     case 'up': { const light = t.r < 0.006, w: V3 = light ? [e * 0.05, 1, 0.03] : [-e * 0.15, 1, -0.2]; return { ...none, arms: side(held([e * (light ? 0.13 : 0.08) * H, y(light ? 0.62 : 0.665), Math.max(front + 0.06 * H, 0.15 * H)], unit3(w))), turn: up(w) }; }
-    case 'palm': { const at: V3 = [e * 0.165 * H, y(0.655), Math.max(front + 0.12 * H, 0.235 * H)]; return { ...none, arms: side(handAt(s, e, at, [e * 0.1, 0, 1], [0, 1, 0], [0.3, -1, -0.35])), at, turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], flat: true }; }
+    case 'palm': { const at: V3 = [e * 0.165 * H, y(0.655), Math.max(front + 0.12 * H, 0.235 * H)]; return { ...none, arms: side(handAt(s, e, at, [e * 0.1, 0, 1], [0, 1, 0], [0.3, -1, -0.35])), at: t.under ? add3(at, t.under, -1 / k) : at, turn: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], flat: true }; }
     case 'front': { const w: V3 = [0, 0.93, 0.37], z = front + 0.085 * H, p = y(0.575); return { ...none, arms: side(held([e * 0.004 * H, p, z], w), held([-e * 0.006 * H, p - 0.052 * H, z - 0.012 * H], w, Math.max(t.r, 0.026))), turn: up(w) }; }
     case 'low': { const w: V3 = [-e * 0.12, 1, -0.12]; return { ...none, arms: side(held([e * 0.06 * H, y(0.735), front + 0.13 * H], unit3(w))), turn: up(w) }; }
     case 'read': {

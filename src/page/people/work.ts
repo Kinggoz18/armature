@@ -85,7 +85,7 @@ export interface Plan {
   /** What the other hand has while the first one works, and where that lies. */ also?: { thing: THREE.Object3D; side: 'right' | 'left'; at: V3; turn: Turn }[];
 }
 /** What planning has to know of who does it. */
-export interface Who { size: Size; scale: number; seed: number; pose: (a: Attitude | null, stance: Stance | null) => Bones; sits: Stance | null; at: V3 | null; facing: number | null; belly: number; left: boolean }
+export interface Who { size: Size; scale: number; seed: number; pose: (a: Attitude | null, stance: Stance | null) => Bones; sits: Stance | null; at: V3 | null; facing: number | null; belly: number; left: boolean; /** How far the program has the back bent, in degrees. */ bend?: number }
 
 const Z: V3 = [0, 0, 1], Y: V3 = [0, 1, 0], R = Math.PI / 180, wrap = (a: number): number => ((a % 360) + 540) % 360 - 180, neg = (v: V3): V3 => [-v[0], -v[1], -v[2]], TAU = Math.PI * 2;
 /** From the person's ground to the scene's and back. */
@@ -197,8 +197,9 @@ function standing(m: Shared, work: V3, foot: [number, number], yaw: number, fron
 const NO: Attitude['pose'] = { spine: { bend: 0, side: 0, twist: 0 } };
 /** Two feet, one before the other; the left one leads. */
 const feetOf = (step: number, lead: 1 | -1, wide = 0, lift = 0): [Step, Step] => { const f = (l: boolean): Step => ({ z: (l ? 0.5 : -0.5) * step, x: 0.052 + wide, out: l ? 9 : 26, ...(!l && lift > 0 ? { heel: lift } : {}) }); return lead > 0 ? [f(false), f(true)] : [f(true), f(false)]; };
-/** Bent until the hands come to where they have to be, and no further. */
-function bowed(m: Shared, a: (extra: number) => Attitude, stance: Stance | null, most = 44): number {
+/** Bent until the hands come to where they have to be, and no further; but as far as the program has them bent, where that is more. */
+function bowed(m: Shared, a: (extra: number) => Attitude, stance: Stance | null, most = 44): number { let e = asFar(m, a, stance, most); const want = Math.min(72, m.who.bend ?? 0), trunk = (x: number): number => { const p = a(x).pose; return (p.spine?.bend ?? 0) + (p.tip ?? 0); }; if (want > 12) while (e < 64 && trunk(e) < want - 2) e += 3; return e; }
+function asFar(m: Shared, a: (extra: number) => Attitude, stance: Stance | null, most: number): number {
   const far = m.who.size.upper + m.who.size.fore, arm = 0.93 * far + 0.3 * m.who.size.hand; for (let e = 0; e <= most; e += 3) { const q = a(e), b = m.who.pose({ ...q, arms: [null, null] }, stance), short = Math.max(...[0, 1].map(i => { const t = q.arms[i]?.exact ? add3(q.arms[i]!.exact!.wrist, unit3(sub3(b.arms[i].shoulder, q.arms[i]!.exact!.wrist)), -0.3 * m.who.size.hand) : q.arms[i]?.to; return Array.isArray(t) ? len3(sub3(t as V3, b.arms[i].shoulder)) - arm : 0; })); if (short <= 0) return e; } return most;
 }
 /** The way a hand has a shaft with the least turning of the arm: its thumb to one end or to the other. */
