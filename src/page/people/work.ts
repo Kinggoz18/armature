@@ -10,6 +10,7 @@ import { carried, heldFor, isRead, lieOf, type Lie, type Use } from './hold.ts';
 import { exactFor, type Holding } from './grip.ts';
 import { railsOf, shapeOf, type Shape } from './shape.ts';
 import { asked, type Say } from './words.ts';
+import { takesTwo } from './brought.ts';
 
 /** What a scene can tell: which thing is meant, what stands in the way, what is under a point. */
 export interface World {
@@ -403,7 +404,7 @@ const plain = (m: Shared, manner: Manner): Plan => ({ word: m.word, manner, at: 
 /** Work that is a way of holding: a cup to the lips, a fiddle under the chin and its bow over it, a long thing carried. */
 function holding(m: Shared, manner: Manner): Plan | null {
   const { S, who, k, said } = m, main = who.left ? 'left' : 'right', off = who.left ? 'right' : 'left', two = Array.isArray(said.with) ? said.with : [said.with]; if (!S || !m.tool) { m.say(`doing.with is what it is done with: a thing made before, or two of them, [violin, bow]; the hands are empty`); return null; }
-  const second = two[1] !== undefined ? m.world.find(two[1]) : null, base = plain(m, manner), mid = (S.tail + S.head) / 2; if (manner === 'lips') return { ...base, hold: { [main]: { part: m.tool, to: 'mouth', own: ownOf(S, S.shaft ? S.tail + 0.25 * S.long : mid, k) } } };
+  const second = two[1] !== undefined ? m.world.find(two[1]) : null, base = plain(m, manner), mid = (S.tail + S.head) / 2; if ((manner === 'lips' || (manner === 'play' && !second)) && !(m.tool as THREE.BufferGeometry).isBufferGeometry && takesTwo(m.tool as THREE.Object3D, String(said.what ?? ''))) return { ...base, hold: { both: { part: m.tool, to: 'mouth' } } }; if (manner === 'lips') return { ...base, hold: { [main]: { part: m.tool, to: 'mouth', own: ownOf(S, S.shaft ? S.tail + 0.25 * S.long : mid, k) } } };
   if (manner === 'play') { if (second) { const bow = shapeOf(second, null, m.world.places(second)), fiddle = S.shaft && bow.shaft && S.size[1] < bow.size[1] ? [bow, S] : [S, bow]; const things = fiddle[0] === S ? [m.tool, second] : [second, m.tool]; return { ...base, hold: { [off]: { part: things[0], to: 'chin' }, [main]: { part: things[1], across: off, own: ownOf(fiddle[1], fiddle[1].tail + 0.06 * fiddle[1].long, k) } } }; } return { ...base, hold: { [main]: { part: m.tool, to: 'mouth', own: ownOf(S, S.tail + 0.4 * S.long, k) } } }; }
   return { ...base, hold: { both: { part: m.tool } } };
 }
