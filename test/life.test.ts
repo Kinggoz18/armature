@@ -7,8 +7,8 @@ import { hued, onMend } from '../src/page/mend.ts';
 import { measured } from '../src/page/life/facts.ts';
 import { heard, inHeights, natural } from '../src/page/life/said.ts';
 import { beast, type Lent } from '../src/page/life/beast.ts';
-import { rolledUp, type Build } from '../src/page/life/bones.ts';
-import { momentOf, moveOf } from '../src/page/life/moves.ts';
+import { bonesOf, ends, rolledUp, type Build } from '../src/page/life/bones.ts';
+import { momentOf, moveOf, paced } from '../src/page/life/moves.ts';
 import { sizeBird, birdSaid } from '../src/page/wings/bird.ts';
 import { readFish, fishSaid } from '../src/page/wings/fish.ts';
 import { sizeInsect, insectSaid } from '../src/page/wings/insect.ts';
@@ -359,6 +359,20 @@ test('what gallops does it with its whole body: the back folds and stretches, th
   // The head is held to the horizon, and nothing jumps from one moment to the next, nor from the last to the first.
   const face = dog.q.map(q => q.nod); assert.ok(Math.max(...face) - Math.min(...face) < 12); for (const r of [dog, horse]) for (let k = 0; k < r.q.length; k++) { const a = r.q[k], b = r.q[(k + 1) % r.q.length], H = a.bones.build.height; for (const f of [(q: typeof a) => q.bones.hip, (q: typeof a) => q.bones.neckEnd, ...[0, 1, 2, 3].map(i => (q: typeof a) => q.bones.legs[i].foot)]) assert.ok(f(a).distanceTo(f(b)) < 0.34 * H, `it jumps by ${f(a).distanceTo(f(b)) / H}`); }
 });
+test('a body in its stride keeps its bones: none of them grows, no foot slides or sinks, no knee folds shut and nothing jerks, at every gait and in all proportions', () => {
+  const build = (height: number, length: number, deep: number, feet: string, thick = 0.07, neck = 0.38, rise = 32): Build => ({ height, trunk: { length, deep, wide: 0.27, waist: 0.72, rump: 0, hump: 0, humpAt: 0, humps: 0, belly: 0, pitch: 0 }, neck: { length: neck, thick: 0.22, rise }, legs: { thick, feet, sprawl: 0, pairs: 2, fore: 1 } }) as never;
+  const kinds: [string, Build][] = [['long and lean', build(0.68, 1.04, 0.454, 'paws')], ['a sheepdog', build(0.53, 1.12, 0.495, 'paws')], ['low on short legs', build(0.27, 1.8, 0.62, 'paws', 0.16, 0.4, 6)], ['small', build(0.26, 1.29, 0.47, 'paws')], ['on high hooves', build(1.55, 1.05, 0.46, 'hooves', 0.065, 0.6, 45)], ['heavy', build(1.45, 1.14, 0.56, 'cloven', 0.09, 0.45, 18)], ['light', build(0.85, 0.95, 0.44, 'cloven', 0.058, 0.6, 52)], ['on pillars', build(3.1, 1.05, 0.55, 'pads', 0.12, 0.2, 14)]];
+  for (const [name, b] of kinds) for (const kind of ['walk', 'trot', 'gallop']) {
+    const what = `${name}, ${kind}`, H = b.height, m = paced(moveOf('it', { kind }, H, [0, 0, 0], 0)!, b), N = 180, rest = bonesOf(b, 'stand'), q = Array.from({ length: N }, (_, k) => momentOf(m, (m.seconds / m.strides) * (k / N), b, 'stand', 0)), flat = (a: THREE.Vector3, c: THREE.Vector3) => Math.hypot(a.z - c.z, a.y - c.y); let most = 0, stood = 0;
+    for (let i = 0; i < 4; i++) for (let k = 0; k < N; k++) {
+      const l = q[k].bones.legs[i], o = q[(k + 1) % N].bones.legs[i], p = q[(k + 2) % N].bones.legs[i], r = rest.legs[i]; for (const [a, c] of [['root', 'bend'], ['bend', 'ankle'], ['ankle', 'foot']] as const) assert.ok(Math.abs(flat(l[a], l[c]) / flat(r[a], r[c]) - 1) < 0.01, `${what}: the bone from ${a} to ${c} is ${flat(l[a], l[c]) / flat(r[a], r[c])} of its length`);
+      assert.ok(l.foot.y > -1e-9, `${what}: a foot is ${l.foot.y} under the ground`); if (l.foot.y < 1e-6 && o.foot.y < 1e-6) { stood++; assert.ok(Math.abs(o.foot.z - l.foot.z + (m.stride * H) / N) < 0.004 * H, `${what}: a foot slides`); }
+      const open = l.root.clone().sub(l.bend).setX(0).angleTo(l.ankle.clone().sub(l.bend).setX(0)); assert.ok(open > 0.42, `${what}: ${l.fore ? 'an elbow' : 'a knee'} folds to ${THREE.MathUtils.radToDeg(open)}`);
+      for (const j of ['root', 'bend', 'ankle', 'foot'] as const) most = Math.max(most, (Math.hypot(p[j].z - 2 * o[j].z + l[j].z, p[j].y - 2 * o[j].y + l[j].y) * N) / H);
+    }
+    assert.ok(most < 9, `${what}: something jerks by ${most} heights a stride`); assert.ok(stood > (kind === 'gallop' ? 0.3 : 1) * N, `${what}: its feet stand for ${stood / N} of a stride together`);
+  }
+});
 test('what is armoured rolls itself into a ball, all of it in there and as broad as a ball is, where a cat curls up in a ring', () => {
   const real = { body: 0.4, height: 0.2, tail: 0.2, weight: 5 }, plates = { armour: { kind: 'scutes', rows: 9, size: 0.2 } }, says = (pose: string, more: object = plates): string => { fresh(); const p = bonesFor({ real, pose, ...more }); assert.ok(!told.some(t => /there is no/.test(t)), told.join()); return p; };
   /** The pose it is given, by the line of its feet and its back. */
@@ -366,7 +380,7 @@ test('what is armoured rolls itself into a ball, all of it in there and as broad
   for (const w of ['rolled up', 'rolled into a ball', 'ball', 'rolling itself up', 'rolled-up', 'curled', 'curled up']) assert.equal(says(w), 'ball', w);
   assert.notEqual(says('curled up asleep', { coat: 'fur' }), 'ball'); assert.notEqual(says('stand'), 'ball'); assert.equal(says('rolling over', {}), says('back', {}));
   // Its back is a ring that shuts: the nose comes round to the tail, whatever its proportions are.
-  for (const [length, deep, neck, head] of [[1.5, 0.6, 0.3, 0.5], [2.4, 0.45, 0.35, 0.4], [1.2, 0.8, 0.2, 0.45]]) { const q = rolledUp({ trunk: { length, deep }, neck: { length: neck }, ball: { shut: 1, head, deep: 0.3 } } as never), round = (1.25 * 0.715 * length + 0.8 * neck + 0.72 * head) / (2 * Math.PI * q.ring); assert.ok(round > 0.5 && round < 1.02, `${round}`); assert.ok(q.nod < -80 && q.nod > -300, `${q.nod}`); }
+  for (const [length, deep, neck, head] of [[1.5, 0.6, 0.3, 0.5], [2.4, 0.45, 0.35, 0.4], [1.2, 0.8, 0.2, 0.45]]) { const b = { trunk: { length, deep }, neck: { length: neck }, legs: { feet: 'paws' }, ball: { shut: 1, head, deep: 0.3 } } as never, q = rolledUp(b), [shoulder, hip] = ends(b), round = (1.25 * (shoulder - hip) * length + 0.8 * neck + 0.72 * head) / (2 * Math.PI * q.ring); assert.ok(round > 0.5 && round < 1.02, `${round}`); assert.ok(q.nod < -80 && q.nod > -300, `${q.nod}`); }
   for (const [text, is] of [['a pangolin rolled up into a ball', 'rolled up'], ['a hedgehog rolling itself into a tight ball', 'rolling up'], ['a dog rolls up to the gate', undefined]] as const) assert.equal((asSaid('body', text, { armour: 'quills' }) as { pose?: string } | null)?.pose, is, text);
 });
 test('what an animal does is said in many words, and each is a way to hold itself; what goes with it is there where nothing else was said', () => {

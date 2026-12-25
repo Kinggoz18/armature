@@ -31,8 +31,8 @@ export interface Bones {
   trunk(z: number, y: number, x?: number): THREE.Vector3;
   /** The trunk's own way forward and up. */
   ahead: THREE.Vector3; up: THREE.Vector3;
-  /** How the back is turned at a place along it, beside the whole trunk: nose up and to its left, in radians. */
-  bent(z: number): { pitch: number; yaw: number };
+  /** How the back is turned at a place along it, beside the whole trunk: nose up, to its left and over to its right, in radians. */
+  bent(z: number): { pitch: number; yaw: number; roll?: number };
   /** Of one that is rolled up: the middle of the ring its back goes round, how far the back's middle line is from it, and how long that line is from the hips to the shoulders. */
   ring?: { mid: THREE.Vector3; radius: number; long: number };
   /** And where a place on it would be if it stood: along the back from the hips and up from them, with the ways the back goes there. */
@@ -85,9 +85,11 @@ function between(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, 
   return new THREE.Vector3(root.x + (end.x - root.x) * (along / d), root.y + uy * along - uz * out, root.z + uz * along + uy * out);
 }
 
+/** Where along the trunk the legs hang on it, the shoulder and the hip, as shares of its length. */
+export const ends = (b: Build): [number, number] => (b.legs.feet === 'pads' ? [0.385, -0.33] : [0.44, -0.37]);
 /** One that rolls itself up shuts the ring with its own length: back, neck and head go once round, and the nose comes to the tail. In degrees, but for the ring, which is in heights. */
 export function rolledUp(b: Build): { ring: number; flex: number; pitch: number; rise: number; nod: number } {
-  const { shut, head } = b.ball ?? { shut: 1, head: 0.4 }, N = b.neck.length, long = 0.715 * b.trunk.length, ring = Math.max((1.25 * long + 0.8 * N + 0.72 * head) / (2 * Math.PI * 0.96), 0.3 * b.trunk.deep + 0.03) / Math.max(0.35, shut), flex = THREE.MathUtils.radToDeg(long / 2 / ring), pitch = 52, from = pitch - 0.93 * flex, round = (l: number): number => THREE.MathUtils.radToDeg(l / ring);
+  const { shut, head } = b.ball ?? { shut: 1, head: 0.4 }, N = b.neck.length, long = (ends(b)[0] - ends(b)[1]) * b.trunk.length, ring = Math.max((1.25 * long + 0.8 * N + 0.72 * head) / (2 * Math.PI * 0.96), 0.3 * b.trunk.deep + 0.03) / Math.max(0.35, shut), flex = THREE.MathUtils.radToDeg(long / 2 / ring), pitch = 52, from = pitch - 0.93 * flex, round = (l: number): number => THREE.MathUtils.radToDeg(l / ring);
   return { ring, flex, pitch, rise: from - round(0.5 * N), nod: from - round(N + 0.3 * head) };
 }
 export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number }, bow = 0, moving?: Posture, /** Half the width of what is held between the forepaws, or how far apart they are with nothing in them. */ grasp: number | null = null, /** Which side is down of one that lies on its flank: 1 its left. */ under: 1 | -1 = 1): Bones {
@@ -96,7 +98,8 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
   const low = Math.max(H * 0.16, H - 0.98 * D), top = H * (1 + b.trunk.rump);
   // As it stands: measured on dogs, cats, cattle, horses and elephants alike, for their own depth of chest.
   const wrist = low * (paws ? 0.34 : padded ? 0.44 : 0.5), hock = low * (paws ? 0.52 : padded ? 0.42 : 0.63), ball = Math.min(low * 0.2, thick * (paws ? 0.5 : padded ? 0.7 : 1.25));
-  const S0 = { z: 0.385 * L, y: H - 0.62 * D }, E0 = { z: 0.25 * L, y: low }, W0 = { z: 0.275 * L, y: wrist }, F0 = { z: 0.29 * L, y: 0 }, P0 = { z: -0.33 * L, y: top - 0.36 * D }, K0 = { z: -0.2 * L, y: low + 0.02 * H }, T0 = { z: (paws ? -0.455 : padded ? -0.36 : -0.44) * L, y: hock }, G0 = { z: (paws ? -0.42 : padded ? -0.35 : -0.42) * L, y: 0 };
+  // The point of the shoulder is the very front of the trunk, and the hip lies only a hand before the seat: with both drawn in, the legs of everything were set too close together.
+  const [zs, zp] = ends(b), S0 = { z: zs * L, y: H - (padded ? 0.62 : 0.66) * D }, E0 = { z: (padded ? 0.25 : 0.252) * L, y: low }, W0 = { z: (padded ? 0.275 : 0.285) * L, y: wrist }, F0 = { z: (padded ? 0.29 : 0.3) * L, y: 0 }, P0 = { z: zp * L, y: top - 0.36 * D }, K0 = { z: (padded ? -0.2 : -0.22) * L, y: low + 0.02 * H }, T0 = { z: (paws ? -0.495 : padded ? -0.36 : -0.46) * L, y: hock }, G0 = { z: (paws ? -0.455 : padded ? -0.35 : -0.435) * L, y: 0 };
   const far = (p: { z: number; y: number }, q: { z: number; y: number }) => Math.hypot(p.z - q.z, p.y - q.y), arm = far(S0, E0), fore = far(E0, W0), palm = far(W0, F0), thigh = far(P0, K0), shin = far(K0, T0), sole = far(T0, G0), reach = Math.hypot(S0.z - P0.z, S0.y - P0.y);
   // Where the hips are, and how far the trunk is tilted about them.
   let hipY = P0.y * (P.hip ?? 1), pitch = deg((P.pitch ?? 0) + b.trunk.pitch); const a0 = S0.z - P0.z, b0 = S0.y - P0.y, tilt = Math.atan2(b0, a0);
