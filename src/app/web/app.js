@@ -2,6 +2,7 @@
 // polling of the local server. Text from a model or a run is always placed as text, never as markup.
 import { evalPage } from '/web/eval.js';
 import { historyTree } from '/web/tree.js';
+import { shot } from '/web/shot.js';
 import { TAR_END, tarHeader, tarPad } from '/web/tar.js';
 
 const K = new URLSearchParams(location.search).get('k') || '';
@@ -11,7 +12,8 @@ async function api(method, path, body) {
   if (!r.ok) throw new Error(j.error || 'The request failed (HTTP ' + r.status + ').');
   return j;
 }
-async function blobUrl(path) { const r = await fetch(path, { headers: { 'x-armature-secret': K } }); if (!r.ok) throw new Error('not available'); return URL.createObjectURL(await r.blob()); }
+const kept = [];   // addresses of pictures that were fetched: the oldest are let go, or a long session keeps every picture it ever showed
+async function blobUrl(path) { const r = await fetch(path, { headers: { 'x-armature-secret': K } }); if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || 'not available'), { status: r.status }); const u = URL.createObjectURL(await r.blob()); kept.push(u); if (kept.length > 60) URL.revokeObjectURL(kept.shift()); return u; }
 
 const real = k => k !== null && k !== undefined && k !== false;
 function h(tag, props, ...kids) {
@@ -257,7 +259,7 @@ function composer(placeholder, send, opts) {
   }
   function drawPics() {
     tray.hidden = !pics.length;
-    put(tray, pics.map((p, i) => h('span', { class: 'pic' }, h('img', { src: p.url, alt: 'Reference picture ' + (i + 1) + ': ' + p.name }), h('button', { 'aria-label': 'Remove picture ' + (i + 1), title: 'Remove', onclick: () => { pics.splice(i, 1); drawPics(); ta.focus(); } }, icon('x')))));
+    put(tray, pics.map((p, i) => h('span', { class: 'pic' }, shot({ load: () => p.url, alt: 'Reference picture ' + (i + 1) + ': ' + p.name, small: true }), h('button', { 'aria-label': 'Remove picture ' + (i + 1), title: 'Remove', onclick: () => { pics.splice(i, 1); drawPics(); ta.focus(); } }, icon('x')))));
     sync();
   }
   const btn = h('button', { class: 'send', 'aria-label': 'Send', title: 'Send', onclick: submit }, icon('up')), stop = h('button', { class: 'btn', hidden: true, onclick: () => opts && opts.stop && opts.stop() }, icon('stop'), 'Stop');
@@ -368,7 +370,7 @@ let sideSoon = 0; function drawSideSoon() { clearTimeout(sideSoon); sideSoon = s
 function showRevision(n) { S.insp.rev = S.scene && n === S.scene.current ? null : n; drawInspector(); }
 function drawItem(it) {
   if (it.kind === 'user') {
-    const id = S.id, shots = (it.images || []).map((name, i) => { const img = h('img', { alt: 'Reference picture ' + (i + 1) }); blobUrl('/api/scenes/' + id + '/reference?name=' + encodeURIComponent(name)).then(u => { img.src = u; }, () => { img.alt = 'A picture that is no longer there'; }); return img; });
+    const id = S.id, shots = (it.images || []).map((name, i) => shot({ load: () => blobUrl('/api/scenes/' + id + '/reference?name=' + encodeURIComponent(name)), alt: 'Reference picture ' + (i + 1), small: true }));
     return h('div', { class: 'msg user' }, h('div', {}, shots.length ? h('span', { class: 'shots' }, shots) : null, h('span', { text: it.text })));
   }
   if (it.kind === 'model') return h('div', { class: 'msg model', text: it.text });
@@ -442,29 +444,34 @@ function drawInspector() {
   const want = entry && entry.ran === false ? sc.shown : (following ? 'live:' : 'sheet:') + rev;
   if (sc.shown !== want) {
     sc.shown = want;
-    const hint = h('div', { class: 'hint', text: 'Loading' }), img = h('img', { alt: 'Views of revision ' + rev });
-    put(ins.stage, img, hint);
-    blobUrl('/api/scenes/' + id + '/view?n=' + rev + '&kind=overview').then(u => { if (sc && sc.shown === want && img.isConnected) { img.src = u; if (!following) hint.textContent = 'Revision ' + rev + ', an earlier one'; } }, () => { if (sc && sc.shown === want && img.isConnected) hint.textContent = 'This revision has nothing to show.'; });
+    const hint = h('div', { class: 'hint', text: 'Revision ' + rev + ', an earlier one' }), views = () => shot({ load: () => blobUrl('/api/scenes/' + id + '/view?n=' + rev + '&kind=overview'), alt: 'Views of revision ' + rev, wait: 'Drawing the views of revision ' + rev });
+    put(ins.stage, views(), hint);
     if (following) {
       hint.textContent = 'Preparing the live scene';
-      api('POST', '/api/scenes/' + id + '/live', {}).then(r => { if (!sc || sc.shown !== want) return; put(ins.stage, h('iframe', { title: 'The scene, running', sandbox: 'allow-scripts allow-pointer-lock', src: '/live/' + r.token + '#explore' }), h('div', { class: 'hint', text: 'Drag to look around, scroll to zoom, right-drag to move' })); }, () => { if (sc && sc.shown === want) hint.textContent = 'Showing views: the live scene could not start.'; });
+      api('POST', '/api/scenes/' + id + '/live', {}).then(r => { if (!sc || sc.shown !== want) return; liveScene(r.token, want, hint); }, () => { if (sc && sc.shown === want) hint.textContent = 'Showing views: the live scene could not start.'; });
     }
   }
   if (sc.detailFor !== rev) { sc.detailFor = rev; sc.detail = null; sc.paneFor = null; api('GET', '/api/scenes/' + id + '/revision?n=' + rev).then(d => { if (sc && sc.detailFor === rev) { sc.detail = d; sc.paneFor = null; drawPane(rev); } }, () => undefined); }
   drawPane(rev);
+}
+/** The running scene over its picture: the picture stays until the scene has drawn itself, so that nobody looks at an empty stage. */
+function liveScene(token, want, hint) {
+  const frame = h('iframe', { class: 'coming', title: 'The scene, running', sandbox: 'allow-scripts allow-pointer-lock', src: '/live/' + token + '#explore' }); let done = false;
+  const settle = ok => { if (done) return; done = true; removeEventListener('message', heard); if (!sc || sc.shown !== want) return; if (ok) { frame.classList.remove('coming'); for (const e of [...ins.stage.children]) if (e !== frame && e !== hint) e.remove(); hint.textContent = 'Drag to look around, scroll to zoom, right-drag to move'; } else { frame.remove(); hint.textContent = 'Showing views: the live scene could not start.'; } };
+  // The page of a scene says when it stands. One that was exported by an earlier Armature says nothing: it is shown a moment after it has loaded.
+  const heard = e => { if (e.source !== frame.contentWindow) return; if (e.data === 'armature:ready') settle(true); if (e.data === 'armature:failed') settle(false); };
+  addEventListener('message', heard); frame.addEventListener('load', () => setTimeout(() => settle(true), 4000)); ins.stage.insertBefore(frame, hint);
 }
 function drawPane(rev) {
   const key = S.insp.tab + ':' + rev + ':' + (sc.detail ? 1 : 0) + ':' + S.insp.sheet + (S.insp.tab === 'history' ? ':' + S.scene.current + ':' + S.scene.revisionList.map(r => r.n + (r.ran === false ? 'd' : r.failing ? 'b' : 'o')).join('') : ''); if (sc.paneFor === key) return; sc.paneFor = key;
   const d = sc.detail, id = S.id, pane = ins.pane;
   if (S.insp.tab === 'history') { put(pane, historyTree({ revs: S.scene.revisionList, current: S.scene.current, shown: rev, pick: showRevision, h, ago })); const on = pane.querySelector('.row.on'); if (on) on.scrollIntoView({ block: 'nearest' }); return; }
   if (S.insp.tab === 'views') {
-    const img = h('img', { class: 'sheet', alt: 'Views of revision ' + rev }), seg = h('div', { class: 'seg' }, [['overview', 'Overview'], ['form', 'Form'], ['marks', 'Marks'], ['ortho', 'Top, front, side'], ['wire', 'Wireframe']].map(([k, name]) => h('button', { class: S.insp.sheet === k ? 'on' : '', text: name, onclick: () => { S.insp.sheet = k; sc.paneFor = null; drawPane(rev); } })));
+    const seg = h('div', { class: 'seg' }, [['overview', 'Overview'], ['form', 'Form'], ['marks', 'Marks'], ['ortho', 'Top, front, side'], ['wire', 'Wireframe']].map(([k, name]) => h('button', { class: S.insp.sheet === k ? 'on' : '', text: name, onclick: () => { S.insp.sheet = k; sc.paneFor = null; drawPane(rev); } })));
     const here = S.scene.revisionList.find(r => r.n === rev), none = text => put(pane, h('div', { class: 'stack' }, seg, h('p', { class: 'nothing', text })));
     // Views are pictures of the built scene from fixed angles. A revision whose program did not run has none.
     if (here && here.ran === false) { none('Revision ' + rev + ' did not run, so there is nothing to picture. Views are sheets of the built scene from fixed angles: an overview, its form in plain clay, numbered parts, top, front and side, and its wireframe.'); return; }
-    const wait = h('p', { class: 'nothing', text: 'Drawing the views' }); img.hidden = true;
-    put(pane, h('div', { class: 'stack' }, seg, wait, img));
-    blobUrl('/api/scenes/' + id + '/view?n=' + rev + '&kind=' + S.insp.sheet).then(u => { img.onload = () => { wait.remove(); img.hidden = false; }; img.onerror = () => { wait.textContent = 'These views could not be drawn.'; }; img.src = u; }, () => { wait.textContent = 'These views could not be drawn for revision ' + rev + '.'; }); return;
+    const sheet = S.insp.sheet; put(pane, h('div', { class: 'stack' }, seg, shot({ load: () => blobUrl('/api/scenes/' + id + '/view?n=' + rev + '&kind=' + sheet), alt: 'Views of revision ' + rev, wait: 'Drawing the views', cls: 'sheet ' + sheet }))); return;
   }
   if (S.insp.tab === 'export') {
     const msg = h('p', { class: 'muted small', style: 'margin:0', 'aria-live': 'polite', text: 'The current revision as files that run without Armature, or the whole scene as one file to keep, send, or open in another Armature.' });

@@ -171,7 +171,8 @@ button.card:hover { border-color: var(--line-2); } button.card.on { border-color
 .rev.on { background: var(--sel); border-color: var(--line-2); color: var(--ink); }
 .rev.cur { box-shadow: inset 0 -2px 0 var(--soft); }
 .stage { position: relative; background: var(--stage); flex: 1 1 0; min-height: 180px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.stage iframe, .stage img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; object-fit: contain; }
+.stage iframe, .stage .shot, .stage .shot img { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; object-fit: contain; }
+.stage iframe { transition: opacity 0.35s; } .stage iframe.coming { opacity: 0; pointer-events: none; }
 .stage .hint { position: absolute; left: 10px; bottom: 10px; font-size: 12px; color: #c9cdd3; background: rgba(16, 17, 19, 0.72); padding: 3px 8px; border-radius: 6px; pointer-events: none; }
 .stage .empty { color: #8b9199; font-size: 13px; text-align: center; padding: 24px; max-width: 40ch; }
 .detail { flex: 0 0 clamp(180px, 38%, 440px); display: flex; flex-direction: column; min-height: 0; border-top: 1px solid var(--line); }
@@ -186,7 +187,20 @@ button.card:hover { border-color: var(--line-2); } button.card.on { border-color
 .gate .why { grid-column: 2 / 4; color: var(--soft); font-size: 12.5px; overflow-wrap: anywhere; }
 .gate svg { align-self: center; } .gate.ok svg { color: var(--ok); } .gate.bad svg { color: var(--bad); } .gate.ok .name { font-weight: 400; color: var(--soft); }
 pre.code { margin: 0; font: 12px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); tab-size: 2; }
-.sheet { width: 100%; max-width: 640px; border-radius: 8px; background: var(--stage); display: block; }
+.sheet { width: 100%; max-width: 640px; border-radius: 8px; background: var(--stage); overflow: hidden; aspect-ratio: 1; } .sheet.form { aspect-ratio: 3 / 2; } .sheet.ortho { aspect-ratio: 3 / 1; min-height: 170px; } .sheet[data-state="shown"] { aspect-ratio: auto; min-height: 0; } .sheet img { display: block; width: 100%; height: auto; }
+
+/* pictures that come, and pictures that do not (shot.js) */
+.shot { position: relative; }
+.shot[data-state="waiting"], .shot[data-state="missing"], .stage .shot[data-state="waiting"], .stage .shot[data-state="missing"] { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 16px; color: #8b9199; font-size: 13px; text-align: center; }
+.shot p { margin: 0; max-width: 40ch; } .shot p.more { font-size: 12px; opacity: 0.75; overflow-wrap: anywhere; } .shot .btn { margin-top: 2px; }
+.shot svg { width: 44px; height: 44px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.shot .shot-cube path { stroke-dasharray: 100; animation: draw 2.4s cubic-bezier(0.5, 0, 0.3, 1) infinite; } .shot .shot-cube .b { animation-delay: 0.25s; } .shot .shot-cube .c { animation-delay: 0.45s; }
+.shot[data-state="waiting"] { animation: come 0.25s 0.15s both; }   /* what is there at once does not flash */
+@keyframes draw { 0% { stroke-dashoffset: 100; opacity: 0.35; } 55%, 78% { stroke-dashoffset: 0; opacity: 1; } 100% { stroke-dashoffset: -100; opacity: 0.35; } }
+@keyframes come { from { opacity: 0; } }
+.shot.small { width: 100%; height: 100%; padding: 0; } .shot.small[data-state] { padding: 0; } .shot.small svg { width: 40%; height: 40%; max-width: 34px; stroke-width: 2.4; } .shot.small img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shot.small button { width: 100%; height: 100%; border: 0; background: none; color: inherit; display: grid; place-items: center; }
+@media (prefers-reduced-motion: reduce) { .shot .shot-cube path, .shot[data-state="waiting"] { animation: none; } .stage iframe { transition: none; } }
 .stack { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
 .exports { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 8px; width: 100%; }
 .exports button { text-align: left; padding: 10px 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); }
@@ -252,13 +266,12 @@ pre.report { margin: 12px 0 0; padding: 14px; background: var(--panel); border: 
 .composer .box.drop { border-color: var(--run); box-shadow: 0 0 0 3px color-mix(in srgb, var(--run) 22%, transparent); }
 .pics { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 6px 8px 0; }
 .pic { position: relative; width: 64px; height: 64px; border-radius: 9px; overflow: hidden; border: 1px solid var(--line); background: var(--well); flex: none; }
-.pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.pic button { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgba(20, 22, 26, 0.72); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
-.pic button .i { width: 10px; height: 10px; } .pic button:hover { background: #000; }
+.pic > button { position: absolute; top: 3px; right: 3px; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 9px; background: rgba(20, 22, 26, 0.72); color: #fff; display: inline-flex; align-items: center; justify-content: center; }
+.pic > button .i { width: 10px; height: 10px; } .pic > button:hover { background: #000; }
 .composer p.warn { margin: 6px auto 0; }
 .picker.mode { color: var(--faint); flex: 0 2 auto; }
 .msg.user .shots { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 8px; justify-content: flex-end; }
-.msg.user .shots img { width: 96px; height: 96px; object-fit: cover; border-radius: 9px; background: var(--well); }
+.msg.user .shots .shot { width: 96px; height: 96px; border-radius: 9px; background: var(--well); overflow: hidden; }
 
 /* a revision that did not run */
 .rev.dead { color: var(--faint); border-style: dashed; } .rev.dead::before { background: none; border: 1.5px solid var(--faint); }

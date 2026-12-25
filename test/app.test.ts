@@ -12,6 +12,7 @@ import { startApp, type App } from '../src/app/server.ts';
 import type { Preset, Vault } from '../src/app/connections.ts';
 import { titleOf } from '../src/app/studio.ts';
 import { findWindowBrowser } from '../src/app/window.ts';
+import { launchBrowser } from '../src/host/browser.ts';
 
 const KEY = ['sk', 'test-not-a-real-key-0123456789abcdef'].join('-');
 const PROGRAM = (cubeY: number, colour = '0xcc3333') => `import * as THREE from 'three';
@@ -112,9 +113,9 @@ test('the window and its calls answer only this machine, with the secret; a door
   assert.equal(page.status, 200); assert.match(html, /<div id="app" class="app"><\/div>/); assert.ok(!html.includes(secret));
   assert.match(csp, /default-src 'none'; script-src 'self';.*connect-src 'self'.*frame-ancestors 'none'/); assert.doesNotMatch(csp, /unsafe-eval|script-src[^;]*unsafe-inline/); assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
   // The window's own files hold nothing private; nothing else is served from that folder.
-  for (const f of ['app.js', 'eval.js', 'app.css', 'icon.svg']) assert.equal((await fetch(`${base}/web/${f}`)).status, 200, f);
+  for (const f of ['app.js', 'eval.js', 'shot.js', 'app.css', 'icon.svg']) assert.equal((await fetch(`${base}/web/${f}`)).status, 200, f);
   for (const f of ['/web/index.html', '/web/../server.ts', '/web/%2e%2e/server.ts', '/src/app/server.ts', '/web/nothing.js']) assert.equal((await fetch(base + f)).status, 404, f);
-  const js = readFileSync(new URL('../src/app/web/app.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/app/web/eval.js', import.meta.url), 'utf8');
+  const js = readFileSync(new URL('../src/app/web/app.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/app/web/eval.js', import.meta.url), 'utf8') + readFileSync(new URL('../src/app/web/shot.js', import.meta.url), 'utf8');
   assert.doesNotMatch(js, /innerHTML|outerHTML|insertAdjacentHTML|document\.write|\beval\(|new Function/);
   // The calls need the secret in a header, which a page on another site cannot set, and the right Host.
   assert.equal((await call('GET', '/api/app', undefined, {})).status, 403); assert.equal((await call('GET', `/api/app?k=${secret}`, undefined, {})).status, 403);
@@ -125,6 +126,27 @@ test('the window and its calls answer only this machine, with the secret; a door
   const door = app.door(); assert.ok(!door.includes(secret));
   const through = await fetch(door, { redirect: 'manual' }); assert.equal(through.status, 302); assert.equal(through.headers.get('location'), `/?k=${secret}`);
   assert.equal((await fetch(door, { redirect: 'manual' })).status, 403);
+});
+
+test('a picture in the window has something in its place while it comes, and says so when it cannot be shown', async () => {
+  const { browser } = await launchBrowser(); try {
+    const page = await browser.newPage({ viewport: { width: 900, height: 700 } }), errors: string[] = []; page.on('pageerror', e => errors.push(String(e))); await page.goto(app.url); await page.waitForSelector('#app *');
+    const seen = await page.evaluate(async () => {
+      const { shot, whyNot } = await import('/web/shot.js' as string) as { shot(o: Record<string, unknown>): HTMLElement; whyNot(e: unknown): { text: string; again: boolean } }, c = document.createElement('canvas'); c.width = 40; c.height = 30; c.getContext('2d')!.fillRect(0, 0, 40, 30); const good = c.toDataURL(), out: Record<string, unknown> = {}, wait = (ms: number) => new Promise(r => setTimeout(r, ms)), look = (b: HTMLElement) => ({ state: b.dataset.state, busy: b.getAttribute('aria-busy'), text: b.textContent, img: b.querySelectorAll('img').length, button: b.querySelector('button')?.textContent ?? null });
+      // While it comes there is no <img> without a picture, which a browser draws as a broken one.
+      let give: (u: string) => void = () => undefined; const a = shot({ load: () => new Promise<string>(r => { give = r; }), alt: 'Views of revision 3', wait: 'Drawing the views' }); document.body.append(a); await wait(30); out.waiting = look(a); give(good); await wait(150); out.shown = { ...look(a), alt: a.querySelector('img')?.alt };
+      // It fails once, says so, and comes when it is asked for again.
+      let n = 0; const b = shot({ load: async () => { if (!n++) throw Object.assign(new Error('the page timed out after 90 s'), { status: 400 }); return good; }, alt: 'Views of revision 4' }); document.body.append(b); await wait(30); out.failed = look(b); b.querySelector('button')!.click(); await wait(150); out.again = look(b);
+      // What is gone is not offered again; a thumbnail has its words in its title.
+      const g = shot({ load: async () => { throw Object.assign(new Error('no such picture'), { status: 404 }); }, alt: 'Reference picture 1', small: true }); document.body.append(g); await wait(30); out.gone = { ...look(g), title: g.title, label: g.querySelector('[aria-label]')?.getAttribute('aria-label') };
+      const broken = shot({ load: async () => 'data:image/png;base64,AAAA', alt: 'x' }); document.body.append(broken); await wait(120); out.broken = look(broken); out.offline = whyNot(new TypeError('Failed to fetch')); return out;
+    }) as Record<string, { state: string; busy: string; text: string; img: number; button: string | null; alt?: string; title?: string; label?: string; again?: boolean }>;
+    assert.deepEqual([seen.waiting.state, seen.waiting.busy, seen.waiting.img, seen.waiting.text], ['waiting', 'true', 0, 'Drawing the views']); assert.deepEqual([seen.shown.state, seen.shown.busy, seen.shown.img, seen.shown.alt], ['shown', 'false', 1, 'Views of revision 3']);
+    assert.deepEqual([seen.failed.state, seen.failed.button], ['missing', 'Try again']); assert.match(seen.failed.text, /took too long/); assert.equal(seen.again.state, 'shown');
+    assert.deepEqual([seen.gone.state, seen.gone.button, seen.gone.title], ['missing', null, 'This picture is no longer there.']); assert.match(seen.gone.label!, /Reference picture 1: This picture is no longer there/); assert.equal(seen.broken.state, 'missing'); assert.match(seen.offline.text, /not answering/); assert.deepEqual(errors, []);
+    // Whoever asked for less movement gets none.
+    await page.emulateMedia({ reducedMotion: 'reduce' }); assert.equal(await page.evaluate(async () => { const { shot } = await import('/web/shot.js' as string) as { shot(o: Record<string, unknown>): HTMLElement }, b = shot({ load: () => new Promise(() => undefined), alt: 'x' }); document.body.append(b); await new Promise(r => setTimeout(r, 30)); return getComputedStyle(b.querySelector('path')!).animationName; }), 'none');
+  } finally { await browser.close(); }
 });
 
 test('the window is found among the browsers installed, or not at all', () => {

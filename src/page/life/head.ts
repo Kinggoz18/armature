@@ -26,7 +26,7 @@ export const measuresOf = (h: Head, H: number): Measures => { const long = h.len
 export const EYE_AT = 0.4;
 export const tipOf = (h: Head): number => -(0.36 + 0.16 * h.stop);
 export function headMasses(h: Head, m: Measures, leather: boolean, open = 0, /** The end of its snout is a flat round plate. */ disc = false, /** How full the pads are that its whiskers grow from. */ pad = 1): Mass[] {
-  const { wx, hy, skull, long, nose } = m, sn = h.snout, root = 0.3 * skull, mid = root + (nose - root) * 0.55, drop = 0.1 + 0.3 * h.stop, tipY = tipOf(h) * hy, r0: [number, number] = [0.62 * wx, 0.66 * hy], r1: [number, number] = [Math.max(0.6 * wx * (0.3 + 0.7 * sn), 1e-4), 0.62 * hy * (0.3 + 0.7 * sn)], r2: [number, number] = [0.6 * wx * sn, 0.6 * hy * sn], list: Mass[] = [
+  const { wx, hy, skull, long, nose } = m, sn = h.snout, root = 0.3 * skull, mid = root + (nose - root) * 0.55, drop = 0.1 + 0.3 * h.stop, tipY = tipOf(h) * hy, r0: [number, number] = [0.62 * wx, 0.66 * hy], r1: [number, number] = [Math.max(0.6 * wx * (0.3 + 0.7 * sn), 1e-4), 0.62 * hy * (0.3 + 0.7 * sn) * (leather || disc ? 1 : 0.93)], /* a muzzle that is broad to crop grass is broad and not deep: as deep as wide it was a sock */ low = leather || disc ? 1 : 0.84, r2: [number, number] = [0.6 * wx * sn, 0.6 * hy * sn * low], list: Mass[] = [
     { at: [0, 0, -0.04 * skull], size: [wx * 0.98, hy * 0.96, 0.54 * skull] },
     { at: [0, (0.3 - 0.06 * h.stop) * hy, 0.2 * skull], size: [0.74 * wx, 0.58 * hy, 0.34 * skull], blend: 0.2 * wx },
     // The muzzle: its body, the straight line of its bridge, and the lower jaw under it.
@@ -36,7 +36,8 @@ export function headMasses(h: Head, m: Measures, leather: boolean, open = 0, /**
     // The corner of an open mouth, where the cheek stretches from one jaw to the other.
     ...(open > 2 ? [{ path: [[0.56 * wx, -0.3 * hy, root * 0.7], [0.54 * wx, -0.62 * hy, root * 0.6]] as V3[], r: [[0.16 * wx, 0.3 * hy], [0.16 * wx, 0.3 * hy]] as [number, number][], mirror: true, blend: 0.16 * wx }] : []),
     // Cheeks: the muscle of the jaw behind, the bone under the eye before.
-    { at: [0.5 * wx, -0.4 * hy, 0.02 * skull], size: [0.42 * wx, 0.5 * hy * (0.7 + 0.3 * h.jaw), 0.36 * skull], mirror: true, blend: 0.22 * wx },
+    // What chews all day has the broad flat cheek and the deep jaw for it, right back under the ear.
+    { at: [0.5 * wx, (leather || disc ? -0.4 : -0.47) * hy, (leather || disc ? 0.02 : 0.06) * skull], size: [0.42 * wx, (leather || disc ? 0.5 : 0.6) * hy * (0.7 + 0.3 * h.jaw), (leather || disc ? 0.36 : 0.44) * skull], mirror: true, blend: 0.22 * wx },
     { at: [0.52 * wx, -0.1 * hy, 0.33 * skull], size: [0.32 * wx, 0.3 * hy, 0.24 * skull], mirror: true, blend: 0.18 * wx },
     { at: [0.42 * wx, 0.36 * hy, 0.38 * skull], size: [0.26 * wx * h.brow, 0.16 * hy * h.brow, 0.17 * skull], turn: [0, 24, -16], mirror: true, blend: 0.12 * wx },
   ];

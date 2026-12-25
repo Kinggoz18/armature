@@ -135,7 +135,7 @@ export function mount(container, options) { return play(program, frozen, contain
 <style>html,body{margin:0;height:100%;background:#111;overflow:hidden}#stage{position:fixed;inset:0}#fail{color:#eee;font:14px system-ui,sans-serif;padding:16px}</style>
 </head><body><div id="stage"></div>
 <script>${js}</script>
-<script>ArmatureScene.mount(document.getElementById('stage'), { explore: location.hash === '#explore' }).then(function (s) { window.armature = s; window.armatureReady = true; }, function (e) { window.armatureError = String(e && e.stack || e); var d = document.createElement('div'); d.id = 'fail'; d.textContent = 'This scene could not start: ' + (e && e.message || e); document.body.appendChild(d); });</script>
+<script>ArmatureScene.mount(document.getElementById('stage'), { explore: location.hash === '#explore' }).then(function (s) { window.armature = s; window.armatureReady = true; if (parent !== window) parent.postMessage('armature:ready', '*'); }, function (e) { window.armatureError = String(e && e.stack || e); if (parent !== window) parent.postMessage('armature:failed', '*'); var d = document.createElement('div'); d.id = 'fail'; d.textContent = 'This scene could not start: ' + (e && e.message || e); document.body.appendChild(d); });</script>
 </body></html>
 `);
     }
