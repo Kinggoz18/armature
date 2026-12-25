@@ -18,6 +18,8 @@ const HELP = `armature <command>
   run --model <model> --brief <text or @file>      build one brief with the built-in driver
       [--reference <picture.png>] [--tier T0|T1|T2|T3] [--critic <model>] [--max-turns N] [--max-minutes N] [--max-tokens N]
       [--deep]  a stronger build, off unless asked for: five first versions with the best built on, more than twice the rounds (${deepCost()})
+      [--way free|guided]  free: the model writes its own three.js and is given its picture and what was measured; guided: it describes
+      the scene in the kit's calls. By itself strong models go the free way and all others the guided one
       [--seed N] [--export] [--session id]
   run --model <model> --session <id> --change <text or @file>     change a scene that stands: only what you say, the rest is kept
   export --session <id> [--allow-failing]          write scene.html, scene.mjs and scene.glb for a session
@@ -39,7 +41,7 @@ const fail = (msg: string): never => { process.stderr.write(`armature: ${msg}\n`
 const [command, ...rest] = process.argv.slice(2);
 const { values: v, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
   port: { type: 'string' }, shape: { type: 'string' }, format: { type: 'string' }, of: { type: 'string' }, longest: { type: 'string' }, model: { type: 'string' }, brief: { type: 'string' }, change: { type: 'string' }, tier: { type: 'string' }, critic: { type: 'string' },
-  'key-env': { type: 'string' }, 'critic-key-env': { type: 'string' }, 'allow-hosted': { type: 'boolean' }, deep: { type: 'boolean' }, reference: { type: 'string' }, 'max-turns': { type: 'string' }, 'max-minutes': { type: 'string' }, 'max-tokens': { type: 'string' },
+  'key-env': { type: 'string' }, 'critic-key-env': { type: 'string' }, 'allow-hosted': { type: 'boolean' }, deep: { type: 'boolean' }, way: { type: 'string' }, reference: { type: 'string' }, 'max-turns': { type: 'string' }, 'max-minutes': { type: 'string' }, 'max-tokens': { type: 'string' },
   seed: { type: 'string' }, export: { type: 'boolean' }, session: { type: 'string' }, 'allow-failing': { type: 'boolean' }, out: { type: 'string' }, 'context-tokens': { type: 'string' },
   whole: { type: 'string' }, title: { type: 'string' }, config: { type: 'string' }, 'no-window': { type: 'boolean' }, limit: { type: 'string' }, briefs: { type: 'string' }, roles: { type: 'string' }, conditions: { type: 'string' },
 } });
@@ -93,7 +95,7 @@ try {
     const contextTokens = number('context-tokens') ?? (spec.api === 'openai' ? Math.max(4000, Math.round((saved?.context?.tokens ?? 14000) * 0.8)) : undefined);
     try {
       const at = change ? kept('app.json')?.current : undefined; if (typeof at === 'number') { const s = (await host.harness()).session(session); if (s.standing() !== at) await s.revert(at); }
-      const r = await drive({ host, client, brief, change, tier: tier as 'T0', session, images, seed: number('seed'), export: v.export, deep: v.deep, finishLook: true, seedRequest: true, artifacts: out, contextTokens, budget: { maxTurns: number('max-turns') ?? (v.deep ? 100 : undefined), maxMinutes: number('max-minutes'), maxTokens: number('max-tokens') }, onEvent: line => console.log(line) });
+      const r = await drive({ host, client, brief, change, tier: tier as 'T0', session, images, seed: number('seed'), export: v.export, deep: v.deep, ...(v.way ? { flow: v.way === 'free' ? 'free' as const : v.way === 'guided' ? 'described' as const : fail('--way is free or guided') } : {}), finishLook: true, seedRequest: true, artifacts: out, contextTokens, budget: { maxTurns: number('max-turns') ?? (v.deep ? 100 : undefined), maxMinutes: number('max-minutes'), maxTokens: number('max-tokens') }, onEvent: line => console.log(line) });
       console.log(`\n${r.passes ? 'COMPLETE: every gate passes' : `NOT COMPLETE (${r.stop}${r.error ? `: ${r.error}` : ''}): ${r.revision ? `best revision ${r.revision} fails ${r.failing.join(', ')}` : 'nothing ran'}`}\nsession ${r.session} · revision ${r.revision ?? '-'} of ${r.revisions} · ${r.usage.turns} turns · ${r.usage.toolCalls} tool calls (${r.usage.malformedCalls} malformed) · ${r.usage.looks} looks · ${r.usage.input} tokens in, ${r.usage.output} out · ${r.usage.minutes.toFixed(1)} min${r.exportDir ? `\nexport: ${r.exportDir}` : ''}`);
       const app = change ? kept('app.json') : null; if (app && r.revision) writeFileSync(path.join(sceneDir, 'app.json'), JSON.stringify({ ...app, current: r.revision, updated: new Date().toISOString() }));
       process.exitCode = r.passes ? 0 : 1;

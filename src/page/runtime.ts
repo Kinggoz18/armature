@@ -120,6 +120,8 @@ export interface LoadOptions { hands?: boolean; after?: string;
   shape?: number | null;
   /** A described build: the program says what is there, and the kit knows by itself what may hang or meet; a program has no exceptions of its own to give. */
   described?: boolean;
+  /** Modelled freely (src/host/free.ts): what is measured is told and kept, and only what makes a scene unusable is held against it. */
+  free?: boolean;
   /** What was asked for, where the scene is to move. */
   goes?: string | null;
   /** A guided build: what the harness puts right itself after the program has run (assist.ts). Kept with the revision. */

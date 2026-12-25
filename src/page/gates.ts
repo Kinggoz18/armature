@@ -15,7 +15,7 @@ import { liveRelations } from './solve.ts';
 import { checkClaims, type ClaimResult } from './claims.ts';
 import { motionGate } from './motiongate.ts';
 
-export interface GateResult { gate: string; ok: boolean; message?: string; ids?: string[]; details?: unknown }
+export interface GateResult { gate: string; ok: boolean; message?: string; ids?: string[]; details?: unknown; /** It does not hold, and is only told: the scene was modelled freely. */ noted?: string }
 import { runMeasures } from './quality/index.ts';
 import { MAX_VERTICES, TIER_LIMITS, type TierLimits } from '../shared/tiers.ts';
 import type { Measure } from '../shared/quality.ts';

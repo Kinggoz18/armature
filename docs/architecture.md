@@ -93,6 +93,8 @@ If a scene is to move, the model also sees six moments of it in their order.
 
 `runs`, `finite`, `frame`, `no-overlap`, `depth-conflict`, `supported`, `connected`, `in-bounds`, `relations`, `motion`, `claims`, `facts`, `hygiene` and `budget`. A scene is finished only when all of them pass. A program can declare an exception, with a reason, and the digest shows it.
 
+A scene that a strong model builds freely is held only to `runs`, `finite`, `frame`, `claims`, `facts` and `hygiene`. The rest is measured and told to the model, which decides what of it matters: whoever models by hand may well mean two things to go into each other.
+
 Quality measures, such as faceting or the share of flat color, are reported beside them. They don't block.
 
 No check judges whether something is a good likeness or whether its movement looks alive. A model with eyes does that, as well as it can see.

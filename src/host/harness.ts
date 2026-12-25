@@ -58,6 +58,8 @@ export const GATES = ['runs', 'finite', 'frame', 'no-overlap', 'depth-conflict',
 const stable = (text: string) => text.replace(/http:\/\/127\.0\.0\.1:\d+/g, '').replace(/\/p\/[0-9a-f]+\/program\.js/g, '/program.js');
 const LOAD_MS = Number(process.env.ARMATURE_LOAD_TIMEOUT_MS ?? 20_000);
 const CHECK_MS = Number(process.env.ARMATURE_CHECK_TIMEOUT_MS ?? 90_000);
+/** What is held against a scene that was modelled freely; everything else that is measured in one is told and no more. */
+const HELD = new Set(['runs', 'finite', 'frame', 'hygiene', 'facts', 'claims']);
 const isTimeout = (e: unknown) => (e as Error)?.name === 'TimeoutError';
 
 /** The lines of the program an error came through, as they stand there: a model that mends one from memory quotes it wrongly and is sent back. */
@@ -133,6 +135,8 @@ export class Session {
   shape: number | null = null;
   /** The program describes its scene and is given no exceptions to write (described.ts); kept with each revision, so that a later change and an export run it the same way. */
   described = false;
+  /** The program models freely (free.ts); kept with each revision in the same way. */
+  free = false;
   /** The longest a scene is measured, in milliseconds: one that was modelled freely is shown all the same when there is too much of it to measure (free.ts). */
   checkMs = CHECK_MS;
   /** What was asked for, where it is to move: who runs, flies or sails in it is set going where the program only says how they stand. Kept with each revision. */
@@ -269,6 +273,7 @@ export class Session {
     if (opts.assist === undefined && (this.assist || before?.options?.assist)) opts = { ...opts, assist: await this.assistFor(code, this.assist === true ? undefined : before?.taken ?? before?.options?.assist?.keep ?? {}) };
     if (opts.shape === undefined && (this.shape || before?.options?.shape)) opts = { ...opts, shape: this.shape ?? before?.options?.shape };
     if (opts.described === undefined && (this.described || before?.options?.described)) opts = { ...opts, described: true };
+    if (opts.free === undefined && !opts.described && (this.free || before?.options?.free)) opts = { ...opts, free: true };
     if (opts.goes === undefined && (this.goes || before?.options?.goes)) opts = { ...opts, goes: this.goes ?? before?.options?.goes };
     if (opts.reference === undefined) opts = { ...opts, reference: this.referenceSize() ?? null };   // kept with the revision, also when there was none
     // The revision this one was made from: the one the session stood at (an earlier one, after going back), else the newest.
@@ -352,6 +357,9 @@ export class Session {
     const changed = this.brief()?.profileChanges;
     if (changed?.length) notes = [...notes, `budget: ${changed.at(-1)} (confirmed by the caller)`];
     const byName = new Map(pageGates.map(g => [g.gate, g]));
+    // Whoever models freely answers for the form: two things that go into each other may be meant so. It is told of all that was measured, and only a scene that does not run, shows nothing or
+    // names what this three.js has not is no scene.
+    if (opts.free) for (const g of pageGates) if (!g.ok && !HELD.has(g.gate)) { notes.push(`noted, ${g.gate}: ${(g.message ?? '').slice(0, 420)}`); g.noted = g.message ?? ''; g.ok = true; g.message = undefined; }
     const gates = GATES.map(g => (g === 'runs' ? runs : g === 'hygiene' ? hygiene : g === 'facts' ? fc?.gate : byName.get(g))).filter((g): g is GateResult => !!g);
     if (facts) writeFileSync(path.join(dir, 'quality.json'), JSON.stringify({ revision, browser: this.harness.environment.browser, pinned: this.harness.environment.pinned, measures } satisfies QualityReport, null, 2));
     // With a reference picture, how near the picture is to it: a number to drive up and where the two differ.

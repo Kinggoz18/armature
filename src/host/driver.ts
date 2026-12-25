@@ -475,7 +475,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
       try {
         r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
           pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
-      } finally { s.assist = false; s.described = false; s.goes = null; s.checkMs = 90_000; }
+      } finally { s.assist = false; s.described = false; s.free = false; s.goes = null; s.checkMs = 90_000; }
       kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }
     } else if (isGuided) { r = await rounds(false, budget); kept = true; }
     else r = await agentLoop({

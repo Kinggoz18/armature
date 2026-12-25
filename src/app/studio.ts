@@ -239,7 +239,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     revision(id: string, rev: number) {
       if (!revisionsOf(id).includes(rev)) throw new Error('no such revision');
       const d = path.join(dirOf(id), 'revisions', String(rev).padStart(4, '0')), read = (f: string) => { try { return readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } };
-      return { revision: rev, gates: gatesOf(id, rev).map(g => ({ gate: g.gate, ok: g.ok, message: (g.message ?? '').slice(0, 1200) })), digest: read('digest.txt').slice(0, 60_000), program: read('program.js').slice(0, 400_000) };
+      return { revision: rev, gates: gatesOf(id, rev).map(g => ({ gate: g.gate, ok: g.ok, message: (g.message ?? ((g as { noted?: string }).noted ? `Measured, and left to the model that built it: ${(g as { noted?: string }).noted}` : '')).slice(0, 1200) })), digest: read('digest.txt').slice(0, 60_000), program: read('program.js').slice(0, 400_000) };
     },
     /** A sheet of views of a revision, as PNG bytes; kept beside the revision once made. */
     async view(id: string, rev: number, kind: 'overview' | 'form' | 'marks' | 'ortho' | 'wire'): Promise<Buffer> {
