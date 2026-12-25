@@ -2,6 +2,7 @@
 // HTTP facade and the built-in driver all call these handlers, so a model sees the same ten tools
 // whichever way it arrives.
 import type { Measure } from '../shared/quality.ts';
+import { FREE_GUIDE } from './free.ts';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as z from 'zod';
@@ -175,11 +176,11 @@ export function createTools(host: Host): Tool[] {
       }),
 
     tool('arm_state', 'Session state',
-      'open: start a session and get the program guide. status: the current revision, failing gates, the critic\'s standing and the digest. revert: make an earlier revision current. best: the revision with the fewest failing gates. commit: keep the current revision as the incumbent (all gates must pass). quality: every quality measure of a revision with its threshold (FAIL blocks; note does not yet). export: write the current revision as a single HTML file, an ES module and a GLB file that run without the harness; formats: [\'stl\', \'3mf\'] instead for files to print or mill it from, in millimetres (of: which part; longest: its longest side in millimetres, where the scene does not say).',
-      z.object({ action: z.enum(['open', 'status', 'revert', 'best', 'commit', 'export', 'quality', 'program']), session: sessionArg.optional(), revision: z.number().int().positive().optional(), formats: z.array(z.enum(['html', 'module', 'glb', 'stl', '3mf'])).optional(), of: z.string().max(80).optional(), longest: z.number().positive().max(5000).optional(), allowFailing: z.boolean().optional() }),
-      async ({ action, session: sid, revision, formats, of, longest, allowFailing }) => {
+      'open: start a session and get the program guide; way: \'free\' if you are a strong model that models well in three.js by itself (a short format, no rules, the checks inform you), else the guided way, in which scenes are described with the kit\'s calls. status: the current revision, failing gates, the critic\'s standing and the digest. revert: make an earlier revision current. best: the revision with the fewest failing gates. commit: keep the current revision as the incumbent (all gates must pass). quality: every quality measure of a revision with its threshold (FAIL blocks; note does not yet). export: write the current revision as a single HTML file, an ES module and a GLB file that run without the harness; formats: [\'stl\', \'3mf\'] instead for files to print or mill it from, in millimetres (of: which part; longest: its longest side in millimetres, where the scene does not say).',
+      z.object({ action: z.enum(['open', 'status', 'revert', 'best', 'commit', 'export', 'quality', 'program']), session: sessionArg.optional(), revision: z.number().int().positive().optional(), formats: z.array(z.enum(['html', 'module', 'glb', 'stl', '3mf'])).optional(), of: z.string().max(80).optional(), longest: z.number().positive().max(5000).optional(), way: z.enum(['guided', 'free']).optional(), allowFailing: z.boolean().optional() }),
+      async ({ action, session: sid, revision, formats, of, longest, way, allowFailing }) => {
         const h = await host.harness();
-        if (action === 'open') { const s = h.session(sid); return text(`session: ${s.id}\nrenderer: ${h.environment.renderer}\n\n${PROGRAM_GUIDE}`); }
+        if (action === 'open') { const s = h.session(sid); if (way) s.free = way === 'free'; return text(`session: ${s.id}\nrenderer: ${h.environment.renderer}\n\n${s.free ? FREE_GUIDE : PROGRAM_GUIDE}`); }
         if (!sid) return failure('session is required');
         const s = h.session(sid);
         if (action === 'best') { const b = s.best(); return text(b ? `best revision: ${b.revision} (${b.failing} failing gates)` : 'no revisions yet'); }

@@ -5,9 +5,17 @@ description: Build three.js models, scenes, animation and interaction that hold 
 
 # Building with Armature
 
-Armature runs your three.js program in a headless browser, measures the live scene and reports facts as text. Completion is blocked while a gate or a claim fails. Trust the measurements over your own reading of the code.
+Armature runs your three.js program in a headless browser, measures the live scene and reports facts as text. Trust the measurements over your own reading of the code.
+
+## Which way
+
+- **You model well in three.js by yourself** (Claude Opus 5 or later, Sonnet 5.5 or later, Fable, or a model of that strength): open with `arm_state { action: "open", way: "free" }`, read the short guide it returns, and leave out the rest of this page. Write your own geometry, materials, light and camera. Then look at the picture with `arm_look`, ask whether what was asked for really happens in it, and mend that first. The kit's calls are tools you may use, never the way you have to go. In blind tests strong models did worse when they were led through them.
+- **Any other model**: the loop below. Describing a scene in the kit's calls gives far better pictures than modeling it by hand.
+- **A part with exact sizes, or one to be printed**: `solid()`, in millimeters. Read `arm_docs { topic: "making" }`, then `arm_state { action: "export", formats: ["stl", "3mf"] }`.
 
 ## The loop
+
+Completion is blocked while a gate or a claim fails.
 
 1. `arm_state { action: "open" }` gives a session id and the program format. Read `arm_docs { topic: "describe" }` and the pages it names for what is in the scene before writing code, and look up what is nearest to your subject with `arm_docs { topic: "describe-book", query: "names from its list" }`; `sdk` is the page for what you model by hand.
 2. If the subject is real or the request is vague, call `arm_brief` with the subjects and their kinds. Ask the user every question it returns in one message, then pass the answers back. For a real subject, find two or three sources with your own web tools and call `arm_research`; facts that two sites agree on become checks.

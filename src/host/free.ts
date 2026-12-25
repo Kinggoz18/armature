@@ -31,6 +31,15 @@ export default async function (arm) {
 - Nothing can be loaded from the network: every form, texture (canvas, data, shader) and environment comes from the program.
 
 How you model, light and compose it is up to you.`;
+/** The same for a model that comes in over MCP and calls the tools itself. */
+export const FREE_GUIDE = `${SYSTEM.split('\n').slice(2).join('\n').replace('It is run for you, and you are shown its picture.', 'arm_run runs it.').replace('ASPECT', '1.5')}
+
+What the harness gives you that you do not have alone:
+- arm_look: the picture your program makes, a part of it from close by, several views, or moments of what moves. Look before you say it is done, and ask first whether what was asked for really happens in it.
+- arm_run and arm_check measure the scene: what floats, sinks, goes into something else, flickers, is hidden or moves so little that nobody sees it. That is told to you as "noted" and is yours to weigh; only a scene that does not run, shows nothing or fails a claim of its own is held back.
+- arm_sense: distances, clearances and what each camera sees, in numbers. arm_state revert goes back to any earlier version; arm_run edits: [{ find, replace }] changes a few lines without sending all of them again.
+- Calls of the kit, as tools and not as the way to go: arm.sdk.geo (solids cut and joined, rounded and bevelled forms, tubes, lathes, cloth), and calls that make land, trees, rooms, buildings, people, animals or vehicles from a few numbers. arm_docs topic describe names their pages.
+- For a part with exact sizes, or one that is to be printed or milled: solid(id, spec), in millimetres, measured against what was asked for and saved as STL or 3MF. arm_docs topic making.`;
 const TOOLS = `Some tools are there if you want them; none has to be used, and your own work is as welcome: arm.sdk.geo (solids cut and joined, rounded and bevelled forms, tubes, lathes, cloth), and calls that make land, trees, plants, rooms, buildings, people, animals or vehicles from a few numbers and words. To read how some are used, answer first with nothing but one line, PAGES: and any of ${Object.keys(PAGES).join(', ')}.`;
 const CHANGE = `Reply with edits, one ${FENCE}edit block for each place: the lines that change, copied exactly from the program, then a line =====, then what takes their place. Give the whole program in one ${FENCE}js block instead where much of it changes.`;
 
