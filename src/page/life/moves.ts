@@ -6,45 +6,49 @@ import { mended, nearest } from '../mend.ts';
 import { bonesOf, POSTURES, type Build, type Pose } from './bones.ts';
 import type { Moment } from './rig.ts';
 import { HOUND, RUN, TROT, WALK, type Seen } from './seen.ts';
+import type { Movement } from '../../shared/clip/movement.ts';
 import { Stride } from './stride.ts';
 
 export const GAITS = ['idle', 'walk', 'trot', 'gallop'] as const;
 export type Gait = (typeof GAITS)[number];
-export interface MoveSpec { kind?: Gait | string; /** Metres a second; what the gait of a body that size is, when nobody says. */ speed?: number; /** Points over the ground, [x, z]; a path that ends where it begins is gone round for ever. */ along?: [number, number][]; /** Round a circle of this radius about where it stands. */ circle?: number; /** How long one round of idling takes. */ seconds?: number }
-export interface Move { kind: Gait; speed: number; seconds: number; path: THREE.CatmullRomCurve3 | null; length: number; closed: boolean; strides: number; /** How far one stride carries it, in its own heights. */ stride: number }
+export interface MoveSpec { kind?: Gait | string; /** Metres a second; what the gait of a body that size is, when nobody says. */ speed?: number; /** Points over the ground, [x, z]; a path that ends where it begins is gone round for ever. */ along?: [number, number][]; /** Round a circle of this radius about where it stands. */ circle?: number; /** How long one round of idling takes. */ seconds?: number; /** The name of a movement that was read from a clip, and that movement (calls.ts puts it there). */ like?: string; movement?: Movement; /** How quickly it goes beside the clip: 1 as it was filmed. */ pace?: number }
+export interface Move { kind: Gait; speed: number; seconds: number; path: THREE.CatmullRomCurve3 | null; length: number; closed: boolean; strides: number; /** How far one stride carries it, in its own heights. */ stride: number; /** The gait that was read from a clip, where it goes like that. */ seen?: Seen }
 
 interface Beat { /** A stride's length in heights, and metres a second of what is a metre high: speed goes with the root of the height. */ stride: number; speed: number; /** Shortest and longest stride: it goes faster by reaching further, and hardly by stepping more often. */ reach: [number, number]; /** The share of a stride a foot stands, at the least: no stride is longer than legs can span in that time. */ held: number }
 const BEATS: Record<Exclude<Gait, 'idle'>, Beat> = { walk: { stride: 1.25, speed: 1.15, reach: [0.7, 1.5], held: 0.6 }, trot: { stride: 1.85, speed: 2.9, reach: [1.1, 2.6], held: 0.3 }, gallop: { stride: 2.9, speed: 6, reach: [2, 6.5], held: 0.08 } };
 const TAU = Math.PI * 2, wrap = (x: number) => ((x % 1) + 1) % 1;
 
 export function moveOf(where: string, given: MoveSpec | Gait | string | undefined, H: number, at: [number, number, number], facing: number, pillars = false): Move | null {
-  if (!given) return null; const o: MoveSpec = typeof given === 'string' ? { kind: given } : given, said = String(o.kind ?? 'walk').toLowerCase(), like: Record<string, Gait> = { run: 'gallop', running: 'gallop', walking: 'walk', trotting: 'trot', galloping: 'gallop', canter: 'gallop', stand: 'idle', breathe: 'idle', breathing: 'idle', graze: 'idle' };
+  if (!given) return null; const o: MoveSpec = typeof given === 'string' ? { kind: given } : given, clip = o.movement?.gait ? o.movement : null, said = clip ? kindOf(clip.gait!) : String(o.kind ?? 'walk').toLowerCase(), like: Record<string, Gait> = { run: 'gallop', running: 'gallop', walking: 'walk', trotting: 'trot', galloping: 'gallop', canter: 'gallop', stand: 'idle', breathe: 'idle', breathing: 'idle', graze: 'idle' };
   const kind = (GAITS as readonly string[]).includes(said) ? said as Gait : like[said] ?? (nearest(said, GAITS) as Gait | null) ?? 'idle'; if (kind !== said) mended(`${where} move: there is no "${said.slice(0, 24)}"; "${kind}" is used (there are ${GAITS.join(', ')})`);
   if (kind === 'idle') return { kind, speed: 0, seconds: typeof o.seconds === 'number' && o.seconds > 0.5 ? Math.min(60, o.seconds) : 6, path: null, length: 0, closed: true, strides: 0, stride: 0 };
   // How often anything steps goes by its size and hardly by its speed: a large dog gallops at three strides a second and a horse at two, at a canter as in a race. A stride of one
   // length for every speed had a dog at 35 km/h beat six times a second.
-  const beat = BEATS[kind], speed = typeof o.speed === 'number' && o.speed > 0 ? Math.min(30, o.speed) : beat.speed * Math.sqrt(H), own = beat.stride * H, often = (beat.speed * Math.sqrt(H)) / own, S = Math.max(beat.reach[0] * H, Math.min(beat.reach[1] * H, own * Math.max(0.6, speed / (often * own)) ** 0.85)) * (pillars ? 0.72 : 1); let path: THREE.CatmullRomCurve3 | null = null, closed = false;
+  const beat = BEATS[kind], asClip = clip ? { S: clip.gait!.stride * H, often: clamp(typeof o.pace === 'number' ? o.pace : 1, 0.1, 5) / (clip.seconds * Math.sqrt(H / (clip.height ?? H))) } : null, speed = asClip ? (typeof o.speed === 'number' && o.speed > 0 ? Math.min(30, o.speed) : asClip.S * asClip.often) : typeof o.speed === 'number' && o.speed > 0 ? Math.min(30, o.speed) : beat.speed * Math.sqrt(H), own = beat.stride * H, often = (beat.speed * Math.sqrt(H)) / own, S = asClip ? asClip.S : Math.max(beat.reach[0] * H, Math.min(beat.reach[1] * H, own * Math.max(0.6, speed / (often * own)) ** 0.85)) * (pillars ? 0.72 : 1); let path: THREE.CatmullRomCurve3 | null = null, closed = false;
   const pts = Array.isArray(o.along) ? o.along.filter(p => Array.isArray(p) && p.length > 1 && p.every(v => typeof v === 'number' && Number.isFinite(v))).map(p => new THREE.Vector3(p[0], 0, (p as number[])[2] ?? p[1])) : [];
   if (pts.length > 1) { closed = pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.35 * H; if (closed) pts.pop(); path = new THREE.CatmullRomCurve3(pts, closed, 'centripetal'); }
   else if (typeof o.circle === 'number' && o.circle > 0) { const R = Math.max(0.6 * H, o.circle), a = THREE.MathUtils.degToRad(facing), mid = new THREE.Vector3(at[0] + Math.cos(a) * R, 0, at[2] - Math.sin(a) * R); closed = true; path = new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, i) => { const q = -a + Math.PI + (i / 12) * -TAU; return new THREE.Vector3(mid.x + Math.cos(q) * R, 0, mid.z + Math.sin(q) * R); }), true, 'catmullrom', 0.5); }
-  if (path) { path.arcLengthDivisions = 400; const length = path.getLength(), strides = Math.max(1, Math.round(length / S)); return { kind, speed, seconds: length / speed, path, length, closed, strides, stride: length / strides / H }; }
-  const strides = kind === 'walk' ? 3 : 4; return { kind, speed, seconds: (strides * S) / speed, path: null, length: 0, closed: true, strides, stride: S / H };
+  if (path) { path.arcLengthDivisions = 400; const length = path.getLength(), strides = Math.max(1, Math.round(length / S)); return { kind, speed, seconds: length / speed, path, length, closed, strides, stride: length / strides / H, ...(clip ? { seen: clip.gait! } : {}) }; }
+  const strides = kind === 'walk' ? 3 : 4; return { kind, speed, seconds: (strides * S) / speed, path: null, length: 0, closed: true, strides, stride: S / H, ...(clip ? { seen: clip.gait! } : {}) };
 }
+const clamp = (x: number, a: number, b: number): number => Math.max(a, Math.min(b, x));
+/** Which of the gaits that are known one that was read is most like: for what goes with it, such as how the ears lie. */
+const kindOf = (g: Seen): Gait => { const held = (g.held.fore + g.held.hind) / 2, across = (a: number, b: number): number => Math.abs(wrap(a - b + 0.5) - 0.5); return held > 0.5 ? 'walk' : across(g.middle.fore[0], g.middle.fore[1]) > 0.33 && held > 0.24 ? 'trot' : 'gallop'; };
 
 /** What stands on pillars never leaves the ground: it hurries, and does not run. */
 const pillared = (b: Build): boolean => b.legs.feet === 'pads' && b.legs.thick > 0.09;
 /** Its strides made as long as its legs can take: a badger's are not a dog's, though both are walking. */
 export function paced(m: Move, build: Build): Move {
-  if (m.kind === 'idle' || build.blades || build.man) return m; const H = build.height, rest = bonesOf(build, 'stand'), span = Math.min(...rest.legs.filter(l => !l.free).map(l => { const long = l.root.distanceTo(l.bend) + l.bend.distanceTo(l.ankle) + l.ankle.distanceTo(l.foot); return /* the blade gives a little more */ (Math.sqrt(Math.max(0.01 * H * H, (0.955 * long) ** 2 - (0.98 * l.root.y) ** 2)) + (l.fore ? 0.03 * H : 0)) / H; })), most = (2 * span) / (m.kind !== 'walk' && pillared(build) ? 0.45 : BEATS[m.kind].held); if (!(m.stride > most)) return m;
+  if (m.kind === 'idle' || build.blades || build.man) return m; const H = build.height, rest = bonesOf(build, 'stand'), span = Math.min(...rest.legs.filter(l => !l.free).map(l => { const long = l.root.distanceTo(l.bend) + l.bend.distanceTo(l.ankle) + l.ankle.distanceTo(l.foot); return /* the blade gives a little more */ (Math.sqrt(Math.max(0.01 * H * H, (0.955 * long) ** 2 - (0.98 * l.root.y) ** 2)) + (l.fore ? 0.03 * H : 0)) / H; })), most = (2 * span) / (m.kind !== 'walk' && pillared(build) ? 0.45 : m.seen ? Math.max(0.08, 0.8 * Math.min(m.seen.held.fore, m.seen.held.hind)) : BEATS[m.kind].held); if (!(m.stride > most)) return m;
   if (m.path) { const strides = Math.max(1, Math.round(m.length / (most * H))); return { ...m, strides, stride: m.length / strides / H }; } return { ...m, stride: most, seconds: (m.strides * most * H) / m.speed };
 }
 const STRIDES = new WeakMap<Move, Stride>();
 /** The gait of one animal: the one that was seen of what has feet like its own. */
 function strideOf(m: Move, build: Build): Stride {
   let s = STRIDES.get(m); if (s) return s; const feet = build.legs.feet, hoofed = feet === 'hooves' || feet === 'cloven', pillars = pillared(build);
-  const seen: Seen = m.kind === 'walk' || pillars ? WALK : m.kind === 'trot' ? TROT : hoofed || feet === 'pads' ? RUN : HOUND, share = (a: number, b: number) => Math.max(0, Math.min(1, (m.stride - a) / (b - a)));
+  const seen: Seen = m.seen ?? (m.kind === 'walk' || pillars ? WALK : m.kind === 'trot' ? TROT : hoofed || feet === 'pads' ? RUN : HOUND), share = (a: number, b: number) => Math.max(0, Math.min(1, (m.stride - a) / (b - a)));
   // Flat out it does all of what was seen, at an easy pace less of it.
-  const much = seen === HOUND ? 0.5 + 0.5 * share(1.8, 5.2) : seen === RUN ? 0.6 + 0.4 * share(1.8, 3.4) : seen === TROT ? 0.7 + 0.3 * share(1.1, 1.9) : pillars ? 0.7 : 1, stands = (held: number): number => (seen === WALK ? held : Math.max(0.08, Math.min(seen === TROT ? 0.48 : 0.32, (held * seen.stride) / m.stride)));
+  const much = m.seen ? 1 : seen === HOUND ? 0.5 + 0.5 * share(1.8, 5.2) : seen === RUN ? 0.6 + 0.4 * share(1.8, 3.4) : seen === TROT ? 0.7 + 0.3 * share(1.1, 1.9) : pillars ? 0.7 : 1, stands = (held: number): number => (seen === WALK || (m.seen && held > 0.5) ? held : Math.max(0.08, Math.min(seen === TROT ? 0.48 : 0.32, (held * seen.stride) / m.stride)));
   s = new Stride(bonesOf(build, 'stand'), { stride: m.stride, duty: { fore: stands(seen.held.fore), hind: stands(seen.held.hind) }, much, supple: feet === 'pads' ? 0.4 : hoofed && seen !== RUN ? 0.7 : 1, seen }); STRIDES.set(m, s); return s;
 }
 /** The body at a moment: its joints, where its head is turned, how its tail hangs. */
