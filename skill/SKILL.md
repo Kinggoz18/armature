@@ -13,6 +13,8 @@ Armature runs your three.js program in a headless browser, measures the live sce
 - **Any other model**: the loop below. Describing a scene in the kit's calls gives far better pictures than modeling it by hand.
 - **A part with exact sizes, or one to be printed**: `solid()`, in millimeters. Read `arm_docs { topic: "making" }`, then `arm_state { action: "export", formats: ["stl", "3mf"] }`.
 
+- **The user has a clip of the movement they want**: call `arm_movement { session, clip }` first and answer what it asks. You look at the pictures and mark the joints; it takes about seven answers and works only as well as you point. Then give the movement by its name: `move: { like: "<name>" }` on `body()` or `human()`, or `arm.sdk.movement("<name>").drive({ ... })` for a figure of your own parts.
+
 ## The loop
 
 Completion is blocked while a gate or a claim fails.

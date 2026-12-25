@@ -2,7 +2,7 @@
 
 **[See it live: armature-showcase.pages.dev](https://armature-showcase.pages.dev/)**. Compare every scene with and without Armature, and turn the scenes round.
 
-Armature helps smaller language models build better 3D scenes in three.js. You write a sentence, or give it a picture. The model describes the scene in a program, and Armature runs it, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
+Armature helps smaller language models build better 3D scenes in three.js. You write a sentence, or give it a picture, or a clip whose movement something is to have. The model describes the scene in a program, and Armature runs it, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
 
 It is made for models that struggle to do this alone, such as small hosted models and models on your own computer. It works with any hosted API, any OpenAI-compatible endpoint and local models through Ollama, from an app, the command line, an MCP client or HTTP.
 
@@ -113,6 +113,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Feature | What it does |
 |---|---|
 | Movement in a word | Animals walk, trot and gallop, birds fly, people walk, wave and work, cars drive round bends, boats rock, trains run on their line, clocks and mills turn. Whoever sits in something goes along, and so does the camera. |
+| Movement from a clip | Attach a film of a person, or of an animal on four legs seen from the side. A model that sees well marks the joints once, for about $0.15 to $0.35, and Armature works out one clean movement from the marks: how long a round takes, which foot stands when, how far a stride goes. From then on any model, however small, can put it on a person, an animal of another build, or a robot of its own parts. |
 | Movement that is checked | Every motion is tried at many moments: nothing jumps or passes through anything, and a loop ends where it began. A model with eyes is shown six moments of it in their order. |
 | Changes in words | "Make it winter", "show it from the side", "add her calf". The model is told what is where in the picture, changes a few lines, and everything else stays as it was. |
 | Every version kept | Go back to any of them and go on from there. |
@@ -152,6 +153,8 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Build one brief with the built-in driver | `node bin/armature.ts run --model <model> --brief "a desk lamp" --export` (`--reference picture.png` to match a picture) |
 | The same as a **deep build** | add `--deep`: five first versions instead of three, each better one kept, and more than twice the rounds, for about 2.1x the tokens and 1.7x the time. Off unless asked for; in the app a switch beside the mode menu, over MCP and HTTP `arm_build` with `deep: true` |
 | Change a scene that stands, in words | `node bin/armature.ts run --model <model> --session <id> --change "make it winter"` |
+| Read a movement from a clip, for every scene from then on | `node bin/armature.ts movement clip.mp4 --model <model>` (`--from`, `--to` and `--who` say which part and which body) |
+| Build a scene in which something moves as in a clip | `node bin/armature.ts run --model <model> --clip clip.mp4 --reader <model that sees well> --brief "a robot walks along a quay"`; in the app, attach the clip like a picture |
 | Export a session | `node bin/armature.ts export --session <id>` |
 | Keep or send a whole scene, with its versions, as one Armature file | `node bin/armature.ts export --session <id> --whole <file.armature>`; in the app, Export |
 | Bring in an Armature file, or a scene's folder | `node bin/armature.ts import <file or folder>`; in the app, Import beside the scenes, or drop it on the window |
@@ -161,7 +164,7 @@ On the command line a model is `anthropic:<model>` or `openai:<model>@<base-url>
 
 ## Documents
 
-- [Architecture](docs/architecture.md): what each part does, and what happens in a run
+- [Architecture](docs/architecture.md): what each part does, what happens in a run, and how a movement is read from a clip
 - [Evaluation](docs/evaluation.md): how the results above were measured, and how to measure your own
 - [Building with Armature](skill/SKILL.md): for agents that build scenes
 - [Agent guide](AGENTS.md): for agents and people who change the code

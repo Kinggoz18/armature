@@ -67,7 +67,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Part | Files | What it does |
 |---|---|---|
 | Sessions | `src/host/harness.ts` | One browser, one local server, any number of sessions |
-| Tools | `src/host/tools.ts`, `mcp.ts`, `http.ts` | Eleven tools behind one registry |
+| Tools | `src/host/tools.ts`, `mcp.ts`, `http.ts` | Twelve tools behind one registry |
 | Driver | `src/host/driver.ts`, `described.ts`, `forms.ts`, `changes.ts`, `names.ts` | Runs a build with a model, as described above |
 | Free way of building | `src/host/free.ts` | For models that model better by themselves than from ready-made calls: they write their own three.js and get its picture, what was measured in it, and a blind vote between two versions. The driver picks it by the model's name; `flow` sets it by hand |
 | Parts to be made | `src/host/part.ts`, `src/page/making/`, `src/host/making.ts` | A request with sizes in millimetres, or for a printer: one page to read, one reply, then measuring. Solids come from Manifold; STL and 3MF are written from the same triangles that were measured |
@@ -81,6 +81,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Rules for described scenes | `src/page/rules/` | What a name means, what stands on what, who touches what, how people and animals are finished, the light and the place a picture tells of. Each file is a class that adds to the one before it, from the plain kit in `sdk.ts` and the search in `search.ts` to the whole kit in `rules/kit.ts` |
 | Describing calls | `src/page/life/` (animals), `people/`, `wings/` (birds, fish, insects), `nature/`, `places/`, `things/` | Turn facts, proportions and poses into form |
 | How animals go | `src/page/life/seen.ts`, `stride.ts`, `rig.ts`, `flesh.ts` | Gaits are data, not formulas: how a hound gallops was read off twelve photographs (Eadweard Muybridge, *Animal Locomotion*, 1887, plate 710, public domain), and trot, walk and the run of what has hooves are set in the same terms. A gait is given to the bones of any animal: angles are kept, lengths are its own, a foot that stands stays where it is, and back, neck, tail and legs hang on one phase. The skin follows five bones in the loin, one in the chest and a half-turned one in every joint |
+| Movement from a clip | `src/host/movement.ts`, `clip.ts`, `eye.ts`, `src/shared/clip/`, `src/page/people/like.ts`, `src/page/acted.ts` | Reads how a body moves in a film and puts that on another one, as described below |
 | What is seen to move | `src/page/stirs.ts` | Runs the scene for a few seconds and says how much of the picture changes, what goes how far, and what stands still. A scene that is to move and does so where nobody sees it isn't finished |
 | Meaning | `src/page/meant.ts`, `apart.ts`, `pictured.ts` | Reads what the picture is to show, puts things where they were said to be, and says what in the picture isn't so |
 | Movement | `src/page/motion.ts`, `going.ts`, `bake.ts` | Everything as a function of time: gaits, wheels, wings, water, baked physics |
@@ -89,6 +90,19 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Senses | `src/page/sense.ts`, `probes.ts`, `passes.ts` | Distances, contacts, what each camera sees |
 | Checks | `src/page/gates.ts`, `support.ts`, `motiongate.ts`, `claims.ts` | What blocks completion |
 | Reference pictures | `src/host/reference.ts`, `src/page/picture.ts` | Compares a render with the picture, and works out the camera that took it |
+
+## A movement from a clip
+
+What comes out of a film is data, so it takes a model that sees well only once. After that the smallest one can use it.
+
+1. **The eye is measured.** Before a model reads its first clip it marks three pictures of people whose joints are known (`src/host/eye.ts`). Sonnet 5.6 and Opus 5.6 were off by one to two hundredths of the height. Sonnet 4.6 and Haiku 4.5 were off by four to thirteen, and what they mark is a body as bodies usually are, not the one in the picture. A model that can't point closely enough is refused, and told which can.
+2. **The browser takes the film apart** (`clip.ts`), in a page with no network: MP4, MOV, WebM, GIF or a folder of pictures. What it can't decode, such as the HEVC of telephones, goes through a program that is on the machine already, if there is one.
+3. **One look at the whole.** On a sheet of up to sixteen moments the model says who moves, on how many legs, from when to when, and draws a box round them.
+4. **The joints, three pictures at a time.** About 24 moments are chosen: over two or three rounds of what repeats itself, and closer together where more happens in what is done once.
+5. **Arithmetic makes one movement of the marks** (`src/shared/clip/`). No bone changes its length. Limbs that were taken for one another are put right. A round is as long as it has to be for every picture to be foretold by the others. A foot that stands stays where it is, and the ground follows from that. What fits nothing is left out, and if too much does not fit, nothing is returned.
+6. **It goes on a body.** On a person or an animal of the kit the angles are kept, the lengths are their own, and strides are as long as their legs allow (`people/like.ts`, `life/moves.ts`). `arm.sdk.movement('name').drive({ ... })` turns the parts of any figure the same way (`acted.ts`).
+
+People are read from any side, in what they do once and in what repeats. Animals are read from the side only, and only in what repeats: a walk, a trot, a run. Fingers and faces are not read. The clip goes to the model as single pictures and nowhere else, and the app deletes its copy when it has been read.
 
 ## The checks
 

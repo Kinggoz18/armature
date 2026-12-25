@@ -10,6 +10,7 @@ import { StdioClientTransport, getDefaultEnvironment } from '@modelcontextprotoc
 import { Client as LegacyClient } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport as LegacyTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { ROOT } from '../src/host/server.ts';
+import { FILM, filmTo, reads } from './support/walker.ts';
 
 let work: string, client: Client;
 const params = () => ({ command: process.execPath, args: [path.join(ROOT, 'bin/armature-mcp.ts')], env: { ...getDefaultEnvironment(), ARMATURE_WORKDIR: work }, stderr: 'pipe' as const });
@@ -37,7 +38,7 @@ export default function (arm) {
 test('lists its tools on the 2026-07-28 revision, and arm_docs answers by topic', async () => {
   assert.equal(client.getProtocolEra(), 'modern');
   const tools = (await client.listTools()).tools.map(t => t.name).sort();
-  assert.deepEqual(tools, ['arm_brief', 'arm_build', 'arm_check', 'arm_docs', 'arm_judge', 'arm_look', 'arm_research', 'arm_run', 'arm_sense', 'arm_solve', 'arm_state']);
+  assert.deepEqual(tools, ['arm_brief', 'arm_build', 'arm_check', 'arm_docs', 'arm_judge', 'arm_look', 'arm_movement', 'arm_research', 'arm_run', 'arm_sense', 'arm_solve', 'arm_state']);
   assert.match(textOf(await call('arm_docs', { topic: 'describe-book' })), /telescope[\s\S]*music stand|music stand[\s\S]*telescope/); assert.match(textOf(await call('arm_docs', { topic: 'describe-book', query: 'a telescope and a music stand' })), /^\/\/ telescope: .*\nthing\('telescope'[^\n]*\n\/\/ music stand: /);
   assert.match(textOf(await call('arm_docs', { topic: 'relations' })), /leftOf \/ rightOf \/ inFrontOf \/ behind\(a, b, \{ frame, gap \}\)/);
 });
@@ -101,11 +102,12 @@ test('errors come back as tool errors, not crashes', async () => {
 test('a legacy-era client can use the same server', async () => {
   const legacy = new LegacyClient({ name: 'legacy', version: '0' });
   await legacy.connect(new LegacyTransport(params()));
-  const tools = (await legacy.listTools()).tools.map(t => t.name);
-  assert.equal(tools.length, 11);
-  const r = await legacy.callTool({ name: 'arm_state', arguments: { action: 'open', session: 'legacy' } }) as { content: Block[] };
-  assert.match(textOf(r), /session: legacy/);
-  await legacy.close();
+  try {
+    const tools = (await legacy.listTools()).tools.map(t => t.name);
+    assert.equal(tools.length, 12);
+    const r = await legacy.callTool({ name: 'arm_state', arguments: { action: 'open', session: 'legacy' } }) as { content: Block[] };
+    assert.match(textOf(r), /session: legacy/);
+  } finally { await legacy.close(); }
 });
 
 test('arm_brief asks at most five questions in one batch; arm_research returns facts without page text; arm_docs searches', async () => {
@@ -134,6 +136,23 @@ test('arm_brief asks at most five questions in one batch; arm_research returns f
   assert.match(r, /1 sentences addressed to a model dropped/);
   assert.doesNotMatch(r, /invented craft is|ignore previous/);
   assert.match(textOf(await call('arm_docs', { query: 'draw calls instancing' })), /^\[craft-performance\]/);
+});
+
+test('arm_movement: whoever calls looks at the clip and marks its joints, and a body of the scene then moves so', async () => {
+  const film = filmTo(path.join(work, 'film')), arm = async (a: Record<string, unknown>) => (await call('arm_movement', { session: 'clip', ...a })) as { content: Block[]; isError?: boolean }, answerTo = (r: { content: Block[] }): string => reads(r.content.map(c => (c.type === 'image' ? { png: c.data } : { text: c.text })), 0.5)!;
+  assert.match(textOf(await arm({})), /No movement was read for this session yet/); assert.match(textOf(await arm({ text: 'x' })), /no clip is being read: start with clip/); assert.match(textOf(await arm({ clip: path.join(work, 'gone.mp4') })), /there is no file/);
+  let r = await arm({ clip: film, fps: FILM.fps, name: 'Stroll' }), n = 0; assert.match(textOf(r), /^Answer with arm_movement \{ session: "clip", text \}/); assert.match(textOf(r), /moments of one clip/); assert.match(textOf(await arm({ clip: film })), /a clip is being read for session clip/); assert.deepEqual((await arm({})).content.length, r.content.length, 'asked again it shows the same');
+  while (/^Answer with arm_movement/.test(textOf(r))) { assert.ok(r.content.some(c => c.type === 'image') && !r.isError && ++n < 12, `answer ${n}: ${textOf(r).slice(0, 300)}`); r = await arm({ text: answerTo(r) }); } assert.ok(n >= 6 && n <= 9, `${n} answers`); assert.match(textOf(r), /^The movement is kept: 'stroll': a person in grey, walks to the right, over and over, once round in (?:0\.9\d|1\.0\d) s, going ahead\./); assert.match(textOf(r), /move: \{ like: 'stroll'/); assert.equal(r.content.filter(c => c.type === 'image').length, 1, 'and the bones that were read are shown over the film'); assert.match(textOf(await arm({})), /- 'stroll': a person in grey/);
+  // A person and a figure of the program's own parts go by it.
+  const run = textOf(await call('arm_run', { session: 'clip', code: `import * as THREE from 'three';
+export default function (arm) {
+  const { human, movement } = arm.sdk; human('walker', { height: 1.8, move: { like: 'stroll' } });
+  const g = new THREE.Group(), parts = {}, add = (name, x, y, w, h) => { const o = new THREE.Group(), m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.12), new THREE.MeshStandardMaterial({ color: 0x8899aa })); m.name = name + '-box'; o.name = name; m.position.y = -h / 2; o.position.set(x, y, 0); o.add(m); g.add(o); parts[name] = o; }; g.name = 'robot'; g.position.x = 1.6;
+  add('hips', 0, 1, 0.3, 0.12); for (const [s, x] of [['right', -0.12], ['left', 0.12]]) { add(s + 'Thigh', x, 0.88, 0.12, 0.4); add(s + 'Shin', x, 0.48, 0.1, 0.4); } arm.scene.add(g); const d = movement('stroll').drive(parts);
+  const f = new THREE.Mesh(new THREE.BoxGeometry(12, 0.1, 12), new THREE.MeshStandardMaterial({ color: 0x777777 })); f.name = 'floor'; f.position.y = -0.05; arm.scene.add(f, new THREE.HemisphereLight(0xffffff, 0x444444, 2)); const c = new THREE.PerspectiveCamera(40, 1, 0.1, 50); c.position.set(6, 1.4, 1); c.lookAt(0.8, 0.9, 0); arm.camera('hero', c);
+}` })); assert.doesNotMatch(run, /threw|did not run|there is no movement/i); assert.match(run, /REV 1/); const moved = JSON.parse(textOf(await call('arm_sense', { session: 'clip', queries: [{ probe: 'objects' }] })))[0].objects as { id: string }[]; assert.ok(moved.some(o => /rightshin/i.test(o.id)) && moved.some(o => /walker/.test(o.id)), JSON.stringify(moved.map(o => o.id)));
+  // Ended in the middle, it is over, and the next one can begin.
+  await call('arm_state', { action: 'open', session: 'clip2' }); const again = async (a: Record<string, unknown>) => call('arm_movement', { session: 'clip2', ...a }); assert.match(textOf(await again({ clip: film, fps: FILM.fps })), /^Answer with/); const over = await again({ stop: true }); assert.equal(over.isError, true, textOf(over)); assert.match(textOf(over), /No movement was read: stopped/); assert.match(textOf(await again({ clip: film, fps: FILM.fps })), /^Answer with/); assert.match(textOf(await again({ text: 'nobody' })), /moments of one clip/, 'asked once more'); assert.match(textOf(await again({ text: 'nobody' })), /No movement was read: the model did not say who moves/);
 });
 
 test('the device profile cannot be switched mid-build without the user\'s say, and each budget limit names its source', async () => {

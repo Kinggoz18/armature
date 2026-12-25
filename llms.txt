@@ -7,7 +7,7 @@ It helps weaker models. In a blind test on five sentences, Claude Haiku 4.5 went
 ## Start here
 
 - [README.md](https://github.com/Kinggoz18/armature/blob/main/README.md): what it does, results, set-up, every command
-- [skill/SKILL.md](https://github.com/Kinggoz18/armature/blob/main/skill/SKILL.md): how to build a scene with the eleven tools
+- [skill/SKILL.md](https://github.com/Kinggoz18/armature/blob/main/skill/SKILL.md): how to build a scene with the twelve tools
 - MCP server: `node /path/to/armature/bin/armature.ts mcp`, over stdio, after `npm ci --ignore-scripts` and `npm run build`
 
 ## Working on the code

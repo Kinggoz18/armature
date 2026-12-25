@@ -13,6 +13,7 @@ import type { Preset, Vault } from '../src/app/connections.ts';
 import { titleOf } from '../src/app/studio.ts';
 import { findWindowBrowser } from '../src/app/window.ts';
 import { launchBrowser } from '../src/host/browser.ts';
+import { asFilm, filmTo, reads, type Sent } from './support/walker.ts';
 
 const KEY = ['sk', 'test-not-a-real-key-0123456789abcdef'].join('-');
 const PROGRAM = (cubeY: number, colour = '0xcc3333') => `import * as THREE from 'three';
@@ -34,15 +35,19 @@ function frame() { requestAnimationFrame(frame); renderer.render(scene, camera);
 
 type OaBody = { model: string; messages: { role: string; content: unknown }[]; tools?: { function: { name: string } }[] };
 type Reply = { content: string | null; call?: { name: string; args: unknown } };
+/** How far beside the joints each stand-in points, in hundredths of the height: small ones cannot do it, as in life. */
+const POINTS: Record<string, number> = { 'claude-sonnet-5-6': 0.5, 'small-one': 9 };
 /** What the stand-in model says: a fixed script, chosen from what it was sent. */
 function script(b: OaBody): Reply {
   const tools = (b.tools ?? []).map(t => t.function.name), text = (c: unknown) => (Array.isArray(c) ? c.map(p => (p as { text?: string }).text ?? '').join('\n') : String(c ?? '')), step = b.messages.filter(m => m.role === 'assistant').length;
   const about = String(b.messages.find(m => m.role === 'system')?.content ?? '');
+  if (/^You (?:look at pictures of a movement|mark the joints of a body)/.test(about)) return { content: reads((b.messages.at(-1)!.content as { type: string; text?: string; image_url?: { url: string } }[]).map((p): Sent => (p.type === 'image_url' ? { png: p.image_url!.url.split(',')[1] } : { text: p.text })), POINTS[b.model] ?? 9) ?? 'nothing' };
   if (/^You judge pictures/.test(about)) return { content: '1. It is the better one.' };
   if (/^You plan 3D scenes/.test(about)) return { content: 'things' };
   // A described build has no tools: it answers with programs and with edits to them. The first program lets the cube float; shown what the checks say, it is lowered.
   if (/^You are an experienced 3D artist/.test(about)) {
     const last = text(b.messages.at(-1)?.content), lines = (from: string, to: string) => ({ content: '```edit\n' + from + '\n=====\n' + to + '\n```' });
+    if (/THEIR CLIP: /.test(last) && /THE REQUEST: /.test(last)) return { content: 'Somebody who walks.\n```js\n' + PROGRAM(0.5).replace('arm.scene.add(new THREE.Hemi', "arm.sdk.human('walker', { height: 1.7, at: [1.4, 0], move: { like: '" + /move: \{ like: '([^']+)'/.exec(last)![1] + "' } });\n  arm.scene.add(new THREE.Hemi") + '\n```' };
     if (/NOW THEY ASK: /.test(last)) return lines('new THREE.MeshStandardMaterial({ color: 0xcc3333 })', 'new THREE.MeshStandardMaterial({ color: 0xb08d3c })');
     if (/FAIL supported: cube/.test(last)) return lines('m.position.y = 0.9;', 'm.position.y = 0.5;');
     return /THE REQUEST: /.test(last) ? { content: 'A cube over a floor.\n```js\n' + PROGRAM(0.9) + '\n```' } : { content: 'DONE' };
@@ -62,6 +67,7 @@ const net = (async (u: string | URL | Request, init?: RequestInit) => {
   const key = headers.get('x-api-key') ?? (headers.get('authorization') ?? '').replace(/^Bearer /, '') ?? null; hostedKeys.push(key);
   const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   if (key !== KEY) return json(401, { type: 'error', error: { type: 'authentication_error', message: 'invalid key' } });
+  if (url.pathname === '/v2/models') return json(200, { data: [{ id: 'claude-sonnet-5-6', pricing: { prompt: '0.000002', completion: '0.00001' } }] });
   if (url.pathname.endsWith('/models')) return url.hostname === 'hosted.test' ? json(200, { data: [{ id: 'big-one', top_provider: { max_completion_tokens: 64000 }, pricing: { prompt: '0.000003', completion: '0.000015', input_cache_read: '0.0000003' } }] }) : json(200, { data: [{ id: 'claude-sonnet-5-5', type: 'model', display_name: 'Sonnet', created_at: '2026-01-01T00:00:00Z' }], has_more: false, first_id: 'claude-sonnet-5-5', last_id: 'claude-sonnet-5-5' });
   const b = JSON.parse(String(init?.body)) as OaBody; seen.push(b);
   return new Response(completion(script(b)), { status: 200, headers: { 'content-type': 'application/json' } });
@@ -330,6 +336,31 @@ test('reference pictures go with a message to a model that can see; scenes can b
   assert.match((await call('POST', '/api/scenes/nope/archive', {})).body!.error, /no such scene/);
   assert.equal((await call('GET', '/api/app')).body!.scenes.length, before + 1);
   assert.ok(walk(work).every(f => !readFileSync(f).includes(KEY)));
+});
+
+test('a clip comes with a message: its movement is read before anything is built, by another model where the chosen one cannot, and stays with the scene', async () => {
+  const film = await asFilm(filmTo(path.join(work, 'film')), path.join(work, 'walk.webm')), send = async (body: Buffer, name: string, headers: Record<string, string> = { 'x-armature-secret': secret }) => { const r = await fetch(base + '/api/clip', { method: 'POST', headers: { ...headers, 'x-armature-name': encodeURIComponent(name) }, body: new Uint8Array(body) }); return { status: r.status, body: await r.json().catch(() => null) as Record<string, any> | null }; }, clips = path.join(work, 'state', 'clips'), kept = () => (existsSync(clips) ? readdirSync(clips) : []);
+  assert.equal((await send(film, 'walk.webm', {})).status, 403); assert.match((await send(film, 'walk.txt')).body!.error, /a movement is read from a film: mp4, mov, webm or gif/); assert.match((await send(Buffer.alloc(0), 'walk.webm')).body!.error, /the film is empty/); assert.deepEqual(kept(), []);
+  const refused = async (clip: unknown) => (await call('POST', '/api/scenes', { brief: 'Somebody walks past a cube.', model: SPEC, tier: 'T2', clip })).body!.error as string; for (const c of ['../../app.json', '/etc/hosts', `${'0'.repeat(24)}.webm`]) assert.match(await refused({ clip: c }), /the film is no longer there/);
+
+  // The model that builds cannot point at joints: whoever asked is told so, and chooses who reads.
+  const sees = (await call('POST', '/api/connections', { name: 'Sees well', baseUrl: 'https://hosted.test/v2' })).body!.id as string; assert.equal((await call('POST', `/api/connections/${sees}/key`, { key: KEY })).status, 200); assert.equal((await conn(sees)).status, 'connected');
+  const sent = await send(film, 'A walk.webm'); assert.match(sent.body!.clip, /^[0-9a-f]{24}\.webm$/); seen.length = 0;
+  const id = (await call('POST', '/api/scenes', { brief: 'Somebody walks past a cube, like in my clip.', model: SPEC, tier: 'T2', clip: { clip: sent.body!.clip, name: 'A walk.webm', who: 'a person in grey' } })).body!.id as string; let s = await until(id, x => !!x.running?.waiting, 'who is to read it');
+  assert.equal(s.items[0].clip, 'A walk.webm'); const q = s.items.at(-1).questions[0]; assert.match(q.text, /small-one cannot point at joints closely enough to read the movement in your clip\. Another model can read it, once; small-one still builds the scene\./); assert.ok(q.options.includes(q.default) && q.options.at(-1) === 'Build it without the movement' && q.options.some((o: string) => /sonnet/.test(o)), JSON.stringify(q.options)); assert.equal(seen.filter(b => /^You mark/.test(String(b.messages[0].content))).length, 1, 'three known pictures were asked of it, and not the clip');
+  await call('POST', `/api/scenes/${id}/answer`, { question: s.running.waiting, answers: { reader: q.options.find((o: string) => /sonnet/.test(o)) } });
+  s = await until(id, x => !x.running || !!x.running.waiting, 'the movement'); while (s.running) { if (s.running.waiting) await call('POST', `/api/scenes/${id}/answer`, { question: s.running.waiting, answers: {} }); s = await until(id, x => !x.running || (!!x.running.waiting && x.running.waiting !== s.running?.waiting), 'the end'); }
+  const m = s.items.find((i: { kind: string }) => i.kind === 'movement'); assert.ok(m, JSON.stringify(s.items)); assert.equal(m.name, 'a-walk'); assert.match(m.what, /^a person in grey, walks to the right, over and over, once round in (?:0\.9\d|1\.0\d) s, going ahead$/); assert.match(m.by, /sonnet/); assert.deepEqual([s.items.at(-1).kind, s.items.at(-1).stop], ['end', 'complete'], JSON.stringify(s.items.at(-1)));
+  const strip = await raw(`/api/scenes/${id}/movement?name=a-walk`); assert.equal(strip.status, 200); assert.equal(Buffer.from(await strip.arrayBuffer()).subarray(1, 4).toString(), 'PNG'); for (const n of ['..%2F..%2Fapp', 'nothing', 'a-walk.json']) assert.equal((await raw(`/api/scenes/${id}/movement?name=${n}`)).status, 404, n); assert.deepEqual(kept(), [], 'the film itself is not kept');
+  const told = seen.find(b => /^You are an experienced 3D artist/.test(String(b.messages[0].content)) && b.model === 'small-one')!; assert.match(JSON.stringify(told.messages), /THEIR CLIP: with the request came a clip/);
+  // It goes out with the scene, and an exported page moves without Armature.
+  const out = await call('POST', `/api/scenes/${id}/export`, { formats: ['armature'] }); assert.equal(out.status, 200, JSON.stringify(out.body)); const file = Buffer.from(await (await raw(`/api/scenes/${id}/file?name=scene.armature`)).arrayBuffer()), back = await (await fetch(base + '/api/import', { method: 'POST', headers: { 'x-armature-secret': secret, 'x-armature-name': 'walk.armature' }, body: new Uint8Array(file) })).json() as { id: string }, again = (await call('GET', `/api/scenes/${back.id}?since=0`)).body!; assert.ok(again.items.some((i: { kind: string; name?: string }) => i.kind === 'movement' && i.name === 'a-walk')); assert.equal((await raw(`/api/scenes/${back.id}/movement?name=a-walk`)).status, 200); assert.equal((await call('POST', `/api/scenes/${id}/export`, { formats: ['html'] })).status, 200); assert.match(await (await raw(`/api/scenes/${id}/file?name=scene.html`)).text(), /movements:\{"a-walk":\{armature:"movement"/, 'the exported page holds the movement'); await call('DELETE', `/api/scenes/${back.id}`);
+
+  // A film that shows no movement: it is said why, and nothing is built unless they want it so.
+  const bad = await send(Buffer.from('GIF89a and nothing more'), 'torn.gif'), id2 = (await call('POST', '/api/scenes', { brief: 'Somebody walks past a cube.', model: SPEC, tier: 'T2', clip: { clip: bad.body!.clip, name: 'torn.gif' } })).body!.id as string; let t = await until(id2, x => !!x.running?.waiting, 'whether to go on'); const w = t.items.at(-1).questions[0]; assert.match(w.text, /The movement in your clip could not be read: [^]*Build the scene without it\?/); assert.deepEqual(w.options, ['Stop here', 'Build it without the movement']); await call('POST', `/api/scenes/${id2}/answer`, { question: t.running.waiting, answers: { without: 'Stop here' } }); t = await until(id2, x => !x.running, 'the stop'); assert.deepEqual([t.items.at(-1).kind, t.items.at(-1).stop, t.items.at(-1).error, t.revisions], ['end', 'stopped', null, 0]); assert.deepEqual(kept(), []); await call('DELETE', `/api/scenes/${id2}`);
+
+  // With nobody connected who can point, whoever asked is told what would help.
+  assert.equal((await call('DELETE', `/api/connections/${sees}`)).status, 200); const third = await send(film, 'walk.webm'), id3 = (await call('POST', '/api/scenes', { brief: 'Somebody walks past a cube.', model: SPEC, tier: 'T2', clip: { clip: third.body!.clip, name: 'walk.webm' } })).body!.id as string; t = await until(id3, x => !!x.running?.waiting, 'what to do'); assert.match(t.items.at(-1).questions[0].text, /no model that is connected can\. Connect one that sees better/); await call('POST', `/api/scenes/${id3}/stop`, {}); t = await until(id3, x => !x.running, 'the stop'); assert.equal(t.items.at(-1).stop, 'stopped'); await call('DELETE', `/api/scenes/${id3}`);
 });
 
 test('a scene goes out as one Armature file and comes in again, from the window or not at all, with its history, and runs', async () => {

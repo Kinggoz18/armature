@@ -26,15 +26,23 @@ export const PRESETS: Preset[] = [
   { id: 'llamacpp', name: 'llama.cpp', api: 'openai', baseUrl: 'http://127.0.0.1:8080/v1', local: true },
 ];
 
-/** Prices in dollars per million tokens, for the cost shown beside a run. From Anthropic's model
- * reference as read on 2026-12-07; the owner can change them, and other providers have none here. */
+/** Prices in dollars per million tokens, for the cost shown beside a run. From Anthropic's price list
+ * as read on 2026-12-26; the owner can change them, and other providers have none here. Haiku 5.5 costs
+ * five times as much for a prompt over 100,000 tokens, which no request of Armature's has. */
 export const PRICES: Record<string, { in: number; out: number; cacheRead?: number; cacheWrite?: number }> = {
   'anthropic:claude-fable-5-2': { in: 8, out: 40, cacheRead: 0.2, cacheWrite: 10 },
+  'anthropic:claude-opus-5-6': { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 },
   'anthropic:claude-opus-5-5': { in: 4, out: 20, cacheRead: 0.2, cacheWrite: 5 },
+  'anthropic:claude-sonnet-5-6': { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 },
   'anthropic:claude-sonnet-5-5': { in: 2, out: 10, cacheRead: 0.1, cacheWrite: 2.5 },
-  'anthropic:claude-haiku-5-5': { in: 0.1, out: 0.5 },
+  'anthropic:claude-sonnet-5': { in: 2, out: 10, cacheRead: 0.2, cacheWrite: 2.5 },
+  'anthropic:claude-sonnet-4-6': { in: 3, out: 15, cacheRead: 0.3, cacheWrite: 3.75 },
+  'anthropic:claude-haiku-5-5': { in: 0.1, out: 0.5, cacheRead: 0.01, cacheWrite: 0.125 },
+  'anthropic:claude-haiku-4-5': { in: 1, out: 5, cacheRead: 0.1, cacheWrite: 1.25 },
 };
-const ANTHROPIC_MODELS = ['claude-fable-5-2', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-haiku-5-5'];
+/** What a model costs, by its name with or without the date behind it. */
+export const priceOf = (spec: string): (typeof PRICES)[string] | null => PRICES[spec] ?? PRICES[spec.replace(/-20\d{6}$/, '')] ?? null;
+const ANTHROPIC_MODELS = ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6', 'claude-haiku-5-5', 'claude-opus-5-5', 'claude-sonnet-5-5'];
 
 /** Where a key may be remembered between launches: the operating system's own store. */
 export interface Vault { available: boolean; get(id: string): Promise<string | null>; set(id: string, key: string): Promise<void>; remove(id: string): Promise<void> }
@@ -155,7 +163,7 @@ export function createConnections(opts: ConnectionsOptions) {
       return all().map(p => {
         const s = state.get(p.id) ?? { status: 'unknown' as const, detail: '', models: [], checked: null }, { source } = keyOf(p);
         return { id: p.id, name: p.name, local: p.local, custom: !!p.custom, baseUrl: p.baseUrl ?? null, keysUrl: p.keysUrl ?? null, status: s.status, detail: s.detail, key: source, checked: s.checked,
-          models: s.models.map(m => { const spec = specOf(p, m); return { id: m, spec, local: p.local, price: PRICES[spec] ?? listed.get(spec)?.price ?? null, ...(listed.get(spec)?.maxOutput ? { maxOutput: listed.get(spec)!.maxOutput } : {}), ...(listed.get(spec)?.context ? { context: listed.get(spec)!.context } : {}), ...tierOf(p, spec) }; }) };
+          models: s.models.map(m => { const spec = specOf(p, m); return { id: m, spec, local: p.local, price: priceOf(spec) ?? listed.get(spec)?.price ?? null, ...(listed.get(spec)?.maxOutput ? { maxOutput: listed.get(spec)!.maxOutput } : {}), ...(listed.get(spec)?.context ? { context: listed.get(spec)!.context } : {}), ...tierOf(p, spec) }; }) };
       });
     },
     /** Take a key for a connection; `remember` also puts it in the system's key store. Returns a note if it could not be remembered. */

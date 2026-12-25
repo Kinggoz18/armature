@@ -1,3 +1,8 @@
+MOVEMENT from a clip
+  What was read from a film has a name, and whoever is given it moves so: human('guard', { ..., move: { like: 'stroll' } }), body('hound', { ..., move: { like: 'sprint' } }). One of somebody on two legs is for human(), one of an animal for body().
+  along: [[x, z], [x, z]] takes them that way over the ground, and without it they go on the spot; pace: 0.5 is half as fast as in the film. Nothing else has to be said of how they stand or move.
+  A figure of your own parts: movement('stroll').drive({ hips, chest, head, rightUpperArm, rightForearm, rightHand, rightThigh, rightShin, rightFoot, leftUpperArm, ... }), for four legs { hips, chest, neck, head, tail, frontRightUpper, frontRightLower, frontRightFoot, hindRightUpper, ... }. Each is an object whose origin is its joint, built standing upright with the arms hanging and looking towards +Z; they may hang in each other or lie side by side, and what is left out stays as it is. It returns { seconds, stride }.
+  movement('stroll') says { name, what, seconds, loops } of it. arm_movement reads one from a film, and tells which there are.
 MOVEMENT in places
   building(), street(), room(), lamp(), hanging(): moves: true sets going what can: sails, a wheel, the hands of a clock, a flag, a vane, smoke: true from the chimneys; washing and bunting; curtains and a fire; candles. moves: 2 is twice as fast.
   What opens says so itself: door: { open: 0.6, moves: true } goes from 0.6 open to shut and back; so do windows: { shutters: { moves: true } }, a portcullis, fence(..., { gate: { at: 0.5, moves: true } }) and bridge: { moves: true }, a drawbridge let down before the door.
