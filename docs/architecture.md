@@ -69,15 +69,18 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Sessions | `src/host/harness.ts` | One browser, one local server, any number of sessions |
 | Tools | `src/host/tools.ts`, `mcp.ts`, `http.ts` | Eleven tools behind one registry |
 | Driver | `src/host/driver.ts`, `described.ts`, `forms.ts`, `changes.ts`, `names.ts` | Runs a build with a model, as described above |
+| Free way of building | `src/host/free.ts` | For models that model better by themselves than from ready-made calls: they write their own three.js and get its picture, what was measured in it, and a blind vote between two versions. The driver picks it by the model's name; `flow` sets it by hand |
+| Parts to be made | `src/host/part.ts`, `src/page/making/`, `src/host/making.ts` | A request with sizes in millimetres, or for a printer: one page to read, one reply, then measuring. Solids come from Manifold; STL and 3MF are written from the same triangles that were measured |
 | Older way of building | `src/host/guided.ts` | Study, first versions, then short rounds judged blind; for a model that models by hand |
 | Models | `src/host/models.ts`, `doctor.ts` | Small clients for hosted and local models, and the test that finds what a model can do |
 | Research | `src/host/research.ts`, `fetch.ts`, `extractor.ts`, `factcheck.ts` | Reads sources with no tools in reach, and turns agreed facts into checks |
 | Critic | `src/host/critic.ts` | Yes-or-no questions about what can't be measured, answered in a fresh conversation |
-| Exports | `src/host/export.ts`, `doors.ts`, `src/page/used.ts`, `player.ts`, `glb.ts` | HTML file, module, GLB. The page notes which families of the describing kit a scene called on, and an export takes along those and no others. One of a scene in which nothing was described goes without the rules for such scenes and the search as well |
+| Exports | `src/host/export.ts`, `doors.ts`, `src/page/used.ts`, `player.ts`, `glb.ts` | HTML file, module, GLB, STL, 3MF. The page notes which families of the describing kit a scene called on, and an export takes along those and no others. One of a scene in which nothing was described goes without the rules for such scenes and the search as well |
 | Armature files | `src/app/pack.ts` | A scene with its whole history, out and in |
 | Kit | `src/page/sdk.ts`, `geo/`, `surface.ts`, `outdoor.ts`, `water.ts` | Parts, shapes, materials, relations, skies |
 | Rules for described scenes | `src/page/rules/` | What a name means, what stands on what, who touches what, how people and animals are finished, the light and the place a picture tells of. Each file is a class that adds to the one before it, from the plain kit in `sdk.ts` and the search in `search.ts` to the whole kit in `rules/kit.ts` |
 | Describing calls | `src/page/life/` (animals), `people/`, `wings/` (birds, fish, insects), `nature/`, `places/`, `things/` | Turn facts, proportions and poses into form |
+| What is seen to move | `src/page/stirs.ts` | Runs the scene for a few seconds and says how much of the picture changes, what goes how far, and what stands still. A scene that is to move and does so where nobody sees it isn't finished |
 | Meaning | `src/page/meant.ts`, `apart.ts`, `pictured.ts` | Reads what the picture is to show, puts things where they were said to be, and says what in the picture isn't so |
 | Movement | `src/page/motion.ts`, `going.ts`, `bake.ts` | Everything as a function of time: gaits, wheels, wings, water, baked physics |
 | Thinning | `src/page/thin.ts` | Simplifies what is described to half a pixel of error as seen from the picture's camera |

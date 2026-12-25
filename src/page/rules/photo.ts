@@ -70,6 +70,8 @@ export class Photographing extends Again {
     { const l = pairsIn(o.touches ?? o.contacts ?? o.touch); if (l.length) { this.touchSaid.length = 0; this.touchSaid.push(...l); } }
     if (o.story !== undefined) { const l = [o.story].flat().filter((x): x is string => typeof x === 'string').slice(0, 12); this.said.push(...l); this.toBeSo.push(...l.flatMap(x => meanings(x)).map(x => ({ ...x, story: true }))); }
     if (o.shows !== undefined) this.said.push(...[o.shows].flat().filter((x): x is string => typeof x === 'string').slice(0, 20)); if (o.shows !== undefined) this.toBeSo.push(...(Array.isArray(o.shows) ? o.shows : typeof o.shows === 'string' ? o.shows.split(/[;,\n]+/) : []).filter((x): x is string => typeof x === 'string').flatMap(x => meanings(x)).slice(0, 16));
+    // Parts that are made to go together are shown together: a case by itself, with half its lid at the edge, tells nobody whether it is right.
+    if (this.arm.made.size > 1) { const all = [...this.arm.made.keys()].map(k => this.arm.scene.getObjectByName(k)).filter((q): q is THREE.Object3D => !!q); if (subject.some(q => all.includes(q))) for (const q of all) if (!subject.includes(q)) subject.push(q); }
     if (name === 'hero' || !this.photoOf.length) this.photoOf = subject; const crop = this.cropOf(w, o.crop, subject);
     // A street and a room were given their view when they were made. A picture of the place, or of a chair in it, is that view; of somebody in the
     // room, it is taken from there with a few steps towards them: a camera put anywhere else stands behind a wall.

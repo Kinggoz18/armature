@@ -955,8 +955,21 @@ critic about them.
     describe: arm_judge({ kind: 'describe' }): a describer who is not given the brief says what the images show,
       and the harness checks the brief's subjects are among them. Content only; it cannot judge placement.
   arm_state commit keeps a passing revision as the incumbent and starts the round count again.`,
+  making: `${PAGES.making.text}
+
+What was asked for in size, check and fits is measured on the triangles that are saved, to a tenth of a millimetre
+(tolerance: 0.2 gives more), and stands among the claims: the claims gate fails, and says by how much, where it is not so.
+A part that is scaled afterwards fails too. pieces: 2 for what is meant to be in two.
+Saving: arm_state({ action: 'export', session, formats: ['stl', '3mf'], of?, longest? }). scene.stl has all parts side by
+side, z up, and part-<id>.stl each by itself; scene.3mf also says that its numbers are millimetres, and which part is which.
+The STL is read back and every edge of it counted before it is handed over. The notes say what a printer would have
+against it: walls under 0.8 mm, wide places that hang over the air, too small a foot, a side it is better printed on.
+Any other scene can be saved so too: what the picture is of, or of: 'its-name', is made one closed body (openings are
+closed, sheets, hair and smoke left out, which is said), longest: 120 millimetres on its longest side.
+There is no STEP file: that holds exact surfaces, and what is made here is triangles.`,
   export: `arm_state({ action: 'export', session, formats?, allowFailing? }) writes the current revision to the
-session's exports folder: scene.html (one file: the program, a player and three.js; opens with no server and no
+session's exports folder (formats: any of 'html', 'module', 'glb', 'stl', '3mf'; the first three when none are given; topic
+making for the last two): scene.html (one file: the program, a player and three.js; opens with no server and no
 network), scene.mjs (an ES module: import { mount } from './scene.mjs'; const scene = await mount(element);
 scene.renderAt(seconds), play(), pause(), setCamera(name), dispose(); a browser loads modules over http or
 https, not from disk) and scene.glb (geometry, materials and motion

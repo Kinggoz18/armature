@@ -124,6 +124,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Checks that block | Nothing floats, sinks, flickers, falls apart or leaves the frame, and the scene stays light enough to run. A scene that fails is not finished. |
 | Claims | What the model says it built ("the lamp turns", "the door opens") is tested on the running scene. |
 | Solvers | Works out positions, camera framing, brightness and free values from what the model says it wants. |
+| Exact parts | "A bracket, 60 mm wide, with two 5 mm holes" is cut from true solids in millimetres and measured afterwards: sizes, holes, walls, whether the lid fits. What is off is mended before you see it. |
 | Facts first | For real things, asks you the few questions that matter, reads sources, and turns agreed facts into checks. |
 | Repeatable | The same program and seed give the same scene. |
 
@@ -131,9 +132,10 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 
 | Feature | What it does |
 |---|---|
+| The way that suits the model | Smaller models describe a scene in the kit's calls. Strong ones write their own three.js and get what they can't have alone: a picture of the result, measurements, and a second eye. |
 | Any model | Hosted APIs, OpenAI-compatible endpoints and local models. A short test finds what each can do. |
 | Four ways in | An app, a command line, an MCP server and an HTTP server. |
-| Files you can use | One HTML file that runs anywhere, a JavaScript module, a GLB model, or an Armature file with the scene's whole history. |
+| Files you can use | One HTML file that runs anywhere, a JavaScript module, a GLB model, STL and 3MF files to print from, or an Armature file with the scene's whole history. |
 | Your limits | You set the most turns, minutes and tokens. A run stops there with the best picture it has. |
 | Closed by default | A model's program runs in a page with no network. Keys stay in memory, or in the macOS Keychain if you ask. |
 | Compare models | A built-in evaluation with blind voting. |

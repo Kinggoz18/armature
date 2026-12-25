@@ -2,7 +2,7 @@
 // to the folder, so that an export of a scene without any of it can leave it out.
 import * as THREE from 'three';
 import { cachedSync } from '../cache.ts';
-import { carve, overlaps, screwed, type Arrays, type Carved } from '../geo/manifold.ts';
+import { carve, overlaps, screwed, type Arrays, type Carved, type Shape } from '../geo/manifold.ts';
 import { mended } from '../mend.ts';
 import { formsFor, Solid, type Forms, type V3 } from './forms.ts';
 import { checked, Look, printing, sized, told, type Check, type Measured, type Printing } from './measure.ts';
@@ -23,12 +23,17 @@ export function solid(id: string, given: SolidSpec, others: Map<string, Part>): 
   const pieces = arrays.pieces, want = num(spec.pieces) ? Math.max(1, Math.round(spec.pieces)) : 1; checks.push({ text: `pieces(${id}: ${want === 1 ? 'one' : want})`, ok: pieces.length === want, detail: pieces.length === want ? `closed, ${want === 1 ? 'in one piece' : `in ${want} pieces`}` : `it is in ${pieces.length} pieces of ${pieces.slice(0, 4).map(v => `${Math.round(v)} mm3`).join(', ')}: what is to be one has to overlap by a little` });
   for (const c of list(spec.check).filter(c => c && typeof c === 'object')) checks.push(checked(id, look, c, tol));
   const part: Part = { id, solid: arrays, box: look.box.clone(), volume: arrays.volume, color: typeof spec.color === 'string' ? spec.color : typeof (spec as { colour?: unknown }).colour === 'string' ? (spec as unknown as { colour: string }).colour : '#5b7fa6', material: typeof spec.material === 'string' ? spec.material : 'matt plastic', checks, print: printing(look, arrays.volume), notes };
-  for (const q of list(spec.fits).filter(q => q && typeof q === 'object')) checks.push(fitted(part, q, others)); const w = told(part.print); notes.push(`${id}: ${w.line}`, ...w.warn.map(t => `${id}: ${t}`)); return part;
+  for (const q of list(spec.fits).filter(q => q && typeof q === 'object')) checks.push(fitted(part, q, others)); const w = told(part.print); notes.push(`${id}: ${w.line}`, ...w.warn.map(t => `${id}: ${t}`)); if (checks.some(q => !q.ok)) notes.push(`${id} is made of, in mm: ${formsOf(where, made.shape).join(' | ')}`); return part;
 }
 /** Worked out once: the pages of a revision that are opened after the first find it in the cache. */
 function kept(where: string, made: Solid): Carved {
   const { bytes } = cachedSync('making.solid', { shape: made.shape }, () => { const c = carve(where, made.shape), head = new Float64Array([c.volume, c.positions.length, c.index.length, c.pieces.length, ...c.pieces]), out = new Uint8Array(head.byteLength + c.positions.byteLength + c.index.byteLength); out.set(new Uint8Array(head.buffer), 0); out.set(new Uint8Array(c.positions.buffer, c.positions.byteOffset, c.positions.byteLength), head.byteLength); out.set(new Uint8Array(c.index.buffer, c.index.byteOffset, c.index.byteLength), head.byteLength + c.positions.byteLength); return out; });
   const b = bytes.slice().buffer as ArrayBuffer, [volume, np, ni, nk] = new Float64Array(b, 0, 4), o = 32 + 8 * nk; return { volume, pieces: [...new Float64Array(b, 32, nk)], positions: new Float32Array(b, o, np), index: new Uint32Array(b, o + 4 * np, ni) };
+}
+/** The forms it is put together from, with how far each reaches: which of them sticks out is told by its numbers. */
+export function formsOf(where: string, shape: Shape, most = 14): string[] {
+  const out: string[] = [], n = (x: number): string => String(+x.toFixed(2)), walk = (s: Shape, sign: string, wrap: (q: Shape) => Shape): void => { if (out.length >= most) return; switch (s.is) { case 'add': case 'keep': case 'hull': { const l = s.of; if (l.length > 6) { walk(l[0], sign, wrap); out[out.length - 1] += `, and ${l.length - 1} more like it or beside it`; return; } l.forEach((q, i) => walk(q, s.is === 'keep' && i ? 'kept inside' : sign, wrap)); return; } case 'cut': s.of.forEach((q, i) => walk(q, i ? (sign === '+' ? '-' : '+') : sign, wrap)); return; case 'move': case 'turn': case 'size': case 'mirror': walk(s.of, sign, q => wrap({ ...s, of: q })); return; default: { try { const P = carve(where, wrap(s)).positions, lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity]; for (let i = 0; i < P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], P[i]); hi[i % 3] = Math.max(hi[i % 3], P[i]); } out.push(`${sign} ${s.is === 'turned' ? 'round form' : s.is === 'screw' ? 'thread' : s.is === 'drill' ? 'hole' : s.is === 'prism' ? 'outline' : s.is}: ${[0, 1, 2].filter(k => s.is !== 'drill' || k !== s.axis).map(k => `${'xyz'[k]} ${n(lo[k])} to ${n(hi[k])}`).join(', ')}`); } catch { /* it is told of elsewhere */ } } } };
+  walk(shape, '+', q => q); return out;
 }
 /** One part tried in its place in or on another: it is not in the other's material, it has the play it was given, and with much more than that it is held. */
 function fitted(part: Part, f: Fit, others: Map<string, Part>): Measured {

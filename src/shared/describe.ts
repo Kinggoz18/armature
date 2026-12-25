@@ -330,7 +330,7 @@ OVER LAND. look.outdoor({ time: 'dusk', planets: [{ kind: 'gas', color: '#7a4fb0
   making: { about: 'parts that are to be made, 3D printed or milled, with exact sizes in millimetres: brackets, cases with lids, holes for screws, threads, gears', calls: ['solid'], text: `PARTS TO BE MADE: solid(id, spec), all of it in millimetres. It is cut from true solids, measured against what was asked for, and saved as STL or 3MF. Nothing goes round it: no room, no people.
   look.studio({ background: '#d8d7d3' });
   const holder = solid('holder', {
-    size: [60, 40, 30],                                   // as it was asked for: wide (x), high (y), deep (z). Measured on the finished part
+    size: [60, 40, 30],                                   // as THEY asked for it: wide (x), high (y), deep (z), null for what they left open. Measured on the finished part
     check: [{ hole: 5, at: [15, 2, 0] }, { wall: 4, at: [0, 2, 10], along: 'y' }],   // what else was asked for, each measured there
     color: '#3b6ea5',
     build(s) {                                            // 0, 0, 0 is the middle of its underside, y is up; at is the middle of a form
@@ -338,9 +338,9 @@ OVER LAND. look.outdoor({ time: 'dusk', planets: [{ kind: 'gas', color: '#7a4fb0
       return foot.add(back, rib).cut(s.hole(5, { at: [15, 4, 0], sink: 9 }), s.hole(5, { at: [-30, 28, 0], along: 'x' }));
     } });
   photo({ of: holder, fill: 0.6, height: 'high' });
-s.box(w, h, d, { at, round, corners (upright edges only), bevel, hollow: 2 (its walls), open: 'top' }), s.cylinder(d, h, { at, along: 'x', top: 8 (its width at the far end), bevel, hollow: 2, open: 'both' }), s.sphere(d), s.prism([[x, y], ...], depth, { at, along: 'z', holes }), s.turned([[from the middle, height], ...]) (half its section), s.thread({ d: 20, pitch: 2.5, long: 12, at, inside: true (what is cut out of a nut or a cap for it) }), s.gear({ teeth: 20, mod: 1.5, thick: 6, bore: 5 }), s.hole(d, { at: [..] (on the face it starts from), along: 'y', deep: 8 (else right through), sink: 9 or head: [9, 4] (room for the head of a screw) }), s.hull(a, b).
+s.box(w, h, d, { at, round, corners (upright edges only), bevel, hollow: 2 (its walls), open: 'top' }), s.cylinder(d, h, { at, along: 'x', top: 8 (its width at the far end), bevel, hollow: 2, open: 'both' }), s.sphere(d), s.prism([[x, y], ...], depth, { at, along: 'z', holes }), s.turned([[from the middle, height], ...]) (half its section), s.thread({ d: 20, pitch: 2.5, long: 12, at, inside: true (what is cut out of a nut or a cap for it, as long as the thread in it) }), s.gear({ teeth: 20, mod: 1.5, thick: 6, bore: 5 }), s.hole(d, { at: [..] (on the face it starts from), along: 'y', deep: 8 (else right through), sink: 9 or head: [9, 4] (room for the head of a screw) }), s.hull(a, b).
 Each has .add(...) .cut(...) .keep(...) .move(x, y, z) .turn(x, y, z) .mirror('x') .row(3, [10, 0, 0]) .ring(6).
-Sizes add up: work out each at from the sizes, and what stands on 0 has its middle at half its height. Forms that are to be one piece go a little into each other; what is cut goes past the face it opens.
+y is up and z is nearer: what lies on the table and is 80 wide, 50 deep and 30 high is s.box(80, 30, 50, { at: [0, 15, 0] }), its middle at x 0, z 0 and at half its height. Work out every other at from the sizes. Forms that are to be one piece go a little into each other; what is cut goes past the face it opens.
 check: { hole: 5, deep: 8 }, { gap: 20 } (free room), { wall: 2 }: at is a place in the middle of the hole, the gap or the wall, along the way it is measured.
 Two parts are two solids: solid('lid', { size, at: [80, 0] (beside the other), fits: { on: 'case', at: [0, 28, 0], play: 0.2 }, build }): at is where 0, 0, 0 of the lid is in the case when it is on; it is tried there. For a thread: fits: { on: 'bottle', at, thread: true }.
 Printed well: walls from 1.2, a flat underside, holes 0.2 to 0.4 wider than the screw, nothing wide that hangs over the air.` },

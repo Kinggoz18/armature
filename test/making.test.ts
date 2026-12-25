@@ -11,6 +11,7 @@ import { Look } from '../src/page/making/measure.ts';
 import type { Forms, Solid } from '../src/page/making/forms.ts';
 import { bodyOf, readBack, sideBySide, stl, threeMf } from '../src/host/making.ts';
 import { onMend } from '../src/page/mend.ts';
+import { nearest, WORKED } from '../src/shared/worked.ts';
 
 const V = new URL('../vendor/manifold-3d-3.5.5/', import.meta.url); let told: string[] = []; onMend(t => { told.push(t); });
 before(async () => { await initManifold((await import(new URL('manifold.js', V).href) as { default: Factory }).default, readFileSync(new URL('manifold.wasm', V))); });
@@ -60,4 +61,8 @@ test('a 3MF file says millimetres, and has every part by its name and colour', (
 });
 test('it is shown in metres on the ground, flat where it is flat and round where it is round', () => {
   const g = shown(parts.get('bracket')!), b = new THREE.Box3().setFromBufferAttribute(g.getAttribute('position') as THREE.BufferAttribute), N = g.getAttribute('normal'); assert.ok(Math.abs(b.min.y) < 1e-9 && Math.abs(b.max.x - b.min.x - 0.06) < 1e-6); for (let i = 0; i < N.count; i += 11) assert.ok(Math.abs(Math.hypot(N.getX(i), N.getY(i), N.getZ(i)) - 1) < 1e-3);
+});
+test('every part that was worked out for others to start from is made as it stands, and all that is said of it holds', () => {
+  for (const w of WORKED) { told = []; const own = new Map<string, Part>(), none = (): object => ({}), run = new Function('solid', 'photo', w.code) as (s: unknown, p: unknown) => void; run((id: string, spec: SolidSpec) => { const p = solid(id, spec, own); own.set(id, p); return p; }, none); assert.ok(own.size > 0, w.name); for (const p of own.values()) { assert.deepEqual(bad(p), [], `${w.name}: ${p.id}`); assert.equal(readBack(file(p)).open, 0, w.name); assert.doesNotMatch(p.notes.join(), /thinnest wall|larger than|too little/, `${w.name}: ${p.notes.join(' ')}`); } assert.deepEqual(told, [], w.name); assert.ok(w.code.length < 1500, `${w.name}: ${w.code.length} characters`); }
+  const near = (q: string): string => nearest(q).map(w => w.name.split(/[ ,]+/).slice(1, 3).join(' ')).join('; '); assert.match(near('a box of 80 x 50 x 30 mm with a lid and an opening for a cable'), /^case with/); assert.match(near('a wall hook for a broom handle of 24 mm'), /^holder on/); assert.match(near('a knob for a 6 mm shaft'), /^knob with/); assert.match(near('an M10 bolt and its nut'), /^bolt with/); assert.deepEqual(nearest('a chess knight'), []);
 });
