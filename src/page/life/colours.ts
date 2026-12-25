@@ -81,7 +81,12 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
     for (const s of c.patterns) {
       // Patches go round under the jaw as they do round the neck behind it; other markings leave the underside clear.
       const on = s.on?.length ? Math.max(...s.on.map(k => w[k] ?? 0)) : whole && s.kind === 'patches' ? 1 : 1 - 0.9 * w.under; if (on < 0.02) continue; const k = 1 / (s.scale * H); if (whole && s.kind !== 'stripes' && s.kind !== 'bands') p.applyMatrix4(whole); const wv = warp(p.x * k * 0.7, p.y * k * 0.7, p.z * k * 0.7); let t = 0;
-      if (s.kind === 'stripes' || s.kind === 'bands') { const u = w.along * k + wv * (s.kind === 'bands' ? 0.12 : 0.75) + (s.kind === 'stripes' ? 0.18 * Math.sin(p.y * k * 2.1) : 0), v = Math.abs((((u % 1) + 1) % 1) - 0.5) * 2, half = s.amount * (0.75 + 0.5 * warp(p.x * k * 2 + 9, p.y * k * 2, p.z * k * 2)); t = 1 - smooth(half - 0.12, half + 0.12, v); }
+      if (s.kind === 'bands') { const u = w.along * k + wv * 0.12, v = Math.abs((((u % 1) + 1) % 1) - 0.5) * 2, half = s.amount * (0.75 + 0.5 * warp(p.x * k * 2 + 9, p.y * k * 2, p.z * k * 2)); t = 1 - smooth(half - 0.12, half + 0.12, v); }
+      else if (s.kind === 'stripes') {
+        // They run round the body and the legs, wander a little on their way, fork, and thin out to points: what makes them wander changes slowly down the flank and quickly along the back, or they are blotches.
+        const side = Math.sign(p.x) * 7.3 * smooth(0, 0.06 * H, Math.abs(p.x)), a = w.along * k, r = w.round * k, u = a + 0.42 * warp(a * 0.55 + side, r * 0.34, 3.1) + 0.12 * warp(a * 1.6 + side, r * 1.1, 8.4), v = Math.abs((((u % 1) + 1) % 1) - 0.5) * 2, n = Math.floor(u), long = warp(n * 3.7 + side, r * 0.42, 1.7), half = s.amount * (0.92 + 0.95 * long);
+        t = half > 0.04 ? 1 - smooth(half - 0.1, half + 0.1, v) : 0;
+      }
       else if (s.kind === 'spots' || s.kind === 'rosettes') { const [d] = nearest(p.x * k + wv * 0.25, p.y * k, p.z * k), r = 0.26 + 0.34 * s.amount; t = s.kind === 'spots' ? 1 - smooth(r - 0.08, r + 0.05, d) : (1 - smooth(r, r + 0.09, d)) * smooth(r * 0.42, r * 0.6, d) * smooth(-0.42, -0.18, warp(p.x * k * 3, p.y * k * 3 + 5, p.z * k * 3)) + 0.32 * (1 - smooth(r * 0.42, r * 0.6, d)); }
       else if (s.kind === 'patches') { const v = warp(p.x * k * 0.9 + 3, p.y * k * 0.9, p.z * k * 0.9); t = smooth(-0.03, 0.03, v - (0.5 - s.amount) * 0.9); }
       else if (s.kind === 'net') { const [a, b] = nearest(p.x * k + wv * 0.15, p.y * k, p.z * k); t = 1 - smooth(0.1 + 0.25 * s.amount - 0.05, 0.1 + 0.25 * s.amount + 0.03, b - a); }
