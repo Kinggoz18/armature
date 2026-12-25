@@ -175,9 +175,9 @@ export function createTools(host: Host): Tool[] {
       }),
 
     tool('arm_state', 'Session state',
-      'open: start a session and get the program guide. status: the current revision, failing gates, the critic\'s standing and the digest. revert: make an earlier revision current. best: the revision with the fewest failing gates. commit: keep the current revision as the incumbent (all gates must pass). quality: every quality measure of a revision with its threshold (FAIL blocks; note does not yet). export: write the current revision as a single HTML file, an ES module and a GLB file that run without the harness.',
-      z.object({ action: z.enum(['open', 'status', 'revert', 'best', 'commit', 'export', 'quality', 'program']), session: sessionArg.optional(), revision: z.number().int().positive().optional(), formats: z.array(z.enum(['html', 'module', 'glb'])).optional(), allowFailing: z.boolean().optional() }),
-      async ({ action, session: sid, revision, formats, allowFailing }) => {
+      'open: start a session and get the program guide. status: the current revision, failing gates, the critic\'s standing and the digest. revert: make an earlier revision current. best: the revision with the fewest failing gates. commit: keep the current revision as the incumbent (all gates must pass). quality: every quality measure of a revision with its threshold (FAIL blocks; note does not yet). export: write the current revision as a single HTML file, an ES module and a GLB file that run without the harness; formats: [\'stl\', \'3mf\'] instead for files to print or mill it from, in millimetres (of: which part; longest: its longest side in millimetres, where the scene does not say).',
+      z.object({ action: z.enum(['open', 'status', 'revert', 'best', 'commit', 'export', 'quality', 'program']), session: sessionArg.optional(), revision: z.number().int().positive().optional(), formats: z.array(z.enum(['html', 'module', 'glb', 'stl', '3mf'])).optional(), of: z.string().max(80).optional(), longest: z.number().positive().max(5000).optional(), allowFailing: z.boolean().optional() }),
+      async ({ action, session: sid, revision, formats, of, longest, allowFailing }) => {
         const h = await host.harness();
         if (action === 'open') { const s = h.session(sid); return text(`session: ${s.id}\nrenderer: ${h.environment.renderer}\n\n${PROGRAM_GUIDE}`); }
         if (!sid) return failure('session is required');
@@ -206,7 +206,7 @@ export function createTools(host: Host): Tool[] {
           return text(`QUALITY revision ${rec.revision} · ${rec.measures.length} measures · FAIL blocks, note does not yet\n${rec.measures.slice(0, 200).map(line).join('\n') || ' none'}`);
         }
         if (action === 'export') {
-          const r = await exportRevision(s, { formats: formats as ExportFormat[] | undefined, allowFailing });
+          const r = await exportRevision(s, { formats: formats as ExportFormat[] | undefined, of, longest, allowFailing });
           return text(`exported revision ${r.revision} to ${r.dir}\n${r.files.map(f => ` ${f.name}  ${(f.bytes / 1024).toFixed(0)} kB`).join('\n')}${r.notes.length ? `\nNOTES\n${r.notes.map(n => ` ${n}`).join('\n')}` : ''}\nscene.html opens by itself; scene.mjs: import { mount } from './scene.mjs'; const scene = await mount(element); scene.renderAt(t).`);
         }
         const committed = s.committed(), critic = criticLine(s);

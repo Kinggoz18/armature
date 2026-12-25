@@ -2,7 +2,7 @@
 // click, and not when the scene was made (src/host/doors.ts).
 
 /** By the family of the kit (src/page/<family>) that makes it. */
-export const FAMILIES: Record<string, string[]> = { life: ['body'], people: ['human'], wings: ['bird', 'fish', 'insect', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'outdoor'], places: ['building', 'street', 'fence', 'way', 'stairs', 'basin', 'monument', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft'] };
+export const FAMILIES: Record<string, string[]> = { life: ['body'], people: ['human'], wings: ['bird', 'fish', 'insect', 'underwater'], nature: ['land', 'trees', 'plants', 'rocks', 'branch', 'flower', 'outdoor'], places: ['building', 'street', 'fence', 'way', 'stairs', 'basin', 'monument', 'room', 'seat', 'table', 'shelf', 'bed', 'lamp', 'rug', 'hanging', 'potted'], things: ['thing', 'vehicle', 'boat', 'aircraft'], making: ['solid'] };
 /** What the rules for described scenes (src/page/rules) make by themselves. */
 export const RULES = ['photo', 'smoke', 'planet', 'atWork'];
 /** What they add to look. */

@@ -15,6 +15,7 @@ export type Claim =
   | { kind: 'state'; path: string; equals?: unknown; min?: number; max?: number }
   | { kind: 'animates'; id: string; channel: string; minRange: number; camera?: string }
   | { kind: 'feature'; name: string }
+  | /** What was asked of a part that is to be made, found as it was made (making/index.ts). */ { kind: 'measured'; id: string; text: string; ok: boolean; detail: string }
   | { kind: 'responds'; click: string; camera?: string; state: string; becomes: unknown; changes?: string };
 export interface ClaimResult { text: string; ok: boolean; detail: string; pending?: boolean }
 
@@ -26,6 +27,7 @@ export const claimText = (c: Claim): string => {
     case 'state': return `state(${c.path}${c.equals !== undefined ? ` = ${JSON.stringify(c.equals)}` : ''}${c.min !== undefined ? ` >= ${c.min}` : ''}${c.max !== undefined ? ` <= ${c.max}` : ''})`;
     case 'animates': return `animates(${c.id}, ${c.channel}, range at least ${c.minRange})`;
     case 'feature': return `feature(${c.name})`;
+    case 'measured': return c.text;
     case 'responds': return `responds(click ${c.click} -> ${c.state} becomes ${JSON.stringify(c.becomes)}${c.changes ? `, ${c.changes} changes` : ''})`;
   }
 };
@@ -138,6 +140,11 @@ export function checkClaims(c: Ctx): ClaimResult[] {
           motion.renderAt(0);
           let moved = 0; for (let i = 0; i < A.length; i++) if (A[i] !== B[i] && (ids.has(A[i]) || ids.has(B[i]))) moved++;
           return moved > 0 ? { text, ok: true, detail: `${cl.channel} ranges over ${best.toFixed(3)}; ${moved} pixels change` } : { text, ok: false, detail: `${cl.channel} ranges over ${best.toFixed(3)}, but no pixel of it changes in the camera's view (hidden or out of frame)` };
+        }
+        case 'measured': {
+          // What is shown has to be what was measured: a part that was made larger or smaller afterwards is not the one that is saved.
+          const o = arm.scene.getObjectByName(cl.id), p = arm.made.get(cl.id); if (!cl.ok || !o || !p) return { text, ok: cl.ok, detail: cl.detail }; o.updateWorldMatrix(true, false); const s = new THREE.Vector3().setFromMatrixScale(o.matrixWorld), off = Math.max(...s.toArray().map(v => Math.abs(v - 1)));
+          return off > 0.002 ? { text, ok: false, detail: `it was measured and then shown ${s.x.toFixed(2)} times as large; a part keeps the size it was made in: give that in size and build` } : { text, ok: true, detail: cl.detail };
         }
         case 'feature': {
           const f = ledger.features.get(cl.name), o = f ? null : arm.scene.getObjectByName(cl.name);

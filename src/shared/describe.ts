@@ -327,6 +327,23 @@ WORLDS. planet('saturn', { kind: 'gas', color: ['#d9c08c', '#b8966a', '#efe0b9']
 What the picture is of is as large as size says, in metres: photo({ of: 'saturn', fill: 0.8 }). Behind anything else a world hangs in the sky by itself, a little to one side: across: how many degrees of the sky it takes (a far moon 3, a large one 25, the Earth under who floats above it 120), right and up: degrees from the middle of the picture.
 OVER LAND. look.outdoor({ time: 'dusk', planets: [{ kind: 'gas', color: '#7a4fb0', rings: true, across: 24 }, { kind: 'moon', across: 4 }] }) with land() and rocks() is a place on another world. The Moon itself: look.space({ planet: 'earth' }) with land({ relief: 'rolling', cover: 'dust' }). Mars: look.outdoor({ sky: 'mars' }) with the same land in red.` },
 
+  making: { about: 'parts that are to be made, 3D printed or milled, with exact sizes in millimetres: brackets, cases with lids, holes for screws, threads, gears', calls: ['solid'], text: `PARTS TO BE MADE: solid(id, spec), all of it in millimetres. It is cut from true solids, measured against what was asked for, and saved as STL or 3MF. Nothing goes round it: no room, no people.
+  look.studio({ background: '#d8d7d3' });
+  const holder = solid('holder', {
+    size: [60, 40, 30],                                   // as it was asked for: wide (x), high (y), deep (z). Measured on the finished part
+    check: [{ hole: 5, at: [15, 2, 0] }, { wall: 4, at: [0, 2, 10], along: 'y' }],   // what else was asked for, each measured there
+    color: '#3b6ea5',
+    build(s) {                                            // 0, 0, 0 is the middle of its underside, y is up; at is the middle of a form
+      const foot = s.box(60, 4, 30, { at: [0, 2, 0], corners: 3 }), back = s.box(4, 40, 30, { at: [-28, 20, 0] }), rib = s.prism([[-26, 4], [-6, 4], [-26, 24]], 4);
+      return foot.add(back, rib).cut(s.hole(5, { at: [15, 4, 0], sink: 9 }), s.hole(5, { at: [-30, 28, 0], along: 'x' }));
+    } });
+  photo({ of: holder, fill: 0.6, height: 'high' });
+s.box(w, h, d, { at, round, corners (upright edges only), bevel, hollow: 2 (its walls), open: 'top' }), s.cylinder(d, h, { at, along: 'x', top: 8 (its width at the far end), bevel, hollow: 2, open: 'both' }), s.sphere(d), s.prism([[x, y], ...], depth, { at, along: 'z', holes }), s.turned([[from the middle, height], ...]) (half its section), s.thread({ d: 20, pitch: 2.5, long: 12, at, inside: true (what is cut out of a nut or a cap for it) }), s.gear({ teeth: 20, mod: 1.5, thick: 6, bore: 5 }), s.hole(d, { at: [..] (on the face it starts from), along: 'y', deep: 8 (else right through), sink: 9 or head: [9, 4] (room for the head of a screw) }), s.hull(a, b).
+Each has .add(...) .cut(...) .keep(...) .move(x, y, z) .turn(x, y, z) .mirror('x') .row(3, [10, 0, 0]) .ring(6).
+Sizes add up: work out each at from the sizes, and what stands on 0 has its middle at half its height. Forms that are to be one piece go a little into each other; what is cut goes past the face it opens.
+check: { hole: 5, deep: 8 }, { gap: 20 } (free room), { wall: 2 }: at is a place in the middle of the hole, the gap or the wall, along the way it is measured.
+Two parts are two solids: solid('lid', { size, at: [80, 0] (beside the other), fits: { on: 'case', at: [0, 28, 0], play: 0.2 }, build }): at is where 0, 0, 0 of the lid is in the case when it is on; it is tried there. For a thread: fits: { on: 'bottle', at, thread: true }.
+Printed well: walls from 1.2, a flat underside, holes 0.2 to 0.4 wider than the screw, nothing wide that hangs over the air.` },
   things: { about: 'made objects: tools, machines, instruments, lamps, pots, toys, food', calls: ['thing'], text: `THINGS: thing(id, { real, build(g, mat) { ... } }) makes any object. Its form is yours, in three.js, as well as you would model it alone; the kit does the rest: its true size, its foot on what it stands on, the hand that holds it, contacts, light.
   look.studio({ background: '#d8d7d3' });
   const t = thing('kettle', { real: [0.29, 0.27, 0.21], facing: 20, build(g, mat) {   // real: wide, high, deep in life

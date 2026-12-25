@@ -260,8 +260,8 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     },
     liveFile(token: string): string | null { return live.get(token)?.file ?? null; },
     async revert(id: string, rev: number): Promise<void> { if (active.has(id)) throw new Error('stop the scene before going back to an earlier revision'); await lock(id, async () => { await (await host.harness()).session(id).revert(rev); keepCurrent(id, rev); }); },
-    async export(id: string, formats: ExportFormat[]): Promise<{ dir: string; files: { name: string; bytes: number }[]; notes: string[] }> {
-      return lock(id, async () => { const s = await settle(id); await s.ensurePage(); const r = await exportRevision(s, { formats, allowFailing: true }); return { dir: r.dir, files: r.files, notes: r.notes }; });
+    async export(id: string, formats: ExportFormat[], longest?: number): Promise<{ dir: string; files: { name: string; bytes: number }[]; notes: string[] }> {
+      return lock(id, async () => { const s = await settle(id); await s.ensurePage(); const r = await exportRevision(s, { formats, allowFailing: true, ...(longest ? { longest } : {}) }); return { dir: r.dir, files: r.files, notes: r.notes }; });
     },
     /** The whole scene as one Armature file, history and conversation included. */
     async pack(id: string): Promise<{ dir: string; files: { name: string; bytes: number }[]; notes: string[] }> {
@@ -270,7 +270,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     },
     /** A scene from an Armature file or a scene's folder, under a new id: nothing that is here already is touched. */
     takeIn: (source: AsyncIterable<Uint8Array>, name: string): Promise<TakenIn> => importScene({ workDir: opts.workDir, entries: untar(source), name, titleOf }),
-    exportFile(id: string, name: string): string | null { if (name === 'scene.armature') { const f = path.join(dirOf(id), 'exports', name); return existsSync(f) ? f : null; } const rev = currentOf(id); if (!rev || !/^scene\.(html|mjs|glb)$/.test(name)) return null; const f = path.join(dirOf(id), 'exports', String(rev).padStart(4, '0'), name); return existsSync(f) ? f : null; },
+    exportFile(id: string, name: string): string | null { if (name === 'scene.armature') { const f = path.join(dirOf(id), 'exports', name); return existsSync(f) ? f : null; } const rev = currentOf(id); if (!rev || !/^scene\.(html|mjs|glb|stl|3mf)$/.test(name)) return null; const f = path.join(dirOf(id), 'exports', String(rev).padStart(4, '0'), name); return existsSync(f) ? f : null; },
     /** Wait for whatever is running to end (tests, and closing the app). */
     async idle(): Promise<void> { for (const a of active.values()) { a.stop = true; a.pending?.resolve({}); } await Promise.all([...active.values()].map(a => a.done)); },
     busy(): boolean { return active.size > 0; },

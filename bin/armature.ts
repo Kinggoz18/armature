@@ -21,6 +21,8 @@ const HELP = `armature <command>
       [--seed N] [--export] [--session id]
   run --model <model> --session <id> --change <text or @file>     change a scene that stands: only what you say, the rest is kept
   export --session <id> [--allow-failing]          write scene.html, scene.mjs and scene.glb for a session
+      [--format html,module,glb,stl,3mf]  only these; stl and 3mf are files to print or mill it from, in millimetres
+      [--of <part>] [--longest <mm>]  which part of the scene, and how long its longest side is to be where the scene does not say
   export --session <id> --whole <file.armature>    write the whole scene, with its history, as one Armature file
   import <file or folder> [--title <title>]        bring in an Armature file, or a scene's folder; it appears in the app
   eval <step> --config <file>          the evaluation pilot: plan, run, project, vote, machine, report (armature eval help)
@@ -36,7 +38,7 @@ const fail = (msg: string): never => { process.stderr.write(`armature: ${msg}\n`
 
 const [command, ...rest] = process.argv.slice(2);
 const { values: v, positionals } = parseArgs({ args: rest, allowPositionals: true, options: {
-  port: { type: 'string' }, shape: { type: 'string' }, model: { type: 'string' }, brief: { type: 'string' }, change: { type: 'string' }, tier: { type: 'string' }, critic: { type: 'string' },
+  port: { type: 'string' }, shape: { type: 'string' }, format: { type: 'string' }, of: { type: 'string' }, longest: { type: 'string' }, model: { type: 'string' }, brief: { type: 'string' }, change: { type: 'string' }, tier: { type: 'string' }, critic: { type: 'string' },
   'key-env': { type: 'string' }, 'critic-key-env': { type: 'string' }, 'allow-hosted': { type: 'boolean' }, deep: { type: 'boolean' }, reference: { type: 'string' }, 'max-turns': { type: 'string' }, 'max-minutes': { type: 'string' }, 'max-tokens': { type: 'string' },
   seed: { type: 'string' }, export: { type: 'boolean' }, session: { type: 'string' }, 'allow-failing': { type: 'boolean' }, out: { type: 'string' }, 'context-tokens': { type: 'string' },
   whole: { type: 'string' }, title: { type: 'string' }, config: { type: 'string' }, 'no-window': { type: 'boolean' }, limit: { type: 'string' }, briefs: { type: 'string' }, roles: { type: 'string' }, conditions: { type: 'string' },
@@ -108,7 +110,7 @@ try {
   } else if (command === 'export') {
     const { createHost, createTools, callTool } = await import('../src/host/tools.ts');
     const host = createHost();
-    try { const r = await callTool(createTools(host), 'arm_state', { action: 'export', session: v.session ?? fail('--session is required'), allowFailing: v['allow-failing'] }); console.log(r.content.map(c => (c.type === 'text' ? c.text : '')).join('\n')); process.exitCode = r.isError ? 1 : 0; }
+    try { const r = await callTool(createTools(host), 'arm_state', { action: 'export', session: v.session ?? fail('--session is required'), allowFailing: v['allow-failing'], ...(v.format ? { formats: v.format.split(',').map(f => f.trim()).filter(Boolean) } : {}), ...(v.of ? { of: v.of } : {}), ...(v.longest ? { longest: Number(v.longest) } : {}) }); console.log(r.content.map(c => (c.type === 'text' ? c.text : '')).join('\n')); process.exitCode = r.isError ? 1 : 0; }
     finally { await host.stop(); }
   } else if (command === 'app') {
     const { startApp } = await import('../src/app/server.ts'), { openWindow } = await import('../src/app/window.ts');

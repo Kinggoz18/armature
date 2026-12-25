@@ -2,6 +2,7 @@
 // binary glTF file. The HTML and the module hold the program, a player and three.js in one file and
 // run with no harness and no network. They replay the cameras, lights, exposure and parameter
 // values the harness solved, and play motion through the same renderAt(t).
+import { bodyOf, readBack, sideBySide, stl, threeMf } from './making.ts';
 import { build, transform, type Plugin } from 'esbuild';
 import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
@@ -11,7 +12,10 @@ import { DOOR, PLAIN, RULES_DOOR, along, familyOf, shut } from './doors.ts';
 import type { Session } from './harness.ts';
 
 import { validateGlb } from './validate.ts';
-export type ExportFormat = 'html' | 'module' | 'glb';
+export type ExportFormat = 'html' | 'module' | 'glb' | 'stl' | '3mf';
+export const FORMATS: ExportFormat[] = ['html', 'module', 'glb', 'stl', '3mf'];
+/** For files to make things from: which part or thing of the scene, and how long its longest side is to be, in millimetres, where the scene does not say. */
+export interface ExportOptions { formats?: ExportFormat[]; allowFailing?: boolean; of?: string; longest?: number }
 export interface ExportResult { revision: number; dir: string; files: { name: string; bytes: number }[]; notes: string[]; failing: string[] }
 
 /** What src/page/geo/index.ts gives the SDK and the player, for an export whose program never used geo. */
@@ -35,9 +39,9 @@ async function unsearched(program: string): Promise<string> {
   return code.replace(new RegExp(`${own}import\\s*\\(${whole}`, 'g'), '(x=>import(x))(').replace(new RegExp(`${own}(?<!function )require\\s*\\(${whole}`, 'g'), '(0,require)(');
 }
 /** The page is kept for the whole of it: bundling leaves it idle for seconds between two questions. */
-export const exportRevision = (session: Session, opts: { formats?: ExportFormat[]; allowFailing?: boolean } = {}): Promise<ExportResult> => session.hold(() => exportNow(session, opts));
+export const exportRevision = (session: Session, opts: ExportOptions = {}): Promise<ExportResult> => session.hold(() => exportNow(session, opts));
 
-async function exportNow(session: Session, opts: { formats?: ExportFormat[]; allowFailing?: boolean }): Promise<ExportResult> {
+async function exportNow(session: Session, opts: ExportOptions): Promise<ExportResult> {
   const formats = opts.formats?.length ? opts.formats : (['html', 'module', 'glb'] as ExportFormat[]);
   const revision = session.standing();
   if (!revision) throw new Error('no revision to export; call arm_run first');
@@ -152,6 +156,15 @@ export function mount(container, options) { return play(program, frozen, contain
       notes.push(v.errors ? `scene.glb: the glTF Validator reports ${v.errors} error${v.errors > 1 ? 's' : ''} (${[...new Set(v.issues.filter(i => i.severity === 0).map(i => i.code))].slice(0, 4).join(', ')}); see export-checks.json` : `scene.glb: valid glTF (Validator ${v.validator}: 0 errors, ${v.warnings} warning${v.warnings === 1 ? '' : 's'})`);
     } catch (e) { notes.push(`scene.glb: the glTF Validator could not run (${String((e as Error).message ?? e).slice(0, 120)})`); }
     notes.push(...g.notes, g.animated ? `scene.glb: ${g.animated} animated object${g.animated > 1 ? 's' : ''} sampled at 30 frames a second over ${g.seconds.toFixed(1)} s` : 'scene.glb: a still scene (no motion)', 'scene.glb holds geometry, materials and keyframes; click handlers, features and the solved exposure are in the HTML and module exports only');
+  }
+  if (formats.includes('stl') || formats.includes('3mf')) {
+    const s = await page.call('saved', { ...(opts.of ? { of: opts.of } : {}), ...(opts.longest ? { longest: opts.longest } : {}) }), bodies = s.parts.map(bodyOf), plate = sideBySide(bodies), title = `Armature, revision ${revision}: ${s.parts.map(p => p.id).join(', ')}`;
+    if (formats.includes('stl')) {
+      const file = stl(plate, title), back = readBack(file); if (back.open) throw new Error(`the STL file is not closed: ${back.open} of its edges have no second side`); put('scene.stl', file); notes.push(`scene.stl: closed, ${back.triangles} triangles, ${(back.volume / 1000).toFixed(2)} cm3, z up, read back and counted; its numbers are millimetres, which an STL file cannot say itself`);
+      if (bodies.length > 1) for (const b of bodies) put(`part-${b.id.replace(/[^a-z0-9-]+/gi, '-').slice(0, 60)}.stl`, stl([b], `${title}: ${b.id}`));
+    }
+    if (formats.includes('3mf')) { put('scene.3mf', threeMf(plate, title)); notes.push(`scene.3mf: the same in millimetres, with ${bodies.length === 1 ? 'its name and colour' : `its ${bodies.length} parts by name, each in its colour`}`); }
+    notes.push(...s.parts.map(p => `${p.id}: ${p.line}`), ...s.parts.flatMap(p => p.warn.map(w => `${p.id}: ${w}`)), ...s.notes);
   }
   writeFileSync(path.join(dir, 'export.json'), JSON.stringify({ ...info, files, notes }, null, 2));
   return { revision, dir, files, notes, failing };

@@ -10,6 +10,7 @@ import { Arm, PROFILES } from './arm.ts';
 import { freezeState, type Frozen } from './sdk.ts';
 import { rapierUsed } from './support.ts';
 import { exportGlb } from './glb.ts';
+import { saved } from './making/saved.ts';
 import { Passes } from './passes.ts';
 import { measure, groundBodies, isBackdropMesh, offLevel, pinLods, type Facts } from './sense.ts';
 import { respond as respondClaim } from './claims.ts';
@@ -413,6 +414,8 @@ const api = {
   },
   /** What an export replays instead of solving again. */
   frozen: (): Frozen => need().frozen,
+  /** What is to be made of the scene, printed or milled, as closed bodies in millimetres: the parts described so, or what the picture is of. */
+  saved(o: { of?: string; longest?: number } = {}) { const s = need(); return saved(s.arm, s.arm.usedKit()?.photographed() ?? [], o); },
   /** The scene as a binary glTF file (base64), with its motion sampled to keyframes. */
   async glb(fps = 30, maxSeconds = 60) { const s = need(), kit = s.arm.usedKit(); const r = await exportGlb(s.arm, kit?.motion ?? null, fps, maxSeconds); s.last = undefined; return r; },
   /** A composed sheet of views with a caption. */

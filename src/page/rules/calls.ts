@@ -16,6 +16,7 @@ import { everyday, type Plain } from '../people/everyday.ts';
 import * as PeopleDoor from '../people/index.ts';
 import * as LifeDoor from '../life/index.ts';
 import { aircraft, boat, draggedUp, offStand, pullsOf, thing, vehicle, type AircraftSpec, type BoatSpec, type ThingSpec, type VehicleSpec, type Built } from '../things/index.ts';
+import { shown, solid, type Part, type SolidSpec } from '../making/index.ts';
 import { onSprings } from '../things/level.ts';
 import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, padsOf, coralsOf, coralSkin, littleFish, sizeInsect, manySaid, swarmOf, type Bit, type InsectSpec, type BirdSpec, type FishSpec, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from '../wings/index.ts';
 import { jointedAs, asJointed } from '../wings/names.ts';
@@ -228,6 +229,12 @@ export class Calling extends Landed {
   rug: Places['rug'] = (id, spec) => this.together('setting', () => this.places.rug(id, spec));
   hanging: Places['hanging'] = (id, spec) => this.together('setting', () => this.places.hanging(id, spec));
   potted: Places['potted'] = (id, spec) => this.together('setting', () => this.places.potted(id, spec));
+  /** A part that is to be made, printed or milled: described in millimetres, cut from solids, measured, and saved as it was measured (making/index.ts). What is seen of it is a thing like any other. */
+  solid = (id: string, spec: SolidSpec): THREE.Object3D => {
+    const n = normalId(String(id)), p: Part = solid(n, spec, this.arm.made), s = p.box.getSize(new THREE.Vector3()).multiplyScalar(0.001), at = Array.isArray(spec?.at) && spec.at.every(v => typeof v === 'number' && Number.isFinite(v)) ? [spec.at[0] / 1000, (spec.at[2] ?? spec.at[1] ?? 0) / 1000] : [[...this.arm.made.keys()].reduce((x, k) => { const o = this.arm.scene.getObjectByName(k); return o ? Math.max(x, new THREE.Box3().setFromObject(o).max.x + 0.012 + s.x / 2) : x; }, this.arm.made.size ? -Infinity : 0), 0].map(v => (Number.isFinite(v) ? v : 0));
+    this.arm.made.set(n, p); for (const c of p.checks) this.ledger.claims.push({ kind: 'measured', id: n, ...c }); this.arm.notes.push(...p.notes); const form = shown(p), stuff = { material: p.material, color: p.color };
+    return this.thing(n, { real: s.toArray(), at, stands: true, ...(typeof spec.facing === 'number' ? { facing: spec.facing } : {}), build: (g: THREE.Group, mat: (said: unknown) => THREE.Material) => { const m = new THREE.Mesh(form, mat(stuff)); m.name = 'body'; g.add(m); } } as unknown as ThingSpec);
+  };
   /** Something made, put together from parts by their names and places: vessels, cases, castings, and what is fitted to them (things/thing.ts). */
   thing = (id: string, spec: ThingSpec = {}): THREE.Group & { places: Record<string, [number, number, number]>; moves: Record<string, THREE.Group> } => {
     // A second call by nearly the same name, with a place and no parts, puts the one that had parts and no place.

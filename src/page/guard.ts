@@ -9,6 +9,7 @@ import { mended } from './mend.ts';
 
 /** How each member is called, with an example. Only what a program is likely to get wrong needs a line. */
 export const USAGE: Record<string, string> = {
+  solid: "solid(id, { size: [wide, high, deep], build(s) { return s.box(40, 5, 20).cut(s.hole(5)); } }), all of it in millimetres",
   part: "part(id, shape, material?, { at: [x, y, z], yaw: degrees, fixed: true }), e.g. part('table-top', shapes.box(1.2, 0.04, 0.7), mat.preset('oak'), { at: [0, 0.75, 0] })",
   assembly: "assembly(id, [part, part, ...]), e.g. assembly('table', [top, ...legs])",
   attach: "attach(child, childAnchor).to(parent, parentAnchor, { inset }?), e.g. attach(leg, 'top').to(top, 'bottom-corner:-x-z')",
@@ -74,7 +75,7 @@ const clean = (s: string) => s.replace(/[^\x20-\x7e]/g, '?').slice(0, 40);
 const close = (a: string, b: string) => { a = a.toLowerCase(); b = b.toLowerCase(); return a.includes(b) || b.includes(a) || (a.length > 3 && b.startsWith(a.slice(0, 4))); };
 
 /** The kit's calls in the order they matter to somebody who has just named one that is not there: what describes a thing, what makes a part, what shows it. */
-const FIRST = ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'flower', 'building', 'street', 'room', 'seat', 'table', 'vehicle', 'boat', 'aircraft', 'thing', 'part', 'assembly', 'attach', 'geo', 'mat', 'shapes', 'scatter', 'rel', 'look', 'photo', 'shot', 'picture', 'light', 'solve', 'animate', 'timeline'], LAST = ['param', 'objective', 'figurePoses'];
+const FIRST = ['body', 'human', 'bird', 'fish', 'insect', 'land', 'trees', 'plants', 'rocks', 'flower', 'building', 'street', 'room', 'seat', 'table', 'vehicle', 'boat', 'aircraft', 'thing', 'solid', 'part', 'assembly', 'attach', 'geo', 'mat', 'shapes', 'scatter', 'rel', 'look', 'photo', 'shot', 'picture', 'light', 'solve', 'animate', 'timeline'], LAST = ['param', 'objective', 'figurePoses'];
 /** What an object offers, as text: each member, with how it is called where that is recorded. */
 function offers(owner: string, target: object): string {
   const all = [...Object.keys(target), ...(owner ? [] : ['geo'].filter(k => k in target))].filter(k => !k.startsWith('_') && k !== 'settleDown'),   // geo is made when it is first reached for, so it is no key of the kit's own

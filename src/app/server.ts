@@ -4,6 +4,7 @@
 // Who may call it: only this machine, with the secret from the address printed at start-up (in the
 // address for the window itself, in a header for every call). A scene is shown by running its
 // exported page in a sandboxed frame with no network and no way back to the app.
+import { FORMATS, type ExportFormat } from '../host/export.ts';
 import { deepCost, tooSmall } from '../shared/deep.ts';
 import http from 'node:http';
 import { randomBytes, timingSafeEqual } from 'node:crypto';
@@ -107,7 +108,7 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
         if (req.method === 'POST' && what === 'live') return json(200, await studio.live(id));
         if (req.method === 'POST' && what === 'revert') { await studio.revert(id, Number(body.revision)); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'export' && Array.isArray(body.formats) && body.formats.includes('armature')) return json(200, await studio.pack(id));
-        if (req.method === 'POST' && what === 'export') { const want = (Array.isArray(body.formats) ? body.formats : ['html', 'module', 'glb']).filter((f): f is 'html' => ['html', 'module', 'glb'].includes(String(f))); return json(200, await studio.export(id, want)); }
+        if (req.method === 'POST' && what === 'export') { const want = (Array.isArray(body.formats) ? body.formats : ['html', 'module', 'glb']).filter((f): f is ExportFormat => (FORMATS as string[]).includes(String(f))), longest = Number(body.longest); return json(200, await studio.export(id, want, longest > 0 && longest <= 5000 ? longest : undefined)); }
       }
       if (route === 'POST /api/connections') return json(200, { id: await connections.add(str(body.name), str(body.baseUrl)) });
       if (route === 'POST /api/connections/check') { await connections.checkAll(body.only === 'local' ? 'local' : undefined); return json(200, { ok: true }); }

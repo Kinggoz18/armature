@@ -7,7 +7,7 @@ import path from 'node:path';
 import { otherNames } from '../page/guard.ts';
 import { FAMILIES, LIGHT, RULES, SEARCHING, SMOKES } from '../shared/calls.ts';
 
-export const DOOR = /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things)[\\/]index\.ts$/;
+export const DOOR = /[\\/]src[\\/]page[\\/](?:life|people|wings|nature|places|things|making)[\\/]index\.ts$/;
 export const familyOf = (door: string): string => path.basename(path.dirname(door));
 /** The names a door gives out, without its types. */
 export function namesOf(door: string): string[] {
