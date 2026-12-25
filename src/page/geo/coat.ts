@@ -31,10 +31,12 @@ export interface CoatOptions {
   tufts?: boolean;
   /** At a vertex of the skin 1 where nothing grows, as in the hollow of an ear. */
   none?: Float32Array;
+  /** At a vertex of the skin, how much longer the hair is there than elsewhere: 1 as long. */
+  longer?: Float32Array;
   /** How long the coat is for its wearer: 0 sleek, 1 shaggy (default: from the length and how thick the body is). */
   shag?: number;
 }
-const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare', 'even', 'face', 'tufts', 'shag', 'none'];
+const KNOWN = ['length', 'count', 'lift', 'from', 'vary', 'bare', 'even', 'face', 'tufts', 'shag', 'none', 'longer'];
 const MOST = 60_000;
 
 /** The nearest first, for the walk over the skin. */
@@ -104,7 +106,7 @@ export function coat(target: THREE.BufferGeometry, kind: CoatKind, opts: CoatOpt
     for (let k = 0; k < 3; k++) { const i = ids[k], x = W[k]; p.addScaledVector(t1.fromBufferAttribute(P, i), x); n.addScaledVector(t1.fromBufferAttribute(N, i), x); d.x += lie.flow[3 * i] * x; d.y += lie.flow[3 * i + 1] * x; d.z += lie.flow[3 * i + 2] * x; away += lie.away[i] * x; thick += lie.thick[i] * x; if (K) { R += K.getX(i) * x; G += K.getY(i) * x; B += K.getZ(i) * x; } else { R += x; G += x; B += x; } }
     if (bare.some(z => z.at.distanceToSquared(p) < z.r * z.r) || (opts.none && ids.reduce((m, i, k) => m + W[k] * (opts.none![i] ?? 0), 0) > 0.25)) continue;
     n.normalize(); d.addScaledVector(n, -d.dot(n)); if (d.lengthSq() < 1e-10) continue; d.normalize();
-    const L = longAt(away, thick) * (0.72 + 0.56 * rnd()); if (L < longest * 0.02) continue;
+    const L = longAt(away, thick) * (opts.longer ? ids.reduce((m, i, k) => m + W[k] * opts.longer![i], 0) : 1) * (0.72 + 0.56 * rnd()); if (L < longest * 0.02) continue;
     const spread = feathers ? 0.16 : 0.3; d.x += (rnd() - 0.5) * spread; d.y += (rnd() - 0.5) * spread; d.z += (rnd() - 0.5) * spread; d.addScaledVector(n, -d.dot(n)).normalize(); side.crossVectors(d, n).normalize();
     const W0 = feathers ? L * 0.46 : close ? L * 0.085 : Math.max(L * 0.05, longest * 0.012), up = lift * (0.6 + 0.8 * rnd()) + (feathers ? 0.02 : 0.04), tone = 1 + (rnd() - 0.5) * 2 * vary, first = pos.length / 3;
     const put = (along: number, across: number, high: number, shade: number, belly = 0) => { q.copy(p).addScaledVector(d, L * along).addScaledVector(side, across).addScaledVector(n, L * high - belly + L * (close ? 0.1 : -0.02)); pos.push(q.x, q.y, q.z); t1.copy(n).addScaledVector(d, feathers ? 0.1 : close ? 0.05 : 0.18).addScaledVector(side, feathers ? across / Math.max(W0, 1e-9) * 0.35 : 0).normalize(); nor.push(t1.x, t1.y, t1.z); col.push(R * tone * shade, G * tone * shade, B * tone * shade); };
