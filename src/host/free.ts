@@ -4,7 +4,8 @@
 import { readFileSync } from 'node:fs';
 import { chatWithRetry, count, noUsage, type Stop, type Usage } from './driver.ts';
 import type { Message, Part, Turn } from './models.ts';
-import { applyEdits, plainly, programIn, type DescribedContext } from './described.ts';
+import { applyEdits, byItself, plainly, programIn, type DescribedContext } from './described.ts';
+import { speaksOf } from '../shared/remedy.ts';
 import { syntaxAt } from './syntax.ts';
 import { PAGES } from '../shared/describe.ts';
 
@@ -47,8 +48,10 @@ export async function freely(c: DescribedContext): Promise<{ stop: Stop; usage: 
   const shoot = async (pixels: number): Promise<string | null> => { try { const p = await s.ensurePage(), r = await p.call('referenceFrame', refs.length ? readFileSync(refs.at(-1)!).toString('base64') : WHITE, 60, Math.max(8, Math.round(60 / shape)), Math.round(Math.sqrt(pixels * shape))); return r.png.replace(/^data:image\/png;base64,/, ''); } catch { return null; } };
   /** Small pictures of its moments, where something is to move. */
   const moments = async (): Promise<{ at: number; png: string }[] | null> => { if (!c.moving || !c.sees) return null; const p = await s.ensurePage(), out: { at: number; png: string }[] = []; try { const begun = await p.call('renderAt', 0); if (!begun.moves || !(begun.duration > 0)) return []; const long = Math.min(begun.duration, 9); for (let k = 0; k < 6; k++) { const at = (long * k) / 6; await p.call('renderAt', at); const png = await shoot(130_000); if (png) out.push({ at, png }); } } catch { /* what there is */ } finally { await p.call('renderAt', 0).catch(() => null); } return out; };
-  interface Version { code: string; rev: number; png: string | null; small: string | null; moments: { at: number; png: string }[] | null; failing: string[] }
-  const looked = async (code: string, rev: number, failing: string[]): Promise<Version> => ({ code, rev, png: c.sees ? await shoot(900_000) : null, small: c.sees ? await shoot(400_000) : null, moments: await moments(), failing });
+  interface Version { code: string; rev: number; png: string | null; small: string | null; moments: { at: number; png: string }[] | null; failing: string[]; /** From behind, where it is one thing by itself. */ back: string | null; /** What is seen to move and what is hidden, measured. */ seen: string[] }
+  const lone = !c.change && byItself(c.brief), behind = async (): Promise<string | null> => { if (!lone || !c.sees) return null; try { const h = Math.round(Math.sqrt(300_000 / shape)), q = await (await s.ensurePage()).call('round', 160, Math.round(h * shape), h); return q ? q.replace(/^data:image\/png;base64,/, '') : null; } catch { return null; } };
+  const measured = async (): Promise<string[]> => { try { const p = await s.ensurePage(), q = (await p.call('pictured', shape)).lines.filter((l: string) => /NOT TO BE SEEN|NOT IN THE PICTURE|[3-9]\d% of it hidden|100% of it hidden/.test(l) && speaksOf(`${c.brief} ${c.change ?? ''}`, l.split(/[:(]/)[0])), m = c.moving ? await p.call('stirs', shape) : null; return [...q.slice(0, 4), ...(m ? [m.fault ?? m.line] : [])]; } catch { return []; } };
+  const looked = async (code: string, rev: number, failing: string[]): Promise<Version> => ({ code, rev, png: c.sees ? await shoot(900_000) : null, small: c.sees ? await shoot(400_000) : null, moments: await moments(), failing, back: await behind(), seen: c.sees ? await measured() : [] });
   const run = async (code: string): Promise<{ st: Version | null; said: string }> => {
     const r = await (c.around ?? (<T>(w: () => Promise<T>) => w()))(() => s.run(code, { seed: c.seed ?? 1 })), failing = r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${plainly(g.message ?? '').slice(0, 320)}`);
     c.log({ event: 'tool', name: 'arm_run', isError: !r.facts, text: r.digest.slice(0, 6000), images: 0, revision: r.revision }); c.passed?.();
@@ -84,7 +87,7 @@ export async function freely(c: DescribedContext): Promise<{ stop: Stop; usage: 
     now = await made(talk, code0); if (!now) { await s.revert(rev0); return ended('gave-up'); }
   } else if (c.stands && rev0 && code0) { now = await looked(code0, rev0, s.record(rev0).gates.filter(g => !g.ok).map(g => `${g.gate}: ${plainly(g.message ?? '').slice(0, 320)}`)); talk = [{ role: 'user', parts: [text(`This stands, not finished. It was asked for so: ${c.brief}\n\n${FENCE}js\n${code0}\n${FENCE}`)] }, { role: 'assistant', text: 'I know it now.', calls: [] }]; }
   else {
-    talk = [{ role: 'user', parts: [text(`${c.brief}${refPart.length ? '\n\nThe picture that came with it is below: match what it shows, seen from where it was taken.' : ''}`), ...refPart, text(`${c.moving ? 'It is to move, and the movement is looked at as closely as the picture.\n\n' : ''}${TOOLS}\n\nAnswer with the whole program in one ${FENCE}js block.`)] }];
+    talk = [{ role: 'user', parts: [text(`${c.brief}${refPart.length ? '\n\nThe picture that came with it is below: match what it shows, seen from where it was taken.' : ''}`), ...refPart, text(`${lone ? 'They want this one thing by itself, with nothing round it. It is turned round and looked at from every side.\n\n' : ''}${c.moving ? 'It is to move, and the movement is looked at as closely as the picture.\n\n' : ''}${TOOLS}\n\nAnswer with the whole program in one ${FENCE}js block.`)] }];
     now = await made(talk, null); if (!now) return ended('gave-up');
   }
 
@@ -92,8 +95,8 @@ export async function freely(c: DescribedContext): Promise<{ stop: Stop; usage: 
   const looks = c.change ? Math.min(1, c.looks) : c.looks;
   for (let k = 1; k <= looks && !over() && c.sees && now.png; k++) {
     c.log({ event: 'part', name: 'look', round: k, of: looks }); const still = c.moving && now.moments && !now.moments.length;
-    const facts = [...now.failing.slice(0, 8), ...(still ? ['nothing in it moves, and it is to move'] : [])];
-    const said = await reply('look', [...talk, { role: 'user', parts: [text('This is the picture it makes:'), picture(now.png), ...(now.moments?.length ? [text(`Moments of it, at ${now.moments.map(m => `${m.at.toFixed(1)} s`).join(', ')}:`), ...now.moments.map(m => picture(m.png))] : []), text(`They asked for: ${asked}\n\n${facts.length ? `Measured in the scene (some of it may be meant so; then leave it):\n${facts.map(f => `- ${f}`).join('\n')}\n\n` : ''}Look at it as they will. Does what they asked for really happen in it? What would they object to first? Put that right, as far as it is worth it, and leave alone what is good. If nothing is worth changing, answer with the one word DONE. ${CHANGE}`)] }]);
+    const facts = [...now.failing.slice(0, 8), ...(still ? ['nothing in it moves, and it is to move'] : now.seen)];
+    const said = await reply('look', [...talk, { role: 'user', parts: [text('This is the picture it makes:'), picture(now.png), ...(now.back ? [text('And from behind:'), picture(now.back)] : []), ...(now.moments?.length ? [text(`Moments of it, at ${now.moments.map(m => `${m.at.toFixed(1)} s`).join(', ')}:`), ...now.moments.map(m => picture(m.png))] : []), text(`They asked for: ${asked}\n\n${facts.length ? `Measured in the scene (some of it may be meant so; then leave it):\n${facts.map(f => `- ${f}`).join('\n')}\n\n` : ''}Look at it as they will. Does what they asked for really happen in it? What would they object to first? Put that right, as far as it is worth it, and leave alone what is good. If nothing is worth changing, answer with the one word DONE. ${CHANGE}`)] }]);
     if (said === null || /^\W*DONE\W*$/i.test(said.trim())) break; const n = await nextOf(said, now.code); if (!n.code) { c.log({ event: 'review', revision: now.rev, against: null, kept: now.rev, wrong: [n.why] }); break; }
     const r = await run(n.code), keep: boolean = !!r.st && (await better(now, r.st, asked)); c.log({ event: 'review', revision: now.rev, against: r.st?.rev ?? null, kept: keep ? r.st!.rev : now.rev, wrong: [] });
     if (!keep) { await s.revert(now.rev); break; } now = r.st!; talk = [talk[0], { role: 'assistant', text: `${FENCE}js\n${now.code}\n${FENCE}`, calls: [] }];

@@ -16,6 +16,7 @@ import { withSection } from '../shared/plan.ts';
 import { guided, kindsAbout, MOVING } from './guided.ts';
 import { described, effort } from './described.ts';
 import { freely, modelsFreely } from './free.ts';
+import { parted, toBeMade } from './part.ts';
 import { callTool, createTools, PROGRAM_GUIDE, type Host, type Tool, type ToolResult } from './tools.ts';
 
 export type Tier = 'T0' | 'T1' | 'T2' | 'T3';
@@ -417,7 +418,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
   if (o.tier === 'T0') await describe(budget, false);
   else {
     // A new scene for a model that sees, in the app's way of working, is built in rounds (guided.ts); so is the second half of a deep change.
-    const canSee = o.tier === 'T2' || o.tier === 'T3', ours = o.coach !== false && hands && !!o.finishLook, /* what stands and was described is changed in the words it is written in */ said = !!state().cur && s.isDescribed(), isFree = ours && canSee && !said && (o.flow ?? (modelsFreely(o.client.spec.model) ? 'free' : 'described')) === 'free', isDescribed = ours && !isFree && (o.flow === 'free' || (o.flow ?? 'described') === 'described'), isGuided = ours && !isDescribed && !isFree && canSee && !o.change && !s.revisions().length;
+    const canSee = o.tier === 'T2' || o.tier === 'T3', ours = o.coach !== false && hands && !!o.finishLook, /* what stands and was described is changed in the words it is written in */ said = !!state().cur && s.isDescribed(), /* a part that is to be made: its sizes are measured, and nothing is put round it */ isPart = ours && !o.flow && (state().cur ? /\bsolid\s*\(/.test(s.program(state().cur!)) : toBeMade(`${o.brief} ${o.change ?? ''}`)), isFree = ours && canSee && !said && !isPart && (o.flow ?? (modelsFreely(o.client.spec.model) ? 'free' : 'described')) === 'free', isDescribed = ours && !isFree && (o.flow === 'free' || (o.flow ?? 'described') === 'described'), isGuided = ours && !isDescribed && !isFree && canSee && !o.change && !s.revisions().length;
     if (o.deep && !canSee) log({ event: 'note', text: 'A deep build needs a model that can see pictures; this is an ordinary build.' });
     const { defs, allowed } = toolsFor(tools, o.tier, [...(o.without ?? []), ...(hands ? [] : ['arm_solve'])], !!o.research);
     // Without the hands, the rules that send a model to the solver are replaced by what it must do itself.
@@ -472,7 +473,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
       const words = `${o.brief}${o.change && !cur0 && !carryOn ? `\nThey have added since: ${o.change}` : ''}${told ? `\n${told}` : ''}`;
       s.assist = !isFree;
       try {
-        r = await (isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
+        r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
           pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
       } finally { s.assist = false; s.described = false; s.goes = null; s.checkMs = 90_000; }
       kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }

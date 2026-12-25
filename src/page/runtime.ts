@@ -11,6 +11,7 @@ import { freezeState, type Frozen } from './sdk.ts';
 import { rapierUsed } from './support.ts';
 import { exportGlb } from './glb.ts';
 import { saved } from './making/saved.ts';
+import { stirs, toldOf } from './stirs.ts';
 import { Passes } from './passes.ts';
 import { measure, groundBodies, isBackdropMesh, offLevel, pinLods, type Facts } from './sense.ts';
 import { respond as respondClaim } from './claims.ts';
@@ -311,6 +312,14 @@ const api = {
     const bigData = new ImageData(new Uint8ClampedArray(big.rgba), show, sh), over = new ImageData(show, sh), rp = draw(show, sh, rgbaRef), lum = (i: number) => 0.3 * rp[4 * i] + 0.59 * rp[4 * i + 1] + 0.11 * rp[4 * i + 2];
     for (let y = 0; y < sh; y++) for (let x = 0; x < show; x++) { const i = y * show + x, v = 150 + (0.3 * big.rgba[4 * i] + 0.59 * big.rgba[4 * i + 1] + 0.11 * big.rgba[4 * i + 2]) * 0.41; let e = 0; if (x > 1 && y > 1 && x < show - 2 && y < sh - 2) e = Math.min(1, Math.max(0, Math.hypot(lum(i + 2) - lum(i - 2), lum(i + 2 * show) - lum(i - 2 * show)) / 70 - 0.25)); over.data.set([v + (225 - v) * e, v * (1 - e), v * (1 - e), 255], 4 * i); }
     const out = { camera: entry.name, render: b64(f.rgba), reference: b64(small), png: await pngDataUrl(big.rgba, big.width, big.height), shownReference: shownRef, ruled: await ruled(bigData, show, sh), ruledReference: await ruled(rgbaRef, show, sh), over: await ruled(over, show, sh) }; rgbaRef.close(); return out;
+  },
+  /** What is seen to move, over the first seconds of it. */
+  stirs(shape: number) { const s = need(), kit = s.arm.usedKit(), q = stirs(s.arm, s.passes, kit?.motion ?? null, kit?.photographed() ?? [], shape); s.last = undefined; return { ...q, ...toldOf(q) }; },
+  /** The scene from another side: the camera it has, gone round what the picture is of by so many degrees, and a little higher. */
+  async round(turn: number, w: number, h: number): Promise<string | null> {
+    const s = need(), kit = s.arm.usedKit(), c0 = s.arm.cameras.values().next().value?.camera as THREE.PerspectiveCamera | undefined; if (!c0?.isPerspectiveCamera) return null; const b = new THREE.Box3(), of = kit?.photographed() ?? []; s.arm.scene.updateMatrixWorld(true); if (of.length) for (const o of of) b.expandByObject(o); else for (const m of s.idOf.keys()) if (!isBackdropMesh(m) && m.visible) { const q = new THREE.Box3().setFromObject(m), z = q.getSize(new THREE.Vector3()); if (z.y > 0.02 * Math.max(z.x, z.z)) b.union(q); } if (b.isEmpty()) return null;
+    const mid = b.getCenter(new THREE.Vector3()), size = b.getSize(new THREE.Vector3()), c = c0.clone(), at = c0.getWorldPosition(new THREE.Vector3()).sub(mid).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(turn)); at.y = Math.max(at.y, 0.18 * at.length()) + 0.15 * size.y; const need1 = (0.62 * size.length()) / Math.sin(THREE.MathUtils.degToRad(Math.min(c.fov, 60)) / 2); if (at.length() > 2.2 * need1) at.setLength(need1); c.position.copy(mid).add(at); c.lookAt(mid); c.aspect = w / h; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+    const f = s.passes.develop(s.arm.scene, c, w, h, { samples: 4, ...(kit?.developing(c) ?? {}) }); return pngDataUrl(f.rgba, f.width, f.height);
   },
   /** Small pictures of the scene from other places round what the photograph is of (Kit.views), the first from where it is taken now. */
   async views(turns: { round: number; high?: boolean }[], w: number, h: number): Promise<{ side: number; high: boolean; png: string }[]> {
