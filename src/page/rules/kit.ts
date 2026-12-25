@@ -61,5 +61,5 @@ export class Kit extends Told {
     // The town round a paved place is laid when it is known where the picture is taken from: laid before, it stood in the way, and the camera went round it into one of its houses.
     this.placed?.beyond();
   }
-  protected override inView(): void { this.runDown(); this.snowsHere(); this.natureInstance?.grow(); this.skies(); this.wetGround(); }
+  protected override inView(): void { this.runDown(); this.snowsHere(); if (this.natureInstance) { this.natureInstance.grow(); /* a herd is far enough away */ if (this.touchesDown.length <= 12) for (const t of this.touchesDown.splice(0)) if (t.group.parent) t.down(); } this.skies(); this.wetGround(); }
 }

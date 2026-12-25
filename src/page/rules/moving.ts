@@ -198,6 +198,8 @@ export class Moving extends Naming {
   }
   /** What was put down before the thing it stands on was made: tried again when everything is there. */
   protected readonly putDown: { group: THREE.Object3D; again(): void }[] = [];
+  /** The land is drawn for the camera when everything stands, and lies a few millimetres off the one it was laid out on: nothing to a cow, and a tenth of its height to a mouse. What stands or lies on it comes down on it then. */
+  protected readonly touchesDown: { group: THREE.Object3D; down(): void }[] = [];
   /** A bird or an insect on the ground is borne by what has come under its feet since it was made: a path laid over the grass would hide its toes. */
   protected bearsLater(group: THREE.Object3D, tall: number): void {
     this.putDown.push({ group, again: () => {
