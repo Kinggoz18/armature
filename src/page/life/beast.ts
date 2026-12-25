@@ -458,7 +458,7 @@ function tailOf(tail: ReturnType<typeof tailWay>, o: Rest): void {
   }
   /* A brush is long hair on a thin tail, on one with a short smooth coat too: without it, it was a blade. */ const brush = shape === 'brush' && !o.furred;
   // As thick as it is said to be is a brush with its hair on: what is under it is a thin tail. Hair on top of all of it made a sheepdog's as thick as its thigh.
-  const bare = shape === 'brush' && o.furred ? rs.map(q => Math.max(0.34 * q, q - 0.62 * o.long)) : rs;
+  const bare = shape === 'brush' && o.furred ? rs.map(q => Math.max(0.48 * q, q - 0.34 * o.long)) : rs;
   const g = o.kit.form([{ path: P.map(v3), r: brush ? rs.map(q => 0.6 * q) : shape === 'paddle' ? rs.map((_, i) => { const f = i / (n - 1); return [r * [0.7, 0.75, 1.05, 1.2, 1.1, 0.5][Math.min(5, Math.round(f * 5))], r * (0.62 - 0.44 * Math.min(1, f * 1.8))] as [number, number]; }) : bare }], { color: 0xffffff, cell: Math.max(Math.min(r, bare[2] ?? r) / 4, H / 260), shade: 0.4 }), c = new THREE.CatmullRomCurve3(P, false, 'centripetal'), line = c.getPoints(60), total = c.getLength();
   paintSkin(g, (p, nn) => { let d = Infinity, k = 0; line.forEach((q, i) => { const x = q.distanceToSquared(p); if (x < d) { d = x; k = i; } }); const f = k / 60; return { tail: 1, 'tail-tip': f > 0.7 ? Math.min(1, (f - 0.7) / 0.12) : 0, 'tail-under': nn.y < -0.2 ? Math.min(1, (-0.2 - nn.y) * 3) : 0, along: f * total, round: 0, under: 0 }; }, o.colours, H, o.kit.seed + 5, undefined, undefined, 3_500);
   o.skinned('tail', g);
