@@ -51,7 +51,7 @@ export function momentOf(m: Move, t: number, build: Build, pose: Pose, bow: numb
   /** One foot: back at the speed of the ground while it stands, then off behind, folded up under the body, reached out ahead and drawn back a little before it comes down. */
   const step = (down: number, fore: boolean): Posture['fore'][0] => {
     const mid = g ? (fore ? 0.02 : 0.1 * supple) : 0, p = wrap(phase - down); if (p < duty) { const s = p / duty, off = Math.max(0, (s - 0.7) / 0.3); tip.push(34 * off * off); return { z: mid + sweep * (1 - 2 * s), y: 0, lean: fore ? 14 - 40 * s : 10 - 34 * s }; }
-    const s = (p - duty) / (1 - duty), over = ease(Math.min(1, s * 1.1)), behind = Math.sin(Math.PI * Math.min(1, s / 0.42)) * (s < 0.42 ? 1 : 0), ahead = s > 0.55 ? Math.sin(Math.PI * ((s - 0.55) / 0.45)) : 0, up = Math.sin(Math.PI * Math.min(1, s * (fore ? 1 : 1.04)) ** 0.82), f = Math.sin(Math.PI * Math.min(1, s * 1.22)) ** 1.15;
+    const s = (p - duty) / (1 - duty), over = ease(Math.min(1, s * 1.1)), behind = Math.sin(Math.PI * Math.min(1, s / 0.42)) * (s < 0.42 ? 1 : 0), ahead = s > 0.55 ? Math.sin(Math.PI * ((s - 0.55) / 0.45)) : 0, up = Math.sin(Math.PI * s ** 0.82), f = Math.sin(Math.PI * Math.min(1, s * 1.22)) ** 1.15;
     // Behind it goes on back as it leaves the ground, and ahead it reaches past where it will stand.
     tip.push(34 * (1 - Math.min(1, s * 3)) + 40 * f * (1 - s)); return { z: mid - sweep + 2 * sweep * over - (g ? 0.12 : 0.03) * supple * behind + (g ? 0.15 : 0.04) * supple * ahead, y: lift * Math.max(0, up) ** 1.1 * (fore ? 1 : 0.86), lean: (fore ? -26 : -24) * (1 - over) + (fore ? 14 : 10) * over - fold * f * (fore ? 1 : 0.66) + (g && fore ? 16 * ahead : 0) };
   };

@@ -8,7 +8,7 @@ import { finnedBones, type Blades } from './flippers.ts';
 import { uprightBones, type Foot, type Hand, type Upright } from './upright.ts';
 
 export type V3 = [number, number, number];
-export const POSES = ['stand', 'walk', 'trot', 'gallop', 'leap', 'sit', 'sit-up', 'lie', 'side', 'back', 'crouch', 'rear', 'graze', 'swim', 'hang', 'cling', 'bow'] as const;
+export const POSES = ['stand', 'walk', 'trot', 'gallop', 'leap', 'sit', 'sit-up', 'lie', 'side', 'back', 'crouch', 'rear', 'graze', 'swim', 'hang', 'cling', 'bow', 'ball'] as const;
 export type Pose = (typeof POSES)[number];
 export type Feet = 'paws' | 'hooves' | 'cloven' | 'pads' | 'claws' | 'flippers';
 export interface Build {
@@ -21,6 +21,7 @@ export interface Build {
   legs: { thick: number; feet: Feet; /** Legs that come out sideways, as a lizard's do: 0 to 1. */ sprawl: number; /** Straight forelegs put wide apart, as somebody long-legged does to reach the ground: 0 to 1. */ splay?: number; /** Pairs: 2 on nearly everything. */ pairs: number; /** The forelegs' length beside what reaches the ground: small arms are 0.3. */ fore: number; /** How long the hind feet are, where a book gives it: a hare's are half its height. */ foot?: number; /** Folded under the breast when it lies, which hooves are by themselves. */ fold?: boolean; /** Broad furred paws with long claws, as a bear's or a badger's, and not the thin toes of a lizard or a mouse. */ broad?: boolean };
   /** Flippers in place of legs (flippers.ts). */ blades?: Blades; /** Upright on two legs, with arms (upright.ts). */ man?: Upright;
   /** On something narrow: how far out from its middle a foot may be, in metres. */ narrow?: number;
+  /** Rolled up: how far it is shut, from 0 to 1, and how long and how deep its head is, in heights. */ ball?: { shut: number; head: number; deep: number };
 }
 /** One leg from the body down: shoulder or hip, elbow or knee, wrist or hock, the ball of the foot, and where it touches the ground. */
 export interface Leg { side: 1 | -1; fore: boolean; /** Its thickness beside the others'. */ k: number; /** Off the ground: hands, not feet. */ free: boolean; /** Along the trunk from the usual place, for a pair in the middle. */ dz: number; root: THREE.Vector3; bend: THREE.Vector3; ankle: THREE.Vector3; ball: THREE.Vector3; foot: THREE.Vector3; /** Degrees its toes hang down, off the ground. */ tip?: number; /** Half the width of what this forepaw has hold of. */ grip?: number; /** Laid round what it hangs from or climbs (grip.ts). */ hook?: Hook; /** A hand at its end, and a foot that is on its whole sole (upright.ts). */ hand?: Hand; stands?: Foot }
@@ -32,6 +33,10 @@ export interface Bones {
   ahead: THREE.Vector3; up: THREE.Vector3;
   /** How the back is turned at a place along it, beside the whole trunk: nose up and to its left, in radians. */
   bent(z: number): { pitch: number; yaw: number };
+  /** Of one that is rolled up: the middle of the ring its back goes round, how far the back's middle line is from it, and how long that line is from the hips to the shoulders. */
+  ring?: { mid: THREE.Vector3; radius: number; long: number };
+  /** And where a place on it would be if it stood: along the back from the hips and up from them, with the ways the back goes there. */
+  flat?(p: THREE.Vector3): { a: number; h: number; up: THREE.Vector3; ahead: THREE.Vector3 };
   /** How low the neck is carried: 1 level or hanging, 0 upright. Then its top runs on from the back, and does not stand up on it. */ level: number;
   neck: THREE.Vector3[]; neckEnd: THREE.Vector3; neckWay: THREE.Vector3;
   /** Out of the top of the neck, and to its left. */
@@ -50,6 +55,8 @@ export const POSTURES: Record<Pose, Posture> = {
   lie: { fore: [{}, {}], hind: [{}, {}], neck: 6, round: 0.02 },
   crouch: { fore: [{ z: 0.12, lean: 6 }, { z: -0.04, lean: -14 }], hind: [{ z: -0.06, lean: -6 }, { z: 0.12, lean: 6 }], hip: 0.74, pitch: -7, neck: -26 },
   // Down in front and up behind, to play or to stretch.
+  // Rolled up, its back outwards all round: how it is bent goes by its proportions (rolledUp).
+  ball: { fore: [{}, {}], hind: [{}, {}] },
   bow: { fore: [{ z: 0.3, lean: 52 }, { z: 0.24, lean: 48 }], hind: [{ z: -0.03 }, { z: 0.05 }], hip: 1.0, pitch: -24, neck: 30 },
   rear: { pitch: 56, hip: 0.9, fore: [{ z: 0.32, y: -0.1, lean: -70 }, { z: 0.24, y: -0.24, lean: -58 }], hind: [{ z: 0.2 }, { z: 0.1 }], free: true, neck: 4 },
   graze: { fore: [{ z: 0.1, lean: 8 }, { z: -0.1, lean: -14 }], hind: [{ z: -0.05 }, { z: 0.08 }], pitch: -3 },
@@ -78,9 +85,14 @@ function between(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, 
   return new THREE.Vector3(root.x + (end.x - root.x) * (along / d), root.y + uy * along - uz * out, root.z + uz * along + uy * out);
 }
 
+/** One that rolls itself up shuts the ring with its own length: back, neck and head go once round, and the nose comes to the tail. In degrees, but for the ring, which is in heights. */
+export function rolledUp(b: Build): { ring: number; flex: number; pitch: number; rise: number; nod: number } {
+  const { shut, head } = b.ball ?? { shut: 1, head: 0.4 }, N = b.neck.length, long = 0.715 * b.trunk.length, ring = Math.max((1.25 * long + 0.8 * N + 0.72 * head) / (2 * Math.PI * 0.96), 0.3 * b.trunk.deep + 0.03) / Math.max(0.35, shut), flex = THREE.MathUtils.radToDeg(long / 2 / ring), pitch = 52, from = pitch - 0.93 * flex, round = (l: number): number => THREE.MathUtils.radToDeg(l / ring);
+  return { ring, flex, pitch, rise: from - round(0.5 * N), nod: from - round(N + 0.3 * head) };
+}
 export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number }, bow = 0, moving?: Posture, /** Half the width of what is held between the forepaws, or how far apart they are with nothing in them. */ grasp: number | null = null, /** Which side is down of one that lies on its flank: 1 its left. */ under: 1 | -1 = 1): Bones {
   if (b.blades) return finnedBones(b, pose, bow, moving); if (b.man) return uprightBones(b, grasp, bow);
-  const H = b.height, L = b.trunk.length * H, D = b.trunk.deep * H, W = b.trunk.wide * H, P = moving ?? ((b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'leap' ? BOUND : (b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'rear' ? UP : POSTURES[pose]), paws = b.legs.feet === 'paws' || b.legs.feet === 'claws', padded = b.legs.feet === 'pads', thick = b.legs.thick * H;
+  const H = b.height, L = b.trunk.length * H, D = b.trunk.deep * H, W = b.trunk.wide * H, shut = pose === 'ball' ? rolledUp(b) : null, P: Posture = shut ? { ...POSTURES.ball, pitch: shut.pitch, flex: shut.flex } : moving ?? ((b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'leap' ? BOUND : (b.legs.feet === 'hooves' || b.legs.feet === 'cloven') && pose === 'rear' ? UP : POSTURES[pose]), paws = b.legs.feet === 'paws' || b.legs.feet === 'claws', padded = b.legs.feet === 'pads', thick = b.legs.thick * H;
   const low = Math.max(H * 0.16, H - 0.98 * D), top = H * (1 + b.trunk.rump);
   // As it stands: measured on dogs, cats, cattle, horses and elephants alike, for their own depth of chest.
   const wrist = low * (paws ? 0.34 : padded ? 0.44 : 0.5), hock = low * (paws ? 0.52 : padded ? 0.42 : 0.63), ball = Math.min(low * 0.2, thick * (paws ? 0.5 : padded ? 0.7 : 1.25));
@@ -101,11 +113,13 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
   const hip = new THREE.Vector3(0, hipY, P0.z), ahead = new THREE.Vector3(0, Math.sin(pitch), Math.cos(pitch)), up = new THREE.Vector3(0, Math.cos(pitch), -Math.sin(pitch)), round = ((P.round ?? 0) + 0.13 * hunch + 0.13 * bent + (pose === 'gallop' ? 0.07 * (b.hunch ?? 0) : 0)) * H, cloven = !paws;
   // A back that bends is an arc about its middle: each end turned the other way, and the ends drawn together a little, as a bow's are.
   const flex = deg(P.flex ?? 0), sway = deg(P.sway ?? 0), arch = (z: number): { pitch: number; yaw: number } => { const u = Math.max(-1.25, Math.min(1.25, (2 * (z - P0.z)) / a0 - 1)); return { pitch: -flex * u, yaw: sway * u }; };
+  const lift = flex ? ((1 - Math.cos(flex)) / flex) * (a0 / 2) * 0.45 : 0, ring = shut ? { mid: hip.clone().addScaledVector(ahead, a0 / 2).addScaledVector(up, 0.5 * b0 + lift - a0 / 2 / flex), radius: a0 / 2 / flex, long: a0 } : null;
+  const flat = (p: THREE.Vector3): { a: number; h: number; up: THREE.Vector3; ahead: THREE.Vector3 } => { const d = p.clone().sub(ring!.mid), f = d.dot(ahead), g = d.dot(up), q = Math.atan2(f, g); return { a: (a0 / 2) * (1 + q / flex), h: Math.hypot(f, g) - ring!.radius + 0.5 * b0, up: up.clone().multiplyScalar(Math.cos(q)).addScaledVector(ahead, Math.sin(q)), ahead: ahead.clone().multiplyScalar(Math.cos(q)).addScaledVector(up, -Math.sin(q)) }; };
   const trunk = (z: number, y: number, x = 0): THREE.Vector3 => {
     const t = Math.max(0, Math.min(1, (z - P0.z) / a0)), rise = y - P0.y + round * Math.sin(Math.PI * t); if (!flex && !sway) return hip.clone().addScaledVector(ahead, z - P0.z).addScaledVector(up, rise).setX(x);
     const half = a0 / 2, u = Math.max(-1.25, Math.min(1.25, (z - P0.z) / half - 1)), over = (z - P0.z) / half - 1 - u, q = arch(z), arc = (f: number, v: number): [number, number] => (Math.abs(f) < 1e-5 ? [v * half, 0] : [(Math.sin(f * v) / f) * half, ((1 - Math.cos(f * v)) / f) * half]), [along, sinks] = arc(flex, u), aside = arc(sway, u)[1];
     // Out from the line of the back, square to it where it is.
-    const o = rise - b0 * 0.5, c = Math.cos(q.pitch), s = Math.sin(q.pitch); return hip.clone().addScaledVector(ahead, half + along + over * half * c - o * s).addScaledVector(up, 0.5 * b0 - sinks + (flex ? ((1 - Math.cos(flex)) / flex) * half * 0.45 : 0) + over * half * s + o * c).setX(x + aside);
+    const o = rise - b0 * 0.5, c = Math.cos(q.pitch), s = Math.sin(q.pitch); return hip.clone().addScaledVector(ahead, half + along + over * half * c - o * s).addScaledVector(up, 0.5 * b0 - sinks + lift + over * half * s + o * c).setX(x + aside);
   };
   const spreadF = 0.34 * W, spreadH = 0.34 * W, legs: Leg[] = [];
   /* One that carries its front a little high still goes on its hands, and its arms are as long as that asks for: an ape's. */ const lifted = b.legs.fore < 0.75 || b.trunk.pitch > 36 || pose === 'sit-up', haunch = pose === 'sit' || pose === 'sit-up' || pose === 'lie' || hunch > 0.5, pairs: { front: boolean; dz: number; turn: number }[] = []; for (let k = 0; k < b.legs.pairs; k++) pairs.push(b.legs.pairs === 1 || k === b.legs.pairs - 1 ? { front: false, dz: 0, turn: 0 } : { front: true, dz: k ? -(0.62 * L * k) / (b.legs.pairs - 1) : 0, turn: k % 2 });
@@ -113,6 +127,11 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
     const free = front && lifted && !dz, k = free ? Math.max(0.35, Math.min(1, b.legs.fore ** 0.7)) : 1, hands = free ? Math.min(1, b.legs.fore) : 1;
     const q = (front ? P.fore : P.hind)[turn ? 1 - i : i], root = front ? trunk(S0.z + dz, S0.y, side * 0.34 * W) : trunk(P0.z, P0.y, side * 0.24 * W), lift = raise && raise.leg === `${front ? 'fore' : 'hind'}-${side > 0 ? 'left' : 'right'}` ? raise.by * H : 0;
     const x = side * Math.min(front ? spreadF : spreadH, b.narrow ?? Infinity), bone = front ? palm : sole, stand = front ? Math.atan2(W0.y - F0.y, W0.z - F0.z) : Math.atan2(T0.y - G0.y, T0.z - G0.z); let foot: THREE.Vector3, ankle: THREE.Vector3;
+    if (ring) {
+      // Drawn in before the belly, the feet together in the opening between its chin and its tail.
+      const out = up.clone().negate(), R = ring.radius, near = Math.min(bone, 0.55 * R); foot = ring.mid.clone().addScaledVector(out, (front ? 0.62 : 0.5) * (b.ball && b.ball.shut > 0.9 ? 0.3 : 1) * R).addScaledVector(ahead, (front ? 0.2 : -0.34) * R).setX(side * (front ? 0.17 : 0.24) * W); ankle = foot.clone().addScaledVector(out, -0.7 * near).addScaledVector(ahead, (front ? 0.3 : -0.3) * near);
+      const a = front ? arm : thigh, c = front ? fore : shin, k2 = Math.min(1, ankle.distanceTo(root) / (0.8 * (a + c))), bend = between(root, ankle, a * k2, c * k2, front); bend.x = side * 0.34 * W; legs.push({ side, fore: front, k: 1, free: false, dz, root, bend, ankle, foot, ball: ankle.clone().lerp(foot, 0.6), tip: 40 }); continue;
+    }
     if (free) {
       // Arms that hang before the chest, bent at the elbow, the palms down.
       const A = arm * hands, B = fore * hands, C = palm * hands, elbow = root.clone().add(new THREE.Vector3(side * 0.06 * W, -A * 0.86, -A * 0.42)), wrist2 = elbow.clone().add(new THREE.Vector3(-side * 0.02 * W, -B * 0.2 + (q.z ?? 0) * 0.1 * H, B * 0.97)), end = wrist2.clone().add(new THREE.Vector3(0, -C * 0.86, C * 0.5));
@@ -151,12 +170,12 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
     const down = foot.clone().sub(ankle), n = down.length(); legs.push({ side, fore: front, k: 1, free: false, dz, root, bend, ankle, foot, ball: ankle.clone().addScaledVector(down, Math.max(0.3, 1 - ball / Math.max(n, 1e-6))), tip: front && pose === 'lie' && (cloven || b.legs.fold) ? 128 : haunch && !front ? 0 : haunch && pose === 'lie' ? 0 : lift ? (front ? 58 : 34) : P.free && front ? q.tip ?? 60 : q.tip ?? 0 });
   }
   // The neck leaves the front of the chest and goes the way it is carried, whatever the trunk does.
-  const lies = pose === 'back'; let rise = lies ? -64 : b.neck.rise + (P.neck ?? 0) + (pose === 'rear' ? 18 : 0) - 14 * bent;   // on its back it lifts its head, and looks over its breast
-  const N = Math.max(b.neck.length * H, lies ? (0.5 * D + 0.17 * H) / Math.sin(deg(64)) : 0), level = lies ? 0 : pose === 'graze' || b.neck.rest !== undefined ? 1 : Math.max(0, Math.min(1, (34 - rise) / 34)), from = lies ? trunk(0.42 * L, H - 0.5 * D) : trunk(0.36 * L, H - (0.27 + 0.15 * level) * D), inside = trunk(0.2 * L, H - 0.4 * D);
+  const lies = pose === 'back'; let rise = lies ? -64 : shut ? shut.rise : b.neck.rise + (P.neck ?? 0) + (pose === 'rear' ? 18 : 0) - 14 * bent;   // on its back it lifts its head, and looks over its breast
+  const N = Math.max(b.neck.length * H, lies ? (0.5 * D + 0.17 * H) / Math.sin(deg(64)) : 0), level = lies ? 0 : shut || pose === 'graze' || b.neck.rest !== undefined ? 1 : Math.max(0, Math.min(1, (34 - rise) / 34)), from = lies ? trunk(0.42 * L, H - 0.5 * D) : trunk(0.36 * L, H - (0.27 + 0.15 * level) * D), inside = trunk(0.2 * L, H - 0.4 * D);
   if (b.neck.rest !== undefined && pose !== 'side' && !lies) rise = -THREE.MathUtils.radToDeg(Math.asin(Math.max(-0.5, Math.min(0.9, (from.y - b.neck.rest) / Math.max(N, 1e-6)))));
   else if (pose === 'graze') { const need = (from.y - 0.16 * H) / Math.max(N, 1e-6); rise = -THREE.MathUtils.radToDeg(Math.asin(Math.min(0.94, need))); }
   // A head that is turned takes the neck with it, more the further along it.
   const about = (v: THREE.Vector3, f: number) => v.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg(bow) * f), way = new THREE.Vector3(0, Math.sin(deg(rise)), Math.cos(deg(rise))), over = new THREE.Vector3(0, Math.cos(deg(rise)), -Math.sin(deg(rise))), sag = rise > 20 ? -0.07 : rise < -10 ? 0.06 : -0.03;
   const half = about(way.clone().multiplyScalar(N * 0.5).addScaledVector(over, N * sag), 0.45), neck = [inside, from, from.clone().add(half), from.clone().add(half).add(about(way.clone().multiplyScalar(N * 0.5).addScaledVector(over, -N * sag), 1))], end = about(way.clone(), 0.9);
-  return { build: b, pose, haunch, legs, hip, pitch, trunk, bent: arch, ahead, up, level, neck, neckEnd: neck[3], neckWay: end, neckOver: about(over.clone(), 0.9), neckSide: about(new THREE.Vector3(1, 0, 0), 0.9) };
+  return { build: b, pose, haunch, legs, hip, pitch, trunk, bent: arch, ...(ring ? { ring, flat } : {}), ahead, up, level, neck, neckEnd: neck[3], neckWay: end, neckOver: about(over.clone(), 0.9), neckSide: about(new THREE.Vector3(1, 0, 0), 0.9) };
 }

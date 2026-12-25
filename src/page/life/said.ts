@@ -28,7 +28,7 @@ const TAKES: Takes = {
   legs: [['feet', FEET, { paw: 'paws', hoof: 'hooves', hoofed: 'hooves', hooved: 'hooves', split: 'cloven', pad: 'pads', claw: 'claws', clawed: 'claws', flipper: 'flippers', fins: 'flippers' }]],
   eyes: [['pupil', ['round', 'slit', 'bar', 'all'], { cat: 'slit', vertical: 'slit', horizontal: 'bar', black: 'all', dark: 'all' }]],
   coat: [['kind', [...COATS, 'wrinkled'], { furry: 'fur', shaggy: 'fur', hairy: 'hair', smooth: 'hair', short: 'hair', woolly: 'wool', curly: 'wool', naked: 'bare', scaly: 'scales', wrinkles: 'wrinkled' }]],
-  armour: [['kind', ARMOURS, { carapace: 'shell', spikes: 'spines', spiky: 'spines', spiny: 'spines', prickles: 'quills', needles: 'quills', scales: 'scutes', armoured: 'scutes' }]],
+  armour: [['kind', ARMOURS, { carapace: 'shell', spikes: 'spines', spiky: 'spines', spiny: 'spines', prickles: 'quills', needles: 'quills', scales: 'scutes', armoured: 'scutes', banded: 'bands', band: 'bands', tiles: 'bands', segments: 'bands', segmented: 'bands', rings: 'bands' }]],
   crest: [['kind', CRESTS, { helmet: 'casque', cone: 'casque', peak: 'casque', horn: 'tube', long: 'tube', trumpet: 'tube', fin: 'sail', comb: 'sail', fan: 'sail', skin: 'sail' }]],
   wings: [['hold', WINGS, { open: 'spread', closed: 'folded', up: 'raised' }]],
   frill: [['kind', ['bone', 'skin'], { shield: 'bone', bony: 'bone', plate: 'bone', membrane: 'skin', ruff: 'skin', collar: 'skin', umbrella: 'skin', fan: 'skin', leathery: 'skin' }]],
@@ -56,7 +56,7 @@ const LONG = { size: 'length', long: 'length', height: 'length', width: 'thick',
 /** What an animal does with its head and its voice, whatever the rest of it does. */
 export type Act = 'howl' | 'roar' | 'yawn' | 'call' | 'sleep' | null;
 const ACTS: [RegExp, Act][] = [[/^howl/, 'howl'], [/^(roar|snarl|growl|scream|hiss)/, 'roar'], [/^yawn/, 'yawn'], [/^(call|bark|moo|bleat|bray|neigh|whinny|bellow|bugl|trumpet|sing|cry|pant|smil|laugh)/, 'call'], [/^(sleep|asleep|doz|nap|slumber|snooz)/, 'sleep']];
-export interface Heard { given: Bag; act: Act; shut: boolean; curled: boolean; folded: boolean }
+export interface Heard { given: Bag; act: Act; shut: boolean; curled: boolean; folded: boolean; /** Rolled into a ball: how far it is shut, 0 when it is not. */ rolled: number }
 
 /** Names, nothings and words. */
 export function heard(where: string, spec: unknown): Heard {
@@ -78,14 +78,15 @@ export function heard(where: string, spec: unknown): Heard {
   if (bag(g.nose)) { const n = g.nose, r = bag(g.real) ? g.real : {}, long = ['length', 'thick', 'reach', 'long'].some(k => n[k] !== undefined && !none(n[k])) || r.trunk !== undefined || r.nose !== undefined, feet = String(bag(g.legs) ? g.legs.feet ?? '' : ''), up = /up|rais|lift|high|water|sniff/i.test(String(n.hold ?? '')), great = /fan/i.test(String(bag(g.ears) ? g.ears.shape ?? '' : '')) || /pad|pillar/i.test(feet) || g.tusks !== undefined;
     if (!long && (/flipper|paddle|fin/i.test(feet) || (up && !great))) { if (up) { const h = bag(g.head) ? g.head : {}; if (h.nod === undefined && h.look === undefined) g.head = { ...h, nod: 20 }; } if (n.color !== undefined && !(bag(g.paint) && g.paint.nose !== undefined)) g.paint = { ...(bag(g.paint) ? g.paint : {}), nose: n.color }; delete g.nose; } }
   // What it does: one word for the body, and one for the head and the voice.
-  let act: Act = null, shut = false, curled = false, folded = false; const said = bag(g.pose) ? String(g.pose.name ?? '') : typeof g.pose === 'string' ? g.pose : '', extra = bag(g.pose) ? [g.pose.act, g.pose.doing, g.pose.head, g.pose.state].filter(x => typeof x === 'string').join(' ') : ''; if (said || extra) {
+  let act: Act = null, shut = false, curled = false, folded = false, rolled = 0; const said = bag(g.pose) ? String(g.pose.name ?? '') : typeof g.pose === 'string' ? g.pose : '', extra = bag(g.pose) ? [g.pose.act, g.pose.doing, g.pose.head, g.pose.state].filter(x => typeof x === 'string').join(' ') : ''; if (said || extra) {
+    const whole = `${said} ${extra}`.toLowerCase(); if (!/curl|coil/.test(whole) && /\bball\b|\broll(?:s|ed|ing)?[\s_-]*(?:(?:it|him|her)self[\s_-]*)?(?:up|in|into)\b|\brolled\b/.test(whole)) rolled = /rolling|\brolls?\b|half|nearly|almost|partly|begin|start|unroll/.test(whole) ? 0.72 : 1;
     const words = `${said} ${extra}`.toLowerCase().replace(/[_]+/g, ' ').split(/[\s,;+&/-]+|\band\b|\bwhile\b|\bwith\b/).filter(Boolean); let rest: string[] = [];
     for (const q of words) { const hit = ACTS.find(([re]) => re.test(q)); if (hit) act = hit[1]; else if (/^curl|^coil|^ball/.test(q)) curled = true; else if (/^kneel|^knelt|^folded/.test(q)) folded = true; else rest.push(q); }
-    if (act || curled || folded) { rest = rest.filter(q => !/^(up|its|on|in|a|the|head|mouth|open|at|moon|down)$/.test(q)); const name = rest.join('-') || (curled ? 'lie' : folded ? 'lie' : act === 'sleep' ? 'sleep' : 'stand'); g.pose = bag(g.pose) ? { ...g.pose, name } : name; }
+    if (rolled) g.pose = bag(g.pose) ? { ...g.pose, name: 'ball' } : 'ball'; else if (act || curled || folded) { rest = rest.filter(q => !/^(up|its|on|in|a|the|head|mouth|open|at|moon|down)$/.test(q)); const name = rest.join('-') || (curled ? 'lie' : folded ? 'lie' : act === 'sleep' ? 'sleep' : 'stand'); g.pose = bag(g.pose) ? { ...g.pose, name } : name; }
   }
   if (g.eyes !== undefined) { const e = g.eyes; if (typeof e === 'string') { if (/clos|shut|sleep/i.test(e)) { shut = true; delete g.eyes; } else g.eyes = { color: e }; } else if (bag(e)) shut = e.closed === true || e.shut === true || e.open === false || e.open === 0 || /clos|shut/i.test(String(e.state ?? e.lids ?? '')) || /clos|shut/i.test(String(e.pupil ?? '')); }
   if (typeof g.mouth === 'string') { const m = g.mouth.toLowerCase(); g.mouth = /yawn|roar|wide|scream|gap/.test(m) ? 'wide' : /open|howl|pant|smil|bark|call|tongue|grin|laugh|bleat|moo/.test(m) ? 'open' : /clos|shut|none|relax|calm/.test(m) ? 'closed' : g.mouth; if (!act && /howl/.test(m)) act = 'howl'; if (!act && /yawn/.test(m)) act = 'yawn'; if (!act && /roar|snarl/.test(m)) act = 'roar'; }
-  if (act === 'sleep' || act === 'yawn') shut = true; return { given: g, act, shut, curled, folded };
+  if (act === 'sleep' || act === 'yawn') shut = true; return { given: g, act, shut, curled, folded, rolled };
 }
 
 /** Where somebody looks, said in a word: degrees to the side and up from where the body faces. */

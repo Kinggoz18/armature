@@ -6,8 +6,8 @@ import type { Mass } from '../geo/form.ts';
 import type { Bones, V3 } from './bones.ts';
 import { chance } from './hair.ts';
 
-export const ARMOURS = ['scutes', 'plates', 'spines', 'shell', 'ridge', 'quills'] as const;
-export interface Armour { kind: (typeof ARMOURS)[number]; /** One of them, as a share of the height. */ size: number; color: string; /** Rows across, for scutes. */ rows: number; /** How far down the sides, 0 to 1. */ reach: number }
+export const ARMOURS = ['scutes', 'plates', 'spines', 'shell', 'ridge', 'quills', 'bands'] as const;
+export interface Armour { kind: (typeof ARMOURS)[number]; /** One of them, as a share of the height. */ size: number; color: string; /** Rows across, for scutes; how many bands, for bands. */ rows: number; /** How far down the sides, 0 to 1. */ reach: number }
 export const WINGS = ['spread', 'raised', 'folded', 'wrapped'] as const;
 export interface Wings { span: number; color: string; hold: (typeof WINGS)[number] }
 
@@ -21,10 +21,16 @@ class Build { readonly pos: number[] = []; readonly col: number[] = []; readonly
   done(): THREE.BufferGeometry { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(this.pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3)); g.setIndex(this.index); g.computeVertexNormals(); return g; }
 }
 /** A line that armour runs along, the trunk's or a tail's: the middle of the body at a share of its length, and which way is up and back there. */
-export interface Line { at(f: number): THREE.Vector3; up(f: number): THREE.Vector3; back(f: number): THREE.Vector3; length: number; /** Half the body's width there. */ half(f: number): number; /** And its depth. */ deep(f: number): number; /** How large what lies there is, beside the rest. */ scale(f: number): number; /** Where the first of them is. */ from?: number }
+export interface Line { at(f: number): THREE.Vector3; up(f: number): THREE.Vector3; back(f: number): THREE.Vector3; length: number; /** Half the body's width there. */ half(f: number): number; /** And its depth. */ deep(f: number): number; /** How large what lies there is, beside the rest. */ scale(f: number): number; /** Where the first of them is. */ from?: number; /** How far down its sides anything can go, in degrees. */ most?: number }
 export function trunkLine(b: Bones, H: number, D: number, W: number, L: number): Line {
-  const top = H * (1 + b.build.trunk.rump), back = b.ahead.clone().negate(), z = (f: number) => L * (0.47 - 0.97 * f);
-  return { at: f => b.trunk(z(f), top + (H - top) * (1 - f) - 0.45 * D), up: () => b.up.clone(), back: () => back.clone(), length: L, from: 0.07, half: () => W / 2, deep: () => D, scale: f => 0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, 0.14 + f * 0.8)) };
+  const top = H * (1 + b.build.trunk.rump), z = (f: number) => L * (0.47 - 0.97 * f), turn = (f: number): [number, number] => { const q = b.bent(z(f)).pitch; return [Math.cos(q), Math.sin(q)]; };   // the back of one that is rolled up goes another way at every place
+  // Of one that is rolled up everything is seen from the middle of its ring: what comes down its sides comes round to where they meet.
+  if (b.ring) {
+    // Shut, the shield over its shoulders comes to the one over its hips but for a gap that its head and its tail fill.
+    const { mid, radius } = b.ring, out = radius + 0.5 * D, reach = Math.max(Math.abs(b.bent(-L).pitch), (b.build.ball?.shut ?? 1) > 0.9 ? 2.62 : 0), q = (f: number): number => reach * (1 - 2 * f);
+    return { at: () => mid.clone(), up: f => b.up.clone().multiplyScalar(Math.cos(q(f))).addScaledVector(b.ahead, Math.sin(q(f))), back: f => b.ahead.clone().multiplyScalar(-Math.cos(q(f))).addScaledVector(b.up, Math.sin(q(f))), length: 2 * reach * out, from: 0.02, half: () => 0.5 * (out + W / 2), deep: () => 2 * out, scale: () => 1.05, most: 80 };
+  }
+  return { at: f => b.trunk(z(f), top + (H - top) * (1 - f) - 0.45 * D), up: f => { const [c, s] = turn(f); return b.up.clone().multiplyScalar(c).addScaledVector(b.ahead, -s); }, back: f => { const [c, s] = turn(f); return b.ahead.clone().multiplyScalar(-c).addScaledVector(b.up, -s); }, length: L, from: 0.07, half: () => W / 2, deep: () => D, scale: f => 0.72 + 0.28 * Math.sin(Math.PI * Math.min(1, 0.14 + f * 0.8)) };
 }
 export function tailLine(c: THREE.CatmullRomCurve3, r: number): Line { const X = new THREE.Vector3(1, 0, 0); return { at: f => c.getPointAt(f), up: f => new THREE.Vector3().crossVectors(X, c.getTangentAt(f)).normalize(), back: f => c.getTangentAt(f), length: c.getLength(), half: f => r * (1.6 - 1.4 * f), deep: f => r * (3.2 - 2.8 * f), scale: f => Math.max(0.16, 0.7 - 0.58 * f) }; }
 /** One dome over the whole trunk, as a tortoise carries it: a row of shields along the middle, one down each side of it and a rim of small ones all round, parted by grooves and each with
@@ -41,6 +47,29 @@ function shellOver(line: Line, base: THREE.Color, H: number, seed: number): THRE
   }
   for (let i = 0; i < N; i++) for (let a = 0; a < A; a++) { const b = (a + 1) % A, p = i * A + a, q = i * A + b; idx.push(p, p + A, q, q, p + A, q + A); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals(); const n = g.getAttribute('normal'); let outward = 0; for (let k = 0; k < n.count; k += 97) outward += n.getX(k) * up.x + n.getY(k) * up.y + n.getZ(k) * up.z; if (outward < 0) { for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]]; g.setIndex(idx); g.computeVertexNormals(); } return g;
+}
+/** A coat of bony tiles that can bend: a shield over the shoulders, one over the hips, and between them bands that slide under one another. It lies over the flesh as a tent does over its
+ * poles, a little away from it, and comes down the sides to a rim that is turned in. */
+function bandsOver(line: Line, base: THREE.Color, m: Armour, H: number, seed: number, find: (f: number, a: number) => { p: THREE.Vector3 } | null): THREE.BufferGeometry {
+  const rnd = chance(seed + 97), F = 44, A = 72, span = Math.min(line.most ?? 180, 112 * m.reach), bands = Math.max(3, Math.min(13, m.rows)), thick = Math.max(0.012 * H, 0.1 * m.size * H), X = new THREE.Vector3(1, 0, 0), way = (f: number, a: number): THREE.Vector3 => { const q = THREE.MathUtils.degToRad(a); return line.up(f).multiplyScalar(Math.cos(q)).addScaledVector(X, Math.sin(q)); };
+  // How far out the skin is at every place, and then evened out: a shoulder that works under it does not show.
+  let far = new Float64Array((F + 1) * (A + 1)); const f0 = 0.0, f1 = 0.99, fOf = (i: number): number => f0 + ((f1 - f0) * i) / F, aOf = (j: number): number => -span + (2 * span * j) / A;
+  for (let i = 0; i <= F; i++) for (let j = 0; j <= A; j++) { const f = fOf(i), a = aOf(j), q = THREE.MathUtils.degToRad(a), hit = find(f, a), oval = 1 / Math.hypot(Math.cos(q) / Math.max(1e-6, 0.5 * line.deep(f)), Math.sin(q) / Math.max(1e-6, line.half(f))); far[i * (A + 1) + j] = hit ? hit.p.distanceTo(line.at(f)) : oval; }
+  // Over the back it stands as a tent does: no lower anywhere than a line from what is high before it to what is high behind it.
+  if (!line.most) for (let j = 0; j <= A; j++) { const flat = Math.max(0, Math.cos(THREE.MathUtils.degToRad(aOf(j)))) ** 0.5, hull: number[] = [], g = (i: number): number => far[i * (A + 1) + j]; for (let i = 0; i <= F; i++) { while (hull.length > 1) { const p = hull[hull.length - 2], q = hull[hull.length - 1]; if ((g(q) - g(p)) * (i - p) <= (g(i) - g(p)) * (q - p)) hull.pop(); else break; } hull.push(i); } const up = Array.from({ length: F + 1 }, (_, i) => { let k = 1; while (k < hull.length - 1 && hull[k] < i) k++; const p = hull[k - 1], q = hull[k], u = q === p ? 0 : (i - p) / (q - p); return g(p) * (1 - u) + g(q) * u; }); for (let i = 0; i <= F; i++) { const c = i * (A + 1) + j; far[c] += (up[i] - far[c]) * 0.85 * flat + 0.05 * line.deep(0.5) * flat * Math.sin(Math.PI * Math.min(1, 0.08 + 0.84 * (i / F))); } }
+  const skin = far.slice(); for (let k = 0; k < 7; k++) { const next = far.slice(); for (let i = 0; i <= F; i++) for (let j = 0; j <= A; j++) { let s = 0, n = 0; for (const [u, v] of [[i - 1, j], [i + 1, j], [i, j - 1], [i, j + 1], [i, j]]) if (u >= 0 && u <= F && v >= 0 && v <= A) { s += far[u * (A + 1) + v]; n++; } next[i * (A + 1) + j] = Math.max(s / n, skin[i * (A + 1) + j]); } far = next; }
+  const out = (f: number, a: number): number => { const x = Math.max(0, Math.min(F, ((f - f0) / (f1 - f0)) * F)), y = Math.max(0, Math.min(A, ((a + span) / (2 * span)) * A)), i = Math.min(F - 1, Math.floor(x)), j = Math.min(A - 1, Math.floor(y)), u = x - i, v = y - j, g = (p: number, q: number): number => far[p * (A + 1) + q]; return (g(i, j) * (1 - u) + g(i + 1, j) * u) * (1 - v) + (g(i, j + 1) * (1 - u) + g(i + 1, j + 1) * u) * v; };
+  const pos: number[] = [], col: number[] = [], idx: number[] = [], N = 112, tiles = 28;
+  /** One piece from f to g, its front edge under the piece before it and its hind edge standing over the next one; `rows` of tiles along it. */
+  const strip = (from: number, to: number, rows: number, own: number, slides: boolean): void => {
+    const J = rows * 4 + 3, o = pos.length / 3; for (let j = 0; j <= J; j++) for (let i = 0; i <= N; i++) {
+      const k = Math.min(1, j / (J - 2)), f = from + (to - from) * k, a = -span + (2 * span * i) / N, edge = Math.min(1, Math.min(i, N - i) / 3), row = k * rows, shift = Math.floor(row) % 2 ? 0.5 : 0, u = (i / N) * tiles + (slides ? 0 : shift), across = Math.abs((u % 1) - 0.5) * 2, along = Math.abs((row % 1) - 0.5) * 2, groove = Math.max(across ** 6, rows > 1 ? along ** 6 : 0), last = j > J - 2 ? j - (J - 2) : 0;
+      const off = thick * ((slides ? 0.25 + 0.75 * k ** 0.7 : own < 0 ? Math.min(1, 0.35 + 3 * k) : 1) - 0.16 * groove - 0.75 * last) * (0.25 + 0.75 * edge), p = line.at(f).addScaledVector(way(f, a), out(f, a) * (edge < 1 ? 1 - 0.02 * (1 - edge) : 1) + off), tone = (0.86 + 0.24 * rnd(own * 977 + Math.floor(u) * 31 + Math.floor(row) * 7 + 400)) * (1 - 0.42 * groove) * (last ? 0.5 : 1) * (slides && k < 0.18 ? 0.6 : 1) * (0.72 + 0.28 * edge); pos.push(p.x, p.y, p.z); col.push(base.r * tone, base.g * tone, base.b * tone); }
+    for (let j = 0; j < J; j++) for (let i = 0; i < N; i++) { const p = o + j * (N + 1) + i, q = p + N + 1; idx.push(p, q, p + 1, p + 1, q, q + 1); } };
+  const a0 = 0.33, a1 = 0.67, each = (a1 - a0) / bands; strip(f0, a0 + 0.004, 6, -1, false); for (let k = 0; k < bands; k++) strip(a0 + k * each - 0.35 * each, a0 + (k + 1) * each, 1, k + 1, true); strip(a1 - 0.35 * each, f1, 6, 99, false);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx); g.computeVertexNormals();
+  // Outwards is away from the line it lies over.
+  const n = g.getAttribute('normal'), v = new THREE.Vector3(); let outward = 0; for (let i = 0; i <= N; i += 7) { v.fromBufferAttribute(n, 8 * (N + 1) + i); outward += v.dot(way(0.1, -span + (2 * span * i) / N)); } if (outward < 0) { for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]]; g.setIndex(idx); g.computeVertexNormals(); } return g;
 }
 export function armourOn(skin: THREE.BufferGeometry, line: Line, m: Armour, H: number, D: number, seed: number, strands: (l: { path: V3[]; r: number[]; color: number }[], o: { sides: number; steps: number }) => THREE.BufferGeometry): THREE.BufferGeometry | null {
   const bvh = new MeshBVH(skin.clone(), { indirect: true }), P = skin.getAttribute('position'), I = skin.index!, rnd = chance(seed + 71), base = new THREE.Color(m.color), X = new THREE.Vector3(1, 0, 0), size = m.size * H, out = new Build(), L = line.length;
@@ -59,8 +88,10 @@ export function armourOn(skin: THREE.BufferGeometry, line: Line, m: Armour, H: n
   }
   const lay = (f: number, a: number, w: number, l: number, thick: number, c: THREE.Color, keel: number, point: number, lean: number, off: number) => { const at = find(f, a); if (!at) return; const back = line.back(f), Xa = new THREE.Vector3().crossVectors(back, at.n).normalize(), Y = new THREE.Vector3().crossVectors(at.n, Xa).normalize(), Z = at.n.clone().addScaledVector(Y, -lean).normalize(), Yt = new THREE.Vector3().crossVectors(Z, Xa).normalize(); out.shield(at.p.clone().addScaledVector(at.n, off), Xa, Yt, Z, w, l, thick, c, keel, point); };
   if (m.kind === 'shell') return shellOver(line, base, H, seed);
+  if (m.kind === 'bands') return bandsOver(line, base, m, H, seed, find);
   // Scutes: from the tail forward, so that each lies over the one behind it, wide in the middle and smaller down the sides.
-  const rows = Math.max(1, m.rows | 1), span = 96 * m.reach; stations(0.8).reverse().forEach((f, i) => { const s = size * line.scale(f); for (let k = 0; k < rows; k++) { const u = rows === 1 ? 0 : (k / (rows - 1)) * 2 - 1, k2 = 1 - 0.34 * Math.abs(u) ** 1.5, arc = (((span * 2 * Math.PI) / 180) * line.half(f)) / Math.max(1, rows - 1); lay(f + (k % 2 ? (0.4 * s) / L : 0), u * span, Math.max(arc * 0.62, s * 0.3 * k2), s * 0.56 * k2, s * 0.06, base.clone().multiplyScalar((0.76 + 0.4 * rnd(i * rows + k)) * (1.05 - 0.2 * Math.abs(u))), 0.9 * (1 - Math.abs(u) * 0.6), 0.35, 0.2, s * 0.045); } });
+  // Many rows are a coat of scales, each over two of the next row, with no skin between them; few are the shields down the back of a crocodile.
+  const rows = Math.max(1, m.rows | 1), close = rows >= 8, span = Math.min(line.most ?? 180, (close ? 112 : 96) * m.reach); stations(close ? 0.56 : 0.8).reverse().forEach((f, i) => { const s = size * line.scale(f); for (let k = 0; k < rows; k++) { const u = rows === 1 ? 0 : (k / (rows - 1)) * 2 - 1, k2 = 1 - 0.34 * Math.abs(u) ** 1.5, arc = (((span * 2 * Math.PI) / 180) * line.half(f)) / Math.max(1, rows - 1); lay(f + (k % 2 ? ((close ? 0.28 : 0.4) * s) / L : 0), u * span, Math.max(arc * (close ? 0.8 : 0.62), s * 0.3 * k2), s * (close ? 0.62 : 0.56) * (close ? 1 : k2), s * 0.06, base.clone().multiplyScalar((0.76 + 0.4 * rnd(i * rows + k)) * (1.05 - 0.2 * Math.abs(u))), close ? 0.35 : 0.9 * (1 - Math.abs(u) * 0.6), close ? 0.6 : 0.35, close ? 0.36 : 0.2, s * (close ? 0.09 : 0.045)); } });
   return out.pos.length ? out.done() : null;
 }
 
