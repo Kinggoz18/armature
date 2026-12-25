@@ -20,8 +20,16 @@ const HELP = `armature <command>
       [--deep]  a stronger build, off unless asked for: five first versions with the best built on, more than twice the rounds (${deepCost()})
       [--way free|guided]  free: the model writes its own three.js and is given its picture and what was measured; guided: it describes
       the scene in the kit's calls. By itself strong models go the free way and all others the guided one
+      [--clip <film>]  something in the scene is to move as the body in this clip does; [--reader <model>] reads it, where the model
+      that builds cannot point at joints closely enough; [--from s] [--to s] [--who <words>] as below
       [--seed N] [--export] [--session id]
   run --model <model> --session <id> --change <text or @file>     change a scene that stands: only what you say, the rest is kept
+  movement <film> --model <model>      read how the body in a clip moves, and keep it for every scene: move: { like: '<name>' }
+      A film (mp4, mov, webm, gif) or a folder of pictures (--fps N), of a person, or of an animal on four legs from the side. The
+      moments that are read go to the model and nowhere else. Use clips you may use; only the movement is taken over, not the looks
+      [--from s] [--to s]  the part that is meant  [--who <words>] which body  [--name <name>]  [--moments N] (24)
+      [--session <id>]  keep it with this scene only
+  movement                             the movements that are kept
   export --session <id> [--allow-failing]          write scene.html, scene.mjs and scene.glb for a session
       [--format html,module,glb,stl,3mf]  only these; stl and 3mf are files to print or mill it from, in millimetres
       [--of <part>] [--longest <mm>]  which part of the scene, and how long its longest side is to be where the scene does not say
@@ -43,8 +51,16 @@ const { values: v, positionals } = parseArgs({ args: rest, allowPositionals: tru
   port: { type: 'string' }, shape: { type: 'string' }, format: { type: 'string' }, of: { type: 'string' }, longest: { type: 'string' }, model: { type: 'string' }, brief: { type: 'string' }, change: { type: 'string' }, tier: { type: 'string' }, critic: { type: 'string' },
   'key-env': { type: 'string' }, 'critic-key-env': { type: 'string' }, 'allow-hosted': { type: 'boolean' }, deep: { type: 'boolean' }, way: { type: 'string' }, reference: { type: 'string' }, 'max-turns': { type: 'string' }, 'max-minutes': { type: 'string' }, 'max-tokens': { type: 'string' },
   seed: { type: 'string' }, export: { type: 'boolean' }, session: { type: 'string' }, 'allow-failing': { type: 'boolean' }, out: { type: 'string' }, 'context-tokens': { type: 'string' },
+  clip: { type: 'string' }, reader: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, who: { type: 'string' }, name: { type: 'string' }, moments: { type: 'string' }, fps: { type: 'string' },
   whole: { type: 'string' }, title: { type: 'string' }, config: { type: 'string' }, 'no-window': { type: 'boolean' }, limit: { type: 'string' }, briefs: { type: 'string' }, roles: { type: 'string' }, conditions: { type: 'string' },
 } });
+const seconds = (name: string): number | undefined => { const x = (v as Record<string, unknown>)[name]; if (x === undefined) return undefined; const n = Number(x); return Number.isFinite(n) && n >= 0 ? n : fail(`--${name} is a time in seconds`); };
+/** The movement in a clip, read by a model; what goes on is said as it goes. */
+async function reading(host: import('../src/host/tools.ts').Host, file: string, model: string): Promise<{ movement: import('../src/shared/clip/movement.ts').Movement; strip: string }> {
+  const { makeClient, parseModel } = await import('../src/host/models.ts'), { readMovement } = await import('../src/host/movement.ts'), h = await host.harness(); let last = '';
+  const r = await readMovement({ client: makeClient(parseModel(model, v['key-env']), { allowHosted: v['allow-hosted'] }), browser: await h.plainBrowser(), file, eyes: h.eyes(), from: seconds('from'), to: seconds('to'), who: v.who, name: v.name, moments: number('moments'), fps: number('fps'), log: e => { if (e.event === 'part') { const line = e.text ? String(e.text) : `${e.round} of ${e.of} moments marked`; if (line !== last) console.log(`  ${last = line}`); } } });
+  for (const t of r.told) console.log(`  note: ${t}`); console.log(`  read in ${r.seconds.toFixed(0)} s, ${r.usage.turns} requests, ${r.usage.input} tokens in, ${r.usage.output} out`); return r;
+}
 const number = (name: string) => { const x = (v as Record<string, unknown>)[name]; if (x === undefined) return undefined; const n = Number(x); return Number.isFinite(n) && n > 0 ? n : fail(`--${name} must be a positive number`); };
 
 try {
@@ -89,17 +105,25 @@ try {
       const png = existsSync(v.reference) ? readFileSync(v.reference) : fail(`--reference: there is no file ${v.reference}`); if (!wholePng(png)) fail('--reference must be a whole PNG picture of at most 4 MB');
       const s = (await host.harness()).session(session); mkdirSync(s.referencesDir(), { recursive: true }); writeFileSync(path.join(s.referencesDir(), `${s.references().length + 1}.png`), png); images.push(png.toString('base64'));
     }
+    const clipped = v.clip ? await reading(host, path.resolve(v.clip), v.reader ?? v.model!).catch(async e => { await host.stop(); throw e; }) : null; if (clipped) (await host.harness()).session(session).saveMovement(clipped.movement, clipped.strip);
     if (v.deep) { const low = tooSmall(number('max-tokens') ?? 2_000_000, number('max-turns') ?? 100); console.log(`deep build: ${deepCost()} of an ordinary one${low ? `\n${low} --max-tokens and --max-turns set the limits.` : ''}`); }
     console.log(`${modelLabel(spec)} at tier ${tier}${v.tier ? '' : ' (from its doctor profile)'} · evidence: ${out}`);
     // A local model's context is small: keep the conversation inside what the doctor measured.
     const contextTokens = number('context-tokens') ?? (spec.api === 'openai' ? Math.max(4000, Math.round((saved?.context?.tokens ?? 14000) * 0.8)) : undefined);
     try {
       const at = change ? kept('app.json')?.current : undefined; if (typeof at === 'number') { const s = (await host.harness()).session(session); if (s.standing() !== at) await s.revert(at); }
-      const r = await drive({ host, client, brief, change, tier: tier as 'T0', session, images, seed: number('seed'), export: v.export, deep: v.deep, ...(v.way ? { flow: v.way === 'free' ? 'free' as const : v.way === 'guided' ? 'described' as const : fail('--way is free or guided') } : {}), finishLook: true, seedRequest: true, artifacts: out, contextTokens, budget: { maxTurns: number('max-turns') ?? (v.deep ? 100 : undefined), maxMinutes: number('max-minutes'), maxTokens: number('max-tokens') }, onEvent: line => console.log(line) });
+      const r = await drive({ host, client, brief, change, tier: tier as 'T0', session, images, ...(clipped ? { movement: clipped.movement } : {}), seed: number('seed'), export: v.export, deep: v.deep, ...(v.way ? { flow: v.way === 'free' ? 'free' as const : v.way === 'guided' ? 'described' as const : fail('--way is free or guided') } : {}), finishLook: true, seedRequest: true, artifacts: out, contextTokens, budget: { maxTurns: number('max-turns') ?? (v.deep ? 100 : undefined), maxMinutes: number('max-minutes'), maxTokens: number('max-tokens') }, onEvent: line => console.log(line) });
       console.log(`\n${r.passes ? 'COMPLETE: every gate passes' : `NOT COMPLETE (${r.stop}${r.error ? `: ${r.error}` : ''}): ${r.revision ? `best revision ${r.revision} fails ${r.failing.join(', ')}` : 'nothing ran'}`}\nsession ${r.session} · revision ${r.revision ?? '-'} of ${r.revisions} · ${r.usage.turns} turns · ${r.usage.toolCalls} tool calls (${r.usage.malformedCalls} malformed) · ${r.usage.looks} looks · ${r.usage.input} tokens in, ${r.usage.output} out · ${r.usage.minutes.toFixed(1)} min${r.exportDir ? `\nexport: ${r.exportDir}` : ''}`);
       const app = change ? kept('app.json') : null; if (app && r.revision) writeFileSync(path.join(sceneDir, 'app.json'), JSON.stringify({ ...app, current: r.revision, updated: new Date().toISOString() }));
       process.exitCode = r.passes ? 0 : 1;
     } finally { await host.stop(); }
+  } else if (command === 'movement') {
+    const { readMovements, keepMovement } = await import('../src/host/harness.ts'), { toldOf } = await import('../src/shared/clip/told.ts'), work = path.resolve(process.env.ARMATURE_WORKDIR ?? path.join(ROOT, '.armature')), dir = v.session ? path.join(work, 'sessions', v.session, 'movements') : path.join(work, 'movements'); if (v.session && !/^[a-z0-9-]{1,40}$/.test(v.session)) fail('--session is the id of a scene');
+    if (!positionals.length) { const all = Object.values(readMovements(dir)); console.log(all.length ? all.map(toldOf).join('\n') : 'none are kept yet: armature movement <film> --model <model>'); }
+    else {
+      if (positionals.length !== 1) fail('name one film, or the folder of its pictures'); const { createHost } = await import('../src/host/tools.ts'), host = createHost();
+      try { const r = await reading(host, path.resolve(positionals[0]), v.model ?? fail('--model is required')), f = keepMovement(dir, r.movement, r.strip); console.log(`\n${toldOf(r.movement)}\nkept as ${f}\nhow it was read: ${f.replace(/json$/, 'png')}\nuse it in any program: move: { like: '${r.movement.name}' }`); } finally { await host.stop(); }
+    }
   } else if (command === 'import') {
     const { entriesAt, importScene } = await import('../src/app/pack.ts'), { titleOf } = await import('../src/app/studio.ts');
     if (positionals.length !== 1) fail('name one Armature file, or the folder of one scene'); const at = path.resolve(positionals[0]); if (!existsSync(at)) fail(`there is no ${at}`);

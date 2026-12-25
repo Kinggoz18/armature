@@ -8,6 +8,7 @@
 // This is the kit by itself. What looks for the values a program leaves open (search.ts) and the rules for described scenes (rules/) are added to it class by class, and a
 // program in the harness gets the whole. An exported page of a scene in which nothing was described runs on this alone, so nothing here may call on either: where they
 // come in, there is a member that does nothing (at the end of the class).
+import type { Movement } from '../shared/clip/movement.ts';
 import * as THREE from 'three';
 import type { Arm, OrbitRange } from './arm.ts';
 import { solveLayout, type Relation, type SolveReport } from './solve.ts';
@@ -161,6 +162,8 @@ const world = (o: THREE.Object3D, p: THREE.Vector3) => { o.updateMatrixWorld(tru
  * searched for again: the search reads pixels, which differ a little between
  * graphics cards, and an export must show what the harness checked. */
 export interface Frozen {
+  /** Movements read from clips that something in the scene goes by. */
+  movements?: Record<string, Movement>; mover?: string | null;
   /** Addresses of the files the program loaded from the harness (a base body): an export carries them. */
   assets?: string[];
   seed: number;
@@ -925,7 +928,7 @@ export function freezeState(arm: Arm, physics: boolean): Frozen {
     const l = o as THREE.DirectionalLight & THREE.HemisphereLight; if (!l.isLight) return;
     lights.push({ intensity: l.intensity, color: l.color.getHex(), position: v(l.position), target: l.target ? v(l.target.position) : undefined, ground: l.groundColor ? l.groundColor.getHex() : undefined });
   });
-  return { assets: [...arm.assets], reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, calls: used(), ...(arm.described ? { described: true } : {}), ...(arm.goes ? { goes: arm.goes } : {}), shape: arm.shape, ...(kit?.graded ? { grade: kit.graded } : {}) };
+  return { assets: [...arm.assets], ...(arm.likened.size ? { movements: Object.fromEntries([...arm.movements].filter(([n]) => arm.likened.has(n))), ...(arm.mover ? { mover: arm.mover } : {}) } : {}), reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, calls: used(), ...(arm.described ? { described: true } : {}), ...(arm.goes ? { goes: arm.goes } : {}), shape: arm.shape, ...(kit?.graded ? { grade: kit.graded } : {}) };
 }
 
 /** Surface area: a shape of separate blades that was thinned has lost blades, not detail. */

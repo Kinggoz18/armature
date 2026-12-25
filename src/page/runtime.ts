@@ -42,6 +42,7 @@ import { loadReference } from './reference.ts';
 import { prepareGeo } from './geo/index.ts';
 import { describing } from './describing.ts';
 import { aside, unused } from './used.ts';
+import { isMovement, type Movement } from '../shared/clip/movement.ts';
 const realNow = (): number => (window as unknown as { __armatureRealNow: () => number }).__armatureRealNow();
 
 function gpuInfo(renderer: THREE.WebGLRenderer) {
@@ -124,6 +125,10 @@ export interface LoadOptions { hands?: boolean; after?: string;
   free?: boolean;
   /** What was asked for, where the scene is to move. */
   goes?: string | null;
+  /** Movements that were read from clips, by name. */
+  movements?: Record<string, Movement>;
+  /** The one that came with the request, where the program does not name it. */
+  mover?: string | null;
   /** A guided build: what the harness puts right itself after the program has run (assist.ts). Kept with the revision. */
   assist?: AssistOptions | null }
 const runAfter = async (arm: Arm, code: string) => { await (new Function('arm', `return (async () => { ${code}\n})();`) as (a: Arm) => Promise<void>)(arm); };
@@ -136,6 +141,8 @@ async function load(url: string, seed: number, profile: string | null = null, op
   // Fixed for the run: a program cannot switch the solver back on.
   if (typeof opts.goes === 'string') arm.goes = opts.goes;
   arm.described = !!opts.described;
+  for (const [n, m] of Object.entries(opts.movements ?? {})) if (isMovement(m)) arm.movements.set(n, m);
+  if (opts.mover && arm.movements.has(opts.mover)) arm.mover = opts.mover;
   if (opts.hands === false) Object.defineProperty(arm, 'hands', { value: false, writable: false, configurable: false });
   // The brief's target profile sets the default budget; arm.stage({ budget }) overrides it.
   if (profile && PROFILES[profile]) { arm.stageOptions = { ...arm.stageOptions, budget: { ...PROFILES[profile] } }; arm.profile = profile; arm.budgetFrom = 'profile'; }

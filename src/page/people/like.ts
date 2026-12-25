@@ -1,7 +1,8 @@
 // Somebody who moves as somebody was seen to move in a clip (shared/clip). What was read is the way each bone points; the bones here are their own, longer or shorter, and so is everything that follows from that:
 // where the feet come to be, how high the hips are, how far a stride goes. A foot that stood in the clip stands here too and does not slide, whoever's foot it is.
 import * as THREE from 'three';
-import type { Movement, WayName } from '../../shared/clip/movement.ts';
+import type { Movement } from '../../shared/clip/movement.ts';
+import { played } from '../../shared/clip/play.ts';
 import { add3, both, by, clamp, cross3, dot3, len3, mix, smooth, sub3, turned, unit3, type Turn, type V3 } from './field.ts';
 import { between, spin, type ArmPose, type PoseSpec, type Size } from './bones.ts';
 import type { Face, Going, Moment, MoveSpec } from './move.ts';
@@ -17,13 +18,10 @@ const onto = (a: V3, b: V3): Turn => { const c = cross3(a, b), s = len3(c), d = 
 
 interface Step { hip: V3; ankle: V3; knee: V3; foot: Turn; toes: number; /** The place of the sole it turns about: its heel, its ball, or the middle of a flat one. */ on: V3; low: number }
 export function likeOf(m: Movement, o: MoveSpec, s: Size, k: number, at: V3, facing: number, base: PoseSpec, seed: number, blink: (t: number, T: number, seed: number) => number, say: Say): Going {
-  const H = s.height, n = m.moments, W = m.ways!, thigh = s.hip - s.knee, shin = s.knee - s.ankle, sides = ['right', 'left'] as const;
+  const H = s.height, thigh = s.hip - s.knee, shin = s.knee - s.ankle, sides = ['right', 'left'] as const;
   // What falls and swings does so more quickly the smaller it is: a child takes the same step in less time.
   const pace = clamp((o as { pace?: number }).pace ?? 1, 0.1, 5), T0 = (m.seconds * Math.sqrt(clamp(H / 1.72, 0.3, 4))) / pace;
-  /** A track of three numbers a moment, at a share of the whole: smooth between them, and round where it comes round. */
-  const track = (l: readonly number[], u: number): V3 => { const x = m.loops ? wrap(u) * n : clamp(u, 0, 1) * (n - 1), i = Math.min(Math.floor(x), n - 1), f = x - i, q = (j: number): number => (m.loops ? ((j % n) + n) % n : clamp(j, 0, n - 1)), a = q(i - 1), b = q(i), c = q(i + 1), d = q(i + 2), f2 = f * f, f3 = f2 * f; return [0, 1, 2].map(e => { const A = l[3 * a + e], B = l[3 * b + e], C = l[3 * c + e], D = l[3 * d + e]; return B + 0.5 * ((C - A) * f + (2 * A - 5 * B + 4 * C - D) * f2 + (3 * B - A - 3 * C + D) * f3); }) as V3; };
-  const way = (w: WayName, u: number): V3 => unit3(track(W[w], u)), lifted = (u: number): number => { const L = m.lift; if (!L) return 0; const x = m.loops ? wrap(u) * n : clamp(u, 0, 1) * (n - 1), i = Math.min(Math.floor(x), n - 1), j = m.loops ? (i + 1) % n : Math.min(n - 1, i + 1); return mix(L[i], L[j], x - i); };
-  const stands = (i: 0 | 1, u: number): boolean => (m.stands?.[sides[i]] ?? []).some(([a, b]) => (m.loops ? wrap(u - a) <= b - a : u >= a - 1e-6 && u <= b + 1e-6));
+  const P0 = played(m), way = P0.way, lifted = P0.lift, stands = (i: 0 | 1, u: number): boolean => P0.stands(sides[i], u);
 
   // ----- the body at a moment, from the middle of its hips
   const posed = (u: number): { turns: NonNullable<PoseSpec['turns']>; legs: [Step, Step]; arms: [ArmPose, ArmPose] } => {
@@ -43,7 +41,7 @@ export function likeOf(m: Movement, o: MoveSpec, s: Size, k: number, at: V3, fac
   const lowest = (p: ReturnType<typeof posed>): number => { const c = p.turns.chest, neck = add3(by(p.turns.pelvis, [0, 0.085 * H, 0]), by(c, [0, s.neckUp - 0.085 * H, 0])), parts = [p.legs[0].low, p.legs[1].low, ...p.legs.map(l => add3(add3(l.hip, sub3(l.ankle, l.hip), 0.5), l.knee)[1] - s.rKnee), -s.hipD * 1.05, neck[1] - 0.07 * H, add3(neck, by(p.turns.head, Y), 0.16 * H)[1] - 0.05 * H]; p.arms.forEach((a, i) => { const S = add3(neck, by(c, [(i ? 1 : -1) * s.sx, -0.035 * H, 0])), E = add3(S, a.ways!.upper, s.upper), F = add3(E, a.ways!.fore, s.fore + 0.5 * s.hand); parts.push(E[1] - s.rElbow, F[1] - s.rWrist); }); return Math.min(...parts); };
 
   // ----- where they go: the body passes over the foot that stands
-  const M = Math.max(24, Math.min(360, Math.round(T0 * 40))), step = m.loops ? 1 / M : 1 / (M - 1), all = Array.from({ length: M + (m.loops ? 1 : 0) }, (_, i) => posed(i * step)), ground = all.map(lowest), x = [0], z = [0], clipWay = (i: number): [number, number] => { const a = track(m.hips!, i * step), b = track(m.hips!, Math.min(m.loops ? 1 - 1e-6 : 1, (i + 1) * step)); return m.loops && i === M - 1 ? [0, 0] : [(b[0] - a[0]) * H, (b[2] - a[2]) * H]; };
+  const M = Math.max(24, Math.min(360, Math.round(T0 * 40))), step = m.loops ? 1 / M : 1 / (M - 1), all = Array.from({ length: M + (m.loops ? 1 : 0) }, (_, i) => posed(i * step)), ground = all.map(lowest), x = [0], z = [0], clipWay = (i: number): [number, number] => { const a = P0.hips(i * step), b = P0.hips(Math.min(m.loops ? 1 - 1e-6 : 1, (i + 1) * step)); return m.loops && i === M - 1 ? [0, 0] : [(b[0] - a[0]) * H, (b[2] - a[2]) * H]; };
   for (let i = 0; i + 1 < all.length; i++) {
     const u = (i + 0.5) * step, on = ([0, 1] as const).filter(j => stands(j, u)); let dx = 0, dz = 0; if (on.length) { for (const j of on) { const a = all[i].legs[j], b = all[i + 1].legs[j]; dx -= (b.on[0] - a.on[0]) / on.length; dz -= (b.on[2] - a.on[2]) / on.length; } } else [dx, dz] = clipWay(i); x.push(x[i] + dx); z.push(z[i] + dz);
   }

@@ -11,6 +11,8 @@ import { putRight } from './names.ts';
 import { launchBrowser, isSoftwareRenderer, type Launched } from './browser.ts';
 import { startServer, ROOT, type Server } from './server.ts';
 import { GRAPHICS_LOST, openRunPage, type RunPage } from './page.ts';
+import { isMovement, type Movement } from '../shared/clip/movement.ts';
+import { Eyes } from './eye.ts';
 import type { LoadResult, LoadOptions } from '../page/runtime.ts';
 import type { Facts } from '../page/sense.ts';
 import type { Outline } from '../page/parts.ts';
@@ -69,6 +71,10 @@ function linesAt(code: string, error: string): string {
 }
 interface Opened { page: RunPage | null; load: LoadResult; timedOut: boolean; assisted?: string[]; taken?: Taken }
 
+/** The movements kept in a folder, by name; a file that is none is passed over. */
+export function readMovements(dir: string): Record<string, Movement> { const out: Record<string, Movement> = {}; if (existsSync(dir)) for (const f of readdirSync(dir).filter(n => /^[a-z0-9-]{1,40}\.json$/.test(n)).sort().slice(0, 200)) try { const m = JSON.parse(readFileSync(path.join(dir, f), 'utf8')) as unknown; if (isMovement(m)) out[m.name] = m; } catch { /* no movement */ } return out; }
+export function keepMovement(dir: string, m: Movement, strip?: string): string { mkdirSync(dir, { recursive: true }); const f = path.join(dir, `${m.name}.json`); writeFileSync(f, `${JSON.stringify(m)}\n`); if (strip) writeFileSync(path.join(dir, `${m.name}.png`), Buffer.from(strip, 'base64')); return f; }
+
 export class Session {
   readonly id: string; readonly dir: string;
   private harness: Harness;
@@ -110,6 +116,12 @@ export class Session {
     const d = path.join(this.dir, 'references');
     try { return existsSync(d) ? readdirSync(d).filter(n => /^\d{1,4}\.png$/.test(n)).sort((a, b) => parseInt(a) - parseInt(b)).map(n => path.join(d, n)) : []; } catch { return []; }
   }
+  /** The movement that came with the request, by name. */
+  mover: string | null = null;
+  /** Movements read from clips, by name: this scene's own, and those kept for every scene. */
+  movements(): Record<string, Movement> { return { ...readMovements(this.harness.movementsDir()), ...readMovements(path.join(this.dir, 'movements')) }; }
+  /** Keeps a movement with the scene, and the strip that shows how it was read. */
+  saveMovement(m: Movement, strip?: string): void { keepMovement(path.join(this.dir, 'movements'), m, strip); }
   /** The newest reference's size in pixels, read from its header; null without one. */
   referenceSize(): { width: number; height: number } | null {
     const f = this.references().at(-1); if (!f) return null;
@@ -276,6 +288,10 @@ export class Session {
     if (opts.free === undefined && !opts.described && (this.free || before?.options?.free)) opts = { ...opts, free: true };
     if (opts.goes === undefined && (this.goes || before?.options?.goes)) opts = { ...opts, goes: this.goes ?? before?.options?.goes };
     if (opts.reference === undefined) opts = { ...opts, reference: this.referenceSize() ?? null };   // kept with the revision, also when there was none
+    // A program that puts a movement on something is given those there are, and they stay with the revision: one kept for every scene comes to belong to this one.
+    if (opts.movements === undefined && /\blike\b|\bmovement\b/.test(code)) { const all = this.movements(), used = Object.entries(all).filter(([n]) => code.includes(n)), take = used.length ? used : Object.entries(all).slice(0, 8); if (take.length) { opts = { ...opts, movements: Object.fromEntries(take) };  for (const [, m] of used) if (!existsSync(path.join(this.dir, 'movements', `${m.name}.json`))) this.saveMovement(m); } }
+    // One that came with the request and that the program does not name goes to the first body it fits.
+    if (this.mover && !code.includes(this.mover)) { const m = this.movements()[this.mover]; if (m) opts = { ...opts, mover: m.name, movements: { ...opts.movements, [m.name]: m } }; }
     // The revision this one was made from: the one the session stood at (an earlier one, after going back), else the newest.
     const parent = this.standing() ?? null;
     const revision = (this.revisions().at(-1) ?? 0) + 1;
@@ -513,6 +529,12 @@ export class Harness {
   calibration: string | null = null;
   /** The folder of base bodies served to the page at /characters/, if there is one. */
   characters: string | null = null;
+  /** Movements read from clips that every scene may use. */
+  movementsDir(): string { return path.join(this.workDir, 'movements'); }
+  /** The browser of the moment, for pages that are no scene: a clip that is looked at. */
+  async plainBrowser(): Promise<import('playwright').Browser> { if (!this.launched.browser.isConnected()) await this.restartBrowser(); return this.launched.browser; }
+  /** How well each model sees where things are, as it was measured (eye.ts). */
+  eyes(): Eyes { return (this.seers ??= new Eyes(path.join(this.workDir, 'eyes.json'))); } private seers: Eyes | null = null;
   /** Results of expensive operations, by the hash of their inputs; shared by the sessions of this work directory. */
   cache!: ContentCache;
   private sessions = new Map<string, Session>();

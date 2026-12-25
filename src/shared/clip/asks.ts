@@ -4,7 +4,7 @@ import { FOUR, TWO, type FourJoint, type TwoJoint } from './movement.ts';
 import type { TwoMarks, P3 } from './two.ts';
 
 export const LOOKING = `You look at pictures of a movement, for a program that puts it on a 3D model. Be exact and short.`;
-export interface Whole { who: string; legs: 'two' | 'four' | 'other'; does: string; loops: boolean | null; from: number; to: number; seen: string; still: boolean | null; /** Where they are in each picture: left, top, right, bottom, in shares of it. */ boxes: Map<number, [number, number, number, number]> }
+export interface Whole { who: string; legs: 'two' | 'four' | 'other'; does: string; loops: boolean | null; from: number; to: number; seen: string; still: boolean | null; /** How tall, or how high at the shoulders, in metres, as far as it can be told. */ height: number | null; /** Where they are in each picture: left, top, right, bottom, in shares of it. */ boxes: Map<number, [number, number, number, number]> }
 /** About one sheet of `n` numbered moments of the clip. */
 export const wholeAsk = (n: number, times: readonly number[], who?: string): string => `The sheet shows ${n} moments of one clip, numbered in order, at ${times.map((t, i) => `${i + 1}: ${t.toFixed(2)} s`).join(', ')}.${who ? `\nMeant is this one: ${who}. Whatever else moves is left out.` : ''}
 
@@ -17,12 +17,13 @@ from: the number of the picture in which the movement begins
 to: the number of the last picture that belongs to it
 seen from: the side of the body that the camera sees (its front, its back, its left side, its right side, or between two of them)
 camera: still, or moves along
+height: how tall it is, for an animal at the shoulders, in metres: your best guess, one number
 then for each picture in which it is wholly or mostly to be seen, one line: its number, a colon, and the box it fills in that picture, all of it with hands, feet and tail, as left top right bottom in hundredths of the picture's width and height, such as "3: 41 12 63 90".`;
 export function wholeOf(text: string, n: number): Whole | null {
   const line = (k: string): string => new RegExp(`^\\W*${k}\\W*:\\s*(.+)$`, 'im').exec(text)?.[1].replace(/\*+/g, '').trim() ?? '', legs = line('legs').toLowerCase(), boxes = new Map<number, [number, number, number, number]>(), num = (s: string, d: number): number => { const v = Number(/\d+/.exec(s)?.[0]); return Number.isFinite(v) && v >= 1 && v <= n ? v : d; };
   for (const m of text.matchAll(/^\W*(?:picture\s*)?(\d+)\W*:\W*(\d+(?:\.\d+)?)[\s,%]+(\d+(?:\.\d+)?)[\s,%]+(\d+(?:\.\d+)?)[\s,%]+(\d+(?:\.\d+)?)/gim)) { const [k, a, b, c, d] = m.slice(1).map(Number); if (k >= 1 && k <= n && c > a && d > b && c <= 101 && d <= 101) boxes.set(k, [a / 100, b / 100, Math.min(1, c / 100), Math.min(1, d / 100)]); }
   if (!legs || !boxes.size) return null; const again = line('again').toLowerCase(), camera = line('camera').toLowerCase(), from = num(line('from'), 1), to = num(line('to'), n);
-  return { who: line('who').slice(0, 80), legs: /two|2/.test(legs) ? 'two' : /four|4/.test(legs) ? 'four' : 'other', does: line('does').slice(0, 100), loops: /^y/.test(again) ? true : /^n/.test(again) ? false : null, from: Math.min(from, to), to: Math.max(from, to), seen: line('seen from').slice(0, 40), still: /still|fixed|static/.test(camera) ? true : /mov|along|pan|follow/.test(camera) ? false : null, boxes };
+  return { who: line('who').slice(0, 80), legs: /two|2/.test(legs) ? 'two' : /four|4/.test(legs) ? 'four' : 'other', does: line('does').slice(0, 100), loops: /^y/.test(again) ? true : /^n/.test(again) ? false : null, from: Math.min(from, to), to: Math.max(from, to), seen: line('seen from').slice(0, 40), still: /still|fixed|static/.test(camera) ? true : /mov|along|pan|follow/.test(camera) ? false : null, height: ((v: number): number | null => (v > 0.03 && v < 8 ? v : null))(Number(/\d*\.?\d+/.exec(line('height').replace(',', '.'))?.[0])), boxes };
 }
 
 export const MARKING = `You mark the joints of a body in pictures, for a program that puts its movement on a model. Be exact: look for each joint where the bones meet, under skin, fur and clothes, not at the outline.`;

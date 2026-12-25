@@ -3,6 +3,8 @@
 // needed. Its behaviour follows the model's tier: T0 emits a scene description as
 // JSON and never calls a tool; T1 writes code with the text sense; T2 adds views and self-asked
 // binary questions; T3 sends those questions to a critic in a fresh context.
+import type { Movement } from '../shared/clip/movement.ts';
+import { asking } from '../shared/clip/told.ts';
 import { mkdirSync, appendFileSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import * as z from 'zod';
@@ -257,6 +259,8 @@ export interface DriveOptions {
   /** Send a model that says it is done on a passing scene back with what would most improve the picture (shadows,
    * a background, surfaces), twice at most. The app asks for this; an evaluation's condition is left as it is. */
   finishLook?: boolean;
+  /** A movement that was read from a clip they sent (movement.ts): the scene keeps it, and whoever builds it is told how to use it. */
+  movement?: Movement;
   /** Deep build: every part rebuilt by itself and looked at large, and many more rounds, each kept only if the picture is
    * judged the better. Costs about twice an ordinary build; off unless asked for. Needs a model that sees. */
   deep?: boolean;
@@ -465,6 +469,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
         ...(asks ? { askUser: async (kinds: string[]) => { const had = s.brief()?.subjects.length, r = await run({ id: 'ask', name: 'arm_brief', args: had || !kinds.length ? {} : { set: { subjects: kinds.slice(0, 2).map(kind => ({ id: kind, kind })) } } }); return /^The user was asked/.test((r.parts[0] as { text?: string })?.text ?? '') ? (r.parts[0] as { text: string }).text.split('\n\n')[0].slice(0, 1800) : ''; } } : {}),
         execute: async (call, picture) => (!few.some(t => t.name === call.name) ? { parts: [{ type: 'text', text: `there is no tool "${call.name.slice(0, 40)}" in this step; answer with ${few.map(t => t.name).join(' or ')}` }], isError: true } : o.around ? o.around(() => run(call, picture)) : run(call, picture)), gaveUp: () => stepDown, fresh: () => { same = 0; lastSig = ''; noProgress = ''; }, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput });
     };
+    if (o.movement) { s.saveMovement(o.movement); s.mover = o.movement.name; }
     let r: { stop: Stop; usage: Usage; error?: string };
     if (isDescribed || isFree) {
       const deep = !!o.deep && canSee, keen = canSee && keenEyes(o.client.spec.model), stands = !!cur0 || (!o.change && !!state().cur), asks = !stands && (o.user || o.ask) && allowed.has('arm_brief');
@@ -473,7 +478,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
       const words = `${o.brief}${o.change && !cur0 && !carryOn ? `\nThey have added since: ${o.change}` : ''}${told ? `\n${told}` : ''}`;
       s.assist = !isFree;
       try {
-        r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: MOVING.test(`${o.brief} ${o.change ?? ''}`), sees: canSee,
+        r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: !!o.movement || MOVING.test(`${o.brief} ${o.change ?? ''}`), ...(o.movement ? { movement: asking(o.movement) } : {}), sees: canSee,
           pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
       } finally { s.assist = false; s.described = false; s.free = false; s.goes = null; s.checkMs = 90_000; }
       kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }

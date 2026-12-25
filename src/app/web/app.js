@@ -158,7 +158,7 @@ function scenesIn(files) {
   const tops = [...new Set(files.map(f => /^(.*?\/|)revisions\/\d{4}\/program\.js$/.exec(placeIn(f))).filter(Boolean).map(m => m[1]))];
   return tops.map(top => {
     const parts = [];
-    for (const f of files) { const n = placeIn(f).startsWith(top) ? placeIn(f).slice(top.length) : ''; if (n.length < 100 && /^(?:[^/]+\.json|references\/[^/]+|revisions\/\d{4}\/[^/]+|runs\/[^/]+\/[^/]+)$/.test(n)) parts.push(tarHeader(n, f.size, f.lastModified / 1000), f, tarPad(f.size)); }
+    for (const f of files) { const n = placeIn(f).startsWith(top) ? placeIn(f).slice(top.length) : ''; if (n.length < 100 && /^(?:[^/]+\.json|references\/[^/]+|movements\/[^/]+|revisions\/\d{4}\/[^/]+|runs\/[^/]+\/[^/]+)$/.test(n)) parts.push(tarHeader(n, f.size, f.lastModified / 1000), f, tarPad(f.size)); }
     return { name: top.split('/').filter(Boolean).at(-1) || 'a folder', body: new Blob([...parts, TAR_END]) };
   });
 }

@@ -50,7 +50,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   try {
     // No harness is behind an export: nothing is read from its cache, and the solid kernel starts only if the program used it.
     cacheOff(); await prepareGeo(!!frozen.solids);
-    arm.sdk.frozen = frozen; arm.reference = frozen.reference ?? null; arm.goes = frozen.goes ?? null; arm.described = !!frozen.described; if (frozen.shape && Number.isFinite(frozen.shape)) arm.shape = frozen.shape;
+    arm.sdk.frozen = frozen; arm.reference = frozen.reference ?? null; arm.goes = frozen.goes ?? null; arm.described = !!frozen.described; for (const [n, m] of Object.entries(frozen.movements ?? {})) arm.movements.set(n, m); arm.mover = frozen.mover ?? null; if (frozen.shape && Number.isFinite(frozen.shape)) arm.shape = frozen.shape;
     await program(arm.described ? describing(arm) : arm);
     // Then what the harness does when a program has returned, in its order (load in runtime.ts): a scene without a camera is photographed, or seen as a whole; what is still
     // where it was first put goes to its place, by the light and from the camera there is; and what was put right afterwards was measured on the scene as it stood then.

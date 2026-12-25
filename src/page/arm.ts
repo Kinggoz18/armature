@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { itself, mended } from './mend.ts';
 import { Kit } from './rules/index.ts';
+import type { Movement } from '../shared/clip/movement.ts';
 
 import { guardKit } from './guard.ts';
 export interface OrbitRange {
@@ -41,6 +42,10 @@ export class Arm {
   readonly notes: string[] = [];
   /** Parts that are to be made, as they were measured, in millimetres (making/index.ts). */
   readonly made = new Map<string, import('./making/index.ts').Part>();
+  /** Movements that were read from clips, by name (shared/clip), and those the program put on something: an export carries them. */
+  readonly movements = new Map<string, Movement>(); readonly likened = new Set<string>();
+  /** The one that came with the request, where the program puts it on nothing: the first body it fits moves so. */
+  mover: string | null = null;
   /** Files the program loaded from the harness's own folders (a base body's mesh and pictures): an export carries them. */
   readonly assets = new Set<string>();
   /** The size of the user's reference picture, if any (picture() takes its shape from it). */

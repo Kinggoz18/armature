@@ -5,9 +5,10 @@ import type { StuffSpec } from '../things/stuff.ts';
 import { aircraftGoes, boatGoes, partsGo, vehicleGoes } from '../going.ts';
 import * as THREE from 'three';
 import { provenance, type Geo } from '../geo/index.ts';
-import { mended, brief, asPoint } from '../mend.ts';
+import { mended, brief, asPoint, nearest } from '../mend.ts';
+import type { Movement } from '../../shared/clip/movement.ts';
 import type { SmokeSpec } from '../vapour.ts';
-import { asFinned, boneless, legless, postOf, warmBlooded, beast, carry, fleece, sleek, hide, jelly, type BeastSpec, type Piece as BodyPiece } from '../life/index.ts';
+import { driven, type DriveOptions, asFinned, boneless, legless, postOf, warmBlooded, beast, carry, fleece, sleek, hide, jelly, type BeastSpec, type Piece as BodyPiece } from '../life/index.ts';
 import type { LandSpec, TreesSpec, RocksSpec, PlantsSpec, Grown, BranchSpec } from '../nature/index.ts';
 import { makePlaces, type Places } from '../places/index.ts';
 import { byAnother } from '../places/calls.ts';
@@ -64,9 +65,29 @@ export class Calling extends Landed {
     if (g.hold && typeof g.hold === 'object' && !(g.hold instanceof THREE.Object3D)) { const h = g.hold as Record<string, unknown>; g.hold = ['left', 'right', 'both'].some(k => h[k] !== undefined) ? Object.fromEntries(Object.entries(h).map(([k, v]) => [k, told(v, k)])) : told(h, 'paws'); } if (g.mouth && typeof g.mouth === 'object' && !(g.mouth instanceof THREE.Object3D)) g.mouth = told(g.mouth, 'mouth');
     if (Array.isArray(g.hold)) g.hold = g.hold.map(v => own(told(v, 'paws'))); for (const k of ['hold', 'doing', 'tongue']) if (g[k] !== undefined) g[k] = inner(g[k]); if (typeof g.mouth === 'string') g.mouth = own(g.mouth); if (typeof g.seat === 'string') g.seat = own(g.seat); return g;
   }
+  /** A movement that was read from a clip, by its name: the only one there is where the name is none, and the nearest otherwise. */
+  private clipOf(name: unknown, where: string): Movement | null {
+    const all = this.arm.movements, n = String(name ?? '').trim(); if (!all.size) { mended(`${where}: there is no movement "${n.slice(0, 40)}": none was read from a clip for this scene`); return null; }
+    const had = all.get(n) ?? [...all.values()].find(m => normalId(m.name) === normalId(n)) ?? (all.size === 1 ? [...all.values()][0] : nearest(n, [...all.keys()]) ? all.get(nearest(n, [...all.keys()])!)! : null); if (!had) { mended(`${where}: there is no movement "${n.slice(0, 40)}" (there are ${[...all.keys()].join(', ')})`); return null; }
+    if (had.name !== n) mended(`${where}: the movement is called '${had.name}'`); this.arm.likened.add([...all].find(([, m]) => m === had)![0]); return had;
+  }
+  /** move: { like: 'name' }, or the name alone: with the movement itself, for whoever plays it. One of somebody on two legs is not for an animal on four, nor the other way about. */
+  private likened<T>(call: 'body' | 'human', id: string, spec: T): T {
+    const g = spec as { move?: unknown } | null | undefined, mv = g?.move, A = this.arm, came = A.mover && !A.likened.size ? A.movements.get(A.mover) : undefined; if (came && g && typeof g === 'object' && came.body === (call === 'body' ? 'four' : 'two') && !(mv && typeof mv === 'object' && (mv as { like?: unknown }).like !== undefined)) { A.likened.add(came.name); mended(`${call} "${id}": it moves as in the clip that came with the request ('${came.name}')`); const { kind: _k, ...rest } = (mv && typeof mv === 'object' ? mv : {}) as Record<string, unknown>; void _k; return { ...g, move: { ...rest, like: came.name, movement: came } } as T; }
+    const said = typeof mv === 'string' && this.arm.movements.has(mv) ? { like: mv } : mv && typeof mv === 'object' ? mv as { like?: unknown; kind?: unknown } : null; if (!g || !said) return spec; const like = said.like ?? (typeof said.kind === 'string' && this.arm.movements.has(said.kind) ? said.kind : undefined); if (like === undefined) return spec;
+    const m = this.clipOf(like, `${call} "${id}" move`), rest = Object.fromEntries(Object.entries(said).filter(([k]) => k !== 'like' && k !== 'kind')); if (!m) return { ...g, move: rest } as T; const fits = call === 'body' ? 'four' : 'two';
+    if (m.body !== fits) { const kind = m.body === 'two' ? 'walk' : 'run'; mended(`${call} "${id}": '${m.name}' was read of ${m.body === 'two' ? 'somebody on two legs, and this goes on four' : 'an animal on four legs, and this goes on two'}; it ${kind === 'walk' ? 'walks' : 'runs'} as such do. movement('${m.name}').drive({ ... }) puts it on a figure of your own parts`); return { ...g, move: { ...rest, kind } } as T; }
+    return { ...g, move: { ...rest, like: m.name, movement: m } } as T;
+  }
+  /** A movement that was read from a clip, for a figure of the program's own parts: movement('wave').drive({ hips, chest, head, rightUpperArm, ... }) turns each about its origin as the bones turned there; `at(t)` says the same in numbers. */
+  movement = (name: string): { name: string; what: string; seconds: number; loops: boolean; drive: (parts: Record<string, THREE.Object3D>, o?: DriveOptions & { name?: string }) => { seconds: number; stride: number } } => {
+    const m = this.clipOf(name, 'movement()'); if (!m) throw new Error(`movement('${String(name).slice(0, 40)}'): no such movement was read from a clip for this scene`);
+    return { name: m.name, what: m.what, seconds: m.seconds, loops: m.loops, drive: (parts, o = {}) => { const d = driven(m, parts, o, mended), first = d.objects[0], id = normalId(o.name ?? `${first.name || first.parent?.name || 'figure'}-${m.name}`); this.motion.animate(id, t => { d.put(t); }, { duration: d.seconds, loop: d.closed ? 'repeat' : 'once', objects: d.objects }); return { seconds: d.seconds, stride: d.stride }; } };
+  };
   /** Whatever stands on four legs, from its measures, its pose, its coat and the colours of its places (life/beast.ts). It comes back as one
    * assembly, with the places on it that other things can be put. */
   body = (id: string, spec: BeastSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    spec = this.likened('body', id, spec);
     // What has wheels or a hull is no animal, whatever the call was: a small model that read of a vehicle's body made a milk float with fur.
     const has = (...k: string[]) => spec && typeof spec === 'object' && k.some(x => x in spec); if (has('wheels', 'axles', 'bumper', 'grille', 'boiler', 'chassis')) { mended(`body() makes animals; "${id}" has wheels, so vehicle() makes it`); return this.vehicle(id, spec as VehicleSpec); } if (has('beam', 'hull', 'sheer')) { mended(`body() makes animals; "${id}" has a hull, so boat() makes it`); return this.boat(id, spec as BoatSpec); } if (has('parts')) { mended(`body() makes animals; "${id}" is put together from parts, so thing() makes it`); return this.thing(id, spec as ThingSpec); }
     { const as = this.jointed('body', id, spec); if (as) return this.insect(id, as as InsectSpec) as never; } { const other = this.meant('body', spec); if (other) return other(id, spec as never); }
@@ -474,6 +495,7 @@ export class Calling extends Landed {
   /** A person from a description: build, pose, face, hair and clothes (people/human.ts). One assembly, with the places on it that other
    * things can be put. What is given to hold is moved into the hand, its grip where its own nothing is and its length along its own y. */
   human = (id: string, spec: HumanSpec = {}): THREE.Group & { places: Record<string, [number, number, number]> } => {
+    spec = this.likened('human', id, spec);
     // A man of snow or of dough is no person who is made of something, but a figure with a form of its own.
     { const f = isBones(String(id), (spec ?? {}) as Record<string, unknown>) ? null /* bones are a body of their own */ : madeAs(String(id), spec, true); if (f) { const o = this.madeOf(String(id), spec as unknown as Record<string, unknown>, f); this.askedAs.set(o, { call: 'body', id: String(id), spec: { ...(spec as Record<string, unknown>) } }); return o; } }
     const asked = { ...(spec && typeof spec === 'object' ? spec : {}) } as Record<string, unknown>;
