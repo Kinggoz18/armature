@@ -85,20 +85,29 @@ function brought(marks: TwoMarks[], size: number[], bones: [TwoJoint, TwoJoint, 
 
 /** After how long it comes round; null where nothing comes round. For each length every moment is told from all the others, laid over one another on one round of it: only where rounds really are alike does that go
  * well. A length that leaves hardly anything to compare fits what it has seen as well as any, and tells nothing of what it has not. */
-export function roundOf(t: readonly number[], series: readonly (readonly number[])[], from: number, to: number, rounds = 3): { seconds: number; left: number } | null {
+export function roundOf(t: readonly number[], series: readonly (readonly number[])[], from: number, to: number, rounds = 3, /** By how much of a round each moment is ahead of its time: half of one for a leg that takes turns with the other. */ ahead?: readonly number[]): { seconds: number; left: number } | null {
   const n = t.length, p = 2 * rounds + 1, spread = series.map(v => { const m = v.reduce((a, x) => a + x, 0) / n; return v.reduce((a, x) => a + (x - m) ** 2, 0); }), whole = spread.reduce((a, x) => a + x, 0); if (!(whole > 0) || !(to > from) || n < p + 2) return null;
   const F = new Float64Array(n * p), leftAt = (T: number): number => {
-    for (let i = 0; i < n; i++) { const ph = (2 * Math.PI * t[i]) / T; F[i * p] = 1; for (let m = 1; m <= rounds; m++) { F[i * p + 2 * m - 1] = Math.cos(m * ph); F[i * p + 2 * m] = Math.sin(m * ph); } }
+    for (let i = 0; i < n; i++) { const ph = 2 * Math.PI * (t[i] / T + (ahead?.[i] ?? 0)); F[i * p] = 1; for (let m = 1; m <= rounds; m++) { F[i * p + 2 * m - 1] = Math.cos(m * ph); F[i * p + 2 * m] = Math.sin(m * ph); } }
     const A = new Float64Array(p * p); for (let r = 0; r < p; r++) for (let c = 0; c < p; c++) { let v = r === c ? 0.004 * n * Math.ceil(r / 2) ** 2 + 1e-6 : 0; for (let i = 0; i < n; i++) v += F[i * p + r] * F[i * p + c]; A[r * p + c] = v; }
     // What each moment is told to be by all, and by all but itself.
     const G: Float64Array[] = []; for (let i = 0; i < n; i++) G.push(solved(A.slice(), Float64Array.from({ length: p }, (_, r) => F[i * p + r]), p)); const own = G.map((g, i) => { let h = 0; for (let r = 0; r < p; r++) h += g[r] * F[i * p + r]; return Math.max(0.05, 1 - h); }); let s = 0;
     for (const v of series) { const b = new Float64Array(p); for (let i = 0; i < n; i++) for (let r = 0; r < p; r++) b[r] += F[i * p + r] * v[i]; for (let i = 0; i < n; i++) { let y = 0; for (let r = 0; r < p; r++) y += G[i][r] * b[r]; s += ((v[i] - y) / own[i]) ** 2; } } return s / whole;
   };
-  const tries: { T: number; e: number }[] = []; for (let T = from; T <= to; T *= 1.01) tries.push({ T, e: leftAt(T) }); if (!tries.length) return null; const least = Math.min(...tries.map(q => q.e)); /* twice round is once round as well: the shortest of those that are about as good */ let best = tries.find((q, i) => q.e <= least * 1.5 + 0.02 && (!i || q.e <= tries[i - 1].e) && (i === tries.length - 1 || q.e <= tries[i + 1].e)) ?? tries.reduce((a, q) => (q.e < a.e ? q : a));
-  for (let w = 0.008; w > 0.0004; w /= 2) for (const T of [best.T * (1 - w), best.T * (1 + w)]) { const e = leftAt(T); if (e < best.e) best = { T, e }; } return { seconds: best.T, left: best.e };
+  const tries: { T: number; e: number }[] = []; for (let T: number = from; T <= to; T *= 1.01) tries.push({ T, e: leftAt(T) }); if (!tries.length) return null; // Twice round is once round as well, and over a length that is hardly once in the clip everything goes smoothly and nothing is compared: so it is the shortest length after which most of it comes back, far more
+  // than it did at any shorter one. No two rounds of a living thing are quite alike.
+  const least = Math.min(...tries.map(q => q.e)); let top = 0, best = null as { T: number; e: number } | null; tries.forEach((q, i) => { top = Math.max(top, q.e); if (best || !(q.e <= Math.max(least * 1.5 + 0.02, 0.34 * top)) || q.e > 0.56) return; for (let k = i - 1; k >= 0 && tries[k].T > 0.88 * q.T; k--) if (tries[k].e < q.e) return; for (let k = i + 1; k < tries.length && tries[k].T < 1.12 * q.T; k++) if (tries[k].e < q.e) return; best = q; }); let found: { T: number; e: number } = best ?? tries.reduce((a, q) => (q.e < a.e ? q : a));
+  for (let w = 0.008; w > 0.0004; w /= 2) for (const k of [1 - w, 1 + w]) { const T = found.T * k, e = leftAt(T); if (e < found.e) found = { T, e }; }
+  return { seconds: found.T, left: found.e };
 }
 
-export interface TwoOptions { name?: string; what?: string; /** Whether it comes round, as whoever looked at it said; nothing: told from the marks alone. */ loops?: boolean; by?: string; /** Whether the camera stands still: then what is still in the picture is still. */ still?: boolean; /** How tall they are, in metres, as far as anybody can tell. */ height?: number }
+/** The same where the pictures have already told about how long it is: once that, or twice, if one of them goes well with what was marked. */
+export function comesRound(t: readonly number[], series: readonly (readonly number[])[], from: number, to: number, about?: number, rounds = 3): { seconds: number; left: number } | null {
+  if (about) { const l = [1, 2].map(k => ({ k, r: k * about < to * 1.1 ? roundOf(t, series, Math.max(from * 0.8, k * about * 0.86), Math.min(to * 1.1, k * about * 1.16), rounds) : null })).filter(q => q.r) as { k: number; r: { seconds: number; left: number } }[], best = l.sort((a, b) => a.r.left - b.r.left)[0]; if (best && best.r.left < 0.5) return best.r; }
+  return roundOf(t, series, from, to, rounds);
+}
+
+export interface TwoOptions { name?: string; what?: string; /** Whether it comes round, as whoever looked at it said; nothing: told from the marks alone. */ loops?: boolean; by?: string; /** Whether the camera stands still: then what is still in the picture is still. */ still?: boolean; /** How tall they are, in metres, as far as anybody can tell. */ height?: number; /** After how long the pictures themselves look alike again: once round, or half of it where two legs take turns. */ about?: number }
 export function readTwo(marks: TwoMarks[], o: TwoOptions = {}): TwoRead {
   marks = [...marks].sort((a, b) => a.t - b.t); if (marks.length < 4) throw new Error('fewer than four moments are marked: that is no movement'); const named = sided(marks); marks = inside(named.marks); const { size, bones } = sizes(marks), { P, trust } = brought(marks, size, bones), M = P.length, J = (p: ArrayLike<number>, j: TwoJoint): P3 => { const k = 3 * at(j); return [p[k], p[k + 1], p[k + 2]]; };
   const out: TwoRead['out'] = [], offs: number[] = []; marks.forEach((m, i) => TWO.forEach((j, k) => { const q = m.at[j]; if (!q) return; const far = Math.hypot(q[0] / size[i] - P[i][3 * k], q[1] / size[i] - P[i][3 * k + 1]); offs.push(far); if (trust[i][k] < 0.25) out.push({ t: m.t, joint: j, far }); }));
@@ -107,7 +116,7 @@ export function readTwo(marks: TwoMarks[], o: TwoOptions = {}): TwoRead {
   // ----- everything from the middle of the hips
   const hip = P.map(p => mid(J(p, 'hip-right'), J(p, 'hip-left'))), rel = P.map((p, i) => Float64Array.from(p, (v, k) => v - hip[i][k % 3])), t0 = marks[0].t, long = marks[M - 1].t - t0, ts = marks.map(m => m.t - t0);
   // ----- does it come round?
-  const limbs = ['elbow-right', 'wrist-right', 'elbow-left', 'wrist-left', 'knee-right', 'ankle-right', 'knee-left', 'ankle-left', 'neck'].flatMap(j => [0, 1, 2].map(c => rel.map(p => p[3 * at(j as TwoJoint) + c]))), once = o.loops === false || M < 9 ? null : roundOf(ts, limbs, Math.max(0.28, (long / M) * 3.2), long / 1.15), loops = !!once && once.left < (o.loops ? 0.5 : 0.12), T = loops ? once!.seconds : long;
+  const limbs = ['elbow-right', 'wrist-right', 'elbow-left', 'wrist-left', 'knee-right', 'ankle-right', 'knee-left', 'ankle-left', 'neck'].flatMap(j => [0, 1, 2].map(c => rel.map(p => p[3 * at(j as TwoJoint) + c]))), once = o.loops === false || M < 9 ? null : comesRound(ts, limbs, Math.max(0.28, (long / M) * 5.5), long / 1.15, o.about), loops = !!once && once.left < (o.loops ? 0.5 : 0.12), T = loops ? once!.seconds : long;
   const count = loops ? Math.max(24, Math.min(120, Math.round(T * 30))) : Math.max(8, Math.min(300, Math.round(T * 30) + 1)), when = (i: number): number => (loops ? i / count : i / (count - 1)), dt = loops ? T / count : T / (count - 1);
   // Where it comes round all rounds lie over one another, and each makes up for what was badly seen in another. What is done once is seen once, and only calmed.
   const calm = loops ? null : TWO.map((_, j) => { const w = trust.map(q => 0.15 + q[j]), xy = calmed(ts, [rel.map(p => p[3 * j]), rel.map(p => p[3 * j + 1])], w); return [...xy, ...calmed(ts, [rel.map(p => p[3 * j + 2])], w)]; });

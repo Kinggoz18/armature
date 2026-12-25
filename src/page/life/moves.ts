@@ -39,8 +39,16 @@ const kindOf = (g: Seen): Gait => { const held = (g.held.fore + g.held.hind) / 2
 const pillared = (b: Build): boolean => b.legs.feet === 'pads' && b.legs.thick > 0.09;
 /** Its strides made as long as its legs can take: a badger's are not a dog's, though both are walking. */
 export function paced(m: Move, build: Build): Move {
-  if (m.kind === 'idle' || build.blades || build.man) return m; const H = build.height, rest = bonesOf(build, 'stand'), span = Math.min(...rest.legs.filter(l => !l.free).map(l => { const long = l.root.distanceTo(l.bend) + l.bend.distanceTo(l.ankle) + l.ankle.distanceTo(l.foot); return /* the blade gives a little more */ (Math.sqrt(Math.max(0.01 * H * H, (0.955 * long) ** 2 - (0.98 * l.root.y) ** 2)) + (l.fore ? 0.03 * H : 0)) / H; })), most = (2 * span) / (m.kind !== 'walk' && pillared(build) ? 0.45 : m.seen ? Math.max(0.08, 0.8 * Math.min(m.seen.held.fore, m.seen.held.hind)) : BEATS[m.kind].held); if (!(m.stride > most)) return m;
+  if (m.kind === 'idle' || build.blades || build.man) return m; const H = build.height, rest = bonesOf(build, 'stand'); if (m.seen) return reached(m, m.seen, rest.legs.filter(l => !l.free).map(l => ({ fore: l.fore, high: l.root.y / H, long: (l.root.distanceTo(l.bend) + l.bend.distanceTo(l.ankle) + l.ankle.distanceTo(l.foot)) / H })), H); const span = Math.min(...rest.legs.filter(l => !l.free).map(l => { const long = l.root.distanceTo(l.bend) + l.bend.distanceTo(l.ankle) + l.ankle.distanceTo(l.foot); return /* the blade gives a little more */ (Math.sqrt(Math.max(0.01 * H * H, (0.955 * long) ** 2 - (0.98 * l.root.y) ** 2)) + (l.fore ? 0.03 * H : 0)) / H; })), most = (2 * span) / (m.kind !== 'walk' && pillared(build) ? 0.45 : BEATS[m.kind].held); if (!(m.stride > most)) return m;
   if (m.path) { const strides = Math.max(1, Math.round(m.length / (most * H))); return { ...m, strides, stride: m.length / strides / H }; } return { ...m, stride: most, seconds: (m.strides * most * H) / m.speed };
+}
+/** The same for a stride that was seen: whoever took it had legs for it, and this one goes as far as it can. The blade swings along with a foreleg, the hips with a hind one, and the body goes down by a few hundredths where a step is
+ * longest: straight legs like an elephant's reach four tenths of its height so, and hardly two without. Only where that is not enough its strides are shorter, and there are more of them. */
+function reached(m: Move, seen: Seen, legs: { fore: boolean; high: number; long: number }[], H: number): Move {
+  // A stride goes by the length of the legs that take it.
+  const wants = (m.stride * legs.reduce((a, l) => a + l.long / seen.leg[l.fore ? 'fore' : 'hind'], 0)) / Math.max(1, legs.length); let stride = wants, sinks = seen.sinks; for (const l of legs) { const held = seen.held[l.fore ? 'fore' : 'hind'], more = l.fore ? 0.09 : 0.045, at = (s: number): number => Math.sqrt(Math.max(0.0004, (1.005 * l.long) ** 2 - ((1 - s) * l.high) ** 2)) + more; stride = Math.min(stride, (2 * at(0.085)) / held); }
+  for (const l of legs) { const need = (stride * seen.held[l.fore ? 'fore' : 'hind']) / 2 - (l.fore ? 0.09 : 0.045), high = Math.sqrt(Math.max(0.01, (1.0 * l.long) ** 2 - Math.max(0, need) ** 2)); sinks = Math.max(sinks, Math.min(0.085, 1 - high / l.high)); }
+  const given = { ...seen, sinks, slides: Math.max(seen.slides, 17) }; if (Math.abs(m.stride - stride) < 0.02 * stride) return { ...m, seen: given }; if (m.path) { const strides = Math.max(1, Math.round(m.length / (stride * H))); return { ...m, seen: given, strides, stride: m.length / strides / H }; } return { ...m, seen: given, stride, seconds: (m.strides * stride * H) / m.speed };
 }
 const STRIDES = new WeakMap<Move, Stride>();
 /** The gait of one animal: the one that was seen of what has feet like its own. */
@@ -49,7 +57,7 @@ function strideOf(m: Move, build: Build): Stride {
   const seen: Seen = m.seen ?? (m.kind === 'walk' || pillars ? WALK : m.kind === 'trot' ? TROT : hoofed || feet === 'pads' ? RUN : HOUND), share = (a: number, b: number) => Math.max(0, Math.min(1, (m.stride - a) / (b - a)));
   // Flat out it does all of what was seen, at an easy pace less of it.
   const much = m.seen ? 1 : seen === HOUND ? 0.5 + 0.5 * share(1.8, 5.2) : seen === RUN ? 0.6 + 0.4 * share(1.8, 3.4) : seen === TROT ? 0.7 + 0.3 * share(1.1, 1.9) : pillars ? 0.7 : 1, stands = (held: number): number => (seen === WALK || (m.seen && held > 0.5) ? held : Math.max(0.08, Math.min(seen === TROT ? 0.48 : 0.32, (held * seen.stride) / m.stride)));
-  s = new Stride(bonesOf(build, 'stand'), { stride: m.stride, duty: { fore: stands(seen.held.fore), hind: stands(seen.held.hind) }, much, supple: feet === 'pads' ? 0.4 : hoofed && seen !== RUN ? 0.7 : 1, seen }); STRIDES.set(m, s); return s;
+  s = new Stride(bonesOf(build, 'stand'), { stride: m.stride, duty: { fore: stands(seen.held.fore), hind: stands(seen.held.hind) }, much, supple: m.seen ? 1 : feet === 'pads' ? 0.4 : hoofed && seen !== RUN ? 0.7 : 1, seen, ...(m.seen ? { reach: 1.01 } : {}) }); STRIDES.set(m, s); return s;
 }
 /** The body at a moment: its joints, where its head is turned, how its tail hangs. */
 export function momentOf(m: Move, t: number, build: Build, pose: Pose, bow: number, grasp: number | null = null, under: 1 | -1 = 1): Moment {
