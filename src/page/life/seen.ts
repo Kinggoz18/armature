@@ -3,21 +3,8 @@
 // since a foot that stands goes back exactly as fast as the ground. Worked out from sines, a gait has every part go to and fro by itself, and it shows: here the head comes down as the back stretches, the
 // shoulders slide, and the tail answers the hips, because in life they did. The other gaits are set by hand in the same terms, after his plates of a dog at a walk and what is known of the footfalls of
 // dogs, horses and cattle, and are not measured.
-/** A constant, then cosine and sine of once, twice and three times round. */
-export type Curve = readonly number[];
-/** A moment of one foot: when, as a share of the stride from the middle of its step; how far ahead of the joint its leg hangs on and how far under it, in heights; and which way its last bone and its toes go, in degrees up from straight ahead. */
-export type Step = readonly [when: number, ahead: number, up: number, last: number, toes: number];
-export interface Seen {
-  /** How the back is turned from how it stands, in degrees nose up: from the root of the tail to the croup, to the loin, to the middle of the back, to the withers. */ back: readonly [Curve, Curve, Curve, Curve];
-  /** How the neck and the face go up and down about how they are carried, in degrees. */ neck: Curve; face: Curve; /** How far the tail hangs under level at its root, its middle and its end, in degrees. */ tail: readonly [Curve, Curve, Curve];
-  /** How the hips and the shoulders rise and fall, and how the body comes and goes ahead of where it would be if it went evenly, in heights. */ hip: Curve; shoulder: Curve; ahead: Curve;
-  /** In degrees: the left hip and the right shoulder forward; the left side up, at the hips and at the chest. */ aside: Curve; lean: readonly [Curve, Curve];
-  feet: { fore: readonly Step[]; hind: readonly Step[] };
-  /** When each foot is in the middle of its step, as a share of the stride: its left ones first. */ middle: { fore: readonly [number, number]; hind: readonly [number, number] };
-  /** How long its legs were and the last bone of each, in heights; the share of its stride a foot was on the ground; how long the stride was, in heights. */ leg: { fore: number; hind: number }; last: { fore: number; hind: number }; held: { fore: number; hind: number }; stride: number;
-  /** How much of the rise of its neck it keeps, and how much of how the tail hangs is taken over by how it was seen to go: 0 none, 1 all. */ carried: number; streams: number;
-  /** How far it goes down on its legs, as a share of how high it stands; how far the blades swing, in degrees; how far from the middle the feet come down, as a share of its breadth. */ sinks: number; slides: number; /** How far elbow and knee fold at the most, in degrees between their two bones. */ folds: { fore: number; hind: number }; /** How high the joints hung that the feet were told from, where a foot just clears the ground and is told from there. */ low?: { fore: number; hind: number }; apart: { fore: number; hind: number };
-}
+import type { Curve, Seen } from '../../shared/clip/movement.ts';
+export type { Curve, Seen, Step } from '../../shared/clip/movement.ts';
 /** A hound flat out, round in a ring as dogs run: the far hind foot, the near one, the near fore foot and then the far one, and twice in a stride nothing on the ground. */
 export const HOUND: Seen = {
   back: [[9.2, 20, -19.3, 0.8, -2.6, -1, 2.8], [0.6, 8.8, -3.8, -3.8, -3.9, -0.8, 0.6], [-7.9, -0.3, 7.3, -4.3, 0, -0.2, -0.1], [-8.4, -0.9, 14.6, -2.2, 0.3, 0.9, -0.1]],
