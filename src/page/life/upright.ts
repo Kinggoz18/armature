@@ -106,7 +106,7 @@ export function uprightBones(b: Build, grasp: number | null = null, bow = 0): Bo
     }
     const w = V(Math.sin(yaw), 0, Math.cos(yaw)), len = 0.115 * T * Math.sqrt(f); legs.push({ side: s, fore: false, k: 1, free: false, dz: 0, root: P, bend: joint(P, an, thigh, shin, pole), ankle: an, ball: an.clone().addScaledVector(w, 0.62 * len).setY(an.y - ha + 0.02 * T), foot: an.clone().addScaledVector(w, len).setY(an.y - ha), stands: { yaw, heel } });
   }
-  void bow; return { build: b, pose: 'stand', haunch: false, legs, hip, pitch: Math.PI / 2 - lean, trunk, ahead, up, level: 0, neck, neckEnd: end, neckWay: nw, neckOver: V(0, nw.z, -nw.y).normalize(), neckSide: V(1, 0, 0) };
+  void bow; return { build: b, pose: 'stand', haunch: false, legs, hip, pitch: Math.PI / 2 - lean, trunk, bent: () => ({ pitch: 0, yaw: 0 }), ahead, up, level: 0, neck, neckEnd: end, neckWay: nw, neckOver: V(0, nw.z, -nw.y).normalize(), neckSide: V(1, 0, 0) };
 }
 
 /** The frame of a foot on its whole sole: its places turned about the ball where the heel is up, about the heel where the toes are. */

@@ -66,7 +66,7 @@ export function finnedBones(b: Build, pose: Pose, bow = 0, moving?: Posture): Bo
   if (b.neck.rest !== undefined && way === 'lie') rise = -THREE.MathUtils.radToDeg(Math.asin(clamp((from.y - b.neck.rest) / Math.max(NL, 1e-6), -0.5, 0.7)));
   const about = (v: THREE.Vector3, f: number) => v.applyAxisAngle(new THREE.Vector3(0, 1, 0), deg(bow) * f), go = new THREE.Vector3(0, Math.sin(deg(rise)), Math.cos(deg(rise))), over = new THREE.Vector3(0, Math.cos(deg(rise)), -Math.sin(deg(rise))), first = last.clone().lerp(go, 0.5).normalize(), half = about(first.multiplyScalar(NL * 0.5), 0.45), mid = from.clone().add(half), end = mid.clone().add(about(go.clone().multiplyScalar(NL * 0.5), 1));
   const tail = at(0.17), front = at(0.8), ahead = front.clone().sub(tail).normalize(), pitch = Math.atan2(ahead.y, ahead.z);
-  return { build: b, pose, haunch: false, legs, hip: tail, pitch, trunk, ahead, up: new THREE.Vector3(0, ahead.z, -ahead.y), level: clamp((34 - rise) / 34), neck: [inside, from, mid, end], neckEnd: end, neckWay: about(go.clone(), 0.9), neckOver: about(over, 0.9), neckSide: about(new THREE.Vector3(1, 0, 0), 0.9), spine: { at, up, fat } };
+  return { build: b, pose, haunch: false, legs, hip: tail, pitch, trunk, bent: () => ({ pitch: 0, yaw: 0 }), ahead, up: new THREE.Vector3(0, ahead.z, -ahead.y), level: clamp((34 - rise) / 34), neck: [inside, from, mid, end], neckEnd: end, neckWay: about(go.clone(), 0.9), neckOver: about(over, 0.9), neckSide: about(new THREE.Vector3(1, 0, 0), 0.9), spine: { at, up, fat } };
 }
 
 /** How far the edge of a flipper reaches where each of its five fingers ends, and where that is: `u` from its front edge (-1) to its hind one (1). */

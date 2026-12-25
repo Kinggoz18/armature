@@ -133,6 +133,8 @@ export class Session {
   shape: number | null = null;
   /** The program describes its scene and is given no exceptions to write (described.ts); kept with each revision, so that a later change and an export run it the same way. */
   described = false;
+  /** The longest a scene is measured, in milliseconds: one that was modelled freely is shown all the same when there is too much of it to measure (free.ts). */
+  checkMs = CHECK_MS;
   /** What was asked for, where it is to move: who runs, flies or sails in it is set going where the program only says how they stand. Kept with each revision. */
   goes: string | null = null;
   /** The sections that are the thing asked for, as the study of a guided build names them. */
@@ -254,6 +256,8 @@ export class Session {
     return { ...(b.target.tier ? { tier: b.target.tier, subjects: b.subjects.map(s => s.object ?? s.id) } : {}), ...(b.delivery?.length ? { delivery: b.delivery } : {}) };
   }
 
+  /** Whether the revision that stands describes its scene in the kit's calls (described.ts), and was not modelled freely. */
+  isDescribed(): boolean { const n = this.standing(); if (!n) return false; try { return !!(this.record(n) as unknown as { options?: LoadOptions }).options?.described; } catch { return false; } }
   /** Run a program as a new revision. */
   run(code: string, { seed = 1, hands = this.hands, after }: { seed?: number; hands?: boolean; after?: string } = {}): Promise<RunResult> { return this.serial(() => this.runNow(code, seed, { ...(hands === false ? { hands } : {}), ...(after ? { after } : {}) })); }
 
@@ -281,13 +285,13 @@ export class Session {
       if (timedOut) problem = load.error!;
       else if (load.ok) {
         try {
-          const res = await page!.timed(CHECK_MS, 'check');
+          const res = await page!.timed(this.checkMs, 'check');
           // The result must have the expected shape: a program cannot opt out of measurement.
           const names = new Set(res?.gates?.map(g => g.gate));
           if (!res || !res.facts || !Array.isArray(res.facts.objects) || !GATES.every(g => g === 'runs' || g === 'hygiene' || g === 'facts' || names.has(g))) problem = 'the measurement returned an incomplete result; the program may have changed the harness interface';
           else { ({ facts, gates: pageGates, notes } = res); notes = [...put.said.map(n => `put right: ${n}`), ...notes]; declared = Array.isArray(res.declared) ? res.declared.map(String) : []; solve = Array.isArray(res.solve) ? res.solve.map(String) : []; claims = Array.isArray(res.claims) ? res.claims : []; responds = Number(res.responds) || 0; measures = cleanMeasures(res.measures, THRESHOLDS); }
         } catch (e) {
-          problem = isTimeout(e) ? `measuring the scene timed out after ${CHECK_MS / 1000} s` : `measuring the scene failed: ${String((e as Error).message ?? e).split('\n')[0].slice(0, 300)}`;
+          problem = isTimeout(e) ? `measuring the scene timed out after ${this.checkMs / 1000} s` : `measuring the scene failed: ${String((e as Error).message ?? e).split('\n')[0].slice(0, 300)}`;
         }
       }
       // Graphics that die under a measurement, or a browser that does, say nothing about the program, unless it happens again.
