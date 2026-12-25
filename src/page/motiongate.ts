@@ -19,11 +19,11 @@ const nameOf = (id: string) => id.replace(/#\d+$/, '');
 const SWEEP_CHECKS = 150;
 type Page = { __armatureFrameRequests?: () => number; __armatureStepFrame?: () => number; __armatureSetClock?: (ms: number) => void };
 
-export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<GateResult> {
+export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () => boolean): Promise<GateResult> {
   const loop = programLoop(arm, sys);
   if (!sys || !sys.motions.length) return loop ? { gate: 'motion', ok: false, message: loop.msg, ids: loop.ids } : { gate: 'motion', ok: true };
   const items: { msg: string; ids: string[] }[] = loop ? [loop] : [], D = sys.duration(), scene = arm.scene;
-  const top = (o: THREE.Object3D) => { let t = o; while (t.parent && t.parent !== scene) t = t.parent; return t; };
+  const tops = new Map<THREE.Object3D, THREE.Object3D>(), top = (o: THREE.Object3D): THREE.Object3D => { let t = tops.get(o); if (!t) { t = o; while (t.parent && t.parent !== scene) t = t.parent; tops.set(o, t); } return t; };
   const named = new Map<string, THREE.Object3D>(); scene.traverse(o => { if (o.name) named.set(o.name, o); });
   const cams = () => [...arm.cameras.values()].map(e => e.camera);
   const take = (t: number) => { sys.renderAt(t); return fingerprint(scene, cams()); };
@@ -107,10 +107,10 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
   };
   const pen = (t: number, subset: THREE.Mesh[]) => { sys.renderAt(t); const bs = bodies(subset).filter(b => b.finite && !b.backdrop); return pairFacts(bs, new Map()).penetrations.filter(x => deep(bs, x)); };
   const pairKey = (a: string, b: string) => [a, b].sort().join('|');
-  const startPairs = new Set(pen(0, meshes).map(p => pairKey(nameOf(p.a), nameOf(p.b))));
   const solid = meshes.filter(m => m.name && !driven.has(m.name));
   const movingMeshes = solid.filter(m => { for (let p: THREE.Object3D | null = m; p; p = p.parent) if (moved.has(p.name)) return true; return false; });
-  if (movingMeshes.length && items.length < 6) {
+  if (movingMeshes.length && items.length < 6 && !late?.()) {
+    const startPairs = new Set(pen(0, meshes).map(p => pairKey(nameOf(p.a), nameOf(p.b))));
     const gbox = new Map<THREE.Mesh, THREE.Box3>();
     const boxOf = (m: THREE.Mesh) => {
       if (m.morphTargetInfluences?.length || (m as THREE.InstancedMesh).isInstancedMesh) return new THREE.Box3().setFromObject(m, true);
@@ -123,17 +123,17 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null): Promise<Ga
     const thin = (b: THREE.Box3) => Math.min(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) < 0.004;
     interface Hit { t: number; a: THREE.Mesh; b: THREE.Mesh; centres: number }
     const runs: Hit[][] = [], open = new Map<string, Hit[]>();
-    for (let s = 1; s <= steps; s++) {
+    for (let s = 1; s <= steps && !(s % 8 === 0 && late?.()); s++) {
       const t = Math.min(D, s * dt); sys.renderAt(t);
-      const boxes = new Map<THREE.Mesh, THREE.Box3>(); for (const m of solid) if (shown(m)) boxes.set(m, boxOf(m));
-      const seen = new Set<string>();
+      // Things are compared as wholes first: a thousand pieces of one animal need not each be held against every blade of grass that is nowhere near it.
+      const boxes = new Map<THREE.Mesh, THREE.Box3>(), wholes = new Map<THREE.Object3D, { box: THREE.Box3; parts: [THREE.Mesh, THREE.Box3][] }>(); for (const m of solid) if (shown(m)) { const b = boxOf(m), w = top(m), g = wholes.get(w); boxes.set(m, b); if (g) { g.box.union(b); g.parts.push([m, b]); } else wholes.set(w, { box: b.clone(), parts: [[m, b]] }); }
+      const seen = new Set<string>(), meet = (p: THREE.Box3, q: THREE.Box3): boolean => p.min.x <= q.max.x + 0.002 && q.min.x <= p.max.x + 0.002 && p.min.y <= q.max.y + 0.002 && q.min.y <= p.max.y + 0.002 && p.min.z <= q.max.z + 0.002 && q.min.z <= p.max.z + 0.002;
       for (const a of movingMeshes) {
         const ba = boxes.get(a); if (!ba) continue;
-        for (const [b, bb] of boxes) {
-          if (a === b || top(a) === top(b)) continue;
-          const key = pairKey(a.name, b.name); if (seen.has(key) || startPairs.has(key)) continue;
+        for (const [w, whole] of wholes) if (w !== top(a) && meet(ba, whole.box)) for (const [b, bb] of whole.parts) {
           const ox = Math.min(ba.max.x, bb.max.x) - Math.max(ba.min.x, bb.min.x), oy = Math.min(ba.max.y, bb.max.y) - Math.max(ba.min.y, bb.min.y), oz = Math.min(ba.max.z, bb.max.z) - Math.max(ba.min.z, bb.min.z);
           if (Math.min(ox, oy, oz) <= (thin(ba) || thin(bb) ? -0.002 : 0.002)) continue;
+          const key = pairKey(a.name, b.name); if (seen.has(key) || startPairs.has(key)) continue;
           seen.add(key);
           const hit = { t, a, b, centres: ba.getCenter(new THREE.Vector3()).distanceTo(bb.getCenter(new THREE.Vector3())) };
           const run = open.get(key); if (run) run.push(hit); else { const r = [hit]; runs.push(r); open.set(key, r); }

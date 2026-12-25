@@ -78,6 +78,8 @@ export class Arm {
   goes: string | null = null;
   /** The program describes its scene and gives no exceptions of its own (describing.ts). */
   described = false;
+  /** Modelled freely: what is measured is told and not held against it, so the measuring may be cut short where there is too much of it. */
+  free = false;
   /** `scene` adopts one a page built itself (the evaluation's oracle); a program gets a new one. */
   constructor(renderer: THREE.WebGLRenderer, seed: number, scene?: THREE.Scene) { this.renderer = renderer; this.seed = seed; this.scene = scene ?? new THREE.Scene(); this.forward(); }
 

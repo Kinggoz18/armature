@@ -362,7 +362,8 @@ export class Session {
     // Host-side gates. `runs` also counts WebGL problems, which Chrome logs only as warnings.
     const pageProblems = page && !timedOut ? [...page.errors(), ...page.webglProblems()] : [];
     const syntax = !load.ok && /^SyntaxError/.test(load.error ?? '') ? await syntaxAt(code) : linesAt(code, load.ok ? '' : load.error ?? '');
-    const runs: GateResult = problem ? { gate: 'runs', ok: false, message: problem }
+    // It ran, and only the measuring took too long: for whoever models freely that is told, and nothing more.
+    const unmeasured = !!opts.free && load.ok && !facts && /^measuring the scene timed out/.test(problem), runs: GateResult = unmeasured ? { gate: 'runs', ok: true, noted: `${problem}: there are too many separate meshes. It runs, and nothing in it was measured` } : problem ? { gate: 'runs', ok: false, message: problem }
       : !load.ok ? { gate: 'runs', ok: false, message: `the program failed: ${stable(load.error ?? 'unknown error').split('\n')[0].slice(0, 600).replace(/\.$/, syntax ? '' : '.')}${syntax ? `. ${syntax}` : ''}` }
       : pageProblems.length ? { gate: 'runs', ok: false, message: `${pageProblems.length} error(s) in the page: ${stable(pageProblems[0]).slice(0, 300)}` }
       : { gate: 'runs', ok: true };
@@ -392,6 +393,7 @@ export class Session {
     writeFileSync(path.join(dir, 'gates.json'), JSON.stringify(gates, null, 2));
     const report = (short: boolean) => facts
       ? digest({ revision, seed, facts, previous: this.lastGoodFacts(revision), gates: gates.map(g => ({ gate: g.gate, ok: g.ok, message: g.message, ids: g.ids })), quality: measures, look: this.advice, reference, assisted, short, notes, declared, solve, claims, motion: (gates.find(g => g.gate === 'motion')?.details as { motions?: { name: string; kind: string; duration: number | null; loop: string; hash?: string }[] } | undefined)?.motions })
+      : unmeasured ? `REV ${revision} · seed ${seed} · it runs, and nothing in it was measured\n noted, runs: ${runs.noted}. Many of one thing are better one InstancedMesh, which also runs far better.\n`
       : `REV ${revision} · seed ${seed} · the program did not finish running\nGATES 1 fail\n FAIL runs           ${runs.message}\n${stable(load.error ?? '').split('\n').slice(1).join('\n').slice(0, 2500)}`;
     // The whole report is kept with the revision (arm_state status, arm_sense); a guided model that sees its picture is handed the short one.
     writeFileSync(path.join(dir, 'digest.txt'), report(false) + '\n');

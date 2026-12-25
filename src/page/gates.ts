@@ -19,7 +19,7 @@ export interface GateResult { gate: string; ok: boolean; message?: string; ids?:
 import { runMeasures } from './quality/index.ts';
 import { MAX_VERTICES, TIER_LIMITS, type TierLimits } from '../shared/tiers.ts';
 import type { Measure } from '../shared/quality.ts';
-interface Ctx { arm: Arm; passes: Passes; idOf: Map<THREE.Object3D, number>; byId: Map<number, { mesh: THREE.Object3D; instance: number }>; facts: Facts; bodies: Body[] }
+interface Ctx { arm: Arm; passes: Passes; idOf: Map<THREE.Object3D, number>; byId: Map<number, { mesh: THREE.Object3D; instance: number }>; facts: Facts; bodies: Body[]; /** Whether enough time has gone into measuring: what is only told is then left out. */ late?: () => boolean }
 
 const mm = (x: number) => (x < 0.01 ? `${(x * 1000).toFixed(1)} mm` : `${x.toFixed(3)} m`);
 /** Small lengths to two significant figures, so a 0.004 mm gap does not print as 0.0 mm. */
@@ -396,7 +396,7 @@ async function supportedOverTime(ctx: Ctx, sys: MotionSystem | null, allowed: Re
   const D = sys?.duration() ?? 0;
   if (late.size) notes.push(`${[...late].slice(0, 4).join(', ')}${late.size > 4 ? ' and others' : ''}: baked physics starts them where the simulation starts, so their support is judged where the scene ends (t = ${D.toFixed(2)} s), not at t = 0`);
   const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes);
-  if (!sys || !sys.motions.length) return first;
+  if (!sys || !sys.motions.length || ctx.late?.()) return first;
   let last: GateResult = { gate: 'supported', ok: true };
   if (moved.size) {
     sys.renderAt(D);
@@ -439,13 +439,15 @@ export async function check(ctx: Ctx): Promise<{ gates: GateResult[]; notes: str
     ['finite', () => finiteGate(ctx, allowed)], ['frame', () => frameGate(ctx)], ['no-overlap', () => overlapGate(ctx, allowed)],
     ['depth-conflict', () => depthConflictGate(ctx)], ['supported', () => supportedOverTime(ctx, kit?.motion ?? null, allowed, notes)],
     ['connected', () => connectedGate(ctx.facts, ctx.bodies, allowed)], ['in-bounds', () => boundsGate(ctx, allowed)], ['relations', () => relationsGate(ctx)], ['budget', () => budgetGate(ctx, notes)],
-    ['motion', () => motionGate(ctx.arm, ctx.arm.usedKit()?.motion ?? null)],
+    ['motion', () => motionGate(ctx.arm, ctx.arm.usedKit()?.motion ?? null, ctx.late)],
     ['claims', () => { claims = kit ? checkClaims({ arm: ctx.arm, passes: ctx.passes, idOf: ctx.idOf, byId: ctx.byId, facts: ctx.facts, motion: kit.motion, ledger: kit.ledger }) : []; return claimsGate(claims); }],
   ];
-  const gates: GateResult[] = [];
+  const gates: GateResult[] = [], left: string[] = [], needed = new Set(['finite', 'frame', 'claims', 'motion', 'relations', 'budget', 'in-bounds']);
   for (const [gate, run] of runs) {
+    if (ctx.late?.() && !needed.has(gate)) { left.push(gate); gates.push({ gate, ok: true }); continue; }
     try { gates.push(await run()); }
     catch (e) { gates.push({ gate, ok: false, message: `the ${gate} check could not run: ${String((e as Error)?.message ?? e).slice(0, 300)}` }); }
   }
+  if (ctx.late?.()) notes.push(`not looked into any further, since measuring it takes too long: ${ctx.facts.objects.length} separate pieces${left.length ? ` (left out: ${left.join(', ')})` : ''}. Many of one thing are better one InstancedMesh, which also runs far better`);
   return { gates, notes: [...new Set(notes)], declared: declarations(ctx.arm), solve: kit?.reportLines() ?? [], claims, responds: claims.filter(c => c.pending).length, measures: quality.measures };
 }

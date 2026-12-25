@@ -43,6 +43,8 @@ import { prepareGeo } from './geo/index.ts';
 import { describing } from './describing.ts';
 import { aside, unused } from './used.ts';
 import { isMovement, type Movement } from '../shared/clip/movement.ts';
+/** How long a scene that was modelled freely is measured before what is left of it is left out: some are made of thousands of separate pieces. */
+const FREE_MS = 18_000;
 const realNow = (): number => (window as unknown as { __armatureRealNow: () => number }).__armatureRealNow();
 
 function gpuInfo(renderer: THREE.WebGLRenderer) {
@@ -140,7 +142,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   onMend(t => arm.notes.push(`put right: ${t}`));
   // Fixed for the run: a program cannot switch the solver back on.
   if (typeof opts.goes === 'string') arm.goes = opts.goes;
-  arm.described = !!opts.described;
+  arm.described = !!opts.described; arm.free = !!opts.free;
   for (const [n, m] of Object.entries(opts.movements ?? {})) if (isMovement(m)) arm.movements.set(n, m);
   if (opts.mover && arm.movements.has(opts.mover)) arm.mover = opts.mover;
   if (opts.hands === false) Object.defineProperty(arm, 'hands', { value: false, writable: false, configurable: false });
@@ -357,10 +359,10 @@ const api = {
   /** Run one responds claim (by its index among responds claims); the host calls this in a fresh page. */
   async respond(i: number) { const s = need(), kit = s.arm.usedKit(); if (!kit) return { text: 'responds', ok: false, detail: 'no claims' }; return respondClaim({ arm: s.arm, passes: s.passes, idOf: s.idOf, byId: s.byId, motion: kit.motion, ledger: kit.ledger }, i); },
   async check(): Promise<{ facts: Facts; gates: GateResult[]; notes: string[]; declared: string[]; solve: string[]; claims: import('./claims.ts').ClaimResult[]; responds: number; measures: import('../shared/quality.ts').Measure[] }> {
-    const s = need();
+    const s = need(), t0 = realNow();
     const { facts, bodies } = measure(s.arm, s.passes, s.idOf, s.byId, [...s.arm.cameras.keys()]);
     s.last = { facts, bodies };
-    const { gates, notes, declared, solve, claims, responds, measures } = await check({ arm: s.arm, passes: s.passes, idOf: s.idOf, byId: s.byId, facts, bodies });
+    const { gates, notes, declared, solve, claims, responds, measures } = await check({ arm: s.arm, passes: s.passes, idOf: s.idOf, byId: s.byId, facts, bodies, ...(s.arm.free ? { late: () => realNow() - t0 > FREE_MS } : {}) });
     return { facts, gates, notes, declared, solve, claims, responds, measures };
   },
   /** Run probes against the live scene; each answer or error is returned in order. */
