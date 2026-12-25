@@ -38,3 +38,14 @@ export function through(t: readonly number[], v: readonly number[]): (at: number
   const n = t.length; if (n === 1) return () => v[0]; const m = v.map((_, i) => { if (!i) return (v[1] - v[0]) / (t[1] - t[0]); if (i === n - 1) return (v[n - 1] - v[n - 2]) / (t[n - 1] - t[n - 2]); const a = t[i] - t[i - 1], b = t[i + 1] - t[i]; return (((v[i] - v[i - 1]) / a) * b + ((v[i + 1] - v[i]) / b) * a) / (a + b); });
   return at => { if (at <= t[0]) return v[0]; if (at >= t[n - 1]) return v[n - 1]; let i = 0, j = n - 1; while (j - i > 1) { const k = (i + j) >> 1; if (t[k] <= at) i = k; else j = k; } const h = t[i + 1] - t[i], u = (at - t[i]) / h, u2 = u * u, u3 = u2 * u; return (2 * u3 - 3 * u2 + 1) * v[i] + (u3 - 2 * u2 + u) * h * m[i] + (3 * u2 - 2 * u3) * v[i + 1] + (u3 - u2) * h * m[i + 1]; };
 }
+/** What is left of several values that go together (a joint aside, up and ahead) when the shaking is taken out: as smooth as goes with what was seen, and no smoother. How much that is the values say themselves: each
+ * is told from the others, and the smoothing by which that goes best is the right one. A hand that is thrown stays quick, and one that hangs stays still. */
+export function calmed(t: readonly number[], sets: readonly (readonly number[])[], weight: readonly number[]): number[][] {
+  const n = t.length; if (n < 6) return sets.map(v => [...v]); const step = (t[n - 1] - t[0]) / (n - 1), D = new Float64Array(n * n);
+  // How sharply it turns at each moment, for moments that are not even either.
+  for (let i = 1; i < n - 1; i++) { const a = (t[i] - t[i - 1]) / step, b = (t[i + 1] - t[i]) / step, c = [2 / (a * (a + b)), -2 / (a * b), 2 / (b * (a + b))]; for (let r = 0; r < 3; r++) for (let q = 0; q < 3; q++) D[(i - 1 + r) * n + i - 1 + q] += c[r] * c[q]; }
+  let best = { score: Infinity, out: sets.map(v => [...v]) }; for (let k = -6; k <= 5; k++) {
+    const stiff = 0.02 * 2.4 ** k, inv: Float64Array[] = []; let trace = 0; for (let c = 0; c < n; c++) { const A = new Float64Array(n * n); for (let i = 0; i < n * n; i++) A[i] = stiff * D[i]; for (let i = 0; i < n; i++) A[i * n + i] += weight[i]; const e = new Float64Array(n); e[c] = weight[c]; inv.push(solved(A, e, n)); trace += inv[c][c]; }
+    const out = sets.map(v => Array.from({ length: n }, (_, i) => { let s = 0; for (let c = 0; c < n; c++) s += inv[c][i] * v[c]; return s; })); let rest = 0, w = 0; out.forEach((o, j) => o.forEach((x, i) => { rest += weight[i] * (x - sets[j][i]) ** 2; w += weight[i]; })); const score = rest / w / (1 - trace / n) ** 2; if (score < best.score) best = { score, out };
+  } return best.out;
+}
