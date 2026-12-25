@@ -53,9 +53,9 @@ export function momentOf(m: Move, t: number, build: Build, pose: Pose, bow: numb
   if (m.kind === 'idle') {
     // Harmonics of the whole round, so that it closes: a slow look about, a swish now and then.
     const P = POSTURES[pose], look = Math.sin(TAU * u) * 0.7 + 0.3 * Math.sin(TAU * 2 * u + 1.1), dip = Math.sin(TAU * u + 0.7), swish = Math.max(0, Math.sin(TAU * u * 2 - 0.4)) ** 3 * Math.sin(TAU * u * 8);
-    return { bones: bonesOf(build, pose, undefined, bow + look * 5, { ...P, neck: (P.neck ?? 0) + dip * 1.6, hip: (P.hip ?? 1) * (1 + 0.0022 * breath) }, grasp, under), turn: look * 9, nod: dip * 2.4, tail: 9 * swish + 3 * Math.sin(TAU * u), breath, tip: [] };
+    return { bones: bonesOf(build, pose, undefined, bow + look * 5, { ...P, neck: (P.neck ?? 0) + dip * 1.6, hip: (P.hip ?? 1) * (1 + 0.0022 * breath) }, grasp, under), turn: look * 9, nod: dip * 2.4, tail: 9 * swish + 3 * Math.sin(TAU * u), breath, tip: [], /* one ear or the other, now and then */ ears: { laid: 0, lift: 0, flick: [Math.max(0, Math.sin(TAU * (2 * u + 0.13))) ** 90, Math.max(0, Math.sin(TAU * (u + 0.61))) ** 160] } };
   }
-  const phase = wrap(u * m.strides); if (!build.blades) { const q = strideOf(m, build).at(phase, bow); return { bones: q.bones, turn: 0, nod: q.nod, breath: 0, tip: q.tip, tail: 0, tailAt: q.tail, blades: q.blades }; }
+  const phase = wrap(u * m.strides); if (!build.blades) { const q = strideOf(m, build).at(phase, bow); return { bones: q.bones, turn: 0, nod: q.nod, breath: 0, tip: q.tip, tail: 0, tailAt: q.tail, blades: q.blades, /* laid back by who runs; those that hang fly up as the head goes down, and fall as it comes up again */ ears: { laid: { walk: 0.1, trot: 0.35, gallop: 1 }[m.kind] ?? 0, lift: m.kind === 'gallop' ? 0.12 + 0.88 * Math.max(0, Math.cos(TAU * (phase - 0.36))) ** 1.4 : (m.kind === 'trot' ? 0.16 : 0.04) * (1 + Math.cos(2 * TAU * (phase - 0.12))), flick: [0, 0] } }; }
   // On flippers it hitches itself along: both fore ones forwards, and the body after them.
   const pull = Math.sin(TAU * phase), heave = Math.cos(TAU * phase), step = { z: 0.5 * pull }; return { bones: bonesOf(build, 'stand', undefined, bow, { fore: [step, step], hind: [step, step], pitch: 5 * heave, neck: 4 * heave }), turn: 0, nod: -3 * heave, tail: 3 * pull, breath: 0, tip: [] };
 }

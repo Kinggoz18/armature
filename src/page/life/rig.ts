@@ -6,8 +6,8 @@ import { linesOf } from './flesh.ts';
 import type { Bones, Build } from './bones.ts';
 
 /** What a body does at a moment: its joints, where its head is turned, how its tail is carried. */
-export interface Moment { bones: Bones; turn: number; nod: number; breath: number; /** How each foot is tipped about its toe, in degrees. */ tip: number[]; /** Sideways swing of the tail, in degrees at its root, where nothing says more of it. */ tail: number; /** How it is carried at a share of its length: `much` of the way from how it hangs to so many degrees above level, a wave on top of that, and to its left. */ tailAt?: (f: number) => { up: number; much: number; wave: number; aside: number }; /** The top of each shoulder blade. */ blades?: (THREE.Vector3 | null)[] }
-export interface Rest { bones: Bones; /** The tail's line as it was built, from inside the rump. */ tail: THREE.Vector3[]; turn: number; nod: number; tilt: number }
+export interface Moment { bones: Bones; turn: number; nod: number; breath: number; /** How each foot is tipped about its toe, in degrees. */ tip: number[]; /** Sideways swing of the tail, in degrees at its root, where nothing says more of it. */ tail: number; /** How it is carried at a share of its length: `much` of the way from how it hangs to so many degrees above level, a wave on top of that, and to its left. */ tailAt?: (f: number) => { up: number; much: number; wave: number; aside: number }; /** The top of each shoulder blade. */ blades?: (THREE.Vector3 | null)[]; /** How far its ears are laid back, how far those that hang fly up, and which of them, left and right, is just flicked: each 0 to 1. */ ears?: { laid: number; lift: number; flick: [number, number] } }
+export interface Rest { bones: Bones; /** The tail's line as it was built, from inside the rump. */ tail: THREE.Vector3[]; turn: number; nod: number; tilt: number; /** What stands or hangs at its head: where that is made, the half breadth and depth of the skull and its length, and how the ears are. */ ears?: { place: THREE.Matrix4; wx: number; hy: number; skull: number; shape: string } }
 export type Holds = ('trunk' | 'neck' | 'head' | 'leg' | 'tail')[] | 'head';
 
 const clamp = (x: number, a = 0, b = 1): number => Math.max(a, Math.min(b, x)), smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -17,7 +17,7 @@ const NECK = 4, TAIL = 9, ONE = new THREE.Vector3(1, 1, 1), X = new THREE.Vector
 /** A piece of a limb: where it begins, which way and how far it goes, how thick it is and which bone it is. */
 interface Run { x: number; y: number; z: number; dx: number; dy: number; dz: number; l2: number; r: number; bone: number }
 interface Limb { side: number; fore: boolean; runs: Run[]; /** The bone between a piece and the one after it. */ joints: number[]; /** How many of its pieces lie on the trunk. */ high: number }
-interface Can { trunk: boolean; neck: boolean; leg: boolean; tail: boolean }
+interface Can { trunk: boolean; neck: boolean; leg: boolean; tail: boolean; ears: boolean }
 const run = (a: THREE.Vector3, c: THREE.Vector3, r: number, bone: number): Run => ({ x: a.x, y: a.y, z: a.z, dx: c.x - a.x, dy: c.y - a.y, dz: c.z - a.z, l2: Math.max(1e-12, a.distanceToSquared(c)), r, bone });
 /** How far a place is from a piece, in its thicknesses; `flat`: how much of what is sideways counts. */
 const apart = (s: Run, x: number, y: number, z: number, flat = 1): number => { const ax = x - s.x, ay = y - s.y, az = z - s.z, t = clamp((ax * s.dx + ay * s.dy + az * s.dz) / s.l2), ex = (ax - s.dx * t) * flat, ey = ay - s.dy * t, ez = az - s.dz * t; return Math.sqrt(ex * ex + ey * ey + ez * ez) / s.r; };
@@ -25,7 +25,7 @@ const nearestOn = (l: Run[], x: number, y: number, z: number): { u: number; d: n
 
 export class Rig {
   readonly names: string[] = []; readonly rest: THREE.Matrix4[]; readonly bones: THREE.Bone[]; readonly skeleton: THREE.Skeleton;
-  private readonly r: Rest; private readonly build: Build; private readonly H: number; private readonly L: number; private readonly D: number; private readonly W: number; private readonly limbs: Limb[] = []; private readonly neckRuns: Run[]; private readonly tailLine: THREE.Vector3[]; private readonly tailRuns: Run[]; private readonly at0: { neck: number; head: number; tail: number }; /** Which way its face looks as it lies at rest. */ private readonly face0: THREE.Vector3; private readonly lines: ReturnType<typeof linesOf>;
+  private readonly r: Rest; private readonly build: Build; private readonly H: number; private readonly L: number; private readonly D: number; private readonly W: number; private readonly limbs: Limb[] = []; private readonly neckRuns: Run[]; private readonly tailLine: THREE.Vector3[]; private readonly tailRuns: Run[]; private readonly at0: { neck: number; head: number; tail: number; ears: number }; private readonly intoHead: THREE.Matrix4 | null = null; /** Which way its face looks as it lies at rest. */ private readonly face0: THREE.Vector3; private readonly lines: ReturnType<typeof linesOf>;
   constructor(r: Rest, H: number) {
     this.r = r; const B = r.bones.build, b = r.bones, t = (B.legs.thick * H) / 2; this.build = B; this.H = H; this.L = B.trunk.length * H; this.D = B.trunk.deep * H; this.W = B.trunk.wide * H; this.lines = linesOf(b, H, this.D, this.W); const { D } = this;
     this.names.push(...BACK.map(k => k[0])); const neck = this.names.length; for (let k = 0; k < NECK; k++) this.names.push(k ? `neck-${k + 1}` : 'neck'); const head = this.names.length; this.names.push('head');
@@ -34,8 +34,9 @@ export class Rig {
       if (l.fore) { add('blade', this.bladeTop(b, l.side, l.dz), l.root, 0.24 * D); joint('shoulder'); }
       add('upper', l.root, l.bend, l.fore ? 0.24 * D : 0.33 * D); joint(l.fore ? 'elbow' : 'knee'); add('lower', l.bend, l.ankle, 1.6 * t); joint(l.fore ? 'wrist' : 'heel'); add('shank', l.ankle, l.ball, 1.15 * t); joints.push(-1); add('foot', l.ball, l.foot.clone().add(new THREE.Vector3(0, 0, 2 * t)), 1.2 * t); this.limbs.push({ side: l.side, fore: l.fore, runs, joints, high: l.fore ? 2 : 1 });
     });
+    const ears = r.ears && r.ears.shape !== 'none' && r.ears.shape !== 'fan' ? this.names.length : -1; if (ears >= 0) { this.names.push('ear-left', 'ear-right'); this.intoHead = r.ears!.place.clone().invert(); }
     const tail = this.names.length; this.tailLine = r.tail.length > 2 ? new THREE.CatmullRomCurve3(r.tail.slice(1), false, 'centripetal').getSpacedPoints(TAIL) : []; for (let k = 0; k < TAIL && this.tailLine.length; k++) this.names.push(`tail-${k + 1}`);
-    this.face0 = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(-THREE.MathUtils.degToRad(r.nod), THREE.MathUtils.degToRad(r.turn), THREE.MathUtils.degToRad(r.tilt), 'YXZ')); { const N = this.along(b), T = this.tailLine; this.neckRuns = N.slice(1).map((q, k) => run(N[k], q, 1, 0)); this.tailRuns = T.slice(1).map((q, k) => run(T[k], q, 1, 0)); } this.at0 = { neck, head, tail }; const still: Moment = { bones: b, turn: 0, nod: 0, tail: 0, breath: 0, tip: [] };
+    this.face0 = new THREE.Vector3(0, 0, 1).applyEuler(new THREE.Euler(-THREE.MathUtils.degToRad(r.nod), THREE.MathUtils.degToRad(r.turn), THREE.MathUtils.degToRad(r.tilt), 'YXZ')); { const N = this.along(b), T = this.tailLine; this.neckRuns = N.slice(1).map((q, k) => run(N[k], q, 1, 0)); this.tailRuns = T.slice(1).map((q, k) => run(T[k], q, 1, 0)); } this.at0 = { neck, head, tail, ears }; const still: Moment = { bones: b, turn: 0, nod: 0, tail: 0, breath: 0, tip: [] };
     this.rest = this.frames(still, true); this.bones = this.names.map((n, i) => { const o = new THREE.Bone(); o.name = n; this.rest[i].decompose(o.position, o.quaternion, o.scale); return o; }); this.skeleton = new THREE.Skeleton(this.bones, this.rest.map(m => m.clone().invert()));
   }
   private bladeTop(b: Bones, side: number, dz: number): THREE.Vector3 { return b.trunk(0.215 * this.L + dz, this.H - 0.16 * this.D, side * 0.2 * this.W); }
@@ -54,6 +55,11 @@ export class Rig {
       const a = THREE.MathUtils.degToRad(m.tip[i] ?? 0), toe = new THREE.Quaternion().setFromAxisAngle(X, a), upper = turnTo(l.root, l.bend), lower = turnTo(l.bend, l.ankle), last = turnTo(l.ankle, l.ball); if (l.fore) { const top = m.blades?.[i] ?? this.bladeTop(b, l.side, l.dz), q = turnTo(top, l.root); put(top, q); put(l.root, this.between(q, upper, i, 2, still)); }
       put(l.root, upper); put(l.bend, this.between(upper, lower, i, 0, still)); put(l.bend, lower); put(l.ankle, this.between(lower, last, i, 1, still)); put(l.ankle, last); put(l.ball, toe);
     });
+    if (this.at0.ears >= 0) {
+      // Each about its root, in the frame the head was made in: back, and out to its side.
+      const e = this.r.ears!, was = this.earRoot(1), o = m.ears ?? { laid: 0, lift: 0, flick: [0, 0] as [number, number] }, hangs = e.shape === 'hanging', back = ({ pointed: 34, long: 62, leaf: 40, round: 22, hanging: 14 } as Record<string, number>)[e.shape] ?? 0, onHead = new THREE.Matrix4().compose(b.neckEnd, face, ONE).multiply(this.headRest().invert()).multiply(e.place);
+      for (const [i, side] of [1, -1].entries()) { const f = o.flick[i], root = new THREE.Vector3(was.x * side, was.y, was.z), turn = new THREE.Quaternion().setFromEuler(new THREE.Euler(-THREE.MathUtils.degToRad(back * o.laid + 16 * f), 0, side * THREE.MathUtils.degToRad(hangs ? 40 * o.lift + 22 * f : -5 * o.lift - 14 * f), 'ZXY')); out.push(onHead.clone().multiply(new THREE.Matrix4().compose(root, turn, ONE))); }
+    }
     // The tail hangs from the rump and follows it; each piece swings a little later than the one before.
     const T = this.tailLine; if (T.length) {
       const r0 = this.r.bones, root = -0.4 * L, tucked = b.pitch + b.bent(root).pitch - r0.pitch - r0.bent(root).pitch, frame = (q: Bones): THREE.Matrix4 => { const w = q.bent(root), up = q.up.clone().multiplyScalar(Math.cos(w.pitch)).addScaledVector(q.ahead, -Math.sin(w.pitch)), ahead = q.ahead.clone().multiplyScalar(Math.cos(w.pitch)).addScaledVector(q.up, Math.sin(w.pitch)); return new THREE.Matrix4().makeBasis(X, up, ahead).setPosition(q.trunk(root, H - 0.3 * D)); }, own = frame(b).multiply(frame(r0).invert());
@@ -63,6 +69,16 @@ export class Rig {
     }
     return out;
   }
+  /** Where the head's bone is at rest. */
+  private headRest(): THREE.Matrix4 { const r = this.r; return new THREE.Matrix4().compose(r.bones.neckEnd, new THREE.Quaternion().setFromEuler(new THREE.Euler(-THREE.MathUtils.degToRad(r.nod), THREE.MathUtils.degToRad(r.turn), THREE.MathUtils.degToRad(r.tilt), 'YXZ')), ONE); }
+  /** Where an ear is set on, in the frame the head was made in. */
+  private earRoot(side: number): THREE.Vector3 { const e = this.r.ears!; return e.shape === 'hanging' ? new THREE.Vector3(side * 0.9 * e.wx, 0.6 * e.hy, -0.1 * e.skull) : new THREE.Vector3(side * 0.6 * e.wx, 0.74 * e.hy, -0.16 * e.skull); }
+  /** How much of a place on the head belongs to an ear, and to which: 1 the left, -1 the right. */
+  private earOf(px: number, py: number, pz: number): number {
+    const e = this.r.ears!, q = this.p0.set(px, py, pz).applyMatrix4(this.intoHead!), x = Math.abs(q.x) / e.wx, y = q.y / e.hy, z = q.z / e.skull, side = q.x >= 0 ? 1 : -1; if (z > 0.3 || z < -0.9) return 0;
+    return side * (e.shape === 'hanging' ? smooth(0.93, 1.07, x) * (y < 0.75 ? 1 : 0) : smooth(0.86, 1.2, y + 0.35 * Math.max(0, x - 0.55)));
+  }
+  private readonly p0 = new THREE.Vector3();
   /** Halfway between two bones: from how they stood to one another at rest, half of what has come to it. */
   private readonly half: THREE.Quaternion[][] = [];
   private between(a: THREE.Quaternion, c: THREE.Quaternion, limb: number, joint: number, still: boolean): THREE.Quaternion {
@@ -97,7 +113,7 @@ export class Rig {
     }
     if (isNeck > 0) {
       const share = can.trunk ? smooth(-0.1, 2.5, nu) * isNeck : 1, k = Math.max(0, nu - 0.5), give = left * share, /* skull and neck are two skins that lie in one another: both go over from neck to head in the same place */ last = smooth(-1, 0.05, ((px - b.neckEnd.x) * this.face0.x + (py - b.neckEnd.y) * this.face0.y + (pz - b.neckEnd.z) * this.face0.z) / (0.45 * this.build.neck.thick * H)), i = Math.min(NECK - 1, Math.floor(k)), f = i >= NECK - 1 ? 0 : k - i;
-      w[at0.head] += give * last; w[at0.neck + i] += give * (1 - last) * (1 - f); w[at0.neck + Math.min(NECK - 1, i + 1)] += give * (1 - last) * f; left -= give;
+      const ear = can.ears && last > 0 ? this.earOf(px, py, pz) : 0, own = Math.abs(ear); w[at0.head] += give * last * (1 - own); if (own > 0) w[at0.ears + (ear > 0 ? 0 : 1)] += give * last * own; w[at0.neck + i] += give * (1 - last) * (1 - f); w[at0.neck + Math.min(NECK - 1, i + 1)] += give * (1 - last) * f; left -= give;
     }
     // Along the back: from one bone to the next.
     if (left > 0) { const s = z / L, n = BACK.length, at = (k: number) => (k === 0 ? BACK[1][1] - 0.075 : k === n - 1 ? BACK[n - 1][1] - 0.095 : BACK[k][1]); if (s <= at(0)) w[0] += left; else if (s >= at(n - 1)) w[n - 1] += left; else { let i = 0; while (i < n - 2 && s > at(i + 1)) i++; const f = clamp((s - at(i)) / (at(i + 1) - at(i))); w[i] += left * (1 - f); w[i + 1] += left * f; } }
@@ -107,7 +123,7 @@ export class Rig {
     const P = g.getAttribute('position'), n = P.count, idx = new Uint16Array(4 * n), wt = new Float32Array(4 * n), p = new THREE.Vector3(), I = g.index?.array;
     if (only === 'head') for (let i = 0; i < n; i++) { idx[4 * i] = this.at0.head; wt[4 * i] = 1; }
     else {
-      const w = new Float64Array(this.names.length), has = (k: 'trunk' | 'neck' | 'head' | 'leg' | 'tail') => only.includes(k), can: Can = { trunk: has('trunk'), neck: has('neck') || has('head'), leg: has('leg'), tail: has('tail') }, put = (i: number): void => { this.follows(p.x, p.y, p.z, can, w); let sum = 0; for (let q = 0; q < 4; q++) { let best = -1, v = 1e-5; for (let k = 0; k < w.length; k++) if (w[k] > v) { v = w[k]; best = k; } if (best < 0) break; idx[4 * i + q] = best; wt[4 * i + q] = v; sum += v; w[best] = 0; } if (sum > 0) for (let q = 0; q < 4; q++) wt[4 * i + q] /= sum; else { idx[4 * i] = 0; wt[4 * i] = 1; } };
+      const w = new Float64Array(this.names.length), has = (k: 'trunk' | 'neck' | 'head' | 'leg' | 'tail') => only.includes(k), can: Can = { trunk: has('trunk'), neck: has('neck') || has('head'), leg: has('leg'), tail: has('tail'), ears: this.at0.ears >= 0 && !has('trunk') }, put = (i: number): void => { this.follows(p.x, p.y, p.z, can, w); let sum = 0; for (let q = 0; q < 4; q++) { let best = -1, v = 1e-5; for (let k = 0; k < w.length; k++) if (w[k] > v) { v = w[k]; best = k; } if (best < 0) break; idx[4 * i + q] = best; wt[4 * i + q] = v; sum += v; w[best] = 0; } if (sum > 0) for (let q = 0; q < 4; q++) wt[4 * i + q] /= sum; else { idx[4 * i] = 0; wt[4 * i] = 1; } };
       const starts = I && hairs ? this.strands(I, n) : null;
       if (starts) for (let s = 0; s < starts.length; s++) { const from = starts[s], to = starts[s + 1] ?? n; p.set(P.getX(from), P.getY(from), P.getZ(from)); if (to - from > 1) p.add(new THREE.Vector3(P.getX(from + 1), P.getY(from + 1), P.getZ(from + 1))).multiplyScalar(0.5); put(from); for (let i = from + 1; i < to; i++) for (let q = 0; q < 4; q++) { idx[4 * i + q] = idx[4 * from + q]; wt[4 * i + q] = wt[4 * from + q]; } }
       else for (let i = 0; i < n; i++) { p.fromBufferAttribute(P, i); put(i); }
