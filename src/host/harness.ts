@@ -119,7 +119,8 @@ export class Session {
   /** The movement that came with the request, by name. */
   mover: string | null = null;
   /** Movements read from clips, by name: this scene's own, and those kept for every scene. */
-  movements(): Record<string, Movement> { return { ...readMovements(this.harness.movementsDir()), ...readMovements(path.join(this.dir, 'movements')) }; }
+  movements(): Record<string, Movement> { return { ...readMovements(this.harness.movementsDir()), ...this.ownMovements() }; }
+  ownMovements(): Record<string, Movement> { return readMovements(path.join(this.dir, 'movements')); }
   /** Keeps a movement with the scene, and the strip that shows how it was read. */
   saveMovement(m: Movement, strip?: string): void { keepMovement(path.join(this.dir, 'movements'), m, strip); }
   /** The newest reference's size in pixels, read from its header; null without one. */

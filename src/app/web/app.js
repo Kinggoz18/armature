@@ -33,7 +33,7 @@ const ICONS = {
   gear: 'M8 5.5a2.5 2.5 0 100 5 2.5 2.5 0 000-5zM8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4',
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5', refresh: 'M13 8a5 5 0 11-1.6-3.7M13 2.5v2.5h-2.5', eye: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z',
   book: 'M3 3h4.5a1.5 1.5 0 011.5 1.5V13a1.5 1.5 0 00-1.5-1.5H3zM13 3H9.5A1.5 1.5 0 008 4.5V13a1.5 1.5 0 011.5-1.5H13z', ruler: 'M2.5 10.5l8-8 3 3-8 8zM5 8l1.2 1.2M7 6l1.2 1.2M9 4l1.2 1.2', spark: 'M8 2v4M8 10v4M2 8h4M10 8h4', dots: 'M4 8h.01M8 8h.01M12 8h.01', pencil: 'M3 13l.6-2.8 7-7 2.2 2.2-7 7zM9.6 4.2l2.2 2.2',
-  inbox: 'M8 2.5v7M5 6.5l3 3 3-3M2.5 10v3.5h11V10', panel: 'M2.5 3.5h11v9h-11zM6 3.5v9', expand: 'M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3', clip: 'M11.5 7.5l-4.6 4.6a2.5 2.5 0 01-3.5-3.5l5.3-5.3a1.7 1.7 0 012.4 2.4L6 10.8a.8.8 0 01-1.2-1.2l4.3-4.3', archive: 'M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3', undo: 'M5.5 3.5L3 6l2.5 2.5M3 6h6.5a3.5 3.5 0 010 7H7',
+  film: 'M2.5 3.5h11v9h-11zM5 3.5v9M11 3.5v9M2.5 6.5H5M2.5 9.5H5M11 6.5h2.5M11 9.5h2.5', inbox: 'M8 2.5v7M5 6.5l3 3 3-3M2.5 10v3.5h11V10', panel: 'M2.5 3.5h11v9h-11zM6 3.5v9', expand: 'M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3', clip: 'M11.5 7.5l-4.6 4.6a2.5 2.5 0 01-3.5-3.5l5.3-5.3a1.7 1.7 0 012.4 2.4L6 10.8a.8.8 0 01-1.2-1.2l4.3-4.3', archive: 'M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3', undo: 'M5.5 3.5L3 6l2.5 2.5M3 6h6.5a3.5 3.5 0 010 7H7',
 };
 function icon(name, cls) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('class', 'i' + (cls ? ' ' + cls : '')); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name] || ''); s.append(p); return s; }
 function mark() { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'mark'); s.setAttribute('aria-hidden', 'true'); for (const d of ['M10 2.5v5M10 7.5l-5 4M10 7.5l5 4M5 11.5v5M15 11.5v5', 'M10 1.6a.9.9 0 100 1.8.9.9 0 000-1.8zM10 6.6a.9.9 0 100 1.8.9.9 0 000-1.8zM5 10.6a.9.9 0 100 1.8.9.9 0 000-1.8zM15 10.6a.9.9 0 100 1.8.9.9 0 000-1.8z']) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); } return s; }
@@ -237,8 +237,27 @@ function composer(placeholder, send, opts) {
   let deep = false; const deepBtn = h('button', { class: 'switch', role: 'switch', 'aria-checked': 'false', onclick: () => { deep = !deep; sync(); } }, h('span', { class: 'knob', 'aria-hidden': 'true' }), h('span', {}, 'Deep', h('span', { class: 'more', text: ' build' }))), deepNote = h('p', { class: 'small deep', hidden: true });
   // Reference pictures: attach them, paste them, or drop them on the box. Each becomes a PNG no larger than the model needs.
   const pics = [], MAX_PICS = 4, tray = h('div', { class: 'pics', hidden: true }), blind = h('p', { class: 'small warn', hidden: true, text: 'This mode cannot see pictures. Choose "Code, with pictures" beside the model to use them.' });
-  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: '-1', onchange: e => { addPics(e.target.files); e.target.value = ''; } });
-  const clip = h('button', { class: 'btn quiet icon', 'aria-label': 'Attach reference pictures', title: 'Attach reference pictures. You can also paste them, or drop them here.', onclick: () => file.click() }, icon('clip'));
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/*,.mov,.mkv', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: '-1', onchange: e => { addPics(e.target.files); e.target.value = ''; } });
+  const clip = h('button', { class: 'btn quiet icon', 'aria-label': 'Attach pictures or a clip', title: 'Attach reference pictures, or a clip whose movement something in the scene is to have. You can also drop them here.', onclick: () => file.click() }, icon('clip'));
+  // A clip: something in the scene is to move as the body in it does. It goes to Armature on this computer; only the moments that are read go to the model.
+  let film = null; const FILM = f => /^video\//.test(f.type) || /\.(mp4|m4v|mov|webm|mkv|ogv|avi|gif)$/i.test(f.name || '');
+  const filmBox = h('div', { class: 'film', hidden: true });
+  function dropFilm() { if (!film) return; URL.revokeObjectURL(film.url); if (film.stop) film.stop(); film = null; drawFilm(); }
+  function drawFilm() {
+    filmBox.hidden = !film; if (!film) { put(filmBox); sync(); return; }
+    const gif = /\.gif$/i.test(film.file.name), look = gif ? h('img', { alt: '', src: film.url }) : h('video', { src: film.url, muted: true, loop: true, playsinline: true, autoplay: true, 'aria-hidden': 'true' }); if (!gif) look.muted = true;
+    const from = h('input', { type: 'number', min: '0', step: '0.1', placeholder: '0', 'aria-label': 'From, in seconds', oninput: () => { film.from = from.value === '' ? undefined : Number(from.value); if (!gif && film.from !== undefined) look.currentTime = film.from; } }), to = h('input', { type: 'number', min: '0', step: '0.1', placeholder: 'end', 'aria-label': 'To, in seconds', oninput: () => { film.to = to.value === '' ? undefined : Number(to.value); } }), who = h('input', { type: 'text', placeholder: 'the main one', 'aria-label': 'Which body is meant', oninput: () => { film.who = who.value; } }), says = h('span', { class: 'small' });
+    if (!gif) { look.addEventListener('loadedmetadata', () => { if (Number.isFinite(look.duration)) { film.seconds = look.duration; to.placeholder = look.duration.toFixed(1); } }); look.addEventListener('timeupdate', () => { if (film && ((film.to && look.currentTime > film.to) || look.currentTime < (film.from || 0) - 0.05)) look.currentTime = film.from || 0; }); look.addEventListener('error', () => { says.textContent = 'This window cannot play it; Armature may still be able to read it.'; }); }
+    put(filmBox, h('div', { class: 'look' }, look), h('div', { class: 'about' }, h('div', { class: 'top' }, h('b', { text: 'Movement from ' + film.file.name }), h('button', { class: 'btn quiet icon small', 'aria-label': 'Remove the clip', title: 'Remove', onclick: () => { dropFilm(); ta.focus(); } }, icon('x'))),
+      h('p', { class: 'small', text: 'Whoever you name in the scene will move like the body in this clip: a person, or an animal on four legs seen from the side.' }),
+      h('div', { class: 'part' }, h('label', {}, 'From ', from, ' s'), h('label', {}, 'to ', to, ' s'), h('label', { class: 'who' }, 'Which body ', who)), says)); sync();
+  }
+  /** Sends the clip over before the message that needs it. */
+  async function sendFilm() {
+    if (!film) return undefined; if (film.from !== undefined && film.to !== undefined && !(film.to > film.from)) throw new Error('The clip ends before it begins: look at From and To.');
+    if (!film.id) { say('Taking the clip in...'); const r = await fetch('/api/clip', { method: 'POST', headers: { 'x-armature-secret': K, 'x-armature-name': encodeURIComponent(film.file.name) }, body: film.file }), got = await r.json().catch(() => ({})); if (!r.ok) throw new Error(got.error || 'the clip could not be taken in'); film.id = got.clip; say(''); }
+    return { clip: film.id, name: film.file.name, from: film.from, to: film.to, who: film.who };
+  }
   async function toPng(f) {
     const bmp = await createImageBitmap(f);
     for (let side = 1568; side >= 256; side = Math.round(side * 0.7)) {
@@ -249,7 +268,8 @@ function composer(placeholder, send, opts) {
     throw new Error('too large');
   }
   async function addPics(files) {
-    const list = [...(files || [])].filter(f => /^image\/(png|jpeg|webp|gif)$/.test(f.type)); if (!list.length) { say('Only pictures can be attached: PNG, JPEG, WebP or GIF.', true); return; }
+    const all = [...(files || [])], moving = all.find(FILM); if (moving) { if (film) URL.revokeObjectURL(film.url); film = { file: moving, url: URL.createObjectURL(moving) }; drawFilm(); }
+    const list = all.filter(f => !FILM(f) && /^image\/(png|jpeg|webp)$/.test(f.type)); if (!list.length) { say(moving ? '' : 'Pictures (PNG, JPEG, WebP) and clips (MP4, MOV, WebM, GIF) can be attached.', !moving); return; }
     say('');
     for (const f of list) {
       if (pics.length >= MAX_PICS) { say('A message takes at most ' + MAX_PICS + ' pictures.', true); break; }
@@ -274,15 +294,15 @@ function composer(placeholder, send, opts) {
     const text = ta.value.trim(); if (!text || busy) return;
     if (!S.pick.model) { say('Connect a model first: open Models, then add a key or start a local runtime.', true); return; }
     busy = true; sync(); say('');
-    try { await send(text, pics.map(p => p.url), deep); deep = false; ta.value = ''; pics.length = 0; drawPics(); grow(); } catch (e) { say(String(e.message || e), true); }
+    try { await send(text, pics.map(p => p.url), deep, await sendFilm()); deep = false; ta.value = ''; pics.length = 0; dropFilm(); drawPics(); grow(); } catch (e) { say(String(e.message || e), true); }
     busy = false; sync();
   }
   const say = (t, bad) => { note.textContent = t; note.className = 'note' + (bad ? ' err' : ''); };
   ta.addEventListener('input', () => { grow(); sync(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   // Paste (Cmd+V) takes pictures from the clipboard; text pastes as usual.
-  ta.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => f.type.startsWith('image/')); if (fs.length) { e.preventDefault(); addPics(fs); } });
-  const box = h('div', { class: 'box' }, tray, ta, h('div', { class: 'row' }, clip, pick, modeBtn, deepBtn, h('span', { class: 'grow' }), stop, btn), file);
+  ta.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => f.type.startsWith('image/') || FILM(f)); if (fs.length) { e.preventDefault(); addPics(fs); } });
+  const box = h('div', { class: 'box' }, tray, filmBox, ta, h('div', { class: 'row' }, clip, pick, modeBtn, deepBtn, h('span', { class: 'grow' }), stop, btn), file);
   const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   box.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; box.classList.add('drop'); } });
   box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop'); });
@@ -298,7 +318,7 @@ function composer(placeholder, send, opts) {
 // ---------- start screen ----------
 let startComposer = null;
 function drawNew() {
-  startComposer = composer('Describe the scene to build', async (text, images, deep) => { const r = await api('POST', '/api/scenes', { brief: text, model: S.pick.model, tier: S.pick.tier, images, deep }); await tickApp(); go('scene', r.id); });
+  startComposer = composer('Describe the scene to build', async (text, images, deep, clip) => { const r = await api('POST', '/api/scenes', { brief: text, model: S.pick.model, tier: S.pick.tier, images, deep, clip }); await tickApp(); go('scene', r.id); });
   const none = S.app && !allModels().length;
   put(main, h('div', { class: 'start' },
     h('h2', { text: 'What should we build?' }),
@@ -339,7 +359,7 @@ function drawScene() {
     title.hidden = true; title.after(box); box.focus(); box.select();
   }
   const col = h('div', { class: 'col' }), talk = h('div', { class: 'talk', role: 'log', 'aria-live': 'polite' }, col);
-  const comp = composer('Describe a change', async (text, images, deep) => { await api('POST', '/api/scenes/' + S.id + '/message', { text, model: S.pick.model, tier: S.pick.tier, images, deep }); tickScene(); }, { stop: async () => { try { await api('POST', '/api/scenes/' + S.id + '/stop', {}); } catch (e) { comp.say(String(e.message || e), true); } tickScene(); } });
+  const comp = composer('Describe a change', async (text, images, deep, clip) => { await api('POST', '/api/scenes/' + S.id + '/message', { text, model: S.pick.model, tier: S.pick.tier, images, deep, clip }); tickScene(); }, { stop: async () => { try { await api('POST', '/api/scenes/' + S.id + '/stop', {}); } catch (e) { comp.say(String(e.message || e), true); } tickScene(); } });
   sc = { title, chip, talk, col, composer: comp, shown: null, detail: null, detailFor: null, paneFor: null, openQ: null, cards: new Map() };
   put(main, h('div', { class: 'top' }, title, chip, h('span', { class: 'grow' }), more), talk, comp.el);
   put(ins.revlist); put(ins.act); put(ins.stage); put(ins.tabs); put(ins.pane);
@@ -371,7 +391,12 @@ function showRevision(n) { S.insp.rev = S.scene && n === S.scene.current ? null 
 function drawItem(it) {
   if (it.kind === 'user') {
     const id = S.id, shots = (it.images || []).map((name, i) => shot({ load: () => blobUrl('/api/scenes/' + id + '/reference?name=' + encodeURIComponent(name)), alt: 'Reference picture ' + (i + 1), small: true }));
-    return h('div', { class: 'msg user' }, h('div', {}, shots.length ? h('span', { class: 'shots' }, shots) : null, h('span', { text: it.text })));
+    return h('div', { class: 'msg user' }, h('div', {}, shots.length ? h('span', { class: 'shots' }, shots) : null, it.clip ? h('span', { class: 'withclip' }, icon('film'), it.clip) : null, h('span', { text: it.text })));
+  }
+  if (it.kind === 'movement') {
+    const id = S.id; return h('div', { class: 'card movement' }, h('div', { class: 'head' }, h('b', { text: 'The movement in your clip' }), h('span', { class: 'chip ok', text: it.moments + ' moments read' })), h('p', { class: 'small', text: it.what[0].toUpperCase() + it.what.slice(1) + '.' }),
+      shot({ load: () => blobUrl('/api/scenes/' + id + '/movement?name=' + encodeURIComponent(it.name)), alt: 'Moments of the clip with the bones that were read over them', wait: 'Loading the moments' }),
+      it.told && it.told.length ? h('ul', { class: 'fails' }, it.told.map(t => h('li', { text: t[0].toUpperCase() + t.slice(1) + '.' }))) : null, h('p', { class: 'small', text: 'Read by ' + it.by + '. In this scene it is called "' + it.name + '", and any model can use it.' }));
   }
   if (it.kind === 'model') return h('div', { class: 'msg model', text: it.text });
   if (it.kind === 'tool') {

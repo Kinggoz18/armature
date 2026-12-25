@@ -5,7 +5,7 @@ A model writes a program. Armature runs it in a closed browser page, measures th
 ```
 app        command line        MCP client        HTTP client
   \              |                  |               /
-   +-------------+--- eleven tools -+--------------+        src/host/tools.ts
+   +-------------+--- twelve tools -+--------------+        src/host/tools.ts
                           |
               session: every version kept                    src/host/harness.ts
                           |

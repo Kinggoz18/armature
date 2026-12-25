@@ -1,6 +1,8 @@
 // The tools: one registry behind every facade. The MCP server, the
 // HTTP facade and the built-in driver all call these handlers, so a model sees the same ten tools
 // whichever way it arrives.
+import type { ReadResult } from './movement.ts';
+import { asking, toldOf } from '../shared/clip/told.ts';
 import type { Measure } from '../shared/quality.ts';
 import { FREE_GUIDE } from './free.ts';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -117,7 +119,11 @@ const step = async (b: Led, id: string, s: Session): Promise<ToolResult> => {
   return { content: [{ type: 'text', text: `${news ? `${news}\n` : ''}${how}` }, ...(m.system ? [{ type: 'text' as const, text: m.question ? m.system : `YOUR INSTRUCTIONS (they hold until others are given):\n\n${m.system}` }] : []), ...parts] };
 };
 
-/** The eleven tools, bound to a host. */
+/** A clip that is read by whoever calls (arm_movement). */
+interface Reading { line: ReturnType<typeof bridge>; reader: ((m: Asked | ReadResult | Error) => void) | null; box: Asked | ReadResult | Error | null; stop: boolean; over: boolean; asking: boolean; last?: ToolResult; idle?: NodeJS.Timeout }
+const readers = new WeakMap<Host, Map<string, Reading>>();
+
+/** The twelve tools, bound to a host. */
 /** The one place in a program that reads the same as a text but for its spaces; null when there is none, or more than one. */
 export function sameButSpaces(program: string, find: string): string | null {
   const words = find.trim().split(/\s+/); if (words.join('').length < 12) return null;
@@ -240,7 +246,7 @@ export function createTools(host: Host): Tool[] {
           // What had been asked already when the build was ended is not handed out any more.
           b.line = bridge('the caller', m => { if (b.stop) queueMicrotask(() => b.line.answer({ text: '' })); else putTo(b, m); }); all.set(a.session, b); const { drive } = await import('./driver.ts');
           const budget = { maxTurns: a.limits?.turns ?? 120, maxMinutes: a.limits?.minutes ?? 180, ...(a.limits?.tokens ? { maxTokens: a.limits.tokens } : {}) }, short = a.deep ? tooSmall(budget.maxTokens ?? 2_000_000, budget.maxTurns) : ''; if (short) b.log.push(short);
-          void drive({ host, client: b.line.client, brief: a.request, tier: 'T2', session: a.session, deep: a.deep, finishLook: true, seedRequest: true, budget, images: pic ? [readFileSync(pic).toString('base64')] : [], shouldStop: () => b.stop })
+          void drive({ host, client: b.line.client, brief: a.request, tier: 'T2', session: a.session, ...(Object.values(s.ownMovements()).at(-1) ? { movement: Object.values(s.ownMovements()).at(-1) } : {}), deep: a.deep, finishLook: true, seedRequest: true, budget, images: pic ? [readFileSync(pic).toString('base64')] : [], shouldStop: () => b.stop })
             .then(r => putTo(b, r), e => putTo(b, { session: a.session, tier: 'T2', model: 'the caller', stop: 'error', error: String((e as Error)?.message ?? e), revision: null, passes: false, failing: [], revisions: 0, firstPassingTurn: null, usage: { turns: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, toolCalls: 0, malformedCalls: 0, looks: 0, minutes: 0 } }));
           return handed(b, a.session, s);
         }
@@ -264,6 +270,29 @@ export function createTools(host: Host): Tool[] {
         if (!a.stop && !had.asking && !call && a.text === undefined) return failure('answer the step with code, section and code, edits, or docs');
         had.sent = program;
         had.line.answer({ text: a.text ?? '', ...(call ? { call } : {}) }); return handed(had, a.session, s);
+      }),
+
+    tool('arm_movement', 'Read a movement from a clip',
+      `Take the movement of a person, or of an animal on four legs that goes and is seen from the side, out of a film on this machine and keep it for this session, so that a body in the scene moves so. You do the looking: start with { session, clip } and answer what comes back with { session, text } until it says that the movement is kept: first a sheet of its moments and who moves in it, then the joints in some pictures at a time (about seven answers). Point exactly: how well it moves depends on nothing else. Then use it in a program: move: { like: '<name>' } on body() or human(), or arm.sdk.movement('<name>').drive({ ... }) for a figure of your own parts. With the session alone: the movements it has. Only the user's own clips, or ones they may use.`,
+      z.object({
+        session: sessionArg, clip: z.string().min(1).max(2000).optional().describe('Starts a reading: the path of a film (mp4, mov, webm, gif) or of a folder of pictures'),
+        from: z.number().min(0).optional().describe('With clip: where the movement begins, in seconds'), to: z.number().min(0).optional(), who: z.string().max(200).optional().describe('With clip: which body is meant, where there are several'), name: z.string().max(40).optional().describe('With clip: what the movement is to be called'), moments: z.number().int().min(9).max(60).optional(), fps: z.number().min(1).max(240).optional().describe('With a folder of pictures: how many make a second'),
+        text: z.string().max(60_000).optional().describe('The answer to what was asked, in the form it asks for'), stop: z.boolean().optional(),
+      }),
+      async (a): Promise<ToolResult> => {
+        const s = await session(a.session), all = readers.get(host) ?? readers.set(host, new Map()).get(host)!, had = all.get(a.session), next = async (r: Reading): Promise<ToolResult> => {
+          clearTimeout(r.idle); r.last = undefined; const m = await new Promise<Asked | ReadResult | Error>(done => { if (r.box) { const x = r.box; r.box = null; done(x); } else r.reader = done; }); let out: ToolResult;
+          if (m instanceof Error) { r.over = true; out = failure(`No movement was read: ${m.message}`); } else if ('movement' in m) { r.over = true; s.saveMovement(m.movement, m.strip); out = { content: [{ type: 'text', text: `The movement is kept: ${toldOf(m.movement)}.${m.told.length ? ` ${m.told.join('. ')}.` : ''}\nMarks lie ${m.movement.read.off} hundredths of the height from it in the middle; ${m.movement.read.dropped} were left out. Below: the bones that were read, over moments of the clip. If they are not where they belong, read it again with more moments, or only the part that is well seen (from, to).${asking(m.movement).replace(/^\s*THEIR CLIP:[^.]*\./, '')}` }, png(m.strip)] }; }
+          else { r.asking = true; out = { content: [{ type: 'text', text: `Answer with arm_movement { session: "${a.session}", text }, in the form it asks for.${m.system ? `\n\n${m.system}` : ''}` }, ...m.parts.map(p => (p.type === 'text' ? { type: 'text' as const, text: p.text } : png(p.png)))] }; r.idle = setTimeout(() => { r.stop = true; if (r.line.waiting()) r.line.answer({ text: '' }); }, GONE_MS); r.idle.unref(); }
+          r.last = out; return out;
+        };
+        if (a.clip !== undefined) {
+          if (!host.files) return failure('a clip is named by its path on this machine, which only an agent that runs here may do'); if (had && !had.over) return failure(`a clip is being read for session ${a.session}: answer what was asked, or end it with stop: true`); if (!existsSync(a.clip)) return failure(`there is no file ${a.clip.slice(0, 200)}`);
+          const r: Reading = { line: null!, reader: null, box: null, stop: false, over: false, asking: false }, give = (m: Asked | ReadResult | Error): void => { if (r.reader) { const f = r.reader; r.reader = null; f(m); } else r.box = m; }; r.line = bridge('the caller', m => { if (r.stop) queueMicrotask(() => r.line.answer({ text: '' })); else give(m); }); all.set(a.session, r);
+          const { readMovement } = await import('./movement.ts'), browser = await (await host.harness()).plainBrowser(); void readMovement({ client: r.line.client, browser, file: a.clip, from: a.from, to: a.to, who: a.who, name: a.name, moments: a.moments, fps: a.fps, eyes: null, at: 1, each: 4, shouldStop: () => r.stop }).then(give, e => give(e instanceof Error ? e : new Error(String(e)))); return next(r);
+        }
+        if (!had || had.over) { const kept = Object.values(s.movements()); return a.text !== undefined || a.stop ? failure('no clip is being read: start with clip') : text(kept.length ? `Movements for session ${a.session}:\n${kept.map(m => `- ${toldOf(m)}`).join('\n')}\nUse one with move: { like: '<name>' } on body() or human(), or arm.sdk.movement('<name>').drive({ ... })` : 'No movement was read for this session yet: start with { session, clip }'); }
+        if (a.stop) { had.stop = true; if (had.line.waiting()) had.line.answer({ text: '' }); return next(had); } if (a.text === undefined) return had.last ?? text('The last answer is still being worked on: ask again in a moment, with the session alone.'); if (!had.line.waiting()) return failure('the last answer is still being worked on: call it again with the session alone'); had.line.answer({ text: a.text }); return next(had);
       }),
 
     tool('arm_run', 'Run a program',

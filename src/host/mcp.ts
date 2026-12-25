@@ -1,4 +1,4 @@
-// The MCP server: the eleven tools over stdio, serving the 2026-07-28 revision and 2025-era clients
+// The MCP server: the twelve tools over stdio, serving the 2026-07-28 revision and 2025-era clients
 // from one factory. The harness (browser and server) starts on the first tool
 // call and is shared by every connection in this process. The tools themselves are in tools.ts.
 import { McpServer } from '@modelcontextprotocol/server';

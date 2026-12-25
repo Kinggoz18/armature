@@ -92,8 +92,9 @@ export function noteOf(e: Record<string, unknown>): string | null {
 }
 /** One thing said or done, kept only as far as the window knows how to show it. */
 function soundItem(i: Record<string, unknown>, pictures: Set<string>, revisions: Set<number>): Record<string, unknown> | null {
-  if (i.kind === 'user') { const images = (Array.isArray(i.images) ? i.images : []).filter(x => pictures.has(x as string)); return { kind: 'user', text: words(i.text, 8000), ...(images.length ? { images } : {}) }; }
+  if (i.kind === 'user') { const images = (Array.isArray(i.images) ? i.images : []).filter(x => pictures.has(x as string)); return { kind: 'user', text: words(i.text, 8000), ...(images.length ? { images } : {}), ...(typeof i.clip === 'string' ? { clip: words(i.clip, 120) } : {}) }; }
   if (i.kind === 'model' || i.kind === 'note') return { kind: i.kind, text: words(i.text, 6000) };
+  if (i.kind === 'movement') return { kind: 'movement', name: words(i.name, 40), what: words(i.what, 160), told: (Array.isArray(i.told) ? i.told : []).slice(0, 4).map(t => words(t, 300)), by: words(i.by, 80), moments: figure(i.moments), off: figure(i.off) };
   if (i.kind === 'tool') return { kind: 'tool', name: words(i.name, 40), note: words(i.note, 200), isError: i.isError === true };
   if (i.kind === 'run') return !revisions.has(figure(i.revision)) ? null : { kind: 'run', revision: i.revision, ...(i.ran === false ? { ran: false } : {}), pass: figure(i.pass), fail: figure(i.fail), failing: list(i.failing).slice(0, 6).map(f => ({ gate: words(f.gate, 40), message: words(f.message, 400) })) };
   if (i.kind === 'question') { const given = i.answers && typeof i.answers === 'object' ? Object.fromEntries(Object.entries(i.answers).slice(0, 20).map(([k, v]) => [k.slice(0, 80), words(v, 300)])) : {}; return { kind: 'question', id: words(i.id, 40), questions: list(i.questions).slice(0, 12).map(q => ({ id: words(q.id, 80), text: words(q.text, 400), options: (Array.isArray(q.options) ? q.options : []).slice(0, 12).map(o => words(o, 200)), default: words(q.default, 200), why: words(q.why, 400) })), answers: given }; }

@@ -1,4 +1,4 @@
-// The HTTP facade: the same eleven tools for a
+// The HTTP facade: the same twelve tools for a
 // hand-rolled API loop, with their schemas in the shapes hosted APIs take. Node's own http, bound
 // to this machine, answering only requests that carry the token printed at start-up.
 import http from 'node:http';

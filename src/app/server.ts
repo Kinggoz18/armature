@@ -32,7 +32,7 @@ export interface App { url: string; origin: string; secret: string;
 
 const WEB = path.join(path.dirname(fileURLToPath(import.meta.url)), 'web');
 const TYPES: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml' };
-const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+const PAGE_CSP = "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data:; media-src blob:; connect-src 'self'; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 // A scene's page runs a model's program: no network, no same-origin access, nothing but its own script.
 const SCENE_CSP = "sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; connect-src data: blob:; worker-src blob:; base-uri 'none'; form-action 'none'";
 // Large enough for four reference pictures of 4 MB each, as base64, with a message.
@@ -76,6 +76,9 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
       // An Armature file comes as it is, not as JSON: it may be larger than any message, and is read as it arrives.
       if (req.method === 'POST' && p === '/api/import') { seen = Date.now(); let name = 'a file'; try { name = decodeURIComponent(String(req.headers['x-armature-name'] ?? name)); } catch { /* not a name */ } try { return json(200, await studio.takeIn(req, name)); } finally { seen = Date.now(); req.resume(); } }
 
+      // A film comes as it is too: what moves in it is read before anything is built.
+      if (req.method === 'POST' && p === '/api/clip') { seen = Date.now(); let name = 'clip'; try { name = decodeURIComponent(String(req.headers['x-armature-name'] ?? name)); } catch { /* not a name */ } try { return json(200, await studio.takeClip(req, name)); } finally { seen = Date.now(); req.resume(); } }
+
       let body: Record<string, unknown> = {};
       if (req.method === 'POST') {
         const chunks: Buffer[] = []; let size = 0;
@@ -89,7 +92,7 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
       const sceneAt = /^\/api\/scenes\/([a-z0-9-]{1,40})(?:\/([a-z]+))?$/.exec(p), connAt = /^\/api\/connections\/([a-z0-9-]{1,60})(?:\/([a-z]+))?$/.exec(p);
 
       if (route === 'GET /api/app') return json(200, { scenes: studio.list(), connections: connections.view(), settings: studio.settings(), deep: { cost: deepCost(), low: tooSmall(studio.settings().budget.maxTokens, studio.settings().budget.maxTurns) }, trash: studio.trashInfo(), browser: { source: chooseBrowser().source, pinned: chooseBrowser().source === 'playwright' }, keychain: connections.vault.available, probes: [...probes.values()].map(x => ({ spec: x.spec, done: x.done, error: x.error, line: x.lines.at(-1) ?? '' })), version: 1 });
-      if (route === 'POST /api/scenes') return json(200, { id: await studio.create(str(body.brief), str(body.model), str(body.tier) || 'auto', body.images, body.deep === true) });
+      if (route === 'POST /api/scenes') return json(200, { id: await studio.create(str(body.brief), str(body.model), str(body.tier) || 'auto', body.images, body.deep === true, body.clip) });
       if (route === 'POST /api/trash/empty') { studio.emptyTrash(); return json(200, { ok: true }); }
       if (route === 'POST /api/settings') { const b = (body.budget ?? {}) as Record<string, unknown>, num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && v >= lo && v <= hi ? Math.round(v) : d), cur = studio.settings().budget; studio.saveSettings({ budget: { maxTurns: num(b.maxTurns, 1, 200, cur.maxTurns), maxMinutes: num(b.maxMinutes, 1, 240, cur.maxMinutes), maxTokens: num(b.maxTokens, 10_000, 50_000_000, cur.maxTokens) } }); return json(200, { ok: true }); }
       if (sceneAt) {
@@ -99,11 +102,13 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
         if (req.method === 'GET' && what === 'revision') return json(200, studio.revision(id, Number(url.searchParams.get('n'))));
         if (req.method === 'GET' && what === 'view') { const kind = url.searchParams.get('kind') ?? 'overview'; if (!['overview', 'form', 'marks', 'ortho', 'wire'].includes(kind)) return json(400, { error: 'no such view' }); const png = await studio.view(id, Number(url.searchParams.get('n')), kind as 'overview'); res.writeHead(200, head('image/png')); res.end(png); return; }
         if (req.method === 'GET' && what === 'file') { const name = url.searchParams.get('name') ?? '', f = studio.exportFile(id, name); if (!f) return json(404, { error: 'export it first' }); res.writeHead(200, head('application/octet-stream', { 'content-disposition': `attachment; filename="${name}"` })); res.end(readFileSync(f)); return; }
-        if (req.method === 'POST' && what === 'message') { await studio.message(id, str(body.text), str(body.model), str(body.tier) || 'auto', body.images, body.deep === true); return json(200, { ok: true }); }
+        if (req.method === 'POST' && what === 'message') { await studio.message(id, str(body.text), str(body.model), str(body.tier) || 'auto', body.images, body.deep === true, body.clip); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'answer') { studio.answer(id, str(body.question), (body.answers ?? {}) as Record<string, unknown>); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'stop') { studio.stop(id); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'archive') { studio.archive(id, body.archived !== false); return json(200, { ok: true }); }
         if (req.method === 'GET' && what === 'reference') { const f = studio.reference(id, url.searchParams.get('name') ?? ''); if (!f) return json(404, { error: 'no such picture' }); res.writeHead(200, head('image/png')); res.end(readFileSync(f)); return; }
+        // The bones that were read of a clip, over its moments; and the clip itself, for whoever wants to see both again.
+        if (req.method === 'GET' && what === 'movement') { const f = studio.movementFile(id, url.searchParams.get('name') ?? ''); if (!f) return json(404, { error: 'no such picture' }); res.writeHead(200, head('image/png')); res.end(readFileSync(f)); return; }
         if (req.method === 'POST' && what === 'rename') { studio.rename(id, str(body.title)); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'live') return json(200, await studio.live(id));
         if (req.method === 'POST' && what === 'revert') { await studio.revert(id, Number(body.revision)); return json(200, { ok: true }); }
