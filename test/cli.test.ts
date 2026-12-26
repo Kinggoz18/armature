@@ -7,12 +7,13 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { FILM, filmTo, reads, type Sent } from './support/walker.ts';
 
 const ROOT = path.resolve(import.meta.dirname, '..'); let work: string, model: http.Server, at = ''; const asked: string[] = [], answers: string[] = [];
 before(async () => {
   work = mkdtempSync(path.join(os.tmpdir(), 'armature-cli-'));
   // What it is asked is told apart by its words: which pages it wants, what it sees, or the next answer in line.
-  model = http.createServer((req, res) => { let body = ''; req.on('data', d => { body += d; }); req.on('end', () => { const t = body; let a = 'DONE'; if (/These pages say how to describe things/.test(t)) a = 'PAGES: nature\nLOOK UP: none'; else if (/art director who asked for a picture/.test(t)) a = '1. Nothing much.\n\nLIKENESS: 7\nTHERE: 7\nSOUND: 7\nPICTURE: 7'; else { asked.push(t); a = answers.shift() ?? 'DONE'; }
+  model = http.createServer((req, res) => { let body = ''; req.on('data', d => { body += d; }); req.on('end', () => { const t = body; let a = 'DONE'; if (/These pages say how to describe things/.test(t)) a = 'PAGES: nature\nLOOK UP: none'; else if (/art director who asked for a picture/.test(t)) a = '1. Nothing much.\n\nLIKENESS: 7\nTHERE: 7\nSOUND: 7\nPICTURE: 7'; else { const said = JSON.parse(t) as { model: string; messages: { role: string; content: unknown }[] }, last = said.messages.at(-1)!.content, clip = Array.isArray(last) && /You (?:look at pictures of a movement|mark the joints)/.test(t) ? reads((last as { type: string; text?: string; image_url?: { url: string } }[]).map((p): Sent => (p.type === 'image_url' ? { png: p.image_url!.url.split(',')[1] } : { text: p.text })), said.model === 'keen' ? 0.5 : 9) : null; if (clip !== null) a = clip; else { asked.push(t); a = answers.shift() ?? 'DONE'; } }
     res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ choices: [{ message: { role: 'assistant', content: a }, finish_reason: 'stop' }], usage: { prompt_tokens: 100, completion_tokens: 10 } })); }); });
   await new Promise<void>(r => model.listen(0, '127.0.0.1', r)); at = `openai:stand-in@http://127.0.0.1:${(model.address() as AddressInfo).port}/v1`;
 });
@@ -46,4 +47,14 @@ test('a change needs a scene that is there, and words', async () => {
   const none = await run('run', '--model', at, '--tier', 'T2', '--change', 'make it blue'); assert.equal(none.code, 2); assert.match(none.said, /--change needs --session/);
   const gone = await run('run', '--model', at, '--tier', 'T2', '--session', 'nobody', '--change', 'make it blue'); assert.equal(gone.code, 2); assert.equal(existsSync(path.join(work, 'sessions/nobody')), false, 'and none is made');
   const empty = await run('run', '--model', at, '--tier', 'T2', '--session', 'cube', '--change', ' '); assert.equal(empty.code, 2); assert.match(empty.said, /--change says what is to be different/);
+});
+test('a movement is read from a clip and kept for every scene, or comes with the request', async () => {
+  const film = filmTo(path.join(work, 'film')), keen = at.replace('stand-in', 'keen'); const none = await run('movement'); assert.equal(none.code, 0, none.said); assert.match(none.said, /none are kept yet/);
+  // One that cannot point says so, and nothing is kept.
+  const blind = await run('movement', film, '--model', at, '--fps', String(FILM.fps)); assert.equal(blind.code, 1, blind.said); assert.match(blind.said, /stand-in cannot point at joints closely enough to read a movement/);
+  const r = await run('movement', film, '--model', keen, '--fps', String(FILM.fps), '--name', 'Slow walk', '--who', 'the one in grey'); assert.equal(r.code, 0, r.said); assert.match(r.said, /24 of 24 moments marked/); assert.match(r.said, /'slow-walk': a person in grey, walks to the right, over and over, once round in (?:0\.9\d|1\.0\d) s, going ahead/); assert.match(r.said, /move: \{ like: 'slow-walk' \}/); assert.ok(existsSync(path.join(work, 'movements/slow-walk.json')) && existsSync(path.join(work, 'movements/slow-walk.png')));
+  assert.match((await run('movement')).said, /^'slow-walk': a person in grey/m); assert.match((await run('movement', path.join(work, 'nothing.mp4'), '--model', keen)).said, /there is no file/);
+  // With a request: read by one model, built by another, which is told how to use it.
+  const walker = program('#aa3333').replace('photo, solve }', 'photo, solve, human }').replace('photo({ of: cube', "human('guard', { height: 1.8, at: [1, 0], move: { like: 'film' } });\n  photo({ of: cube"); asked.length = 0; answers.length = 0; answers.push('```js\n' + walker + '\n```'); const b = await run('run', '--model', at, '--tier', 'T2', '--session', 'guard', '--brief', 'a guard walks past a cube', '--clip', film, '--reader', keen, '--fps', String(FILM.fps), '--out', path.join(work, 'evidence')); assert.equal(b.code, 0, b.said); assert.match(b.said, /moments marked/); assert.match(asked[0], /THEIR CLIP: with the request came a clip/); assert.ok(existsSync(path.join(work, 'sessions/guard/movements/film.json')));
+  assert.match((await run('run', '--model', at, '--tier', 'T2', '--brief', 'x', '--clip', film, '--from', 'soon')).said, /--from is a time in seconds/);
 });

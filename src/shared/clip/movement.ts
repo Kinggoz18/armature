@@ -4,7 +4,7 @@
 /** A constant, then cosine and sine of once, twice and three times round. */
 export type Curve = readonly number[];
 /** A moment of one foot: when, as a share of the stride from the middle of its step; how far ahead of the joint its leg hangs on and how far under it, in heights; and which way its last bone and its toes go, in degrees up from straight ahead. */
-export type Step = readonly [when: number, ahead: number, up: number, last: number, toes: number];
+export type Step = readonly [when: number, ahead: number, up: number, last: number, toes: number, /** How high the lowest of the foot is, for what has a sole and no toes to roll off. */ sole?: number];
 export interface Seen {
   /** How the back is turned from how it stands, in degrees nose up: from the root of the tail to the croup, to the loin, to the middle of the back, to the withers. */ back: readonly [Curve, Curve, Curve, Curve];
   /** How the neck and the face go up and down about how they are carried, in degrees. */ neck: Curve; face: Curve; /** How far the tail hangs under level at its root, its middle and its end, in degrees. */ tail: readonly [Curve, Curve, Curve];
@@ -39,4 +39,10 @@ export interface Movement {
   gait?: Seen; /** How large the one was that it was read from, where that is known: a stride takes a large animal longer. */ height?: number;
   /** How it was read: for whoever wants to know how far to trust it. */ read: { /** How many times slower than life the clip shows it, where it does; `seconds` are those of life. */ slowed?: number; moments: number; /** How far the marks lie from the movement in the middle, in hundredths of the height. */ off: number; /** Marks that did not go with the others and were left out. */ dropped: number; /** From where it was filmed, in degrees round them: 0 from the front, 90 from their left, -90 from their right. */ from?: number; by?: string };
 }
-export const isMovement = (m: unknown): m is Movement => { const q = m as Movement; return !!q && q.armature === 'movement' && q.version === 1 && (q.body === 'two' || q.body === 'four') && Number.isFinite(q.seconds) && q.seconds > 0 && (q.body === 'two' ? !!q.ways && WAYS.every(w => Array.isArray(q.ways![w]) && q.ways![w].length === 3 * q.moments && q.ways![w].every(Number.isFinite)) && q.hips?.length === 3 * q.moments : !!q.gait); };
+export const isMovement = (m: unknown): m is Movement => { const q = m as Movement; return !!q && q.armature === 'movement' && q.version === 1 && (q.body === 'two' || q.body === 'four') && Number.isFinite(q.seconds) && q.seconds > 0 && (q.body === 'two' ? !!q.ways && WAYS.every(w => Array.isArray(q.ways![w]) && q.ways![w].length === 3 * q.moments && q.ways![w].every(Number.isFinite)) && q.hips?.length === 3 * q.moments : isGait(q.gait)); };
+/** A gait with everything in it that a body is moved by, all of it numbers: such a file may come from somebody else. */
+function isGait(g: unknown): g is Seen {
+  const s = g as Seen, num = (v: unknown): boolean => typeof v === 'number' && Number.isFinite(v), curve = (c: unknown): boolean => Array.isArray(c) && c.length > 0 && c.length < 40 && c.every(num), pair = (o: unknown): boolean => !!o && num((o as Record<string, unknown>).fore) && num((o as Record<string, unknown>).hind);
+  return !!s && typeof s === 'object' && num(s.stride) && s.stride > 0.05 && s.stride < 30 && [s.carried, s.streams, s.sinks, s.slides].every(num) && [s.neck, s.face, s.hip, s.shoulder, s.ahead, s.aside].every(curve) && [s.back, s.tail, s.lean].every(l => Array.isArray(l) && l.every(curve)) && s.back.length === 4 && s.tail.length === 3 && s.lean.length === 2 && [s.leg, s.last, s.held, s.folds, s.apart].every(pair) && s.held.fore > 0 && s.held.fore < 1 && s.held.hind > 0 && s.held.hind < 1
+    && (['fore', 'hind'] as const).every(l => curve(s.middle?.[l]) && s.middle[l].length === 2 && Array.isArray(s.feet?.[l]) && s.feet[l].length > 4 && s.feet[l].every(e => curve(e) && e.length >= 5 && e.length <= 6) && s.feet[l].some(e => e[0] === 0) && s.feet[l].some(e => e[0] === s.held[l] / 2));
+}
