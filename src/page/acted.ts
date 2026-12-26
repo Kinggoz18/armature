@@ -6,25 +6,11 @@ import { played } from '../shared/clip/play.ts';
 import { clamp, wrap } from '../shared/clip/sums.ts';
 import { bonesOf, type Build } from './life/bones.ts';
 import { Stride } from './life/stride.ts';
+import { HANGS, NEXT, ORDER, partOf } from './joints.ts';
 
 export interface DriveOptions { /** Which way the figure looks as it was built, in degrees from +Z towards +X. */ facing?: number; /** 1 as it was filmed, 2 twice as quickly. */ pace?: number; /** Points over the ground, [x, z], for whoever goes ahead in the clip; without them it goes on the spot. */ along?: [number, number][] }
 export interface Driven { seconds: number; closed: boolean; /** How far once round takes it, where it goes along a way. */ stride: number; objects: THREE.Object3D[]; put(t: number): void }
 const V = (x = 0, y = 0, z = 0): THREE.Vector3 => new THREE.Vector3(x, y, z), rad = THREE.MathUtils.degToRad, FLAT = 23, SIDES = ['right', 'left'] as const;
-
-/** What a part is, from what somebody calls it: 'rightUpperArm', 'left thigh', 'front left shin', 'torso'. */
-export function partOf(name: string, four: boolean): string | null {
-  const t = name.replace(/([a-z])([A-Z])/g, '$1 $2').toLowerCase().replace(/[^a-z]+/g, ' ').trim(), side = /\b(right|r)\b/.test(t) ? 'right' : /\b(left|l)\b/.test(t) ? 'left' : null, has = (r: RegExp): boolean => r.test(t);
-  if (four) {
-    if (has(/\btail\b/)) return 'tail'; if (has(/\b(head|skull|muzzle)\b/)) return 'head'; if (has(/\bneck\b/)) return 'neck'; const end = has(/\b(fore|front)\b/) || has(/\b(shoulder|elbow|arm)\b/) ? 'fore' : has(/\b(hind|rear|back)\b/) || has(/\bhip\b|\bthigh\b/) ? 'hind' : null; if (side && end) { const seg = has(/\b(foot|paw|hoof|toe)\b/) ? 'foot' : has(/\b(lower|shin|calf|forearm)\b/) ? 'lower' : 'upper'; return `${end}-${seg}-${side}`; }
-    if (has(/\b(hips?|pelvis|rump|hindquarters|rear)\b/)) return 'hips'; return has(/\b(chest|ribs|torso|trunk|body|spine|front|withers)\b/) ? 'chest' : null;
-  }
-  if (has(/\b(head|skull)\b/)) return 'head'; if (has(/\bneck\b/)) return 'neck'; if (side) { if (has(/\b(hand|wrist|palm|fist|claw|gripper)\b/)) return `hand-${side}`; if (has(/\b(fore ?arm|lower arm|elbow)\b/)) return `fore-${side}`; if (has(/\b(foot|ankle|shoe|boot|toe)\b/)) return `foot-${side}`; if (has(/\b(shin|calf|lower leg|knee)\b/)) return `shin-${side}`; if (has(/\b(thigh|upper leg|leg|hip)\b/)) return `thigh-${side}`; if (has(/\b(upper arm|arm|shoulder|bicep)\b/)) return `upper-${side}`; }
-  if (has(/\b(hips?|pelvis|waist)\b/)) return 'hips'; return has(/\b(chest|torso|trunk|body|spine|ribs)\b/) ? 'chest' : null;
-}
-/** What each part hangs on, the nearest of these that is there. */
-const HANGS: Record<string, string[]> = { chest: ['hips'], neck: ['chest', 'hips'], head: ['neck', 'chest', 'hips'], tail: ['hips', 'chest'], ...Object.fromEntries(SIDES.flatMap(s => [[`upper-${s}`, ['chest', 'hips']], [`fore-${s}`, [`upper-${s}`, 'chest', 'hips']], [`hand-${s}`, [`fore-${s}`, `upper-${s}`]], [`thigh-${s}`, ['hips', 'chest']], [`shin-${s}`, [`thigh-${s}`, 'hips']], [`foot-${s}`, [`shin-${s}`, `thigh-${s}`]], ...(['fore', 'hind'] as const).flatMap(e => [[`${e}-upper-${s}`, e === 'fore' ? ['chest', 'hips'] : ['hips', 'chest']], [`${e}-lower-${s}`, [`${e}-upper-${s}`]], [`${e}-foot-${s}`, [`${e}-lower-${s}`, `${e}-upper-${s}`]]])])) };
-const NEXT: Record<string, string[]> = Object.fromEntries(SIDES.flatMap(s => [[`upper-${s}`, [`fore-${s}`, `hand-${s}`]], [`fore-${s}`, [`hand-${s}`]], [`thigh-${s}`, [`shin-${s}`, `foot-${s}`]], [`shin-${s}`, [`foot-${s}`]], ...(['fore', 'hind'] as const).flatMap(e => [[`${e}-upper-${s}`, [`${e}-lower-${s}`, `${e}-foot-${s}`]], [`${e}-lower-${s}`, [`${e}-foot-${s}`]]])]));
-const ORDER = ['hips', 'chest', 'neck', 'head', 'tail', ...SIDES.flatMap(s => [`upper-${s}`, `fore-${s}`, `hand-${s}`, `thigh-${s}`, `shin-${s}`, `foot-${s}`, ...(['fore', 'hind'] as const).flatMap(e => [`${e}-upper-${s}`, `${e}-lower-${s}`, `${e}-foot-${s}`])])];
 
 /** Which way every part points or is turned at a share of the whole, in the figure's own frame: y up, z the way it looks. */
 interface Pose { turned: Record<string, THREE.Quaternion>; points: Record<string, THREE.Vector3>; /** How far a foot is tipped, toes down, and turned out, in radians. */ feet: Record<string, [number, number]>; lift: number; stands: Record<string, boolean>; hips: THREE.Vector3 }
@@ -40,7 +26,7 @@ function poses(m: Movement): (u: number) => Pose {
 }
 
 export function driven(m: Movement, given: Record<string, THREE.Object3D>, o: DriveOptions, say: (t: string) => void): Driven {
-  const four = m.body === 'four', parts = new Map<string, THREE.Object3D>(), lost: string[] = []; for (const [n, p] of Object.entries(given)) { if (!(p as THREE.Object3D | null)?.isObject3D) { lost.push(n); continue; } const k = partOf(n, four); if (k) parts.set(k, p); else lost.push(n); }
+  const four = m.body === 'four', parts = new Map<string, THREE.Object3D>(), lost: string[] = []; for (const [n, p] of Object.entries(given)) { if (!(p as THREE.Object3D | null)?.isObject3D) { lost.push(n); continue; } const k = ORDER.includes(n) ? n : partOf(n, four); if (k) parts.set(k, p); else lost.push(n); }
   if (lost.length) say(`movement '${m.name}': ${lost.slice(0, 5).map(n => `"${n}"`).join(', ')} ${lost.length > 1 ? 'are no parts' : 'is no part'} of a body it knows, or no object; ${four ? 'there are hips, chest, neck, head, tail, and front/hind right/left upper, lower and foot' : 'there are hips, chest, head, and right/left upper arm, forearm, hand, thigh, shin and foot'}`); if (!parts.size) throw new Error(`movement('${m.name}').drive() needs the parts of the figure: { hips, chest, head, rightUpperArm, rightForearm, rightThigh, rightShin, rightFoot, ... }, each an object whose origin is its joint`);
   const first = parts.get('hips') ?? parts.get('chest') ?? [...parts.values()][0], frame = first.parent, list = ORDER.filter(k => parts.has(k)), home = new Set(parts.values()); (frame ?? first).updateWorldMatrix(true, true); const toFrame = frame ? frame.matrixWorld.clone().invert() : new THREE.Matrix4(), rest = new Map(list.map(k => [k, toFrame.clone().multiply(parts.get(k)!.matrixWorld)])), joint = new Map(list.map(k => [k, V().setFromMatrixPosition(rest.get(k)!)]));
   /** What is a part's own, without the parts that hang on it. */

@@ -49,7 +49,7 @@ export function hornsOf(h: HornsSpec, m: Face, w: string, tip: number, cattle: b
   });
 }
 /** Hair under the chin. */
-export function beardOf(b: { length?: number; color?: string }, m: Face, w: string, tip: number, snout: number, base: string, seed: number): Lock[] {
+export function beardOf(b: { length?: number; color?: string }, m: Face, w: string, tip: number, snout: number, base: string, seed: number, /** How low its jaw is at a place, where that is known. */ jaw?: (x: number, z: number) => number | null): Lock[] {
   const l = num(`${w} beard.length`, b.length, 0.01, 1.2, 0.16) * m.H, r = 0.6 * m.hy * snout, tone = new THREE.Color(b.color ?? base), z0 = m.nose - 0.3 * m.long, y0 = tip - 1.25 * r;
-  return locksOf({ root: (f, side) => ({ at: new THREE.Vector3(side * 0.3 * m.wx * snout, y0 + 0.1 * r * f, z0 + (0.22 * f - 0.04) * m.long), out: new THREE.Vector3(side * 0.5, -0.5, 0.4).normalize(), way: new THREE.Vector3(side * 0.12, -1, -0.12) }), length: l, wide: 0.05 * m.wx, count: 60, wisps: 60, falls: 0.4, loose: 0.3, tone, other: tone.clone().multiplyScalar(0.8) }, seed + 67);
+  return locksOf({ root: (f, side) => ({ at: ((x: number, z: number): THREE.Vector3 => new THREE.Vector3(x, (jaw?.(x, z) ?? y0) + 0.1 * r * (jaw ? 1 : f), z))(side * 0.3 * m.wx * snout, z0 + (0.22 * f - 0.04) * m.long), out: new THREE.Vector3(side * 0.5, -0.5, 0.4).normalize(), way: new THREE.Vector3(side * 0.12, -1, -0.12) }), length: l, wide: 0.05 * m.wx, count: 60, wisps: 60, falls: 0.4, loose: 0.3, tone, other: tone.clone().multiplyScalar(0.8) }, seed + 67);
 }

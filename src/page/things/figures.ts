@@ -1,0 +1,36 @@
+// A robot, a snowman, a puppet, a walking lamp: somebody put together from parts. Whoever describes one calls its parts by what they are, body and head and left arm, and from that it is known what hangs on what: so it can
+// take a movement that was read from a film as a person takes it. Its parts are laid apart limb by limb, each about the place where it hangs on the next, and what is on one of them (an eye, a hat, a racket) goes with it.
+import * as THREE from 'three';
+import { mended } from '../mend.ts';
+import { HANGS, NEXT, ORDER, partOf } from '../joints.ts';
+import type { Maker, Tray } from './maker.ts';
+
+/** What it is of a body, by its name and by which side of the figure it is on: its left is at +x, for it looks along +z. */
+function jointOf(id: string, at: THREE.Vector3, off: number, four: boolean): string | null {
+  const name = id.replace(/-(?:\d+|of-two)$/, '').replace(/[-_]+/g, ' '), own = partOf(name, four); if (own && !(four && /-(?:right|left)$/.test(own) && !/\b(?:fore|front|hind|rear|back)\b/.test(name))) return own; const side = /\b(?:right|left|l|r)\b/.test(name) ? '' : at.x > off ? 'left ' : at.x < -off ? 'right ' : ''; if (!four) return side ? partOf(side + name, false) : own;
+  const all = partOf(`${/\b(?:fore|front|hind|rear|back)\b/.test(name) ? '' : at.z >= 0 ? 'front ' : 'hind '}${side}${name}`, true); return all && /-(?:right|left)$/.test(all) ? all : own;
+}
+
+/** Lays its parts apart by what they are of a body. The names of what it found, or null where it is no figure: then nothing is changed. */
+export function jointed(m: Maker, four: boolean): string[] | null {
+  const laid = m.laid.filter(l => l.at.size), box = new Map<string, THREE.Box3>(), v = new THREE.Vector3(), all = new THREE.Box3(); for (const l of laid) { const b = new THREE.Box3(); for (const [key, [from, to]] of l.at) { const t = m.trays.get(key); if (t) for (let i = from; i < to; i++) b.expandByPoint(v.fromArray(t.P, 3 * t.I[i])); } box.set(l.id, b); all.union(b); }
+  if (all.isEmpty()) return null; const S = all.getSize(new THREE.Vector3()), mid = all.getCenter(new THREE.Vector3()), of = new Map<string, string>(); for (const l of laid) { const c = box.get(l.id)!.getCenter(new THREE.Vector3()).sub(mid), k = jointOf(l.id, c, 0.03 * Math.max(S.x, S.z), four); if (k) of.set(l.id, k); }
+  const found = new Set(of.values()), trunk = found.has('chest') ? 'chest' : found.has('hips') ? 'hips' : null; if (!trunk || found.size < 2) return null;
+  // What has no such name goes with what it is on; and what is on nothing with the nearest, one after another: the hoop of a racket with its handle, and that with the hand.
+  const host = new Map(laid.map(l => [l.id, l.host])); for (const l of laid) { if (of.has(l.id)) continue; let h = l.host, k: string | undefined; for (let n = 0; h && !k && n < 12; n++) { k = of.get(h) ?? of.get(h.replace(/-\d+$/, '')); h = host.get(h) ?? null; } if (k) of.set(l.id, k); }
+  for (const left = new Set(laid.filter(l => !of.has(l.id)).map(l => l.id)); left.size;) { let near = Infinity, a = '', k = trunk; for (const id of left) { const b = box.get(id)!, m = b.getCenter(new THREE.Vector3()); for (const [o, j] of of) { const c = box.get(o); if (!c || c.isEmpty()) continue; const d = Math.hypot(...(['x', 'y', 'z'] as const).map(q => Math.max(0, b.min[q] - c.max[q], c.min[q] - b.max[q]))) + 0.02 * m.distanceTo(c.getCenter(v)); if (d < near) { near = d; a = id; k = j; } } } if (!a) { for (const id of left) of.set(id, trunk); break; } of.set(a, k); left.delete(a); }
+  const boxes = new Map<string, THREE.Box3>(); for (const l of laid) { const k = of.get(l.id)!; /* its own name counts for where it hangs, and not a feather on its hat */ if (!partOf(l.id.replace(/-(?:\d+|of-two)$/, '').replace(/[-_]+/g, ' '), four) && boxes.has(k) && jointOf(l.id, box.get(l.id)!.getCenter(new THREE.Vector3()).sub(mid), 0.03 * Math.max(S.x, S.z), four) !== k) continue; boxes.set(k, (boxes.get(k) ?? new THREE.Box3()).union(box.get(l.id)!)); }
+  // Each into trays of its own.
+  const trays = new Map<string, Tray>(); for (const l of laid) for (const [key, [from, to]] of l.at) { const t = m.trays.get(key); if (!t) continue; const k = `${of.get(l.id)}|${key.slice(key.indexOf('|') + 1)}`, n = trays.get(k) ?? trays.set(k, { stuff: t.stuff, P: [], N: [], U: [], S: [], C: [], I: [] }).get(k)!, map = new Map<number, number>(); for (let i = from; i < to; i++) { const a = t.I[i]; let b = map.get(a); if (b === undefined) { b = n.P.length / 3; map.set(a, b); n.P.push(t.P[3 * a], t.P[3 * a + 1], t.P[3 * a + 2]); n.N.push(t.N[3 * a], t.N[3 * a + 1], t.N[3 * a + 2]); n.U.push(t.U[2 * a], t.U[2 * a + 1]); n.S.push(...t.S.slice(4 * a, 4 * a + 4)); n.C.push(t.C[3 * a], t.C[3 * a + 1], t.C[3 * a + 2]); } n.I.push(b); } }
+  const list = ORDER.filter(k => boxes.has(k)); if (!list.length) return null; m.trays.clear(); for (const [k, t] of trays) m.trays.set(k, t); m.pivots.clear(); m.axles.clear(); m.axes.clear(); m.goes.clear(); m.opened.length = 0; for (const l of laid) m.goes.set(l.id, of.get(l.id)!);
+  // Where each hangs: a limb by the end that is next to what it hangs on, a head and a trunk by their foot.
+  const far = new Map<string, THREE.Vector3>(); for (const k of list) {
+    const b = boxes.get(k)!, s = b.getSize(new THREE.Vector3()), c = b.getCenter(new THREE.Vector3()), on = HANGS[k]?.find(q => boxes.has(q)), P = on ? boxes.get(on)! : null, p = c.clone(); if (k === 'hips') { /* about its middle */ } else if (['chest', 'neck', 'head'].includes(k)) p.y = b.min.y + 0.06 * s.y;
+    else if (P) {
+      const limb = /-(?:right|left)$/.test(on!), arm = /^(?:upper|fore-upper)/.test(k), want = limb ? far.get(on!) ?? P.getCenter(new THREE.Vector3()) : new THREE.Vector3(c.x, k === 'tail' ? P.max.y : arm ? P.max.y - 0.14 * (P.max.y - P.min.y) : P.min.y, k === 'tail' ? P.min.z : c.z), axis = (['x', 'y', 'z'] as const).reduce((a, q) => (s[q] > s[a] * (q === 'y' ? 0.85 : 1.15) ? q : a), 'y' as 'x' | 'y' | 'z'), thick = Math.min(s.x, s.y, s.z), sole = /^(?:foot|hand)-|-foot-/.test(k) && s[axis] < 2.6 * thick;
+      if (sole) { p.set(Math.min(b.max.x, Math.max(b.min.x, want.x)), Math.min(b.max.y, Math.max(b.min.y, want.y)), Math.min(b.max.z, Math.max(b.min.z, want.z))); far.set(k, c); } else { const at = axis === 'y' || limb ? want[axis] : P.getCenter(new THREE.Vector3())[axis], high = Math.abs(b.max[axis] - at) <= Math.abs(b.min[axis] - at), inset = Math.min(0.5 * thick, 0.2 * s[axis]), e = c.clone(); p[axis] = high ? b.max[axis] - inset : b.min[axis] + inset; e[axis] = high ? b.min[axis] + inset : b.max[axis] - inset; far.set(k, e); }
+    } m.pivots.set(k, p); m.axes.set(k, new THREE.Vector3(0, 0, 1)); m.opened.push(k);
+  } void NEXT; return list;
+}
+/** Told when it takes a movement and its parts say nothing of what they are. */
+export const nameless = (where: string, four: boolean): void => { mended(`${where} move: it takes the movement when its parts are called by what they are of a body: ${four ? 'body, neck, head, tail, front-left-leg, front-left-shin, front-left-foot, hind-left-leg and so on' : 'body, hips, head, left-arm, left-forearm, left-hand, left-leg, left-shin, left-foot, and the same for the right'}`); };

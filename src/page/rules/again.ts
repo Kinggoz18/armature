@@ -43,7 +43,10 @@ export class Again extends Moving {
       // What cannot be made so stays as it was, with what was made for it and what it had in hand: it is not lost.
       if (!at0) throw e; for (const o of [...this.arm.scene.children]) if (o !== who && o.name === who.name) o.removeFromParent(); for (const { o, had } of [{ o: who, had: had0 }, ...gone]) { (o === who ? at0 : this.arm.scene).add(o); o.traverse(q => { if (q.name) this.ids.add(q.name); }); if (had) this.askedAs.set(o, had); } for (const h of held) { h.o.position.copy(h.p); h.o.quaternion.copy(h.q); h.o.scale.copy(h.s); h.o.updateMatrixWorld(true); h.o.userData.armatureHeldBy = who; h.o.userData.armatureHeld = true; } mended(`${id}: it could not be made anew (${(e as Error).message.slice(0, 120)}); it stays as it was`); return who;
     }
-    if (this.waits.some(w => w.shell === next)) { this.wake(true); next = this.standsFor.get(next) ?? next; /* it waited for a thing of that name, and there is none */ } if (theirs.length) this.madeFor.set(next, [...(this.madeFor.get(next) ?? []), ...theirs]); this.standsFor.set(who, next); this.nowMeant(); return next;
+    if (this.waits.some(w => w.shell === next)) { this.wake(true); next = this.standsFor.get(next) ?? next; /* it waited for a thing of that name, and there is none */ } if (theirs.length) this.madeFor.set(next, [...(this.madeFor.get(next) ?? []), ...theirs]); this.standsFor.set(who, next); this.nowMeant();
+    // A camera that went along with the one who was there goes along with who is there now.
+    for (const { camera, of } of this.motion.followed()) if (of === who) { if (Array.isArray(next.userData.armatureWay)) { next.userData.armatureFollowed = true; this.motion.follow(camera, next); } else this.motion.stay(camera); }
+    return next;
   }
   /** Made anew, and where it was taken since it was first put down: by itself it would stand where the call put it. */
   protected anewThere(who: THREE.Object3D, id: string, spec: Record<string, unknown>): THREE.Object3D {

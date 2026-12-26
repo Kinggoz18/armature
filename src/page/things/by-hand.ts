@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { brief, mended } from '../mend.ts';
 import { outwards } from './inwards.ts';
-import { Maker } from './maker.ts';
+import { Maker, type Body } from './maker.ts';
 import type { Piece, V3 } from './mesh.ts';
 import type { Stuff, StuffSpec } from './stuff.ts';
 
@@ -59,7 +59,7 @@ export function byHand(where: string, build: unknown, seed: number): Hand | null
       let had = made.get(q.material); if (had) return had; const o = q.material as THREE.MeshPhysicalMaterial, own = !q.words && (!!o.map || o.vertexColors || (o.emissive && o.emissive.getHex() > 0 && (o.emissiveIntensity ?? 1) > 0) || typeof (o as unknown as { uniforms?: unknown }).uniforms === 'object' || o.flatShading);
       had = q.words ? m.stuff(q.words, 'matt') : own ? m.own(`own-${made.size + 1}`, q.material) : m.stuff(q.material as unknown as StuffSpec, 'matt'); made.set(q.material, had); return had;
     };
-    for (const [id, l] of bodies) { const off = go?.get(id) ?? [0, 0, 0], T = new THREE.Matrix4().makeTranslation(...off), b = m.carrier(id, T, false, () => { for (const q of l) { const f = stuffFor(q); m.lay(q.piece, f, T, q.tint ? q.tint.clone().multiply(f.color) : undefined); } }); b.stuff = stuffFor(l[0]); if (!/^piece-\d+$/.test(id)) m.spot(id, b.box.getCenter(new THREE.Vector3()).applyMatrix4(T)); }
+    for (const [id, l] of bodies) { const off = go?.get(id) ?? [0, 0, 0], T = new THREE.Matrix4().makeTranslation(...off), b = ((): Body => { let c!: Body; m.part(id, {}, () => { c = m.carrier(id, T, false, () => { for (const q of l) { const f = stuffFor(q); m.lay(q.piece, f, T, q.tint ? q.tint.clone().multiply(f.color) : undefined); } }); }); return c; })(); b.stuff = stuffFor(l[0]); if (!/^piece-\d+$/.test(id)) m.spot(id, b.box.getCenter(new THREE.Vector3()).applyMatrix4(T)); }
     return m;
   } };
 }

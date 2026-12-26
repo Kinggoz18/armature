@@ -12,6 +12,8 @@ export function tightest(curve: THREE.Curve<THREE.Vector3>, step: number): numbe
 
 /** The points of a way over the ground, with no bend tighter than `least` metres; the very same points where there is none. */
 export function steered(points: THREE.Vector3[], closed: boolean, least: number): THREE.Vector3[] {
+  // There and back again: it goes round at either end, and does not turn about on the spot.
+  if (closed && points.length === 2) { const [a, b] = points, long = a.distanceTo(b); if (!(long > 1e-3) || !(least > 0)) return points; const w = Math.min(least * 1.1, long / 3), dx = ((b.x - a.x) / long) * w, dz = ((b.z - a.z) / long) * w; points = [[a, 0, 1], [b, 0, 1], [b, 0.95, 0], [b, 0, -1], [a, 0, -1], [a, -0.95, 0]].map(([p, u, v]) => new THREE.Vector3((p as THREE.Vector3).x + dx * (u as number) + dz * (v as number), 0, (p as THREE.Vector3).z + dz * (u as number) - dx * (v as number))); }
   if (points.length < 3 || !(least > 0)) return points; const curve = new THREE.CatmullRomCurve3(points, closed, 'centripetal'); curve.arcLengthDivisions = 600; const L = curve.getLength(), R = Math.min(least, closed ? L / 7 : L * 0.35); if (!(L > 1e-3)) return points;
   const step = R / 24, n = Math.max(24, Math.min(6000, Math.ceil(L / step))), d = L / n, C = curve.getSpacedPoints(n); if (tightest(curve, R / 10) < 1.04 / R) return points;
   const on = (i: number): THREE.Vector3 => (closed ? C[((i % n) + n) % n] : C[Math.min(n, i)]), ahead = Math.max(2, Math.round((1.1 * R) / d)), laps = closed ? 3 : 1, out: { p: THREE.Vector3; i: number }[] = []; let x = C[0].x, z = C[0].z, i = 0, bend = 0, way = Math.atan2(C[1].x - C[0].x, C[1].z - C[0].z);
