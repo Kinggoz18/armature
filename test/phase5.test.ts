@@ -258,7 +258,7 @@ test('the driver at T1 and T2: tools without a session argument, a premature "do
   const r = await drive({ host, client: local(model.fetcher), brief: 'a red cube on a floor', tier: 'T1', session: 't1' });
   assert.equal(r.stop, 'complete'); assert.equal(r.passes, true); assert.equal(r.revisions, 2); assert.equal(r.usage.turns, 7); assert.equal(r.usage.malformedCalls, 1); assert.equal(r.usage.looks, 0);
   const names = model.bodies[0].tools!.map(t => t.function.name);
-  assert.deepEqual(names, ['arm_docs', 'arm_brief', 'arm_state', 'arm_run', 'arm_check', 'arm_sense', 'arm_solve']);
+  assert.deepEqual(names, ['arm_docs', 'arm_brief', 'arm_state', 'arm_movement', 'arm_run', 'arm_check', 'arm_sense', 'arm_solve']);
   assert.doesNotMatch(JSON.stringify(model.bodies[0].tools), /"session"/);
   // Saying "done" with a failing gate is answered with the failure.
   assert.match(String(model.bodies[3].messages.at(-1)!.content), /Not finished: revision 1 fails supported/);
@@ -666,11 +666,11 @@ test('the HTTP facade serves the same tools on this machine, to callers with the
     const other = await new Promise<number>((resolve, reject) => { const u = new URL(f.url); http.get({ hostname: u.hostname, port: u.port, path: '/tools', headers: { ...auth, host: 'evil.example' } }, res => { res.resume(); resolve(res.statusCode!); }).on('error', reject); });
     assert.equal(other, 403);
     const anthropic = await (await get('/tools?shape=anthropic', auth)).json() as { name: string; input_schema: { type: string } }[];
-    assert.equal(anthropic.length, 11); assert.equal(anthropic[0].input_schema.type, 'object');
+    assert.equal(anthropic.length, 12); assert.equal(anthropic[0].input_schema.type, 'object');
     const openai = await (await get('/tools?shape=openai', auth)).json() as { type: string; function: { name: string } }[];
     assert.deepEqual(openai.map(t => t.function.name), anthropic.map(t => t.name));
     const gemini = await (await get('/tools?shape=gemini', auth)).json() as { functionDeclarations: unknown[] }[];
-    assert.equal(gemini[0].functionDeclarations.length, 11);
+    assert.equal(gemini[0].functionDeclarations.length, 12);
     const post = async (name: string, body: unknown) => (await fetch(`${f.url}/tools/${name}`, { method: 'POST', headers: { ...auth, 'content-type': 'application/json' }, body: typeof body === 'string' ? body : JSON.stringify(body) })).json() as Promise<{ content: { type: string; text?: string }[]; isError?: boolean; error?: string }>;
     assert.match((await post('arm_state', { action: 'open', session: 'http' })).content[0].text!, /session: http/);
     assert.match((await post('arm_run', { session: 'http', code: CUBE(0.25) })).content[0].text!, /GATES 0 fail/);
