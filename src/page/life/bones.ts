@@ -86,7 +86,7 @@ function between(root: THREE.Vector3, end: THREE.Vector3, a: number, b: number, 
 }
 
 /** Where along the trunk the legs hang on it, the shoulder and the hip, as shares of its length. */
-export const ends = (b: Build): [number, number] => (b.legs.feet === 'pads' ? [0.385, -0.33] : [0.44, -0.37]);
+export const ends = (b: Build): [number, number] => (b.legs.feet !== 'pads' ? [0.44, -0.37] : b.legs.thick > 0.09 ? [0.37, -0.365] : [0.385, -0.33]);
 /** One that rolls itself up shuts the ring with its own length: back, neck and head go once round, and the nose comes to the tail. In degrees, but for the ring, which is in heights. */
 export function rolledUp(b: Build): { ring: number; flex: number; pitch: number; rise: number; nod: number } {
   const { shut, head } = b.ball ?? { shut: 1, head: 0.4 }, N = b.neck.length, long = (ends(b)[0] - ends(b)[1]) * b.trunk.length, ring = Math.max((1.25 * long + 0.8 * N + 0.72 * head) / (2 * Math.PI * 0.96), 0.3 * b.trunk.deep + 0.03) / Math.max(0.35, shut), flex = THREE.MathUtils.radToDeg(long / 2 / ring), pitch = 52, from = pitch - 0.93 * flex, round = (l: number): number => THREE.MathUtils.radToDeg(l / ring);
@@ -98,10 +98,11 @@ export function bonesOf(b: Build, pose: Pose, raise?: { leg: string; by: number 
   const low = Math.max(H * 0.16, H - 0.98 * D), top = H * (1 + b.trunk.rump);
   // As it stands: measured on dogs, cats, cattle, horses and elephants alike, for their own depth of chest.
   // What stands on pillars has them right under it: the knee of an elephant is at two fifths of its height and hangs below the belly, its ankle is a hand above the sole, and its elbow is no higher than its knee. Measured on twenty-four
-  // photographs of one that walks (Muybridge, 1887, plate 733). With the knee up at the belly and a heel like a cow's it went like a large dog.
-  const pillar = padded && b.legs.thick > 0.09, wrist = low * (paws ? 0.34 : pillar ? 0.35 : padded ? 0.44 : 0.5), hock = low * (paws ? 0.52 : pillar ? 0.28 : padded ? 0.42 : 0.63), ball = Math.min(low * 0.2, thick * (paws ? 0.5 : pillar ? 0.5 : padded ? 0.7 : 1.25));
+  // photographs of one that walks (Muybridge, 1887, plate 733): from the elbow and the knee down each leg is one straight post, and what bends lies above, inside the body. With the knee up at the belly and a heel like a cow's it went
+  // like a large dog.
+  const pillar = padded && b.legs.thick > 0.09, wrist = low * (paws ? 0.34 : pillar ? 0.38 : padded ? 0.44 : 0.5), hock = low * (paws ? 0.52 : pillar ? 0.3 : padded ? 0.42 : 0.63), ball = Math.min(low * 0.2, thick * (paws ? 0.5 : pillar ? 0.5 : padded ? 0.7 : 1.25));
   // The point of the shoulder is the very front of the trunk, and the hip lies only a hand before the seat: with both drawn in, the legs of everything were set too close together.
-  const [zs, zp] = ends(b), S0 = { z: zs * L, y: H - (pillar ? 0.7 : padded ? 0.62 : 0.66) * D }, E0 = { z: (pillar ? 0.21 : padded ? 0.25 : 0.252) * L, y: low * (pillar ? 0.82 : 1) }, W0 = { z: (padded ? 0.275 : 0.285) * L, y: wrist }, F0 = { z: (padded ? 0.29 : 0.3) * L, y: 0 }, P0 = { z: zp * L, y: top - (pillar ? 0.52 : 0.36) * D }, K0 = { z: (pillar ? -0.2 : padded ? -0.2 : -0.22) * L, y: pillar ? low * 0.78 : low + 0.02 * H }, T0 = { z: (paws ? -0.495 : padded ? -0.36 : -0.46) * L, y: hock }, G0 = { z: (paws ? -0.455 : padded ? -0.35 : -0.435) * L, y: 0 };
+  const [zs, zp] = ends(b), S0 = { z: zs * L, y: H - (pillar ? 0.7 : padded ? 0.62 : 0.66) * D }, E0 = { z: (pillar ? 0.335 : padded ? 0.25 : 0.252) * L, y: low * (pillar ? 0.9 : 1) }, W0 = { z: (pillar ? 0.35 : padded ? 0.275 : 0.285) * L, y: wrist }, F0 = { z: (pillar ? 0.36 : padded ? 0.29 : 0.3) * L, y: 0 }, P0 = { z: zp * L, y: top - (pillar ? 0.44 : 0.36) * D }, K0 = { z: (pillar ? -0.338 : padded ? -0.2 : -0.22) * L, y: pillar ? low * 0.87 : low + 0.02 * H }, T0 = { z: (paws ? -0.495 : pillar ? -0.385 : padded ? -0.36 : -0.46) * L, y: hock }, G0 = { z: (paws ? -0.455 : pillar ? -0.378 : padded ? -0.35 : -0.435) * L, y: 0 };
   const far = (p: { z: number; y: number }, q: { z: number; y: number }) => Math.hypot(p.z - q.z, p.y - q.y), arm = far(S0, E0), fore = far(E0, W0), palm = far(W0, F0), thigh = far(P0, K0), shin = far(K0, T0), sole = far(T0, G0), reach = Math.hypot(S0.z - P0.z, S0.y - P0.y);
   // Where the hips are, and how far the trunk is tilted about them.
   let hipY = P0.y * (P.hip ?? 1), pitch = deg((P.pitch ?? 0) + b.trunk.pitch); const a0 = S0.z - P0.z, b0 = S0.y - P0.y, tilt = Math.atan2(b0, a0);
