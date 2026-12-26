@@ -8,7 +8,7 @@ import { COUNTRY, GROWN, SOFT, wholeOf } from './marks.ts';
 import type { Arm, OrbitRange } from './arm.ts';
 import { PROFILES } from './arm.ts';
 import type { Passes } from './passes.ts';
-import { type Body, type Facts, type Unwrapped, CONTACT, normaliseId, measure, offLevel, isLand } from './sense.ts';
+import { type Body, type Facts, type Unwrapped, beside, CONTACT, normaliseId, measure, offLevel, isLand } from './sense.ts';
 import type { MotionSystem } from './motion.ts';
 import { supportedGate, connectedGate } from './support.ts';
 import { liveRelations } from './solve.ts';
@@ -190,8 +190,9 @@ export function conflicts(arm: Arm, bodies: Body[]): { hits: Conflict[]; cams: T
   const facesOf = new Map<Body, ReturnType<typeof triangles>>(), faces = (b: Body) => { let f = facesOf.get(b); if (!f) facesOf.set(b, f = triangles(b)); return f; };
   const w = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), n = new THREE.Vector3(), local = new THREE.Box3();
   const decalOk = (a: Body, b: Body) => [a, b].some(x => arm.decals.has(x.mesh) && (Array.isArray(x.mesh.material) ? x.mesh.material[0] : x.mesh.material).polygonOffset);
-  const candidates: Candidate[] = [];
-  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+  // The gap that counts between two is never wider than the wider of their own.
+  const candidates: Candidate[] = [], near = beside(live, i => Math.min(sceneGap, gapIn(live[i].box)) + 1e-6, true);
+  for (let i = 0; i < live.length; i++) for (const j of near[i]) {
     const a = live[i], b = live[j]; if (wholes.get(a) && wholes.get(a) === wholes.get(b)) continue;
     const grown = (x: Body, y: Body) => GROWN.has(x.mesh) && (GROWN.has(y.mesh) || isLand(y.mesh)); if (grown(a, b) || grown(b, a)) continue;
     const region = a.box.clone().expandByScalar(sceneGap); if (!region.intersectsBox(b.box) || decalOk(a, b)) continue;

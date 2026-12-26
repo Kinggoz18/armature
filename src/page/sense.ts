@@ -84,9 +84,11 @@ export function assemblyRoot(mesh: THREE.Object3D, ground: Set<THREE.Object3D>, 
 function markBackdrops(all: Body[], arm: Arm, declared: Set<THREE.Object3D>): void {
   const live = all.filter(b => b.finite), members = new Map<string, number>(); for (const b of live) members.set(b.assembly, (members.get(b.assembly) ?? 0) + 1);
   const cams = [...arm.cameras.values()].map(c => c.camera.getWorldPosition(new THREE.Vector3()));
-  for (const b of live) {
+  // The box round all but one is the one round those before it and those after it.
+  const after = new Array<THREE.Box3>(live.length + 1); after[live.length] = new THREE.Box3(); for (let i = live.length - 1; i >= 0; i--) after[i] = after[i + 1].clone().union(live[i].box); const before = new THREE.Box3();
+  for (const [i, b] of live.entries()) {
     const mats = Array.isArray(b.mesh.material) ? b.mesh.material : [b.mesh.material];
-    const rest = new THREE.Box3(); for (const o of live) if (o !== b) rest.union(o.box);
+    const rest = before.clone().union(after[i + 1]); before.union(b.box);
     const surrounds = !rest.isEmpty() && b.box.containsBox(rest) && cams.length > 0 && cams.every(p => b.box.containsPoint(p));
     // A valley whose hills stand above the houses holds everything in its box too, and is the ground.
     b.backdrop = declared.has(b.mesh) || mats.every(m => m.side === THREE.BackSide) || (surrounds && !isLand(b.mesh));
@@ -316,8 +318,8 @@ const supportsFromBelow = (p: Body, a: Body) => !a.box.clone().expandByScalar(CO
 function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching: Map<string, Set<string>>, ground: Set<Body>): ObjectFact[] {
   const stageGround = arm.onStage, mem = memory(arm), stamp = new Map(all.map(b => [b, `${b.id}@${stampOf(b)}`])), wholes = new Map(all.map(b => [b, wholeOf(b.mesh)])); if (mem.gaps.size > 6000) mem.gaps.clear();
   const key = (a: Body, b: Body) => (a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`);
-  const byId = new Map(all.map(b => [b.id, b]));
-  return all.map(a => {
+  const byId = new Map(all.map(b => [b.id, b])), round = overOneAnother(all);
+  return all.map((a, at) => {
     const geoBox = a.geometry.boundingBox ?? (a.geometry.computeBoundingBox(), a.geometry.boundingBox!);
     // Scale from the matrix columns: three r187 decompose() returns (1, 1, 1) when the determinant is 0.
     const s = new THREE.Vector3(...[0, 1, 2].map(i => new THREE.Vector3().setFromMatrixColumn(a.matrix, i).length()) as V3);
@@ -334,7 +336,7 @@ function objectFacts(all: Body[], arm: Arm, pairs: Map<string, number>, touching
       for (const id of touching.get(a.id) ?? []) { const p = byId.get(id)!; if (supportsFromBelow(p, a) || holds(p, a) || bears(p, a, all) || floors(p, a)) restsOn.push(id); else if (!supportsFromBelow(a, p)) leansOn.push(id); }
       // Gap: the nearest surface among objects below it (including the stage ground at y = 0).
       // Pieces of one thing the kit made are not what holds it up, and how far apart they are is no gap.
-      const mine = wholes.get(a), cands = all.filter(b => b !== a && b.finite && !b.backdrop && !(mine && wholes.get(b) === mine) && b.box.min.y <= a.box.min.y + CONTACT &&
+      const mine = wholes.get(a), cands = round[at].filter(b => b !== a && b.finite && !b.backdrop && !(mine && wholes.get(b) === mine) && b.box.min.y <= a.box.min.y + CONTACT &&
         b.box.min.x <= a.box.max.x + 0.01 && b.box.max.x >= a.box.min.x - 0.01 && b.box.min.z <= a.box.max.z + 0.01 && b.box.max.z >= a.box.min.z - 0.01);
       let least = Infinity;
       if (stageGround && a.box.min.y >= -CONTACT) { least = a.box.min.y; if (a.box.min.y <= CONTACT && !restsOn.length) restsOn.push('ground'); }
@@ -404,12 +406,29 @@ const memory = (arm: Arm) => remembered.get(arm) ?? remembered.set(arm, { pairs:
 const stampOf = (b: Body): string => `${b.geometry.uuid}.${(b.geometry.getAttribute('position') as THREE.BufferAttribute | undefined)?.version ?? 0}/${b.matrix.elements.slice(0, 12).map(x => Math.fround(x)).join(',')}`;
 /** Where one body is from another, to a thousandth of a millimetre: a scene that is set down on the ground as a whole is what it was. */
 const fromTo = (a: Body, b: Body): string => { const p = a.matrix.elements, q = b.matrix.elements, r = (k: number) => Math.round((q[k] - p[k]) * 1e6); return `${r(12)},${r(13)},${r(14)}`; };
+/** Which of them come near one another, told from their boxes: for each, those after it. Held each against each, twenty thousand blades of grass took minutes; along a line, only what lies beside it is looked at.
+ * `reach`: how near, for each of them; two are near when one of them reaches the other. `crowds`: the copies in a crowd are held against each other too. */
+export function beside(live: Body[], reach: number | ((i: number) => number), crowds = false): number[][] {
+  const far = typeof reach === 'number' ? live.map(() => reach) : live.map((_, i) => reach(i)), widest = far.reduce((a, v) => Math.max(a, v), 0);
+  const out: number[][] = live.map(() => []), order = live.map((_, i) => i).sort((p, q) => live[p].box.min.x - live[q].box.min.x), crowd = live.map(b => !crowds && b.instance >= 0 && (b.mesh as THREE.InstancedMesh).count > CROWD); let open: number[] = [];
+  for (const q of order) {
+    const b = live[q].box, still: number[] = []; for (const p of open) { const a = live[p].box; if (a.max.x + widest < b.min.x) continue; still.push(p); const near = Math.max(far[p], far[q]); if (a.max.x + near < b.min.x || crowd[p] && crowd[q] && live[p].mesh === live[q].mesh) continue; if (a.min.y <= b.max.y + near && b.min.y <= a.max.y + near && a.min.z <= b.max.z + near && b.min.z <= a.max.z + near) out[Math.min(p, q)].push(Math.max(p, q)); }
+    still.push(q); open = still;
+  }
+  for (const l of out) l.sort((a, b) => a - b); return out;
+}
+/** For each of them those whose shadows on the ground come within a centimetre of its own, in the order they came in. */
+export function overOneAnother(all: Body[]): Body[][] {
+  const out: number[][] = all.map(() => []), order = all.map((_, i) => i).filter(i => all[i].finite && !all[i].backdrop).sort((p, q) => all[p].box.min.x - all[q].box.min.x); let open: number[] = [];
+  for (const q of order) { const b = all[q].box, still: number[] = []; for (const p of open) { const a = all[p].box; if (a.max.x + 0.011 < b.min.x) continue; still.push(p); if (a.min.z <= b.max.z + 0.011 && b.min.z <= a.max.z + 0.011) { out[p].push(q); out[q].push(p); } } still.push(q); open = still; }
+  return out.map(l => l.sort((a, b) => a - b).map(i => all[i]));
+}
 export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): { contacts: PairFact[]; penetrations: PairFact[] } {
   const sections = arm?.sections ?? [], part = new Map<Body, string>(); if (sections.length) for (const b of all) if (b.instance < 0) { const n = sections.find(s => b.id === s || b.id.startsWith(`${s}-`)); if (n) part.set(b, n); }
   const known = arm ? memory(arm).pairs : null, stamps = new Map<Body, string>(), stamp = (b: Body) => stamps.get(b) ?? stamps.set(b, `${b.id}@${stampOf(b)}`).get(b)!; if (known && known.size > 60_000) known.clear();
   const contacts: PairFact[] = [], penetrations: PairFact[] = [], wholes = new Map<Body, THREE.Object3D | null>(), whole = (b: Body) => { let w = wholes.get(b); if (w === undefined) wholes.set(b, w = wholeOf(b.mesh)); return w; };
   const live = all.filter(b => b.finite), members = new Map<string, number>(); for (const b of live) members.set(b.assembly, (members.get(b.assembly) ?? 0) + 1);
-  for (let i = 0; i < live.length; i++) for (let j = i + 1; j < live.length; j++) {
+  const near = beside(live, 0.0061); for (let i = 0; i < live.length; i++) for (const j of near[i]) {
     const a = live[i], b = live[j];
     if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
     if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue; if (a.mesh !== b.mesh && GROWN.has(a.mesh) && GROWN.has(b.mesh)) continue;   // two plants side by side reach into each other

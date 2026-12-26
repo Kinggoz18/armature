@@ -268,11 +268,11 @@ export class MotionSystem {
   }
 }
 
-/** FNV-1a over numbers, as hex. */
+/** Numbers as eight figures of hex: the same for the same numbers, and another for any that differs. Word by word, since a scene of twenty thousand pieces is gone through some fifty times. */
 function hashNumbers(values: number[]): string {
-  const f = Float64Array.from(values), bytes = new Uint8Array(f.buffer); let h = 0x811c9dc5;
-  for (const b of bytes) { h ^= b; h = Math.imul(h, 0x01000193) >>> 0; }
-  return h.toString(16).padStart(8, '0');
+  const w = new Uint32Array(Float64Array.from(values).buffer); let h = 0x811c9dc5 ^ w.length;
+  for (let i = 0; i < w.length; i++) { h = Math.imul(h ^ w[i], 0x85ebca6b); h ^= h >>> 15; }
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35); h ^= h >>> 16; return (h >>> 0).toString(16).padStart(8, '0');
 }
 /** Numbers a material can animate: every own number and boolean, every colour, and the transform
  * of every texture. A roughness counter passed a fingerprint of colours alone. */
@@ -314,7 +314,8 @@ export function fingerprint(scene: THREE.Scene, cameras: THREE.Camera[]): { valu
     const l = o as THREE.SpotLight; if (l.isLight) n.push(l.intensity, l.color.r, l.color.g, l.color.b, l.distance ?? 0, l.angle ?? 0, l.penumbra ?? 0, l.decay ?? 0);
     return n;
   };
-  scene.traverse(o => { const n = objectNumbers(o); all.push(...n); if (o.name) parts[o.name] = hashNumbers(n); });
+  // One by one: thrown in all at once, the numbers of a large geometry are more than a call takes.
+  scene.traverse(o => { const n = objectNumbers(o); for (let i = 0; i < n.length; i++) all.push(n[i]); if (o.name) parts[o.name] = hashNumbers(n); });
   const g: number[] = [];
   const bg = scene.background; if (bg instanceof THREE.Color) g.push(bg.r, bg.g, bg.b); else if (bg) g.push(cloudsAt());
   const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null; if (fog) g.push(fog.color.r, fog.color.g, fog.color.b, fog.near ?? 0, fog.far ?? 0, fog.density ?? 0);

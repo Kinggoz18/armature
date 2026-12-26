@@ -67,11 +67,11 @@ export class Clip {
   async close(): Promise<void> { await this.context.close().catch(() => undefined); if (this.made) rmSync(this.made, { recursive: true, force: true }); }
 
   /** Moments beside each other on one sheet, each with its number; `box` in shares of the picture: only that part of it. */
-  sheet(times: number[], box: Box | null = null, wide = 1500): Promise<{ png: string; times: number[] }> {
+  sheet(times: number[], box: Box | null = null, wide = 1500): Promise<{ png: string; times: number[]; cols: number }> {
     return this.page.evaluate(async ({ times: ts, box: b, wide: W }) => {
       const s = (window as unknown as { source: { width: number; height: number; at(t: number): Promise<{ picture: CanvasImageSource; t: number }> } }).source, [x0, y0, x1, y1] = b ?? [0, 0, 1, 1], sw = (x1 - x0) * s.width, sh = (y1 - y0) * s.height, shape = sw / sh, cols = Math.max(1, Math.min(ts.length, Math.round(Math.sqrt((ts.length * 1.35) / shape)))), w = Math.floor(W / cols), h = Math.round(w / shape), rows = Math.ceil(ts.length / cols), c = document.createElement('canvas'); c.width = cols * w; c.height = rows * h; const g = c.getContext('2d')!, at: number[] = []; g.fillStyle = '#000'; g.fillRect(0, 0, c.width, c.height);
       for (let i = 0; i < ts.length; i++) { const q = await s.at(ts[i]), X = (i % cols) * w, Y = Math.floor(i / cols) * h; at.push(q.t); g.drawImage(q.picture, x0 * s.width, y0 * s.height, sw, sh, X, Y, w - 2, h - 2); const f = Math.max(15, Math.round(h * 0.11)); g.font = `bold ${f}px sans-serif`; const t = String(i + 1), m = g.measureText(t).width; g.fillStyle = 'rgba(0,0,0,0.72)'; g.fillRect(X, Y, m + f * 0.6, f * 1.25); g.fillStyle = '#ffe14d'; g.fillText(t, X + f * 0.3, Y + f); }
-      return { png: c.toDataURL('image/png').split(',')[1], times: at };
+      return { png: c.toDataURL('image/png').split(',')[1], times: at, cols };
     }, { times, box, wide });
   }
   /** One part of the picture at each moment, as large as is worth sending. Boxes in the clip's own pixels. */
