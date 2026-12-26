@@ -123,3 +123,13 @@ test('water that lies all round where a boat is lies under it, and a puddle is w
 test('snow is heaped over what is buried in it and dug away where somebody stands', async () => {
   const { depths } = await import('../src/page/nature/drifts.ts'), { Noise } = await import('../src/page/nature/tools.ts'), at = depths({ depth: 0.4, wind: [1, 0], mid: [0, 0], reach: 60, cuts: [], noise: new Noise(3), in: [{ box: [-0.9, 0.9, -2.2, 2.2], most: 0.3, wall: false, heap: 0.9 }, { box: [1.6, 2.1, -0.3, 0.3], most: 0.3, wall: false }] }); assert.ok(at(-1.2, 0) > 0.6 && at(0, 0) > 0.6, 'it lies high at its side and over it'); assert.ok(at(1.85, 0) < 0.35, 'and low at whoever digs');
 });
+
+test('whoever goes over dry land has the water beside them all the way, on the side it was said to be or behind', () => {
+  const way = (a: [number, number], b: [number, number]): [number, number][] => Array.from({ length: 25 }, (_, i) => [a[0] + ((b[0] - a[0]) * i) / 24, a[1] + ((b[1] - a[1]) * i) / 24]), across = way([-8, 0], [8, 0]), deep = way([1, 6], [-3, -20]);
+  for (const water of [{ kind: 'river', side: 'left', from: 3, wide: 12 }, { kind: 'river', side: 'right', wide: 9 }, { kind: 'river' }, { kind: 'stream', side: 'left', from: 1 }, { kind: 'river', side: 'behind', from: 2, wide: 10 }, { kind: 'lake', side: 'left', from: 2 }, { kind: 'sea', side: 'behind', from: 0.5 }, { kind: 'pond', side: 'right', from: 1 }]) for (const ways of [across, deep]) {
+    const g = new Ground({ relief: 'level', water } as never, 5); g.bare = true; g.ways = ways; g.face(0, [0, 0]); const w = g.water!, least = Math.min(...ways.map(([x, z]) => w.edge(x, z))); assert.ok(least > 0.29, `${JSON.stringify(water)}: the way comes ${(-least).toFixed(2)} m into the water`);
+    // It is still there to be seen, and not somewhere over the hills.
+    let near = Infinity; for (let x = -60; x <= 60; x += 2) for (let z = -80; z <= 60; z += 2) if (w.edge(x, z) < 0) near = Math.min(near, ...ways.map(p => Math.hypot(p[0] - x, p[1] - z))); assert.ok(near < 12, `${JSON.stringify(water)}: the nearest water is ${near.toFixed(1)} m off`);
+  }
+  const g = new Ground({ relief: 'level', water: { kind: 'river', side: 'left', from: 3, wide: 12 } } as never, 5); g.bare = true; g.face(0, [0, 0]); assert.ok(Math.min(...across.map(([x, z]) => g.water!.edge(x, z))) < 0, 'nothing is moved where nobody goes');
+});

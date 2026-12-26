@@ -83,10 +83,12 @@ export class MotionSystem {
   bears(a: THREE.Object3D, b: THREE.Object3D): boolean { for (const [o, l] of this.loads) { let w: THREE.Object3D = o; while (w.parent && w.parent !== this.scene) w = w.parent; if ((w === a && l.list.includes(b)) || (w === b && l.list.includes(a))) return true; } return false; }
   /** Whether it rides on something that goes: that holds it up, wherever they are by then. */
   rides(o: THREE.Object3D): boolean { for (const l of this.loads.values()) if (l.list.includes(o)) return true; return false; }
+  /** Who sits on it, and where it was when they were put there: as everything was made, before anything went anywhere. A camel is made at one height and walks at that of the dune, and whoever was put on its back stays on it. */
+  private mounted(l: { riders: () => THREE.Object3D[]; list: THREE.Object3D[]; from: THREE.Matrix4 | null }, o: THREE.Object3D): void { l.list = l.riders(); l.from = o.matrixWorld.clone().invert(); }
   private takeAlong(): void {
     const D = new THREE.Matrix4(), P = new THREE.Matrix4();
     for (const [o, l] of this.loads) {
-      o.updateWorldMatrix(true, false); if (!l.from) { l.list = l.riders(); l.from = o.matrixWorld.clone().invert(); } D.multiplyMatrices(o.matrixWorld, l.from);
+      o.updateWorldMatrix(true, false); if (!l.from) this.mounted(l, o); D.multiplyMatrices(o.matrixWorld, l.from!);
       for (const r of l.list) { r.updateMatrix(); if (r.parent) { r.parent.updateWorldMatrix(true, false); P.copy(r.parent.matrixWorld); } else P.identity(); r.matrix.premultiply(P).premultiply(D).premultiply(P.invert()).decompose(r.position, r.quaternion, r.scale); }
     }
   }
@@ -95,7 +97,7 @@ export class MotionSystem {
 
   /** Record every object's transform as the starting state (after the program has run). */
   freeze(): void {
-    this.base.clear();
+    this.base.clear(); for (const l of this.loads.values()) l.from = null;
     this.scene.traverse(o => this.base.set(o, { p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), visible: o.visible }));
     this.camBase.clear();
     for (const c of this.cameras()) { const pc = c as THREE.PerspectiveCamera; this.camBase.set(c, { p: c.position.clone(), q: c.quaternion.clone(), fov: pc.fov, zoom: pc.zoom }); }
@@ -105,9 +107,10 @@ export class MotionSystem {
   /** The scene at time t, whatever was sampled before. */
   renderAt(t: number): void {
     if (!Number.isFinite(t)) fail(`renderAt: t must be a finite number of seconds, got ${t}`);
-    if (t !== 0 && ([...this.along.values()].some(f => !f.from) || [...this.loads.values()].some(l => !l.from))) this.renderAt(0);
+    if (t !== 0 && [...this.along.values()].some(f => !f.from)) this.renderAt(0);
     for (const [o, b] of this.base) { o.position.copy(b.p); o.quaternion.copy(b.q); o.scale.copy(b.s); o.visible = b.visible; }
     for (const [c, b] of this.camBase) { const pc = c as THREE.PerspectiveCamera; c.position.copy(b.p); c.quaternion.copy(b.q); if (b.fov !== undefined) pc.fov = b.fov; if (b.zoom !== undefined) pc.zoom = b.zoom; pc.updateProjectionMatrix?.(); c.updateMatrixWorld(true); }
+    if ([...this.loads.values()].some(l => !l.from)) { this.scene.updateMatrixWorld(true); for (const [o, l] of this.loads) if (!l.from) this.mounted(l, o); }
     (window as unknown as { __armatureSetClock?: (ms: number) => void }).__armatureSetClock?.(t * 1000);
     for (const m of this.motions) m.apply(t);
     if (this.loads.size) this.takeAlong();
