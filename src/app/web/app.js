@@ -3,6 +3,8 @@
 import { evalPage } from '/web/eval.js';
 import { historyTree } from '/web/tree.js';
 import { shot } from '/web/shot.js';
+import { moveMenu, movesPage, smallFigure } from '/web/moves.js';
+import { isFilm, trimmer } from '/web/trim.js';
 import { TAR_END, tarHeader, tarPad } from '/web/tar.js';
 
 const K = new URLSearchParams(location.search).get('k') || '';
@@ -34,6 +36,8 @@ const ICONS = {
   trash: 'M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.5 8.5h6l.5-8.5', refresh: 'M13 8a5 5 0 11-1.6-3.7M13 2.5v2.5h-2.5', eye: 'M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8zM8 6.2a1.8 1.8 0 100 3.6 1.8 1.8 0 000-3.6z',
   book: 'M3 3h4.5a1.5 1.5 0 011.5 1.5V13a1.5 1.5 0 00-1.5-1.5H3zM13 3H9.5A1.5 1.5 0 008 4.5V13a1.5 1.5 0 011.5-1.5H13z', ruler: 'M2.5 10.5l8-8 3 3-8 8zM5 8l1.2 1.2M7 6l1.2 1.2M9 4l1.2 1.2', spark: 'M8 2v4M8 10v4M2 8h4M10 8h4', dots: 'M4 8h.01M8 8h.01M12 8h.01', pencil: 'M3 13l.6-2.8 7-7 2.2 2.2-7 7zM9.6 4.2l2.2 2.2',
   film: 'M2.5 3.5h11v9h-11zM5 3.5v9M11 3.5v9M2.5 6.5H5M2.5 9.5H5M11 6.5h2.5M11 9.5h2.5', inbox: 'M8 2.5v7M5 6.5l3 3 3-3M2.5 10v3.5h11V10', panel: 'M2.5 3.5h11v9h-11zM6 3.5v9', expand: 'M3 6V3h3M13 6V3h-3M3 10v3h3M13 10v3h-3', clip: 'M11.5 7.5l-4.6 4.6a2.5 2.5 0 01-3.5-3.5l5.3-5.3a1.7 1.7 0 012.4 2.4L6 10.8a.8.8 0 01-1.2-1.2l4.3-4.3', archive: 'M2.5 3.5h11v3h-11zM3.5 6.5v6h9v-6M6.5 9h3', undo: 'M5.5 3.5L3 6l2.5 2.5M3 6h6.5a3.5 3.5 0 010 7H7',
+  sliders: 'M2.5 5h6M11.5 5h2M2.5 11h2M7.5 11h6M10 3.4v3.2M6 9.4v3.2',
+  goes: 'M10 1.9a1.35 1.35 0 100 2.7 1.35 1.35 0 000-2.7zM3.4 7.4l2.7-1.9 2.6.6 1.5 2 2.6.3M8.7 6.1L7 9.4l2.6 1.8-.5 3.4M7 9.4l-1.3 2.2-3.2.3', play: 'M5 3.5v9l7.5-4.5z', pause: 'M5.5 3.5v9M10.5 3.5v9',
 };
 function icon(name, cls) { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 16 16'); s.setAttribute('class', 'i' + (cls ? ' ' + cls : '')); s.setAttribute('aria-hidden', 'true'); const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', ICONS[name] || ''); s.append(p); return s; }
 function mark() { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 20 20'); s.setAttribute('class', 'mark'); s.setAttribute('aria-hidden', 'true'); for (const d of ['M10 2.5v5M10 7.5l-5 4M10 7.5l5 4M5 11.5v5M15 11.5v5', 'M10 1.6a.9.9 0 100 1.8.9.9 0 000-1.8zM10 6.6a.9.9 0 100 1.8.9.9 0 000-1.8zM5 10.6a.9.9 0 100 1.8.9.9 0 000-1.8zM15 10.6a.9.9 0 100 1.8.9.9 0 000-1.8z']) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); s.append(p); } return s; }
@@ -43,14 +47,16 @@ const CAN = { T3: 'Code, with pictures', T2: 'Code, with pictures', T1: 'Code, t
 const TOOL = { arm_docs: ['book', 'Read the reference'], arm_sense: ['ruler', 'Measured the scene'], arm_look: ['eye', 'Looked at the scene'], arm_solve: ['spark', 'Asked the solver'], arm_check: ['check', 'Checked the scene'], arm_state: ['cube', 'Checked where the scene stands'], arm_judge: ['eye', 'Put the critic\'s questions'], arm_research: ['book', 'Researched the facts'], arm_brief: ['pencil', 'Updated the brief'], arm_run: ['cube', 'Ran the scene'] };
 const DOING = { run: 'running the scene', sense: 'measuring it', look: 'looking at it', docs: 'reading the reference', solve: 'solving the layout', check: 'checking it', state: 'checking where it stands', judge: 'asking the critic', research: 'researching the facts', brief: 'setting the brief' };
 const GATES = { runs: 'Runs without errors', finite: 'Sizes and positions are valid', frame: 'The subject fills the frame', 'no-overlap': 'Nothing passes through anything else', 'depth-conflict': 'No flickering surfaces', supported: 'Everything rests on something', connected: 'Assemblies hold together', 'in-bounds': 'Nothing leaves the stage', relations: 'Declared relations hold', motion: 'Motion is clean', claims: 'It shows what it claims', facts: 'Researched facts are used', hygiene: 'Uses the current three.js API', budget: 'Within the device budget' };
-const STARTERS = ['A desk lamp with a jointed arm and a conical shade, standing on a desk. Real sizes.', 'A study with a desk, a chair, a bookshelf, a rug and a floor lamp. Real sizes.', 'A robot arm that picks up a cube from a table and sets it down on a pad, over 8 seconds.', 'A small lighthouse on a rock, about 25 m tall, with a lantern room and a gallery.'];
+/** One of each kind of thing that can be asked for: what the button says, its sign, and the request. */
+const STARTERS = [['An object', 'cube', 'A desk lamp with a jointed arm and a conical shade, standing on a desk. Real sizes.'], ['A place', 'expand', 'A market stall at dusk with crates of oranges under a striped awning, string lights above, and a cat asleep on a sack.'], ['Something that moves', 'spark', 'A robot arm that picks up a cube from a table and sets it down on a pad, over 8 seconds.'], ['A part to print', 'ruler', 'A wall hook to 3D print: a plate 40 mm wide, 60 mm high and 4 mm thick with two 4.5 mm screw holes 40 mm apart, and a hook that stands out 30 mm.']];
+const WAYS = { auto: ['Automatic', ''], free: ['The model itself', 'it makes every form, with Armature\'s tools'], kit: ['Armature\'s kit', 'the model describes, the kit builds'] };
 const money = d => (d === null || d === undefined ? '' : '$' + (d < 10 ? d.toFixed(2) : d.toFixed(0)));
 const thousands = n => (n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n || 0));
 const clock = s => Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
 const ago = iso => { const s = (Date.now() - new Date(iso).getTime()) / 1000; return !iso || !Number.isFinite(s) ? '' : s < 60 ? 'now' : s < 3600 ? Math.floor(s / 60) + ' min' : s < 86400 ? Math.floor(s / 3600) + ' h' : Math.floor(s / 86400) + ' d'; };
 const store = { get(k) { try { return localStorage.getItem('armature.' + k); } catch { return null; } }, set(k, v) { try { localStorage.setItem('armature.' + k, v); } catch { /* private mode */ } } };
 
-const S = { app: null, page: 'new', id: null, scene: null, seq: 0, pick: { model: null, tier: 'auto' }, insp: { tab: 'history', rev: null, sheet: 'overview' }, answers: new Map(), modelsSig: '', openConn: new Set(), allModels: new Set(), showArchived: store.get('archived') === 'shown', renaming: false, sideMenu: false, sideNote: null };
+const S = { app: null, page: 'new', id: null, scene: null, seq: 0, pick: { model: null, tier: 'auto', way: store.get('way') === 'free' || store.get('way') === 'kit' ? store.get('way') : 'auto' }, insp: { tab: 'history', rev: null, sheet: 'overview' }, answers: new Map(), modelsSig: '', openConn: new Set(), allModels: new Set(), showArchived: store.get('archived') === 'shown', renaming: false, sideMenu: false, sideNote: null };
 const root = document.getElementById('app');
 const side = h('nav', { class: 'side', 'aria-label': 'Scenes' }), main = h('main', { class: 'main' }), insp = h('aside', { class: 'insp', 'aria-label': 'The scene' });
 const reveal = h('button', { class: 'btn quiet icon reveal', style: 'position:fixed', 'aria-label': 'Show the sidebar', title: 'Show the sidebar', onclick: () => setSide(true) }, icon('panel'));
@@ -110,6 +116,8 @@ function modeMenu(anchor, done) {
       const beyond = m && m.probed && id !== 'auto' && RANK[id] > RANK[m.tier];
       menu.append(h('button', { class: 'item', role: 'menuitemradio', 'aria-checked': String(S.pick.tier === id), onclick: () => { S.pick.tier = id; closeMenu(); done(); } }, h('span', { class: 'tick' }, S.pick.tier === id ? icon('check') : null), h('span', { class: 't', text: name }), h('small', { class: beyond ? 'warn' : '', text: beyond ? 'more than the probe found it can do' : id === 'auto' && m ? 'now: ' + TIERS[modeOf({ tier: m.tier })][0].toLowerCase() : note })));
     }
+    // Who makes the forms: strong models do better on their own, small ones with the kit; anybody can be asked for the other.
+    if (modeOf(m) !== 'T0') { menu.append(h('div', { class: 'sep' }), h('h4', { text: 'Who does the modelling' })); for (const [id, [name, noted]] of Object.entries(WAYS)) menu.append(h('button', { class: 'item', role: 'menuitemradio', 'aria-checked': String(S.pick.way === id), onclick: () => { S.pick.way = id; store.set('way', id); closeMenu(); done(); } }, h('span', { class: 'tick' }, S.pick.way === id ? icon('check') : null), h('span', { class: 't', text: name }), h('small', { text: id === 'auto' && m ? 'now: ' + (m.free ? 'the model itself' : 'the kit') : noted }))); }
     menu.append(h('div', { class: 'sep' }));
     if (!m) menu.append(h('p', { class: 'faint small know', text: 'Choose a model first.' }));
     else if (m.probed) menu.append(h('p', { class: 'small know' }, h('b', { text: 'Measured by a probe: ' + CAN[m.tier].toLowerCase() }), (m.measured || []).map(t => h('span', { text: t }))));
@@ -217,46 +225,48 @@ function drawSide() {
     S.sideNote ? h('p', { class: 'small told ' + (S.sideNote.bad ? 'err' : 'muted'), role: S.sideNote.bad ? 'alert' : 'status', text: S.sideNote.text }) : null,
     h('div', { class: 'scenes' }, shown.length ? shown.map(sceneRow) : h('p', { class: 'faint small', style: 'margin:6px 8px', text: 'Scenes you build appear here.' }),
       away.length ? [h('button', { class: 'fold', 'aria-expanded': String(S.showArchived), onclick: () => { S.showArchived = !S.showArchived; store.set('archived', S.showArchived ? 'shown' : ''); drawSide(); } }, icon('archive'), h('span', { class: 't', text: 'Archived' }), h('span', { class: 'when', text: String(away.length) }), icon('down', S.showArchived ? 'open' : '')), S.showArchived ? away.map(sceneRow) : null] : null),
-    h('div', { class: 'nav' }, [['models', 'plug', 'Models'], ['eval', 'flask', 'Evaluation'], ['settings', 'gear', 'Settings']].map(([p, i, name]) => h('button', { class: 'item' + (S.page === p ? ' on' : ''), onclick: () => go(p) }, icon(i), h('span', { class: 't', text: name })))),
+    h('div', { class: 'nav' }, [['moves', 'goes', 'Movements'], ['models', 'plug', 'Models'], ['eval', 'flask', 'Evaluation'], ['settings', 'gear', 'Settings']].map(([p, i, name]) => h('button', { class: 'item' + (S.page === p ? ' on' : ''), onclick: () => go(p) }, icon(i), h('span', { class: 't', text: name })))),
     sideSplit,
   );
 }
 function drawMain() {
   root.classList.toggle('with-inspector', S.page === 'scene');
   if (S.page === 'scene') { if (!insp.isConnected) root.insertBefore(insp, reveal); } else insp.remove();
-  if (S.page === 'new') drawNew(); else if (S.page === 'scene') drawScene(); else if (S.page === 'models') drawModels(); else if (S.page === 'settings') drawSettings();
+  if (S.page === 'new') drawNew(); else if (S.page === 'scene') drawScene(); else if (S.page === 'models') drawModels(); else if (S.page === 'settings') drawSettings(); else if (S.page === 'moves') pageStop = movesPage(main, Object.assign({ ago, clock, use: m => { go('new'); if (startComposer) startComposer.move(m); } }, HELP), S.id);
   else pageStop = evalPage(main, { api, h, put, icon, money, thousands, clock, confirmMenu, models: allModels, go });
 }
+
+/** What the modules of the window are given to work with. */
+const HELP = { api, h, put, icon, shot, blobUrl, openMenu, confirmMenu, closeMenu: () => { if (closeMenu) closeMenu(); }, go: (page, id) => go(page, id), secret: K };
 
 // ---------- composer ----------
 function composer(placeholder, send, opts) {
   const ta = h('textarea', { rows: '1', placeholder, 'aria-label': placeholder }), note = h('div', { class: 'note', 'aria-live': 'polite' });
   const label = h('span', {}), mode = h('span', {}), pick = h('button', { class: 'picker', 'aria-haspopup': 'menu', title: 'Choose the model', onclick: () => pickerMenu(pick, sync) }, label, icon('down'));
-  const modeBtn = h('button', { class: 'picker mode', 'aria-haspopup': 'menu', title: 'How Armature works with this model, and what the model can do', onclick: () => modeMenu(modeBtn, sync) }, mode, icon('down'));
+  const modeBtn = h('button', { class: 'picker mode', 'aria-haspopup': 'menu', title: 'How Armature works with this model, and what the model can do', onclick: () => modeMenu(modeBtn, sync) }, icon('sliders', 'short'), mode, icon('down'));
   // Deep build: off for every new message, so that nobody pays twice for having asked for it once.
   let deep = false; const deepBtn = h('button', { class: 'switch', role: 'switch', 'aria-checked': 'false', onclick: () => { deep = !deep; sync(); } }, h('span', { class: 'knob', 'aria-hidden': 'true' }), h('span', {}, 'Deep', h('span', { class: 'more', text: ' build' }))), deepNote = h('p', { class: 'small deep', hidden: true });
   // Reference pictures: attach them, paste them, or drop them on the box. Each becomes a PNG no larger than the model needs.
   const pics = [], MAX_PICS = 4, tray = h('div', { class: 'pics', hidden: true }), blind = h('p', { class: 'small warn', hidden: true, text: 'This mode cannot see pictures. Choose "Code, with pictures" beside the model to use them.' });
   const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/*,.mov,.mkv', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: '-1', onchange: e => { addPics(e.target.files); e.target.value = ''; } });
-  const clip = h('button', { class: 'btn quiet icon', 'aria-label': 'Attach pictures or a clip', title: 'Attach reference pictures, or a clip whose movement something in the scene is to have. You can also drop them here.', onclick: () => file.click() }, icon('clip'));
-  // A clip: something in the scene is to move as the body in it does. It goes to Armature on this computer; only the moments that are read go to the model.
-  let film = null; const FILM = f => /^video\//.test(f.type) || /\.(mp4|m4v|mov|webm|mkv|ogv|avi|gif)$/i.test(f.name || '');
+  const clip = h('button', { class: 'btn quiet icon', 'aria-label': 'Attach pictures or a film', title: 'Attach reference pictures, or a film whose movement something in the scene is to have. You can also drop them here.', onclick: () => file.click() }, icon('clip'));
+  // Something in the scene is to move as somebody in a film does, or like a movement that was read before. The film goes to Armature on this computer; only the moments that are read go to the model.
+  let film = null, moved = null; const like = h('button', { class: 'btn quiet icon', 'aria-label': 'Take over a movement', title: 'Something in the scene moves like somebody in a film', 'aria-haspopup': 'menu', onclick: () => moveMenu(HELP, like, { chosen: moved && moved.name, pick: m => take(m), film: () => onlyFilm.click() }) }, icon('goes')), onlyFilm = h('input', { type: 'file', accept: 'video/*,.mov,.mkv,image/gif', hidden: true, 'aria-hidden': 'true', tabindex: '-1', onchange: e => { addPics(e.target.files); e.target.value = ''; } });
+  function take(m) { if (film) { film.trim.drop(); film = null; } moved = m; drawFilm(); ta.focus(); }
   const filmBox = h('div', { class: 'film', hidden: true });
-  function dropFilm() { if (!film) return; URL.revokeObjectURL(film.url); if (film.stop) film.stop(); film = null; drawFilm(); }
+  function dropFilm() { if (film) film.trim.drop(); film = moved = null; drawFilm(); }
   function drawFilm() {
-    filmBox.hidden = !film; if (!film) { put(filmBox); sync(); return; }
-    const gif = /\.gif$/i.test(film.file.name), look = gif ? h('img', { alt: '', src: film.url }) : h('video', { src: film.url, muted: true, loop: true, playsinline: true, autoplay: true, 'aria-hidden': 'true' }); if (!gif) look.muted = true;
-    const from = h('input', { type: 'number', min: '0', step: '0.1', placeholder: '0', 'aria-label': 'From, in seconds', oninput: () => { film.from = from.value === '' ? undefined : Number(from.value); if (!gif && film.from !== undefined) look.currentTime = film.from; } }), to = h('input', { type: 'number', min: '0', step: '0.1', placeholder: 'end', 'aria-label': 'To, in seconds', oninput: () => { film.to = to.value === '' ? undefined : Number(to.value); } }), who = h('input', { type: 'text', placeholder: 'the main one', 'aria-label': 'Which body is meant', oninput: () => { film.who = who.value; } }), says = h('span', { class: 'small' });
-    if (!gif) { look.addEventListener('loadedmetadata', () => { if (Number.isFinite(look.duration)) { film.seconds = look.duration; to.placeholder = look.duration.toFixed(1); } }); look.addEventListener('timeupdate', () => { if (film && ((film.to && look.currentTime > film.to) || look.currentTime < (film.from || 0) - 0.05)) look.currentTime = film.from || 0; }); look.addEventListener('error', () => { says.textContent = 'This window cannot play it; Armature may still be able to read it.'; }); }
-    put(filmBox, h('div', { class: 'look' }, look), h('div', { class: 'about' }, h('div', { class: 'top' }, h('b', { text: 'Movement from ' + film.file.name }), h('button', { class: 'btn quiet icon small', 'aria-label': 'Remove the clip', title: 'Remove', onclick: () => { dropFilm(); ta.focus(); } }, icon('x'))),
-      h('p', { class: 'small', text: 'Whoever you name in the scene will move like the body in this clip: a person, or an animal on four legs seen from the side.' }),
-      h('div', { class: 'part' }, h('label', {}, 'From ', from, ' s'), h('label', {}, 'to ', to, ' s'), h('label', { class: 'who' }, 'Which body ', who)), says)); sync();
+    filmBox.hidden = !film && !moved; const off = (what, title) => h('button', { class: 'btn quiet icon small', 'aria-label': title, title, onclick: () => { dropFilm(); ta.focus(); } }, icon('x'));
+    if (moved) { const m = moved, box = h('div', { class: 'screen' }); box.append(smallFigure(HELP, m, filmBox)); filmBox.className = 'film kept'; put(filmBox, box, h('div', { class: 'head' }, h('b', { text: 'Moves like ' + m.name }), off(m, 'Leave the movement out')), h('p', { class: 'small', text: m.what + '. Say below who is to move so.' })); sync(); return; }
+    filmBox.className = 'film'; if (!film) { put(filmBox); sync(); return; }
+    const who = h('input', { type: 'text', placeholder: 'only where there are several', 'aria-label': 'Which body is meant', oninput: () => { film.who = who.value; } });
+    put(filmBox, film.trim.el, h('div', { class: 'head' }, h('b', { text: 'Moves like somebody in ' + film.file.name }), off(film, 'Remove the film')), h('label', { class: 'who small' }, 'Which body ', who), h('p', { class: 'small faint', text: 'A person, or an animal on four legs seen from the side. Say below who is to move so.' })); sync();
   }
   /** Sends the clip over before the message that needs it. */
   async function sendFilm() {
-    if (!film) return undefined; if (film.from !== undefined && film.to !== undefined && !(film.to > film.from)) throw new Error('The clip ends before it begins: look at From and To.');
-    if (!film.id) { say('Taking the clip in...'); const r = await fetch('/api/clip', { method: 'POST', headers: { 'x-armature-secret': K, 'x-armature-name': encodeURIComponent(film.file.name) }, body: film.file }), got = await r.json().catch(() => ({})); if (!r.ok) throw new Error(got.error || 'the clip could not be taken in'); film.id = got.clip; say(''); }
-    return { clip: film.id, name: film.file.name, from: film.from, to: film.to, who: film.who };
+    if (!film) return undefined; const part = film.trim.value();
+    if (!film.id) { say('Taking the film in'); const r = await fetch('/api/clip', { method: 'POST', headers: { 'x-armature-secret': K, 'x-armature-name': encodeURIComponent(film.file.name) }, body: film.file }), got = await r.json().catch(() => ({})); if (!r.ok) throw new Error(got.error || 'the clip could not be taken in'); film.id = got.clip; say(''); }
+    return { clip: film.id, name: film.file.name, ...part, who: film.who };
   }
   async function toPng(f) {
     const bmp = await createImageBitmap(f);
@@ -268,8 +278,8 @@ function composer(placeholder, send, opts) {
     throw new Error('too large');
   }
   async function addPics(files) {
-    const all = [...(files || [])], moving = all.find(FILM); if (moving) { if (film) URL.revokeObjectURL(film.url); film = { file: moving, url: URL.createObjectURL(moving) }; drawFilm(); }
-    const list = all.filter(f => !FILM(f) && /^image\/(png|jpeg|webp)$/.test(f.type)); if (!list.length) { say(moving ? '' : 'Pictures (PNG, JPEG, WebP) and clips (MP4, MOV, WebM, GIF) can be attached.', !moving); return; }
+    const all = [...(files || [])], moving = all.find(isFilm); if (moving) { if (film) film.trim.drop(); moved = null; film = { file: moving, trim: trimmer({ file: moving, h, put, icon }) }; drawFilm(); }
+    const list = all.filter(f => !isFilm(f) && /^image\/(png|jpeg|webp)$/.test(f.type)); if (!list.length) { say(moving ? '' : 'Pictures (PNG, JPEG, WebP) and films (MP4, MOV, WebM, GIF) can be attached.', !moving); return; }
     say('');
     for (const f of list) {
       if (pics.length >= MAX_PICS) { say('A message takes at most ' + MAX_PICS + ' pictures.', true); break; }
@@ -286,7 +296,7 @@ function composer(placeholder, send, opts) {
   const doing = h('span', { class: 'doing' }), meter = h('span', { class: 'meter' }), status = h('div', { class: 'status', hidden: true, role: 'status' }, h('span', { class: 'dot running' }), doing, meter);
   const grow = () => { ta.style.height = 'auto'; ta.style.height = Math.min(200, ta.scrollHeight) + 'px'; };
   let busy = false;
-  function sync() { ensurePick(); const m = modelOf(S.pick.model); label.textContent = m ? m.id : 'Choose a model'; pick.title = m ? m.id + ', ' + (m.local ? 'on this Mac' : 'through ' + m.connection) : 'Choose the model'; modeBtn.hidden = !m; mode.textContent = m ? (S.pick.tier === 'auto' ? 'Automatic: ' + TIERS[modeOf(m)][0].toLowerCase() : TIERS[S.pick.tier][0]) : ''; blind.hidden = !pics.length || !m || seesPictures(m);
+  function sync() { ensurePick(); const m = modelOf(S.pick.model); label.textContent = m ? m.id : 'Choose a model'; pick.title = m ? m.id + ', ' + (m.local ? 'on this Mac' : 'through ' + m.connection) : 'Choose the model'; modeBtn.hidden = !m; mode.textContent = m ? (S.pick.tier === 'auto' ? 'Automatic: ' + TIERS[modeOf(m)][0].toLowerCase() : TIERS[S.pick.tier][0]) + (S.pick.way === 'auto' || modeOf(m) === 'T0' ? '' : S.pick.way === 'free' ? ', its own forms' : ', from the kit') : ''; blind.hidden = !pics.length || !m || seesPictures(m);
     const can = !!m && seesPictures(m), d = (S.app && S.app.deep) || { cost: '', low: '' }; if (!can) deep = false; deepBtn.hidden = !m; deepBtn.disabled = !can; deepBtn.setAttribute('aria-checked', String(deep));
     deepBtn.title = can ? 'Five first versions in place of three with the best one built on, and more than twice the rounds of bettering it: ' + d.cost + ' of an ordinary build' : 'A deep build needs a model that can see pictures';
     deepNote.hidden = !deep; put(deepNote, 'A deep build takes ' + d.cost + ' of an ordinary one. ', d.low ? h('span', { class: 'warn', text: d.low + ' The limit is in Settings.' }) : null); btn.disabled = !ta.value.trim() || busy; }
@@ -294,22 +304,22 @@ function composer(placeholder, send, opts) {
     const text = ta.value.trim(); if (!text || busy) return;
     if (!S.pick.model) { say('Connect a model first: open Models, then add a key or start a local runtime.', true); return; }
     busy = true; sync(); say('');
-    try { await send(text, pics.map(p => p.url), deep, await sendFilm()); deep = false; ta.value = ''; pics.length = 0; dropFilm(); drawPics(); grow(); } catch (e) { say(String(e.message || e), true); }
+    try { await send({ text, images: pics.map(p => p.url), deep, clip: await sendFilm(), movement: moved ? moved.name : undefined, way: S.pick.way, model: S.pick.model, tier: S.pick.tier }); deep = false; ta.value = ''; pics.length = 0; dropFilm(); drawPics(); grow(); } catch (e) { say(String(e.message || e), true); }
     busy = false; sync();
   }
   const say = (t, bad) => { note.textContent = t; note.className = 'note' + (bad ? ' err' : ''); };
   ta.addEventListener('input', () => { grow(); sync(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   // Paste (Cmd+V) takes pictures from the clipboard; text pastes as usual.
-  ta.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => f.type.startsWith('image/') || FILM(f)); if (fs.length) { e.preventDefault(); addPics(fs); } });
-  const box = h('div', { class: 'box' }, tray, filmBox, ta, h('div', { class: 'row' }, clip, pick, modeBtn, deepBtn, h('span', { class: 'grow' }), stop, btn), file);
+  ta.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => f.type.startsWith('image/') || isFilm(f)); if (fs.length) { e.preventDefault(); addPics(fs); } });
+  const box = h('div', { class: 'box' }, tray, filmBox, ta, h('div', { class: 'row' }, clip, like, pick, modeBtn, deepBtn, h('span', { class: 'grow' }), stop, btn), file, onlyFilm);
   const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   box.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; box.classList.add('drop'); } });
   box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop'); });
   box.addEventListener('drop', e => { if (hasFiles(e)) { e.preventDefault(); box.classList.remove('drop'); addPics(e.dataTransfer.files); } });
-  const out = { el: h('div', { class: 'composer' }, status, box, deepNote, blind, note), sync, say, focus: () => ta.focus(), set: v => { ta.value = v; grow(); sync(); ta.focus(); },
+  const out = { el: h('div', { class: 'composer' }, status, box, deepNote, blind, note), sync, say, move: take, films: () => onlyFilm.click(), focus: () => ta.focus(), set: v => { ta.value = v; grow(); sync(); ta.focus(); },
     /** Show what a run is doing, or nothing when the scene is idle. */
-    running(r) { status.hidden = !r; stop.hidden = !r; btn.hidden = !!r; ta.disabled = !!r; clip.disabled = !!r; if (r) deepBtn.disabled = true; ta.placeholder = r ? 'Working on it. Stop to change course.' : placeholder; if (!r) return; stop.disabled = !!r.stopping;
+    running(r) { status.hidden = !r; stop.hidden = !r; btn.hidden = !!r; ta.disabled = !!r; clip.disabled = like.disabled = !!r; if (r) deepBtn.disabled = true; ta.placeholder = r ? 'Working on it. Stop to change course.' : placeholder; if (!r) return; stop.disabled = !!r.stopping;
       const calls = /^calling (.+)$/.exec(r.doing), what = r.stopping ? 'Stopping after this step' : r.waiting ? 'Waiting for your answer' : calls ? calls[1].split(', ').map(c => DOING[c] || c).join(', ') : r.doing;
       doing.textContent = r.stopping || r.waiting ? what : 'Turn ' + Math.max(1, r.turn) + ': ' + what; meter.textContent = [clock(r.seconds), thousands(r.tokens) + ' tokens', money(r.dollars)].filter(Boolean).join('   '); } };
   sync(); return out;
@@ -318,13 +328,13 @@ function composer(placeholder, send, opts) {
 // ---------- start screen ----------
 let startComposer = null;
 function drawNew() {
-  startComposer = composer('Describe the scene to build', async (text, images, deep, clip) => { const r = await api('POST', '/api/scenes', { brief: text, model: S.pick.model, tier: S.pick.tier, images, deep, clip }); await tickApp(); go('scene', r.id); });
+  startComposer = composer('Describe the scene to build', async ({ text, ...more }) => { const r = await api('POST', '/api/scenes', { brief: text, ...more }); await tickApp(); go('scene', r.id); });
   const none = S.app && !allModels().length;
   put(main, h('div', { class: 'start' },
     h('h2', { text: 'What should we build?' }),
     h('p', { text: none ? 'Connect a model to begin: a hosted API with your own key, or a runtime on this Mac.' : 'Describe an object, a scene or a motion. Armature has the model build it in three.js, measures the result, and keeps going until every check passes.' }),
     none ? h('button', { class: 'btn go', onclick: () => go('models') }, icon('plug'), 'Connect a model') : startComposer.el,
-    none ? null : h('div', { class: 'starters' }, STARTERS.map(s => h('button', { text: s.split(/[.,]/)[0], title: s, onclick: () => startComposer.set(s) }))),
+    none ? null : h('div', { class: 'starters' }, STARTERS.map(([name, sign, text]) => h('button', { title: text, onclick: () => startComposer.set(text) }, icon(sign), name)), h('button', { title: 'Choose a film, and say who is to move like somebody in it', onclick: () => startComposer.films() }, icon('goes'), 'Moves like in a film')),
   ));
   if (!none) startComposer.focus();
 }
@@ -359,7 +369,7 @@ function drawScene() {
     title.hidden = true; title.after(box); box.focus(); box.select();
   }
   const col = h('div', { class: 'col' }), talk = h('div', { class: 'talk', role: 'log', 'aria-live': 'polite' }, col);
-  const comp = composer('Describe a change', async (text, images, deep, clip) => { await api('POST', '/api/scenes/' + S.id + '/message', { text, model: S.pick.model, tier: S.pick.tier, images, deep, clip }); tickScene(); }, { stop: async () => { try { await api('POST', '/api/scenes/' + S.id + '/stop', {}); } catch (e) { comp.say(String(e.message || e), true); } tickScene(); } });
+  const comp = composer('Describe a change', async more => { await api('POST', '/api/scenes/' + S.id + '/message', more); tickScene(); }, { stop: async () => { try { await api('POST', '/api/scenes/' + S.id + '/stop', {}); } catch (e) { comp.say(String(e.message || e), true); } tickScene(); } });
   sc = { title, chip, talk, col, composer: comp, shown: null, detail: null, detailFor: null, paneFor: null, openQ: null, cards: new Map() };
   put(main, h('div', { class: 'top' }, title, chip, h('span', { class: 'grow' }), more), talk, comp.el);
   put(ins.revlist); put(ins.act); put(ins.stage); put(ins.tabs); put(ins.pane);
@@ -388,17 +398,26 @@ async function tickScene() {
 }
 let sideSoon = 0; function drawSideSoon() { clearTimeout(sideSoon); sideSoon = setTimeout(tickApp, 150); }
 function showRevision(n) { S.insp.rev = S.scene && n === S.scene.current ? null : n; drawInspector(); }
+/** What a model writes, as it means it: its labels, lists and emphasis are read out of the text and put together here, piece by piece, as text. Nothing it writes is ever taken for markup. */
+function written(text) {
+  const inline = s => s.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/).filter(Boolean).map(p => (/^\*\*[^*]+\*\*$/.test(p) ? h('b', { text: p.slice(2, -2) }) : /^`[^`]+`$/.test(p) ? h('code', { text: p.slice(1, -1) }) : p)), calmly = w => (w === w.toUpperCase() ? w[0] + w.slice(1).toLowerCase() : w), out = []; let list = null, para = null;
+  for (const line of text.split('\n')) {
+    const t = line.trim(), point = /^(?:[-*\u2022]|(\d+)[.)])\s+(.+)$/.exec(t), label = /^(?:#+\s*)?(?:\*\*)?([A-Z][A-Za-z ,&-]{1,32}):?(?:\*\*)?:?\s*(.*)$/.exec(t), names = label && (/^\*\*[^*]+\*\*/.test(t) || /^#/.test(t) || (label[1] === label[1].toUpperCase() && /^[A-Z ,&-]+:/.test(t)));
+    if (!t || /^[-_*]{3,}$/.test(t)) { list = para = null; continue; } if (point && !names) { const kind = point[1] ? 'ol' : 'ul'; if (!list || list.tagName !== kind.toUpperCase()) out.push(list = h(kind, {})); list.append(h('li', {}, inline(point[2]))); para = null; continue; }
+    list = null; if (names) { out.push(para = h('p', {}, h('b', { class: 'label', text: calmly(label[1].trim()) }), label[2] ? inline(label[2].replace(/^\*\*\s*/, '')) : null)); continue; } if (para) para.append(' ', ...inline(t)); else out.push(para = h('p', {}, inline(t)));
+  } return out;
+}
 function drawItem(it) {
   if (it.kind === 'user') {
     const id = S.id, shots = (it.images || []).map((name, i) => shot({ load: () => blobUrl('/api/scenes/' + id + '/reference?name=' + encodeURIComponent(name)), alt: 'Reference picture ' + (i + 1), small: true }));
-    return h('div', { class: 'msg user' }, h('div', {}, shots.length ? h('span', { class: 'shots' }, shots) : null, it.clip ? h('span', { class: 'withclip' }, icon('film'), it.clip) : null, h('span', { text: it.text })));
+    return h('div', { class: 'msg user' }, h('div', {}, shots.length ? h('span', { class: 'shots' }, shots) : null, it.clip ? h('span', { class: 'withclip' }, icon('film'), it.clip) : null, it.moves ? h('span', { class: 'withclip' }, icon('goes'), 'Moves like ' + it.moves) : null, h('span', { text: it.text })));
   }
   if (it.kind === 'movement') {
     const id = S.id; return h('div', { class: 'card movement' }, h('div', { class: 'head' }, h('b', { text: 'The movement in your clip' }), h('span', { class: 'chip ok', text: it.moments + ' moments read' })), h('p', { class: 'small', text: it.what[0].toUpperCase() + it.what.slice(1) + '.' }),
       shot({ load: () => blobUrl('/api/scenes/' + id + '/movement?name=' + encodeURIComponent(it.name)), alt: 'Moments of the clip with the bones that were read over them', wait: 'Loading the moments' }),
-      it.told && it.told.length ? h('ul', { class: 'fails' }, it.told.map(t => h('li', { text: t[0].toUpperCase() + t.slice(1) + '.' }))) : null, h('p', { class: 'small', text: 'Read by ' + it.by + '. In this scene it is called "' + it.name + '", and any model can use it.' }));
+      it.told && it.told.length ? h('ul', { class: 'fails' }, it.told.map(t => h('li', { text: t[0].toUpperCase() + t.slice(1) + '.' }))) : null, h('p', { class: 'small' }, 'Read by ' + it.by + ' and kept as "' + it.name + '", for every scene and any model. ', h('button', { class: 'link', text: 'Look at it', onclick: () => go('moves', it.name) })));
   }
-  if (it.kind === 'model') return h('div', { class: 'msg model', text: it.text });
+  if (it.kind === 'model') return h('div', { class: 'msg model' }, written(it.text));
   if (it.kind === 'tool') {
     const t = TOOL[it.name] || ['cube', it.name];
     if (!it.isError) return h('div', { class: 'msg tool', title: it.note }, icon(t[0]), h('span', { text: t[1] }));
@@ -411,6 +430,10 @@ function drawItem(it) {
       h('div', { class: 'head' }, h('b', { text: 'Revision ' + it.revision }), h('span', { class: 'chip ' + (it.fail ? 'bad' : 'ok'), text: it.ran === false ? 'Did not run' : it.fail ? it.pass + ' of ' + (it.pass + it.fail) + ' checks pass' : 'All ' + it.pass + ' checks pass' })),
       it.failing.length ? h('ul', { class: 'fails' }, it.failing.map(f => h('li', {}, h('b', { text: GATES[f.gate] || f.gate }), h('br', {}), f.message))) : null);
     sc.cards.set(it.revision, card); return card;
+  }
+  if (it.kind === 'seen') {
+    const marks = Object.entries(it.marks || {}), mean = marks.length ? marks.reduce((a, [, v]) => a + v, 0) / marks.length : null, line = 'Judged by an eye that has not seen the program' + (mean === null ? '' : ': ' + mean.toFixed(1) + ' of 10');
+    return h('details', { class: 'msg tool retry' }, h('summary', {}, icon('eye'), h('span', { text: line })), marks.length ? h('p', { text: marks.map(([k, v]) => k + ' ' + v).join(', ') + '.' }) : null, it.faults && it.faults.length ? h('ol', { class: 'faults' }, it.faults.map(f => h('li', { text: f }))) : null);
   }
   if (it.kind === 'note') return h('div', { class: 'msg tool' }, icon('spark'), h('span', { text: it.text }));
   if (it.kind === 'question') return drawQuestion(it);
@@ -453,7 +476,7 @@ function drawInspector() {
     h('button', { class: 'btn quiet icon', 'aria-label': 'The revision after', title: 'The revision after', disabled: at < 0 || at >= s.revisionList.length - 1, onclick: () => step(1) }, icon('down', 'right'))]);
   for (const [n, card] of sc.cards) card.classList.toggle('on', n === rev && s.revisionList.length > 1);
   put(ins.act, !following && !s.running ? h('button', { class: 'btn small', title: 'Make this revision the current one', onclick: async e => { e.currentTarget.disabled = true; try { await api('POST', '/api/scenes/' + id + '/revert', { revision: rev }); S.insp.rev = null; tickScene(); } catch (err) { sc.composer.say(String(err.message || err), true); } } }, icon('undo'), 'Restore revision ' + rev) : null);
-  put(ins.tabs, [['history', 'History'], ['gates', 'Checks'], ['views', 'Views'], ['digest', 'Measurements'], ['code', 'Code'], ['export', 'Export']].map(([t, name]) => h('button', { class: S.insp.tab === t ? 'on' : '', role: 'tab', 'aria-selected': String(S.insp.tab === t), text: name, onclick: () => { S.insp.tab = t; sc.paneFor = null; drawInspector(); } })));
+  put(ins.tabs, [['history', 'History'], ...(sc.detail && sc.detail.sizes ? [['sizes', 'Sizes']] : []), ['gates', 'Checks'], ['views', 'Views'], ['digest', 'Measurements'], ['code', 'Code'], ['export', 'Export']].map(([t, name]) => h('button', { class: S.insp.tab === t ? 'on' : '', role: 'tab', 'aria-selected': String(S.insp.tab === t), text: name, onclick: () => { S.insp.tab = t; sc.paneFor = null; drawInspector(); } })));
   if (!rev) { if (sc.shown !== 'none:' + !!s.running) { sc.shown = 'none:' + !!s.running; put(ins.stage, h('div', { class: 'empty', text: s.running ? 'The scene will appear here as soon as the model runs it.' : 'Nothing has been built yet.' })); } put(ins.pane); return; }
 
   // A revision whose program did not run has no scene: the stage says so and says why, in place of a picture that cannot load.
@@ -476,7 +499,7 @@ function drawInspector() {
       api('POST', '/api/scenes/' + id + '/live', {}).then(r => { if (!sc || sc.shown !== want) return; liveScene(r.token, want, hint); }, () => { if (sc && sc.shown === want) hint.textContent = 'Showing views: the live scene could not start.'; });
     }
   }
-  if (sc.detailFor !== rev) { sc.detailFor = rev; sc.detail = null; sc.paneFor = null; api('GET', '/api/scenes/' + id + '/revision?n=' + rev).then(d => { if (sc && sc.detailFor === rev) { sc.detail = d; sc.paneFor = null; drawPane(rev); } }, () => undefined); }
+  if (sc.detailFor !== rev) { sc.detailFor = rev; sc.detail = null; sc.paneFor = null; api('GET', '/api/scenes/' + id + '/revision?n=' + rev).then(d => { if (sc && sc.detailFor === rev) { sc.detail = d; sc.paneFor = null; if (!d.sizes && S.insp.tab === 'sizes') S.insp.tab = 'gates'; drawInspector(); } }, () => undefined); }
   drawPane(rev);
 }
 /** The running scene over its picture: the picture stays until the scene has drawn itself, so that nobody looks at an empty stage. */
@@ -506,6 +529,13 @@ function drawPane(rev) {
       h('h4', { text: 'To print or mill' }), h('div', { class: 'exports' }, one('stl', 'STL', 'One closed body, for any slicer', 'scene.stl'), one('3mf', '3MF', 'The same, with parts, colours and units', 'scene.3mf')), h('label', { class: 'faint small' }, 'Longest side in mm ', size, ' Parts that were described in millimetres keep their own size.'), msg)); return;
   }
   if (!d) { put(pane, h('p', { class: 'faint', text: 'Loading' })); return; }
+  // A part that is to be made: what was asked for beside what it measures.
+  if (S.insp.tab === 'sizes' && d.sizes) {
+    const parts = [...new Set(d.sizes.rows.map(r => r.part))], wrong = d.sizes.rows.filter(r => !r.ok).length;
+    put(pane, h('div', { class: 'stack' }, h('p', { class: 'small ' + (wrong ? 'err' : 'muted'), style: 'margin:0', text: wrong ? wrong + (wrong === 1 ? ' size is' : ' sizes are') + ' not what was asked for.' : 'Every size that was asked for is there, measured on the finished part.' }), parts.map(part => [parts.length > 1 ? h('h4', { text: part }) : null,
+      h('table', { class: 'sizes' }, h('thead', {}, h('tr', {}, ['', 'Asked for', 'Measured'].map(t => h('th', { scope: 'col', text: t })))), h('tbody', {}, d.sizes.rows.filter(r => r.part === part).map(r => h('tr', { class: r.ok ? 'ok' : 'bad' }, h('th', { scope: 'row' }, icon(r.ok ? 'check' : 'x'), h('span', {}, r.what, r.where ? h('small', { text: r.where }) : null)), h('td', { text: r.asked }), h('td', { text: r.measured }))))),
+      d.sizes.told.filter(t => t.part === part).map(t => h('p', { class: 'small faint', style: 'margin:0', text: t.text + '.' }))]))); return;
+  }
   if (S.insp.tab === 'gates') { put(pane, [...d.gates.filter(g => !g.ok), ...d.gates.filter(g => g.ok)].map(g => h('div', { class: 'gate ' + (g.ok ? 'ok' : 'bad') }, icon(g.ok ? 'check' : 'x'), h('span', { class: 'name', text: GATES[g.gate] || g.gate }), h('span', { class: 'id', text: g.gate }), g.message ? h('span', { class: 'why', text: g.message }) : null))); return; }
   put(pane, h('pre', { class: 'code', text: (S.insp.tab === 'code' ? d.program : d.digest) || 'Nothing was recorded for this revision.' }));
 }

@@ -6,6 +6,7 @@
 // A key is held in memory. If the user asks, it is also kept in the macOS Keychain, the system's
 // own store for secrets; it is never written to a file of ours, logged, sent back to the app's
 // window, or put in the environment.
+import { modelsFreely } from '../host/free.ts';
 import Anthropic from '@anthropic-ai/sdk';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -70,6 +71,8 @@ export function keychain(tool = '/usr/bin/security'): Vault {
 export const noVault: Vault = { available: false, async get() { return null; }, async set() { throw new Error('there is no key store on this system; the key is kept for this session only'); }, async remove() { /* nothing kept */ } };
 
 export interface ModelInfo { id: string; spec: string; local: boolean; price: (typeof PRICES)[string] | null; tier: string; probed: boolean;
+  /** Whether it models everything by itself when nobody says otherwise; the others describe, and the kit builds. */
+  free: boolean;
   /** What a probe measured, in words for the window; absent until the model is probed. */
   measured?: string[];
   /** The most tokens the model can write in one reply, where its provider's listing says. */
@@ -163,7 +166,7 @@ export function createConnections(opts: ConnectionsOptions) {
       return all().map(p => {
         const s = state.get(p.id) ?? { status: 'unknown' as const, detail: '', models: [], checked: null }, { source } = keyOf(p);
         return { id: p.id, name: p.name, local: p.local, custom: !!p.custom, baseUrl: p.baseUrl ?? null, keysUrl: p.keysUrl ?? null, status: s.status, detail: s.detail, key: source, checked: s.checked,
-          models: s.models.map(m => { const spec = specOf(p, m); return { id: m, spec, local: p.local, price: priceOf(spec) ?? listed.get(spec)?.price ?? null, ...(listed.get(spec)?.maxOutput ? { maxOutput: listed.get(spec)!.maxOutput } : {}), ...(listed.get(spec)?.context ? { context: listed.get(spec)!.context } : {}), ...tierOf(p, spec) }; }) };
+          models: s.models.map(m => { const spec = specOf(p, m); return { id: m, spec, local: p.local, price: priceOf(spec) ?? listed.get(spec)?.price ?? null, free: modelsFreely(m), ...(listed.get(spec)?.maxOutput ? { maxOutput: listed.get(spec)!.maxOutput } : {}), ...(listed.get(spec)?.context ? { context: listed.get(spec)!.context } : {}), ...tierOf(p, spec) }; }) };
       });
     },
     /** Take a key for a connection; `remember` also puts it in the system's key store. Returns a note if it could not be remembered. */

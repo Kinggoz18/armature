@@ -673,6 +673,9 @@ export class Harness {
     return s;
   }
 
+  /** Lets a session go that nobody will ask for again. Its folder stays. */
+  async forget(id: string): Promise<void> { const s = this.sessions.get(id); this.sessions.delete(id); await s?.close(); }
+
   async stop(): Promise<void> {
     await this.replacing?.catch(() => undefined);
     for (const s of this.sessions.values()) await s.close();

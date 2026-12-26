@@ -77,7 +77,7 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
       if (req.method === 'POST' && p === '/api/import') { seen = Date.now(); let name = 'a file'; try { name = decodeURIComponent(String(req.headers['x-armature-name'] ?? name)); } catch { /* not a name */ } try { return json(200, await studio.takeIn(req, name)); } finally { seen = Date.now(); req.resume(); } }
 
       // A film comes as it is too: what moves in it is read before anything is built.
-      if (req.method === 'POST' && p === '/api/clip') { seen = Date.now(); let name = 'clip'; try { name = decodeURIComponent(String(req.headers['x-armature-name'] ?? name)); } catch { /* not a name */ } try { return json(200, await studio.takeClip(req, name)); } finally { seen = Date.now(); req.resume(); } }
+      if (req.method === 'POST' && p === '/api/clip') { seen = Date.now(); let name = 'clip'; try { name = decodeURIComponent(String(req.headers['x-armature-name'] ?? name)); } catch { /* not a name */ } try { return json(200, await studio.library.takeClip(req, name)); } finally { seen = Date.now(); req.resume(); } }
 
       let body: Record<string, unknown> = {};
       if (req.method === 'POST') {
@@ -89,10 +89,10 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
       const route = `${req.method} ${p}`, str = (v: unknown) => (typeof v === 'string' ? v : '');
       if (route === 'POST /api/bye') { if (bye) clearTimeout(bye); const at = Date.now(); bye = setTimeout(() => { bye = null; if (seen <= at) opts.onWindowClosed?.(); }, 4000); bye.unref(); return json(200, { ok: true }); }
       seen = Date.now();
-      const sceneAt = /^\/api\/scenes\/([a-z0-9-]{1,40})(?:\/([a-z]+))?$/.exec(p), connAt = /^\/api\/connections\/([a-z0-9-]{1,60})(?:\/([a-z]+))?$/.exec(p);
+      const sceneAt = /^\/api\/scenes\/([a-z0-9-]{1,40})(?:\/([a-z]+))?$/.exec(p), connAt = /^\/api\/connections\/([a-z0-9-]{1,60})(?:\/([a-z]+))?$/.exec(p), moveAt = /^\/api\/movements\/([a-z0-9-]{1,40})(?:\/([a-z]+))?$/.exec(p), readAt = /^\/api\/reading\/([0-9a-f]{16})(?:\/([a-z]+))?$/.exec(p), moves = studio.library;
 
       if (route === 'GET /api/app') return json(200, { scenes: studio.list(), connections: connections.view(), settings: studio.settings(), deep: { cost: deepCost(), low: tooSmall(studio.settings().budget.maxTokens, studio.settings().budget.maxTurns) }, trash: studio.trashInfo(), browser: { source: chooseBrowser().source, pinned: chooseBrowser().source === 'playwright' }, keychain: connections.vault.available, probes: [...probes.values()].map(x => ({ spec: x.spec, done: x.done, error: x.error, line: x.lines.at(-1) ?? '' })), version: 1 });
-      if (route === 'POST /api/scenes') return json(200, { id: await studio.create(str(body.brief), str(body.model), str(body.tier) || 'auto', body.images, body.deep === true, body.clip) });
+      if (route === 'POST /api/scenes') return json(200, { id: await studio.create(str(body.brief), str(body.model), str(body.tier) || 'auto', { images: body.images, deep: body.deep === true, clip: body.clip, movement: body.movement, way: body.way }) });
       if (route === 'POST /api/trash/empty') { studio.emptyTrash(); return json(200, { ok: true }); }
       if (route === 'POST /api/settings') { const b = (body.budget ?? {}) as Record<string, unknown>, num = (v: unknown, lo: number, hi: number, d: number) => (typeof v === 'number' && v >= lo && v <= hi ? Math.round(v) : d), cur = studio.settings().budget; studio.saveSettings({ budget: { maxTurns: num(b.maxTurns, 1, 200, cur.maxTurns), maxMinutes: num(b.maxMinutes, 1, 240, cur.maxMinutes), maxTokens: num(b.maxTokens, 10_000, 50_000_000, cur.maxTokens) } }); return json(200, { ok: true }); }
       if (sceneAt) {
@@ -102,7 +102,7 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
         if (req.method === 'GET' && what === 'revision') return json(200, studio.revision(id, Number(url.searchParams.get('n'))));
         if (req.method === 'GET' && what === 'view') { const kind = url.searchParams.get('kind') ?? 'overview'; if (!['overview', 'form', 'marks', 'ortho', 'wire'].includes(kind)) return json(400, { error: 'no such view' }); const png = await studio.view(id, Number(url.searchParams.get('n')), kind as 'overview'); res.writeHead(200, head('image/png')); res.end(png); return; }
         if (req.method === 'GET' && what === 'file') { const name = url.searchParams.get('name') ?? '', f = studio.exportFile(id, name); if (!f) return json(404, { error: 'export it first' }); res.writeHead(200, head('application/octet-stream', { 'content-disposition': `attachment; filename="${name}"` })); res.end(readFileSync(f)); return; }
-        if (req.method === 'POST' && what === 'message') { await studio.message(id, str(body.text), str(body.model), str(body.tier) || 'auto', body.images, body.deep === true, body.clip); return json(200, { ok: true }); }
+        if (req.method === 'POST' && what === 'message') { await studio.message(id, str(body.text), str(body.model), str(body.tier) || 'auto', { images: body.images, deep: body.deep === true, clip: body.clip, movement: body.movement, way: body.way }); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'answer') { studio.answer(id, str(body.question), (body.answers ?? {}) as Record<string, unknown>); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'stop') { studio.stop(id); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'archive') { studio.archive(id, body.archived !== false); return json(200, { ok: true }); }
@@ -114,6 +114,18 @@ export async function startApp(opts: AppOptions = {}): Promise<App> {
         if (req.method === 'POST' && what === 'revert') { await studio.revert(id, Number(body.revision)); return json(200, { ok: true }); }
         if (req.method === 'POST' && what === 'export' && Array.isArray(body.formats) && body.formats.includes('armature')) return json(200, await studio.pack(id));
         if (req.method === 'POST' && what === 'export') { const want = (Array.isArray(body.formats) ? body.formats : ['html', 'module', 'glb']).filter((f): f is ExportFormat => (FORMATS as string[]).includes(String(f))), longest = Number(body.longest); return json(200, await studio.export(id, want, longest > 0 && longest <= 5000 ? longest : undefined)); }
+      }
+      // The movements that were read from clips: kept for every scene, shown as a figure, tried on a body without a model.
+      if (route === 'GET /api/movements') return json(200, { movements: moves.list(), readers: moves.readers(), bodies: moves.bodies, reading: moves.reading() });
+      if (route === 'POST /api/movements') return json(200, { id: moves.read(body.clip, str(body.model), str(body.name)) });
+      if (readAt) { const [, id, what] = readAt; if (req.method === 'POST' && what === 'stop') { moves.stopJob(id); return json(200, { ok: true }); } if (req.method === 'GET' && !what) return json(200, moves.job(id)); }
+      if (moveAt) {
+        const [, name, what] = moveAt;
+        if (req.method === 'GET' && what === 'figure') return json(200, moves.figure(name));
+        if (req.method === 'GET' && what === 'strip') { const f = moves.strip(name); if (!f) return json(404, { error: 'no such picture' }); res.writeHead(200, head('image/png')); res.end(readFileSync(f)); return; }
+        if (req.method === 'POST' && what === 'try') return json(200, await studio.tryOn(name, str(body.body)));
+        if (req.method === 'POST' && what === 'rename') return json(200, { name: moves.rename(name, str(body.name)) });
+        if (req.method === 'DELETE' && !what) { moves.remove(name); return json(200, { ok: true }); }
       }
       if (route === 'POST /api/connections') return json(200, { id: await connections.add(str(body.name), str(body.baseUrl)) });
       if (route === 'POST /api/connections/check') { await connections.checkAll(body.only === 'local' ? 'local' : undefined); return json(200, { ok: true }); }

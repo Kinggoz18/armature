@@ -3,29 +3,31 @@
 // from the command line or an MCP client show up too: both front ends work on the same folders.
 import { deepCost, tooSmall } from '../shared/deep.ts';
 import { randomBytes } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { drive, type Budget, type Tier } from '../host/driver.ts';
 import { exportRevision, type ExportFormat } from '../host/export.ts';
 import type { GateResult } from '../page/gates.ts';
 import type { Question } from '../shared/brief.ts';
 import type { Session } from '../host/harness.ts';
-import { readMovement, type ReadResult } from '../host/movement.ts';
-import { isClip } from '../host/clip.ts';
-import { KEEN } from '../host/eye.ts';
-import { modelsFreely } from '../host/free.ts';
+import type { ReadResult } from '../host/movement.ts';
+import type { Movement } from '../shared/clip/movement.ts';
+import { createLibrary, type Film } from './library.ts';
+import { sizesOf } from './sizes.ts';
 import { toldOf } from '../shared/clip/told.ts';
 import type { Host } from '../host/tools.ts';
 import { costOf } from '../eval/matrix.ts';
 import type { Connections } from './connections.ts';
-import { cut, importScene, noteOf, packScene, sweep, untar, type TakenIn } from './pack.ts';
+import { cut, importScene, judgedOf, noteOf, packScene, sweep, untar, type TakenIn } from './pack.ts';
 
 export type Item = { n: number; at: string } & (
-  | { kind: 'user'; text: string; images?: string[]; /** The name of the film that came with it. */ clip?: string }
+  | { kind: 'user'; text: string; images?: string[]; /** The name of the film that came with it. */ clip?: string; /** A movement that was kept, which something in the scene is to have. */ moves?: string }
   | { kind: 'movement'; name: string; what: string; told: string[]; by: string; moments: number; off: number }
   | { kind: 'model'; text: string }
   | { kind: 'run'; revision: number; pass: number; fail: number; failing: { gate: string; message: string }[]; ran?: boolean }
   | { kind: 'note'; text: string }
+  /** What an eye that has not seen the program says of the picture: marks from 0 to 10, and what is wrong with it. */
+  | { kind: 'seen'; marks: Record<string, number>; faults: string[] }
   | { kind: 'tool'; name: string; note: string; isError: boolean }
   | { kind: 'question'; id: string; questions: { id: string; text: string; options: string[]; default: string; why: string }[]; answers: Record<string, string> | null }
   | { kind: 'end'; stop: string; passes: boolean; error: string | null; turns: number; tokens: number; dollars: number | null; minutes: number }
@@ -38,6 +40,10 @@ export interface Meta { title: string; brief: string; model: string | null; tier
 interface Active { session: Session; stop: boolean; startedAt: number; turn: number; input: number; output: number; cacheRead: number; cacheWrite: number; doing: string; lastRev?: number; pending: { id: string; resolve: (a: Record<string, string>) => void } | null; done: Promise<void> }
 export interface Settings { budget: Budget; lastModel: string | null; lastTier: string }
 const DEFAULTS: Settings = { budget: { maxTurns: 100, maxMinutes: 60, maxTokens: 2_000_000 }, lastModel: null, lastTier: 'auto' };
+/** Who does the modelling: as the model is measured; the model itself, with the tools; or the kit, out of the model's description. */
+export type Way = 'auto' | 'free' | 'kit';
+/** What may come with a message: pictures, a deep build, a film to read a movement from, a movement that was read before, and who does the modelling. */
+export interface With { images?: unknown; deep?: boolean; clip?: unknown; movement?: unknown; way?: unknown }
 const ID = /^[a-z0-9-]{1,40}$/, MAX_ITEMS = 600, MAX_REFS = 4, MAX_SCENE_REFS = 40;
 
 /** A short title from a brief: its first clause, without the verb that asks for it. */
@@ -113,34 +119,25 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     let n = refNames(id).reduce((mx, f) => Math.max(mx, parseInt(f)), 0);
     return pics.map(b => { const name = `${++n}.png`; writeFileSync(path.join(d, name), b); return name; });
   }
-  // ---------- a film whose movement something in the scene is to have ----------
-  const clipsDir = path.join(opts.workDir, 'clips'), CLIP = /^[0-9a-f]{24}\.(?:mp4|m4v|mov|webm|mkv|ogv|avi|gif)$/;
-  if (existsSync(clipsDir)) for (const f of readdirSync(clipsDir)) { try { if (Date.now() - statSync(path.join(clipsDir, f)).mtimeMs > 864e5) rmSync(path.join(clipsDir, f), { force: true }); } catch { /* gone already */ } }
-  /** Takes a film in as it arrives. It is kept until its movement has been read, and no longer. */
-  async function takeClip(source: AsyncIterable<Uint8Array>, name: string): Promise<{ clip: string; name: string }> {
-    const ext = path.extname(name).toLowerCase(); if (!isClip(name) || !CLIP.test(`${'0'.repeat(24)}${ext}`)) throw new Error('a movement is read from a film: mp4, mov, webm or gif'); mkdirSync(clipsDir, { recursive: true });
-    const id = `${randomBytes(12).toString('hex')}${ext}`, file = path.join(clipsDir, id), out = createWriteStream(file); let size = 0; try { for await (const c of source) { size += c.length; if (size > 2 ** 30) throw new Error('the film is larger than 1 GB: cut out the part that is meant'); if (!out.write(c)) await new Promise<void>(r => { out.once('drain', () => r()); }); } await new Promise<void>((ok, no) => { out.on('error', no); out.end(() => ok()); }); if (!size) throw new Error('the film is empty'); } catch (e) { out.destroy(); rmSync(file, { force: true }); throw e; } return { clip: id, name: path.basename(name).slice(0, 120) };
-  }
-  interface Film { file: string; name: string; from?: number; to?: number; who?: string }
-  function checkClip(x: unknown): Film | null {
-    if (x === undefined || x === null) return null; const c = x as { clip?: unknown; name?: unknown; from?: unknown; to?: unknown; who?: unknown }, t = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : undefined); if (typeof c.clip !== 'string' || !CLIP.test(c.clip) || !existsSync(path.join(clipsDir, c.clip))) throw new Error('the film is no longer there: attach it again');
-    return { file: path.join(clipsDir, c.clip), name: String(c.name ?? 'clip').slice(0, 120), from: t(c.from), to: t(c.to), ...(typeof c.who === 'string' && c.who.trim() ? { who: c.who.trim().slice(0, 200) } : {}) };
-  }
+  // ---------- a movement that something in the scene is to have: out of a film, or kept from one ----------
+  const library = createLibrary({ host, connections, workDir: opts.workDir, alone: work => lock('try', work) });
   /** Whoever asked would rather have nothing than the scene without its movement. */
   class Halted extends Error {}
   /** Reads the movement with the model that was chosen, and where that cannot point at joints closely enough with another that is connected, if whoever asked says so: it is their account. Where none can
    * be read, they are told why, and asked whether the scene is to be built without it. */
   async function readClip(film: Film, spec: string, a: Active, ask: (q: Question[]) => Promise<Record<string, string>>): Promise<{ read: ReadResult; dollars: number | null } | null> {
-    const h = await host.harness(), eyes = h.eyes(), once = async (by: string): Promise<{ read: ReadResult; dollars: number | null }> => {
-      const info = connections.info(by), client = connections.client(by), read = await readMovement({ client, browser: await h.plainBrowser(), file: film.file, name: film.name, from: film.from, to: film.to, who: film.who, eyes, shouldStop: () => a.stop, log: e => { if (e.event === 'turn') { const u = (e.usage ?? {}) as Record<string, number>; a.input += u.input ?? 0; a.output += u.output ?? 0; a.cacheRead += u.cacheRead ?? 0; a.cacheWrite += u.cacheWrite ?? 0; } if (e.event === 'retry') a.doing = `the connection to the model dropped; trying again (${e.attempt} of ${e.of})`; if (e.event === 'part') a.doing = ({ eye: 'seeing how closely the model can point', clip: 'looking at your clip', round: 'choosing the moments to read', joints: `marking the joints: ${e.round ?? 0} of ${e.of ?? 0} moments`, movement: 'putting the movement together' } as Record<string, string>)[String(e.name)] ?? a.doing; } });
-      return { read, dollars: info?.price ? costOf(read.usage, { priceIn: info.price.in, priceOut: info.price.out, priceCacheRead: info.price.cacheRead, priceCacheWrite: info.price.cacheWrite }) : null };
-    };
+    const once = (by: string): Promise<{ read: ReadResult; dollars: number | null }> => library.readWith(film, by, { stopped: () => a.stop, log: e => { if (e.event === 'turn') { const u = (e.usage ?? {}) as Record<string, number>; a.input += u.input ?? 0; a.output += u.output ?? 0; a.cacheRead += u.cacheRead ?? 0; a.cacheWrite += u.cacheWrite ?? 0; } if (e.event === 'retry') a.doing = `the connection to the model dropped; trying again (${e.attempt} of ${e.of})`; if (e.event === 'part') a.doing = ({ eye: 'seeing how closely the model can point', clip: 'looking at your clip', round: 'choosing the moments to read', joints: `marking the joints: ${e.round ?? 0} of ${e.of ?? 0} moments`, movement: 'putting the movement together' } as Record<string, string>)[String(e.name)] ?? a.doing; } });
     const no = 'Build it without the movement', words = (e: unknown): string => String((e as Error).message ?? e).slice(0, 500).replace(/\.$/, ''); let why = ''; a.doing = 'looking at your clip'; try { return await once(spec); } catch (e) {
-      if (a.stop) throw new Halted(); why = words(e); const id = (s: string): string => connections.info(s)?.id ?? s, others = !/cannot point at joints/.test(why) ? [] : connections.view().filter(c => c.status === 'connected').flatMap(c => c.models).filter(m => m.spec !== spec && ((eyes.get(m.id) ?? Infinity) <= KEEN || (eyes.get(m.id) === undefined && modelsFreely(m.id)))).sort((x, y) => (x.price?.in ?? 99) - (y.price?.in ?? 99)).slice(0, 3);
+      if (a.stop) throw new Halted(); why = words(e); const id = (s: string): string => connections.info(s)?.id ?? s, others = !/cannot point at joints/.test(why) ? [] : library.readers(spec).slice(0, 3);
       if (/cannot point at joints/.test(why) && !others.length) why = `${id(spec)} cannot point at joints closely enough, and no model that is connected can. Connect one that sees better, such as Sonnet 5.6 or Opus 5.6; once a movement is read, any model can use it`;
       if (others.length) { const said = await ask([{ id: 'reader', fills: 'reader', text: `${id(spec)} cannot point at joints closely enough to read the movement in your clip. Another model can read it, once; ${id(spec)} still builds the scene. Which one?`, options: [...others.map(m => m.id), no], default: others[0].id, why: 'Reading takes about 40,000 tokens on that model', impact: 1 }]), by = others.find(m => m.id === said.reader); if (a.stop) throw new Halted(); if (!by) return null; try { return await once(by.spec); } catch (e2) { if (a.stop) throw new Halted(); why = words(e2); } }
     }
     const stop = 'Stop here', on = await ask([{ id: 'without', fills: 'without', text: `The movement in your clip could not be read: ${why}. Build the scene without it?`, options: [stop, no], default: stop, why: 'After stopping you can send another clip, or a part of this one', impact: 1 }]); if (a.stop || on.without !== no) throw new Halted(); return null;
+  }
+  /** What came with a message, looked at before anything is begun: a message that cannot be done is refused whole. */
+  function withIt(w: With): { pics: Buffer[]; deep: boolean; film: Film | null; moves: Movement | null; way: Way } {
+    const film = library.checkClip(w.clip), moves = w.movement === undefined || w.movement === null ? null : library.get(w.movement); if (film && moves) throw new Error('a message takes one movement along: a film, or one that was read before');
+    return { pics: checkRefs(w.images), deep: w.deep === true, film, moves, way: w.way === 'free' || w.way === 'kit' ? w.way : 'auto' };
   }
   /** The pictures a run is shown: those attached to this message, or else the scene's newest from earlier ones. */
   const refsFor = (id: string, attached: string[]): string[] => (attached.length ? attached : refNames(id).slice(-MAX_REFS)).map(n => readFileSync(path.join(refsDir(id), n)).toString('base64'));
@@ -155,7 +152,8 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
    * 200,000 characters); 32,000 where the provider does not say; 8,000 for a model on this machine, whose whole context
    * is often smaller than that. A run once failed at a fixed 8,000 (2026-12-20). */
   const outputRoom = (info: { local: boolean; maxOutput?: number }): number => (info.local ? 8000 : Math.min(64_000, info.maxOutput ?? 32_000));
-  async function startRun(id: string, text: string, change: boolean, spec: string, tierChoice: string, pics: Buffer[] = [], deep = false, film: Film | null = null): Promise<void> {
+  async function startRun(id: string, text: string, change: boolean, spec: string, tierChoice: string, pics: Buffer[], more: { deep: boolean; film: Film | null; moves: Movement | null; way: Way }): Promise<void> {
+    const { deep, film, moves } = more;
     if (active.has(id)) throw new Error('this scene is already being worked on; stop it or wait');
     const session = (await host.harness()).session(id);
     if (active.has(id)) throw new Error('this scene is already being worked on; stop it or wait');
@@ -169,7 +167,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     const resume = lastEnd && !lastEnd.passes && lastEnd.stop !== 'complete' ? { stop: lastEnd.stop, error: lastEnd.error } : undefined;
     if (ends.length) change = true;
     const attached = saveRefs(id, pics);
-    push(id, { kind: 'user', text, ...(attached.length ? { images: attached } : {}), ...(film ? { clip: film.name } : {}) });
+    push(id, { kind: 'user', text, ...(attached.length ? { images: attached } : {}), ...(film ? { clip: film.name } : {}), ...(moves ? { moves: moves.name } : {}) });
     if (deep) push(id, { kind: 'note', text: `Deep build: ${deepCost()} of an ordinary one.${tier === 'T2' ? ` ${tooSmall(settings().budget.maxTokens, settings().budget.maxTurns)}` : ' This mode cannot see pictures, so it is an ordinary build.'}`.trim() });
     const a: Active = { session, stop: false, startedAt: Date.now(), turn: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, doing: 'starting', pending: null, done: Promise.resolve() };
     active.set(id, a);
@@ -183,8 +181,11 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
         // A description-only model replies with JSON, which is not conversation.
         // What was studied and judged is told in its own words below, not as the model's talk.
         // A described build answers with programs and edits, which the window shows as the scene they make: of those only what is said beside them is talk.
-        const talk = ['first', 'mend', 'look', 'change'].includes(String(e.about)) && !calls.length ? said.replace(/```[\s\S]*?(```|$)/g, '').replace(/^\s*(import \* as THREE|export default)[\s\S]*$/m, '').replace(/^\W*DONE\W*$/i, 'Nothing more to better.').trim() : said;
-        if (talk && tier !== 'T0' && !['study', 'review', 'pages'].includes(String(e.about))) push(id, { kind: 'model', text: talk.slice(0, 6000) });
+        const step = String(e.about ?? ''), plain = said.replace(/```[\s\S]*?(```|$)/g, '').replace(/^\s*(import \* as THREE|export default)[\s\S]*$/m, '').replace(/^\W*DONE\W*$/i, 'Nothing more to better.').trim(), talk = step && !calls.length ? plain : said;
+        // Forms that were modelled one by one are named, and their programs stay with the scene.
+        const formed = step === 'form' ? [...new Set([...said.matchAll(/^\s*(?:(?:const|let) [\w$]+ = )?thing\(\s*['"]([\w -]{1,40})['"]/gm)].map(m => m[1]))] : []; if (formed.length) push(id, { kind: 'note', text: `Modelled ${formed.length > 1 ? `${formed.slice(0, -1).join(', ')} and ${formed.at(-1)}` : formed[0]}.`.slice(0, 400) });
+        const judged = step === 'critic' ? judgedOf(said) : null; if (judged) push(id, { kind: 'seen', ...judged });
+        if (talk && tier !== 'T0' && (!step || calls.length || ['first', 'mend', 'look', 'change', 'part'].includes(step))) push(id, { kind: 'model', text: talk.slice(0, 6000) });
       } else if (e.event === 'retry') { a.doing = `the connection to the model dropped; trying again (${e.attempt} of ${e.of})`;
       } else if (noteOf(e) !== null) { push(id, { kind: 'note', text: noteOf(e) });
       } else if (e.event === 'tool') {
@@ -212,7 +213,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
           try { got = await readClip(film, spec, a, ask); } finally { rmSync(film.file, { force: true }); }
           if (got) { const m2 = got.read.movement; session.saveMovement(m2, got.read.strip); push(id, { kind: 'movement', name: m2.name, what: toldOf(m2).replace(/^'[^']*': /, ''), told: got.read.told, by: m2.read.by ?? '', moments: m2.read.moments, off: m2.read.off }); } a.doing = 'starting';
         }
-        const r = await drive({ host, client, ...(got ? { movement: got.read.movement } : {}), brief: m.brief, change: change ? text : undefined, images: refsFor(id, attached), imagesEarlier: !attached.length, stepDown: true, seedRequest: true, finishLook: true, deep, resume, maxOutput: outputRoom(info), tier, session: id, budget: settings().budget, contextTokens, onLog, ask, shouldStop: () => a.stop, around: work => lock(id, work), artifacts: path.join(dirOf(id), 'runs', (opts.stamp ?? (() => Date.now().toString(36)))()) });
+        const mover = got?.read.movement ?? moves, r = await drive({ host, client, ...(mover ? { movement: mover } : {}), ...(more.way === 'auto' ? {} : { flow: more.way === 'free' ? 'free' as const : 'described' as const }), brief: m.brief, change: change ? text : undefined, images: refsFor(id, attached), imagesEarlier: !attached.length, stepDown: true, seedRequest: true, finishLook: true, deep, resume, maxOutput: outputRoom(info), tier, session: id, budget: settings().budget, contextTokens, onLog, ask, shouldStop: () => a.stop, around: work => lock(id, work), artifacts: path.join(dirOf(id), 'runs', (opts.stamp ?? (() => Date.now().toString(36)))()) });
         push(id, { kind: 'end', stop: r.stop, passes: r.passes, error: r.error ? r.error.slice(0, 400) : null, turns: r.usage.turns, tokens: r.usage.input + r.usage.output + (got ? got.read.usage.input + got.read.usage.output : 0), dollars: ((d: number | null) => (d === null ? null : d + (got?.dollars ?? 0)))(costOf(r.usage, price)), minutes: r.usage.minutes });
       } catch (e) {
         const halted = e instanceof Halted; push(id, { kind: 'end', stop: halted ? 'stopped' : 'error', passes: false, error: halted ? null : String((e as Error).message ?? e).slice(0, 400), turns: a.turn, tokens: a.input + a.output, dollars: null, minutes: (Date.now() - a.startedAt) / 60000 });
@@ -221,33 +222,33 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
   }
 
   return {
-    settings, saveSettings, takeClip,
+    settings, saveSettings, library,
     /** The picture of how a movement was read, kept with the scene. */
     movementFile(id: string, name: string): string | null { if (!/^[a-z0-9-]{1,40}$/.test(name)) return null; const f = path.join(dirOf(id), 'movements', `${name}.png`); return existsSync(f) ? f : null; },
     list() {
-      const ids = existsSync(sessionsDir) ? readdirSync(sessionsDir).filter(n => ID.test(n) && existsSync(path.join(sessionsDir, n, 'revisions'))) : [];
+      const ids = existsSync(sessionsDir) ? readdirSync(sessionsDir).filter(n => ID.test(n) && !/^tryon-[0-9a-f]{12}$/.test(n) && existsSync(path.join(sessionsDir, n, 'revisions'))) : [];
       return ids.map(summary).filter(s => !s.outside || s.revisions > 0).sort((x, y) => (x.updated < y.updated ? 1 : -1));
     },
     /** A new scene from a brief, built by the chosen model. */
-    async create(brief: string, spec: string, tier: string, images?: unknown, deep = false, clip?: unknown): Promise<string> {
+    async create(brief: string, spec: string, tier: string, given: With = {}): Promise<string> {
       const text = String(brief ?? '').trim(); if (text.length < 3) throw new Error('describe what to build');
-      const pics = checkRefs(images), film = checkClip(clip);
+      const { pics, ...more } = withIt(given);
       if (!connections.info(spec)) throw new Error('choose a model first: none is selected, or its connection is not ready');
       const h = await host.harness(), s = h.session(), now = new Date().toISOString();
       writeFileSync(metaFile(s.id), JSON.stringify({ title: titleOf(text), brief: text.slice(0, 8000), model: spec, tier, created: now, updated: now, items: [], seq: 0 } satisfies Meta));
-      await startRun(s.id, text.slice(0, 8000), false, spec, tier, pics, deep, film); return s.id;
+      await startRun(s.id, text.slice(0, 8000), false, spec, tier, pics, more); return s.id;
     },
     /** A change to a scene, in the user's words. */
-    async message(id: string, text: string, spec: string, tier: string, images?: unknown, deep = false, clip?: unknown): Promise<void> {
+    async message(id: string, text: string, spec: string, tier: string, given: With = {}): Promise<void> {
       const t = String(text ?? '').trim(); if (!t) throw new Error('say what to change');
-      const pics = checkRefs(images), film = checkClip(clip);
+      const { pics, ...more } = withIt(given);
       let m = readMeta(id);
       // A scene made outside the app is adopted the first time it is spoken to.
       if (!m) { if (!revisionsOf(id).length) throw new Error('no such scene'); const now = new Date().toISOString(); let brief = ''; try { brief = (JSON.parse(readFileSync(path.join(dirOf(id), 'brief.json'), 'utf8')) as { request?: string }).request ?? ''; } catch { /* no brief was set */ } m = { title: id, brief: brief || 'A scene made outside the app.', model: spec, tier, created: now, updated: now, items: [], seq: 0 }; writeWhole(metaFile(id), JSON.stringify(m)); }
       if (active.has(id)) throw new Error('this scene is already being worked on; stop it or wait');
       if (!connections.info(spec)) throw new Error('choose a model first: none is selected, or its connection is not ready');
       if (revisionsOf(id).length) await lock(id, () => settle(id));
-      await startRun(id, t.slice(0, 4000), revisionsOf(id).length > 0, spec, tier, pics, deep, film);
+      await startRun(id, t.slice(0, 4000), revisionsOf(id).length > 0, spec, tier, pics, more);
     },
     answer(id: string, question: string, answers: Record<string, unknown>): void {
       const a = active.get(id); if (!a?.pending || a.pending.id !== question) throw new Error('that question is no longer open');
@@ -280,7 +281,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     revision(id: string, rev: number) {
       if (!revisionsOf(id).includes(rev)) throw new Error('no such revision');
       const d = path.join(dirOf(id), 'revisions', String(rev).padStart(4, '0')), read = (f: string) => { try { return readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } };
-      return { revision: rev, gates: gatesOf(id, rev).map(g => ({ gate: g.gate, ok: g.ok, message: (g.message ?? ((g as { noted?: string }).noted ? `Measured, and left to the model that built it: ${(g as { noted?: string }).noted}` : '')).slice(0, 1200) })), digest: read('digest.txt').slice(0, 60_000), program: read('program.js').slice(0, 400_000) };
+      return { revision: rev, gates: gatesOf(id, rev).map(g => ({ gate: g.gate, ok: g.ok, message: (g.message ?? ((g as { noted?: string }).noted ? `Measured, and left to the model that built it: ${(g as { noted?: string }).noted}` : '')).slice(0, 1200) })), digest: read('digest.txt').slice(0, 60_000), program: read('program.js').slice(0, 400_000), sizes: ((): ReturnType<typeof sizesOf> => { try { const r = JSON.parse(read('run.json')) as { claims?: unknown; notes?: unknown }; return sizesOf(r.claims, r.notes); } catch { return null; } })() };
     },
     /** A sheet of views of a revision, as PNG bytes; kept beside the revision once made. */
     async view(id: string, rev: number, kind: 'overview' | 'form' | 'marks' | 'ortho' | 'wire'): Promise<Buffer> {
@@ -300,6 +301,8 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
       const token = randomBytes(16).toString('hex'); live.set(token, { file, scene: id, revision: rev }); return { token, revision: rev };
     },
     liveFile(token: string): string | null { return live.get(token)?.file ?? null; },
+    /** A page that shows a kept movement on one of the bodies, and a one-time address for it. */
+    async tryOn(name: string, body: string): Promise<{ token: string }> { const file = await library.tryOn(name, body), had = [...live.entries()].find(([, v]) => v.file === file); if (had) return { token: had[0] }; const token = randomBytes(16).toString('hex'); live.set(token, { file, scene: '', revision: 0 }); return { token }; },
     async revert(id: string, rev: number): Promise<void> { if (active.has(id)) throw new Error('stop the scene before going back to an earlier revision'); await lock(id, async () => { await (await host.harness()).session(id).revert(rev); keepCurrent(id, rev); }); },
     async export(id: string, formats: ExportFormat[], longest?: number): Promise<{ dir: string; files: { name: string; bytes: number }[]; notes: string[] }> {
       return lock(id, async () => { const s = await settle(id); await s.ensurePage(); const r = await exportRevision(s, { formats, allowFailing: true, ...(longest ? { longest } : {}) }); return { dir: r.dir, files: r.files, notes: r.notes }; });
@@ -313,8 +316,8 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     takeIn: (source: AsyncIterable<Uint8Array>, name: string): Promise<TakenIn> => importScene({ workDir: opts.workDir, entries: untar(source), name, titleOf }),
     exportFile(id: string, name: string): string | null { if (name === 'scene.armature') { const f = path.join(dirOf(id), 'exports', name); return existsSync(f) ? f : null; } const rev = currentOf(id); if (!rev || !/^scene\.(html|mjs|glb|stl|3mf)$/.test(name)) return null; const f = path.join(dirOf(id), 'exports', String(rev).padStart(4, '0'), name); return existsSync(f) ? f : null; },
     /** Wait for whatever is running to end (tests, and closing the app). */
-    async idle(): Promise<void> { for (const a of active.values()) { a.stop = true; a.pending?.resolve({}); } await Promise.all([...active.values()].map(a => a.done)); },
-    busy(): boolean { return active.size > 0; },
+    async idle(): Promise<void> { for (const a of active.values()) { a.stop = true; a.pending?.resolve({}); } await Promise.all([...active.values()].map(a => a.done)); await library.idle(); },
+    busy(): boolean { return active.size > 0 || !!library.reading(); },
   };
 }
 export type Studio = ReturnType<typeof createStudio>;

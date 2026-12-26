@@ -90,10 +90,16 @@ export function noteOf(e: Record<string, unknown>): string | null {
   if (e.event === 'review' && e.against) return e.kept === e.against ? 'Side by side, the new picture was judged the better. It stays.' : 'Side by side, the earlier picture was judged the better. It stays.';
   return e.event === 'mode' ? String(e.text ?? '').slice(0, 400) : null;
 }
+/** What the eye that judges a picture said (host/described.ts): its marks by name, and the faults it lists. */
+export function judgedOf(said: string): { marks: Record<string, number>; faults: string[] } | null {
+  const marks: Record<string, number> = {}; for (const [word, name] of [['LIKENESS', 'likeness'], ['THERE', 'what was asked for'], ['SOUND', 'soundness'], ['PICTURE', 'picture'], ['MOVES', 'movement']]) { const m = new RegExp(`${word}[^0-9\\n]{0,40}(\\d+(?:\\.\\d)?)`).exec(said); if (m && Number(m[1]) <= 10) marks[name] = Number(m[1]); }
+  const faults = said.split('\n').map(l => /^\W*\d+[.)]\W+(.+)$/.exec(l)?.[1].replace(/\*\*/g, '').trim() ?? '').filter(Boolean).slice(0, 8).map(l => l.slice(0, 400)); return Object.keys(marks).length || faults.length ? { marks, faults } : null;
+}
 /** One thing said or done, kept only as far as the window knows how to show it. */
 function soundItem(i: Record<string, unknown>, pictures: Set<string>, revisions: Set<number>): Record<string, unknown> | null {
-  if (i.kind === 'user') { const images = (Array.isArray(i.images) ? i.images : []).filter(x => pictures.has(x as string)); return { kind: 'user', text: words(i.text, 8000), ...(images.length ? { images } : {}), ...(typeof i.clip === 'string' ? { clip: words(i.clip, 120) } : {}) }; }
+  if (i.kind === 'user') { const images = (Array.isArray(i.images) ? i.images : []).filter(x => pictures.has(x as string)); return { kind: 'user', text: words(i.text, 8000), ...(images.length ? { images } : {}), ...(typeof i.clip === 'string' ? { clip: words(i.clip, 120) } : {}), ...(typeof i.moves === 'string' ? { moves: words(i.moves, 40) } : {}) }; }
   if (i.kind === 'model' || i.kind === 'note') return { kind: i.kind, text: words(i.text, 6000) };
+  if (i.kind === 'seen') return { kind: 'seen', marks: Object.fromEntries(Object.entries(i.marks && typeof i.marks === 'object' ? i.marks : {}).slice(0, 8).map(([k, v]) => [k.slice(0, 40), figure(v)])), faults: (Array.isArray(i.faults) ? i.faults : []).slice(0, 8).map(f => words(f, 400)) };
   if (i.kind === 'movement') return { kind: 'movement', name: words(i.name, 40), what: words(i.what, 160), told: (Array.isArray(i.told) ? i.told : []).slice(0, 4).map(t => words(t, 300)), by: words(i.by, 80), moments: figure(i.moments), off: figure(i.off) };
   if (i.kind === 'tool') return { kind: 'tool', name: words(i.name, 40), note: words(i.note, 200), isError: i.isError === true };
   if (i.kind === 'run') return !revisions.has(figure(i.revision)) ? null : { kind: 'run', revision: i.revision, ...(i.ran === false ? { ran: false } : {}), pass: figure(i.pass), fail: figure(i.fail), failing: list(i.failing).slice(0, 6).map(f => ({ gate: words(f.gate, 40), message: words(f.message, 400) })) };
