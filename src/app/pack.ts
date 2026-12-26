@@ -102,17 +102,19 @@ function soundItem(i: Record<string, unknown>, pictures: Set<string>, revisions:
   if (i.kind === 'seen') return { kind: 'seen', marks: Object.fromEntries(Object.entries(i.marks && typeof i.marks === 'object' ? i.marks : {}).slice(0, 8).map(([k, v]) => [k.slice(0, 40), figure(v)])), faults: (Array.isArray(i.faults) ? i.faults : []).slice(0, 8).map(f => words(f, 400)) };
   if (i.kind === 'movement') return { kind: 'movement', name: words(i.name, 40), what: words(i.what, 160), told: (Array.isArray(i.told) ? i.told : []).slice(0, 4).map(t => words(t, 300)), by: words(i.by, 80), moments: figure(i.moments), off: figure(i.off) };
   if (i.kind === 'tool') return { kind: 'tool', name: words(i.name, 40), note: words(i.note, 200), isError: i.isError === true };
-  if (i.kind === 'run') return !revisions.has(figure(i.revision)) ? null : { kind: 'run', revision: i.revision, ...(i.ran === false ? { ran: false } : {}), pass: figure(i.pass), fail: figure(i.fail), failing: list(i.failing).slice(0, 6).map(f => ({ gate: words(f.gate, 40), message: words(f.message, 400) })) };
+  if (i.kind === 'run') return !revisions.has(figure(i.revision)) ? null : { kind: 'run', revision: i.revision, ...(i.ran === false ? { ran: false } : {}), ...(i.measured === false ? { measured: false } : {}), pass: figure(i.pass), fail: figure(i.fail), failing: list(i.failing).slice(0, 6).map(f => ({ gate: words(f.gate, 40), message: words(f.message, 400) })) };
   if (i.kind === 'question') { const given = i.answers && typeof i.answers === 'object' ? Object.fromEntries(Object.entries(i.answers).slice(0, 20).map(([k, v]) => [k.slice(0, 80), words(v, 300)])) : {}; return { kind: 'question', id: words(i.id, 40), questions: list(i.questions).slice(0, 12).map(q => ({ id: words(q.id, 80), text: words(q.text, 400), options: (Array.isArray(q.options) ? q.options : []).slice(0, 12).map(o => words(o, 200)), default: words(q.default, 200), why: words(q.why, 400) })), answers: given }; }
-  if (i.kind === 'end') return { kind: 'end', stop: words(i.stop, 20), passes: i.passes === true, error: typeof i.error === 'string' ? words(i.error, 400) : null, turns: figure(i.turns), tokens: figure(i.tokens), dollars: typeof i.dollars === 'number' && Number.isFinite(i.dollars) ? i.dollars : null, minutes: figure(i.minutes) };
+  if (i.kind === 'end') return { kind: 'end', stop: words(i.stop, 20), passes: i.passes === true, ...(i.measured === false ? { measured: false } : {}), error: typeof i.error === 'string' ? words(i.error, 400) : null, turns: figure(i.turns), tokens: figure(i.tokens), dollars: typeof i.dollars === 'number' && Number.isFinite(i.dollars) ? i.dollars : null, minutes: figure(i.minutes) };
   return null;
 }
 /** The beginning of a text as a text of its own: a slice keeps the whole it was cut from in memory. */
 export const cut = (v: unknown, most: number): string => Buffer.from(words(v, most)).toString('utf8');
+/** Whether a revision has a scene to show, and whether that was measured: with a strong model's scene of thousands of parts, the measuring alone can take longer than there is time for. */
+export const standOf = (dir: string, gates: readonly { gate: string; ok: boolean }[]): { ran: boolean; measured: boolean } => { const measured = existsSync(path.join(dir, 'facts.json')); return { ran: measured || gates.some(g => g.gate === 'runs' && g.ok), measured }; };
 /** How a revision is shown in the conversation. */
 function cardOf(revDir: string, rev: number): Record<string, unknown> {
   const d = path.join(revDir, String(rev).padStart(4, '0')), gates = JSON.parse(readFileSync(path.join(d, 'gates.json'), 'utf8')) as { gate: string; ok: boolean; message?: string }[], off = gates.filter(g => !g.ok);
-  return { kind: 'run', revision: rev, ran: existsSync(path.join(d, 'facts.json')), pass: gates.length - off.length, fail: off.length, failing: off.slice(0, 6).map(g => ({ gate: cut(g.gate, 40), message: cut(g.message, 400) })) };
+  return { kind: 'run', revision: rev, ...standOf(d, gates), pass: gates.length - off.length, fail: off.length, failing: off.slice(0, 6).map(g => ({ gate: cut(g.gate, 40), message: cut(g.message, 400) })) };
 }
 /** The conversation of a scene that was made outside the app, from the record of its runs. */
 function fromRuns(runs: string[], card: (revision: number) => Record<string, unknown> | null, pictures: string[]): { items: Record<string, unknown>[]; current: number | null } {

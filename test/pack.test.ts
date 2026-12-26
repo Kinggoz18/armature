@@ -9,6 +9,7 @@ import { gunzipSync, gzipSync } from 'node:zlib';
 import { exportRevision } from '../src/host/export.ts';
 import type { Session } from '../src/host/harness.ts';
 import { entriesAt, folderEntries, importScene, packScene, placeOf, sweep, untar } from '../src/app/pack.ts';
+import { startApp } from '../src/app/server.ts';
 import { titleOf, type Meta } from '../src/app/studio.ts';
 import { TAR_END, tarHeader, tarPad } from '../src/app/web/tar.js';
 
@@ -48,6 +49,17 @@ test('a scene\'s folder comes in with its versions, their times, its pictures, a
   const first = m.items[0]; assert.ok(first.kind === 'user' && first.images?.[0] === '1.png'); assert.match(JSON.stringify(m.items.at(-1)), /Brought in from kingfisher: 3 revisions/);
   assert.equal(statSync(path.join(at, 'revisions/0002/run.json')).mtimeMs, 1_760_000_002_000); assert.ok(existsSync(path.join(at, 'references/1.png'))); assert.ok(!existsSync(path.join(at, 'runs')));
   assert.equal(readFileSync(path.join(at, 'revisions/0003/program.js'), 'utf8'), 'export default function (arm) { /* 3 */ }'); assert.deepEqual(readdirSync(path.join(state, 'app')), [], 'nothing half done is left behind');
+});
+
+test('a version that ran and was too much to measure in time has a scene to show, and is not said to pass', async () => {
+  const dir = scene('great', d => rmSync(path.join(d, 'revisions/0003/facts.json'))), state = place(), r = await importScene({ workDir: state, entries: folderEntries(dir), name: 'great', titleOf }), m = metaOf(state, r.id);
+  assert.deepEqual(m.items.filter(i => i.kind === 'run').map(i => i.kind === 'run' && [i.revision, i.ran, i.measured]), [[1, undefined, undefined], [2, false, false], [3, undefined, false]]);
+  const app = await startApp({ workDir: state, artifacts: path.join(state, 'artifacts'), fetch: (async () => new Response('{}', { status: 503 })) as typeof fetch, vault: { available: false, async get() { return null; }, async set() {}, async remove() {} }, presets: [] });
+  try {
+    const seen = async () => (await (await fetch(`${app.origin}/api/scenes/${r.id}`, { headers: { 'x-armature-secret': app.secret } })).json()) as { state: string; revisionList: { n: number; ran: boolean; measured: boolean; error?: string }[] }, first = await seen();
+    assert.deepEqual(first.revisionList.map(v => [v.n, v.ran, v.measured, !!v.error]), [[1, true, true, false], [2, false, false, true], [3, true, false, false]]); assert.equal(first.state, 'passing', 'it stands at the first version');
+    const at = path.join(state, 'sessions', r.id, 'app.json'); writeFileSync(at, JSON.stringify({ ...m, current: 3 })); assert.equal((await seen()).state, 'unmeasured');
+  } finally { await app.close(); }
 });
 
 test('an Armature file holds the whole scene, comes back as it was, and says nothing of the machine it was made on', async () => {

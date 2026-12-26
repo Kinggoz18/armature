@@ -51,7 +51,7 @@ svg.i { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none;
 .item .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .item .when { font-size: 11.5px; color: var(--faint); flex: none; }
 .dot { width: 8px; height: 8px; border-radius: 50%; flex: none; background: var(--faint); }
-.dot.passing { background: var(--ok); } .dot.failing { background: var(--bad); } .dot.empty { background: transparent; border: 1.5px solid var(--faint); }
+.dot.passing { background: var(--ok); } .dot.failing { background: var(--bad); } .dot.empty { background: transparent; border: 1.5px solid var(--faint); } .dot.unmeasured { background: var(--faint); }
 .dot.running { background: var(--run); animation: pulse 1.4s ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) { .dot.running { animation: none !important; } }
@@ -314,14 +314,14 @@ pre.report { margin: 12px 0 0; padding: 14px; background: var(--panel); border: 
 .revnow { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: none; color: var(--ink); white-space: nowrap; }
 .revnow:hover { background: var(--hover); } .revnow b { font-weight: 600; }
 .revnow .dot, .tree .state::before { width: 7px; height: 7px; border-radius: 50%; background: var(--faint); flex: none; display: inline-block; }
-.revnow .dot.ok { background: var(--ok); } .revnow .dot.bad { background: var(--bad); } .revnow .dot.dead { background: none; border: 1.5px solid var(--faint); }
+.revnow .dot.ok { background: var(--ok); } .revnow .dot.bad { background: var(--bad); } .revnow .dot.plain { background: var(--faint); } .revnow .dot.dead { background: none; border: 1.5px solid var(--faint); }
 .i.left { transform: rotate(90deg); } .i.right { transform: rotate(-90deg); }
 .tree { position: relative; padding: 4px 0 8px; }
 .tree .graph { position: absolute; left: 0; top: 4px; pointer-events: none; overflow: visible; }
 .tree .graph .line { fill: none; stroke: var(--soft); stroke-width: 1.6; }
 .tree .graph .line.lane1 { stroke: var(--run); } .tree .graph .line.lane2 { stroke: var(--warn); } .tree .graph .line.lane3 { stroke: var(--ok); } .tree .graph .line.lane4 { stroke: var(--bad); } .tree .graph .line.lane5 { stroke: var(--faint); }
 .tree .graph .dot { stroke: var(--panel); stroke-width: 2; }
-.tree .graph .dot.ok { fill: var(--ok); } .tree .graph .dot.bad { fill: var(--bad); } .tree .graph .dot.dead { fill: var(--panel); stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.tree .graph .dot.ok { fill: var(--ok); } .tree .graph .dot.bad { fill: var(--bad); } .tree .graph .dot.plain { fill: var(--faint); } .tree .graph .dot.dead { fill: var(--panel); stroke: var(--faint); stroke-width: 1.5; stroke-dasharray: 2 2; }
 .tree .graph .dot.cur { stroke: var(--ink); stroke-width: 2; }
 .tree .row { display: flex; align-items: center; gap: 9px; width: 100%; height: 30px; padding: 0 8px 0 calc(var(--graph-w) + 4px); border: 0; border-radius: 6px; background: none; text-align: left; color: var(--soft); font-size: 13px; }
 .tree .row:hover { background: var(--hover); } .tree .row.on { background: var(--sel); color: var(--ink); }

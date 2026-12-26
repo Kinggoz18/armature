@@ -18,19 +18,19 @@ import { toldOf } from '../shared/clip/told.ts';
 import type { Host } from '../host/tools.ts';
 import { costOf } from '../eval/matrix.ts';
 import type { Connections } from './connections.ts';
-import { cut, importScene, judgedOf, noteOf, packScene, sweep, untar, type TakenIn } from './pack.ts';
+import { cut, importScene, judgedOf, noteOf, packScene, standOf, sweep, untar, type TakenIn } from './pack.ts';
 
 export type Item = { n: number; at: string } & (
   | { kind: 'user'; text: string; images?: string[]; /** The name of the film that came with it. */ clip?: string; /** A movement that was kept, which something in the scene is to have. */ moves?: string }
   | { kind: 'movement'; name: string; what: string; told: string[]; by: string; moments: number; off: number }
   | { kind: 'model'; text: string }
-  | { kind: 'run'; revision: number; pass: number; fail: number; failing: { gate: string; message: string }[]; ran?: boolean }
+  | { kind: 'run'; revision: number; pass: number; fail: number; failing: { gate: string; message: string }[]; ran?: boolean; measured?: boolean }
   | { kind: 'note'; text: string }
   /** What an eye that has not seen the program says of the picture: marks from 0 to 10, and what is wrong with it. */
   | { kind: 'seen'; marks: Record<string, number>; faults: string[] }
   | { kind: 'tool'; name: string; note: string; isError: boolean }
   | { kind: 'question'; id: string; questions: { id: string; text: string; options: string[]; default: string; why: string }[]; answers: Record<string, string> | null }
-  | { kind: 'end'; stop: string; passes: boolean; error: string | null; turns: number; tokens: number; dollars: number | null; minutes: number }
+  | { kind: 'end'; stop: string; passes: boolean; measured?: boolean; error: string | null; turns: number; tokens: number; dollars: number | null; minutes: number }
 );
 export interface Meta { title: string; brief: string; model: string | null; tier: string | null; created: string; updated: string; items: Item[]; seq: number;
   /** Put away: listed apart, and never deleted by it. */
@@ -79,7 +79,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
   /** What the window tells of each check: a message of megabytes would be kept for as long as the app runs. */
   const gatesOf = (id: string, rev: number): Pick<GateResult, 'gate' | 'ok' | 'message'>[] => { try { return readOnce(path.join(dirOf(id), 'revisions', String(rev).padStart(4, '0'), 'gates.json'), t => (JSON.parse(t) as GateResult[]).map(g => ({ gate: g.gate, ok: g.ok, ...(g.message ? { message: cut(g.message, 1200) } : {}) }))); } catch { return []; } };
   /** Whether a revision's program ran at all: the measured facts exist only if it did. */
-  const ranOf = (id: string, rev: number): boolean => existsSync(path.join(dirOf(id), 'revisions', String(rev).padStart(4, '0'), 'facts.json'));
+  const stand = (id: string, rev: number): { ran: boolean; measured: boolean } => standOf(path.join(dirOf(id), 'revisions', String(rev).padStart(4, '0')), gatesOf(id, rev));
   /** Where a revision came from and when: its parent (the one before it, for revisions made before parents were recorded) and its time. */
   const lineage = (id: string, rev: number): { parent: number | null; at: string } => {
     const f = path.join(dirOf(id), 'revisions', String(rev).padStart(4, '0'), 'run.json'); const before = rev > 1 ? rev - 1 : null;
@@ -145,7 +145,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
   function summary(id: string) {
     const m = readMeta(id), revs = revisionsOf(id), last = currentOf(id), failing = last ? gatesOf(id, last).filter(g => !g.ok).length : 0;
     let updated = m?.updated; if (!updated) { try { updated = statSync(dirOf(id)).mtime.toISOString(); } catch { updated = ''; } }
-    return { id, title: m?.title ?? id, brief: m?.brief ?? '', outside: !m, archived: !!m?.archived, updated, revisions: revs.length, state: active.has(id) ? 'running' : !last ? 'empty' : failing ? 'failing' : 'passing', failing };
+    return { id, title: m?.title ?? id, brief: m?.brief ?? '', outside: !m, archived: !!m?.archived, updated, revisions: revs.length, state: active.has(id) ? 'running' : !last ? 'empty' : failing ? 'failing' : stand(id, last).measured ? 'passing' : 'unmeasured', failing };
   }
 
   /** How much one reply may hold: what the model's provider says it can write, up to 64,000 tokens (a program of about
@@ -192,7 +192,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
         const name = String(e.name), body = String(e.text ?? '');
         if (name === 'arm_run' && !e.isError && revisionsOf(id).at(-1) !== a.lastRev) {
           a.lastRev = revisionsOf(id).at(-1) ?? 0;
-          const rev = revisionsOf(id).at(-1); if (rev) { const gates = gatesOf(id, rev), bad = gates.filter(g => !g.ok); push(id, { kind: 'run', revision: rev, ran: ranOf(id, rev), pass: gates.length - bad.length, fail: bad.length, failing: bad.slice(0, 6).map(g => ({ gate: g.gate, message: (g.message ?? '').slice(0, 400) })) }); }
+          const rev = revisionsOf(id).at(-1); if (rev) { const gates = gatesOf(id, rev), bad = gates.filter(g => !g.ok); push(id, { kind: 'run', revision: rev, ...stand(id, rev), pass: gates.length - bad.length, fail: bad.length, failing: bad.slice(0, 6).map(g => ({ gate: g.gate, message: (g.message ?? '').slice(0, 400) })) }); }
         } else if (name !== 'arm_brief' || e.isError) push(id, { kind: 'tool', name, note: body.split('\n')[0].slice(0, 200), isError: !!e.isError });
         a.doing = 'thinking';
       }
@@ -214,7 +214,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
           if (got) { const m2 = got.read.movement; session.saveMovement(m2, got.read.strip); push(id, { kind: 'movement', name: m2.name, what: toldOf(m2).replace(/^'[^']*': /, ''), told: got.read.told, by: m2.read.by ?? '', moments: m2.read.moments, off: m2.read.off }); } a.doing = 'starting';
         }
         const mover = got?.read.movement ?? moves, r = await drive({ host, client, ...(mover ? { movement: mover } : {}), ...(more.way === 'auto' ? {} : { flow: more.way === 'free' ? 'free' as const : 'described' as const }), brief: m.brief, change: change ? text : undefined, images: refsFor(id, attached), imagesEarlier: !attached.length, stepDown: true, seedRequest: true, finishLook: true, deep, resume, maxOutput: outputRoom(info), tier, session: id, budget: settings().budget, contextTokens, onLog, ask, shouldStop: () => a.stop, around: work => lock(id, work), artifacts: path.join(dirOf(id), 'runs', (opts.stamp ?? (() => Date.now().toString(36)))()) });
-        push(id, { kind: 'end', stop: r.stop, passes: r.passes, error: r.error ? r.error.slice(0, 400) : null, turns: r.usage.turns, tokens: r.usage.input + r.usage.output + (got ? got.read.usage.input + got.read.usage.output : 0), dollars: ((d: number | null) => (d === null ? null : d + (got?.dollars ?? 0)))(costOf(r.usage, price)), minutes: r.usage.minutes });
+        const left = currentOf(id); push(id, { kind: 'end', stop: r.stop, passes: r.passes, ...(left && stand(id, left).ran && !stand(id, left).measured ? { measured: false } : {}), error: r.error ? r.error.slice(0, 400) : null, turns: r.usage.turns, tokens: r.usage.input + r.usage.output + (got ? got.read.usage.input + got.read.usage.output : 0), dollars: ((d: number | null) => (d === null ? null : d + (got?.dollars ?? 0)))(costOf(r.usage, price)), minutes: r.usage.minutes });
       } catch (e) {
         const halted = e instanceof Halted; push(id, { kind: 'end', stop: halted ? 'stopped' : 'error', passes: false, error: halted ? null : String((e as Error).message ?? e).slice(0, 400), turns: a.turn, tokens: a.input + a.output, dollars: null, minutes: (Date.now() - a.startedAt) / 60000 });
       } finally { a.pending?.resolve({}); const stands = session.current?.revision; active.delete(id); keepCurrent(id, stands); }
@@ -275,13 +275,13 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
       return {
         ...summary(id), model: m?.model ?? null, tier: m?.tier ?? null, seq: m?.seq ?? 0, items: (m?.items ?? []).filter(i => i.n > since),
         running: a ? { turn: a.turn, doing: a.doing, seconds: Math.round((Date.now() - a.startedAt) / 1000), tokens: a.input + a.output, dollars: costOf(a, price), stopping: a.stop, waiting: a.pending?.id ?? null } : null,
-        current, revisionList: revs.map(r => { const bad = gatesOf(id, r).filter(g => !g.ok), ran = ranOf(id, r); return { n: r, failing: bad.length, ran, ...lineage(id, r), ...(ran ? {} : { error: (bad.find(g => g.gate === 'runs')?.message ?? 'the program did not run').slice(0, 600) }) }; }),
+        current, revisionList: revs.map(r => { const bad = gatesOf(id, r).filter(g => !g.ok), { ran, measured } = stand(id, r); return { n: r, failing: bad.length, ran, measured, ...lineage(id, r), ...(ran ? {} : { error: (bad.find(g => g.gate === 'runs')?.message ?? 'the program did not run').slice(0, 600) }) }; }),
       };
     },
     revision(id: string, rev: number) {
       if (!revisionsOf(id).includes(rev)) throw new Error('no such revision');
       const d = path.join(dirOf(id), 'revisions', String(rev).padStart(4, '0')), read = (f: string) => { try { return readFileSync(path.join(d, f), 'utf8'); } catch { return ''; } };
-      return { revision: rev, gates: gatesOf(id, rev).map(g => ({ gate: g.gate, ok: g.ok, message: (g.message ?? ((g as { noted?: string }).noted ? `Measured, and left to the model that built it: ${(g as { noted?: string }).noted}` : '')).slice(0, 1200) })), digest: read('digest.txt').slice(0, 60_000), program: read('program.js').slice(0, 400_000), sizes: ((): ReturnType<typeof sizesOf> => { try { const r = JSON.parse(read('run.json')) as { claims?: unknown; notes?: unknown }; return sizesOf(r.claims, r.notes); } catch { return null; } })() };
+      return { revision: rev, gates: gatesOf(id, rev).map(g => ({ gate: g.gate, ok: g.ok, message: (g.message ?? ((g as { noted?: string }).noted ? `${g.gate === 'runs' ? 'Told to the model that built it' : 'Measured, and left to the model that built it'}: ${(g as { noted?: string }).noted}` : '')).slice(0, 1200) })), digest: read('digest.txt').slice(0, 60_000), program: read('program.js').slice(0, 400_000), sizes: ((): ReturnType<typeof sizesOf> => { try { const r = JSON.parse(read('run.json')) as { claims?: unknown; notes?: unknown }; return sizesOf(r.claims, r.notes); } catch { return null; } })() };
     },
     /** A sheet of views of a revision, as PNG bytes; kept beside the revision once made. */
     async view(id: string, rev: number, kind: 'overview' | 'form' | 'marks' | 'ortho' | 'wire'): Promise<Buffer> {

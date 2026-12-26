@@ -33,12 +33,12 @@ export function historyTree(o) {
     // Straight up the lane, or a curve out of the parent's lane where a branch starts.
     svg.append(el('path', { class: 'line lane' + (lane.get(r.n) % 6), d: x1 === x2 ? `M${x1} ${y1}L${x2} ${y2}` : `M${x1} ${y1}C${x1} ${y1 - ROW * 0.7} ${x2} ${y1 - ROW * 0.3} ${x2} ${y1 - ROW}L${x2} ${y2}` }));
   });
-  for (const r of revs) svg.append(el('circle', { class: 'dot ' + (r.ran === false ? 'dead' : r.failing ? 'bad' : 'ok') + (r.n === o.current ? ' cur' : ''), cx: x(r.n), cy: y(r.n), r: r.n === o.current ? 5.5 : 4.5 }));
+  for (const r of revs) svg.append(el('circle', { class: 'dot ' + (r.ran === false ? 'dead' : r.failing ? 'bad' : r.measured === false ? 'plain' : 'ok') + (r.n === o.current ? ' cur' : ''), cx: x(r.n), cy: y(r.n), r: r.n === o.current ? 5.5 : 4.5 }));
   const list = h('div', { class: 'rows', role: 'listbox', 'aria-label': 'Revisions, newest first' }, rows.map(r => {
-    const state = r.ran === false ? 'did not run' : r.failing ? r.failing + (r.failing === 1 ? ' check fails' : ' checks fail') : 'every check passes';
+    const state = r.ran === false ? 'did not run' : r.failing ? r.failing + (r.failing === 1 ? ' check fails' : ' checks fail') : r.measured === false ? 'runs, not measured' : 'every check passes';
     const branched = known.has(r.parent) && lane.get(r.parent) !== lane.get(r.n);
     return h('button', { class: 'row' + (r.n === o.shown ? ' on' : '') + (r.ran === false ? ' dead' : ''), role: 'option', 'aria-selected': String(r.n === o.shown), title: 'Revision ' + r.n + ': ' + state + (branched ? ', made after going back to revision ' + r.parent : ''), onclick: () => o.pick(r.n) },
-      h('b', { text: 'Revision ' + r.n }), h('span', { class: 'state ' + (r.ran === false ? 'dead' : r.failing ? 'bad' : 'ok'), text: state }),
+      h('b', { text: 'Revision ' + r.n }), h('span', { class: 'state ' + (r.ran === false ? 'dead' : r.failing ? 'bad' : r.measured === false ? 'plain' : 'ok'), text: state }),
       branched ? h('span', { class: 'tag', text: 'from ' + r.parent }) : null, r.n === o.current ? h('span', { class: 'tag cur', text: 'current' }) : null,
       h('span', { class: 'grow' }), h('span', { class: 'when', text: o.ago(r.at) }));
   }));

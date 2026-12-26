@@ -384,7 +384,7 @@ async function tickScene() {
     if (!sc.title.hidden) sc.title.textContent = s.title; document.title = s.title + ' - Armature';
     const r = s.running;
     sc.chip.className = 'chip ' + (r ? 'run' : s.state === 'passing' ? 'ok' : s.state === 'failing' ? 'bad' : '');
-    sc.chip.textContent = r ? (r.waiting ? 'Needs your answer' : 'Working') : s.state === 'passing' ? 'Every check passes' : s.state === 'failing' ? s.failing + (s.failing === 1 ? ' check fails' : ' checks fail') : 'Nothing built yet';
+    sc.chip.textContent = r ? (r.waiting ? 'Needs your answer' : 'Working') : s.state === 'passing' ? 'Every check passes' : s.state === 'unmeasured' ? 'Runs, not measured' : s.state === 'failing' ? s.failing + (s.failing === 1 ? ' check fails' : ' checks fail') : 'Nothing built yet';
     sc.composer.running(r);
     // A question that was open and is no longer waiting (answered elsewhere, or the run was stopped) closes.
     if (sc.openQ && (!r || r.waiting !== sc.openQ.item.id)) { sc.openQ.node.replaceWith(drawQuestion(Object.assign({}, sc.openQ.item, { answers: sc.openQ.sent || {} }), true)); sc.openQ = null; }
@@ -427,7 +427,7 @@ function drawItem(it) {
   }
   if (it.kind === 'run') {
     const card = h('button', { class: 'card', title: 'Show this revision', onclick: () => showRevision(it.revision) },
-      h('div', { class: 'head' }, h('b', { text: 'Revision ' + it.revision }), h('span', { class: 'chip ' + (it.fail ? 'bad' : 'ok'), text: it.ran === false ? 'Did not run' : it.fail ? it.pass + ' of ' + (it.pass + it.fail) + ' checks pass' : 'All ' + it.pass + ' checks pass' })),
+      h('div', { class: 'head' }, h('b', { text: 'Revision ' + it.revision }), h('span', { class: 'chip ' + (it.fail ? 'bad' : it.measured === false ? '' : 'ok'), text: it.ran === false ? 'Did not run' : it.measured === false ? 'Runs, not measured' : it.fail ? it.pass + ' of ' + (it.pass + it.fail) + ' checks pass' : 'All ' + it.pass + ' checks pass' })),
       it.failing.length ? h('ul', { class: 'fails' }, it.failing.map(f => h('li', {}, h('b', { text: GATES[f.gate] || f.gate }), h('br', {}), f.message))) : null);
     sc.cards.set(it.revision, card); return card;
   }
@@ -439,7 +439,7 @@ function drawItem(it) {
   if (it.kind === 'question') return drawQuestion(it);
   if (it.kind === 'end') {
     const cost = [it.turns + (it.turns === 1 ? ' turn' : ' turns'), thousands(it.tokens) + ' tokens', money(it.dollars), it.minutes >= 1 ? Math.round(it.minutes) + ' min' : ''].filter(Boolean).join(', ');
-    const say = it.stop === 'complete' && it.passes ? 'Done: every check passes.' : it.stop === 'stuck' ? 'Stopped early to save tokens: the model kept repeating a call that failed (' + (it.error || 'the same error each time') + '). A more capable model, or a simpler mode beside the model, may get further.' + (it.passes ? ' Every check passes.' : '') : it.stop === 'stopped' ? 'Stopped.' : it.stop === 'error' ? 'It stopped on an error: ' + (it.error || 'unknown') + '.' : it.stop === 'refused' ? 'The model declined.' : ({ turns: 'It ran out of turns', time: 'It ran out of time', tokens: 'It ran out of tokens', 'gave-up': 'The model stopped early',  complete: 'It finished' }[it.stop] || 'It ended') + (it.passes ? '; every check passes.' : ' with checks still failing. The best revision is kept.');
+    const say = it.stop === 'complete' && it.measured === false ? 'Done. The scene runs. Measuring it would have taken too long, so nothing was checked.' : it.stop === 'complete' && it.passes ? 'Done: every check passes.' : it.stop === 'stuck' ? 'Stopped early to save tokens: the model kept repeating a call that failed (' + (it.error || 'the same error each time') + '). A more capable model, or a simpler mode beside the model, may get further.' + (it.passes ? ' Every check passes.' : '') : it.stop === 'stopped' ? 'Stopped.' : it.stop === 'error' ? 'It stopped on an error: ' + (it.error || 'unknown') + '.' : it.stop === 'refused' ? 'The model declined.' : ({ turns: 'It ran out of turns', time: 'It ran out of time', tokens: 'It ran out of tokens', 'gave-up': 'The model stopped early',  complete: 'It finished' }[it.stop] || 'It ended') + (it.passes ? '; every check passes.' : ' with checks still failing. The best revision is kept.');
     return h('div', { class: 'end' + (it.stop === 'error' ? ' err' : it.passes ? ' ok' : '') }, icon(it.passes ? 'check' : it.stop === 'error' ? 'x' : 'stop'), h('span', { text: say + ' ' + cost + '.' }));
   }
   return null;
@@ -472,7 +472,7 @@ function drawInspector() {
   const at = s.revisionList.findIndex(r => r.n === rev), here = s.revisionList[at], step = d => { const to = s.revisionList[at + d]; if (to) showRevision(to.n); };
   put(ins.revlist, !s.revisionList.length ? h('span', { class: 'faint', text: 'No revision yet' }) : [
     h('button', { class: 'btn quiet icon', 'aria-label': 'The revision before', title: 'The revision before', disabled: at <= 0, onclick: () => step(-1) }, icon('down', 'left')),
-    h('button', { class: 'revnow', title: 'Open the history', onclick: () => { S.insp.tab = 'history'; sc.paneFor = null; drawInspector(); } }, h('span', { class: 'dot ' + (here && here.ran === false ? 'dead' : here && here.failing ? 'bad' : 'ok') }), h('b', { text: 'Revision ' + rev }), h('span', { class: 'faint', text: 'of ' + s.revisionList.length + (rev === s.current ? ', current' : '') })),
+    h('button', { class: 'revnow', title: 'Open the history', onclick: () => { S.insp.tab = 'history'; sc.paneFor = null; drawInspector(); } }, h('span', { class: 'dot ' + (here && here.ran === false ? 'dead' : here && here.failing ? 'bad' : here && here.measured === false ? 'plain' : 'ok') }), h('b', { text: 'Revision ' + rev }), h('span', { class: 'faint', text: 'of ' + s.revisionList.length + (rev === s.current ? ', current' : '') })),
     h('button', { class: 'btn quiet icon', 'aria-label': 'The revision after', title: 'The revision after', disabled: at < 0 || at >= s.revisionList.length - 1, onclick: () => step(1) }, icon('down', 'right'))]);
   for (const [n, card] of sc.cards) card.classList.toggle('on', n === rev && s.revisionList.length > 1);
   put(ins.act, !following && !s.running ? h('button', { class: 'btn small', title: 'Make this revision the current one', onclick: async e => { e.currentTarget.disabled = true; try { await api('POST', '/api/scenes/' + id + '/revert', { revision: rev }); S.insp.rev = null; tickScene(); } catch (err) { sc.composer.say(String(err.message || err), true); } } }, icon('undo'), 'Restore revision ' + rev) : null);
