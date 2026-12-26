@@ -26,6 +26,12 @@ It is made for models that struggle to do this alone, such as small hosted model
 
 Every scene was built once, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program ([its code](https://github.com/Kinggoz18/armature-showcase)).
 
+## Show it a film, and it moves like that
+
+![Photographs of a galloping hound, the lines Armature read from them, and a tiger that runs along a river in the same step](docs/images/like-a-film.webp)
+
+Give Armature a few seconds of film. It reads how the body in it moves, once, and from then on any model can put that movement on what it builds: an animal, a person, a statue, or a robot of its own parts. The hound was photographed by Eadweard Muybridge (*Animal Locomotion*, 1887, plate 710, public domain). Haiku 4.5 built the tiger for 7 cents and never saw the hound: it wrote the movement's name. [More of them](https://armature-showcase.pages.dev/from-a-film/), and [how it works](docs/architecture.md#a-movement-from-a-clip).
+
 ## License in plain English
 
 Armature is **open source** under the [GNU Affero General Public License 3.0](LICENSE) (AGPL-3.0-only). Copyright (C) 2026 Chigozie Muonagolu.
