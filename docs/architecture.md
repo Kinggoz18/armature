@@ -84,7 +84,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Movement from a clip | `src/host/movement.ts`, `clip.ts`, `eye.ts`, `src/shared/clip/`, `src/page/people/like.ts`, `src/page/acted.ts` | Reads how a body moves in a film and puts that on another one, as described below |
 | What is seen to move | `src/page/stirs.ts` | Runs the scene for a few seconds and says how much of the picture changes, what goes how far, and what stands still. A scene that is to move and does so where nobody sees it isn't finished |
 | Meaning | `src/page/meant.ts`, `apart.ts`, `pictured.ts` | Reads what the picture is to show, puts things where they were said to be, and says what in the picture isn't so |
-| Movement | `src/page/motion.ts`, `going.ts`, `bake.ts` | Everything as a function of time: gaits, wheels, wings, water, baked physics |
+| Movement | `src/page/motion.ts`, `going.ts`, `things/tumbles.ts`, `bake.ts` | Everything as a function of time: gaits, wheels, wings, water, what falls or topples, baked physics |
 | Thinning | `src/page/thin.ts` | Simplifies what is described to half a pixel of error as seen from the picture's camera |
 | Solvers | `src/page/solve.ts`, `search.ts`, `shot.ts`, `light.ts`, `params.ts` | Layout, camera, exposure, free values |
 | Senses | `src/page/sense.ts`, `probes.ts`, `passes.ts` | Distances, contacts, what each camera sees |
@@ -100,11 +100,13 @@ What comes out of a film is data, so it takes a model that sees well only once. 
 3. **One look at the whole.** On a sheet of up to sixteen moments the model says who moves, on how many legs, from when to when, and draws a box round them.
 4. **The joints, three pictures at a time.** About 24 moments are chosen: over two or three rounds of what repeats itself, and closer together where more happens in what is done once.
 5. **Arithmetic makes one movement of the marks** (`src/shared/clip/`). No bone changes its length. Limbs that were taken for one another are put right. A round is as long as it has to be for every picture to be foretold by the others. A foot that stands stays where it is, and the ground follows from that. What fits nothing is left out, and if too much does not fit, nothing is returned.
-6. **It goes on a body.** On a person or an animal of the kit the angles are kept, the lengths are their own, and strides are as long as their legs allow (`people/like.ts`, `life/moves.ts`). `arm.sdk.movement('name').drive({ ... })` turns the parts of any figure the same way (`acted.ts`).
+6. **It goes on a body.** On a person or an animal of the kit the angles are kept, the lengths are their own, and strides are as long as their legs allow (`people/like.ts`, `life/moves.ts`). A `thing()` whose parts are called by what they are of a body (body, head, left-arm, left-forearm and so on) takes it too: its parts are laid apart limb by limb, each hangs where it meets the next, and what lies on one goes with it (`joints.ts`, `things/figures.ts`). `arm.sdk.movement('name').drive({ ... })` turns the parts of any figure of a program's own the same way (`acted.ts`).
 
 People are read from any side, in what they do once and in what repeats. Animals are read from the side only, and only in what repeats: a walk, a trot, a run. Fingers and faces are not read. The clip goes to the model as single pictures and nowhere else, and the app deletes its copy when it has been read.
 
 The app keeps what was read (`src/app/library.ts`) and shows it without a model: as lines, worked out from the data alone (`src/host/figure.ts`), with the footfalls as its timeline, and on a body of the kit or a robot of loose parts (`src/app/tryon.ts`). A scene that uses a movement keeps its own copy, so deleting one from the page breaks nothing.
+
+What falls, topples, bounces, rolls or slides is worked out ahead from the shape and the size of the thing (`things/tumbles.ts`): over which edge it goes, how fast something so tall comes down, how often it rebounds. It is a function of time like everything else, so any moment can be shown by itself. Where many bodies meet, `bake.ts` runs a physics engine once (Rapier, its deterministic build) and plays back what came of it. Liquids are formulas, not simulated.
 
 Whoever rides on something that moves goes along with it: `MotionSystem.carry` moves riders with the bone they sit nearest to, and `src/page/skin.ts` keeps the box of a skin up to date when its bones move, so that things are put where the body is and not where it was made.
 

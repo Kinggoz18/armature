@@ -7,7 +7,7 @@ NATURE: a place out to the horizon, round a subject or alone. All has defaults. 
     path: { wide: 1.5, kind: 'earth' }, // gravel tarmac cobbles paving; kerb: true; along: [[x, z], ...]
     tracks: 'wheels', // behind the subject: wheels feet paws hooves sledge skis
     water: { kind: 'river', side: 'left', from: 5, wide: 9, waves: 0.2, clear: 0.5, color: '#1d4147' }, // lake pond river canal stream sea (tide: 'low') ocean (no land) fjord shallows (deep: 0.3) fall (height: 13) flood (on terraces) puddles; waves: 1 a storm, breaking: true one great wave, the middle on its face; ice: true, 0.4 floes; from: metres to its edge; side: 'middle': the subject is in it
-    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 }, // mountains hills mesas cliffs islands; volcano; or 'none'
+    far: { kind: 'hills', height: 110, from: 380, snow: 0, forest: 0.6 }, // mountains hills mesas cliffs islands city; volcano; or 'none'
     falling: 'snow', // rain hail leaves petals ash; or { kind, amount }
   });
   trees('wood', { // with at: one tree

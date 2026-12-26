@@ -579,7 +579,8 @@ export class Calling extends Landed {
   private borne(who: THREE.Object3D, back?: THREE.Object3D): void { this.motion.carry(back ?? who, () => this.riders(who)); }
   private riders(who: THREE.Object3D): THREE.Object3D[] {
     const B = new THREE.Box3().setFromObject(who), low = B.min.y + 0.25 * (B.max.y - B.min.y), b = new THREE.Box3(), on = this.along(who); for (const q of this.arm.scene.children) if (q !== who && !on.has(q) && WHOLE.has(q) && !GROWN.has(q) && !COUNTRY.has(q) && !Array.isArray(q.userData.armatureWay) && !b.setFromObject(q).isEmpty() && b.min.y > low && b.intersectsBox(B) && (q.userData.armatureOnto === who || restsOn(q, who))) for (const r of this.along(q)) on.add(r);
-    return [...on].filter(q => q !== who && q.parent === this.arm.scene && q.userData.armatureHeldBy !== who && !q.userData.armatureHeld);
+    /* and the spear in a rider's hand with the rider, whatever that hand does by itself */ for (const q of this.arm.scene.children) { const by = q.userData.armatureHeldBy as THREE.Object3D | undefined; if (by && by !== who && on.has(by)) on.add(q); }
+    return [...on].filter(q => q !== who && q.parent === this.arm.scene && q.userData.armatureHeldBy !== who && (!q.userData.armatureHeld || on.has(q.userData.armatureHeldBy as THREE.Object3D)));
   }
   /** Puts who moves over their skeleton, and has it go: on the spot, or along its way over the ground, with what they hold in their hands. */
   private moves(id: string, group: THREE.Group, parts: THREE.Object3D[], rig: NonNullable<ReturnType<typeof human>['rig']>, turn: THREE.Matrix4, inHand: { o: THREE.Object3D; i: number; rel?: THREE.Matrix4 }[], at: [number, number, number]): void {

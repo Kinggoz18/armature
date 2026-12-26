@@ -35,6 +35,11 @@ test('a saddle, a bird and a child on the back of one that walks go along with i
   for (const [k, l] of [['saddle', at], ['egret', more], ['girl', more]] as const) { const [a, b] = l[k], went = mid(l.elephant[1], 0) - mid(l.elephant[0], 0); assert.ok(a.min[1] > (k === 'girl' ? 1.8 /* her feet hang down */ : 2.8) && a.max[1] > 3.2, `${k} is up on its back: ${a.min[1]}`); assert.ok(Math.abs(mid(b, 0) - mid(a, 0) - went) < 0.45, `the elephant went ${went.toFixed(2)} m and ${k} ${(mid(b, 0) - mid(a, 0)).toFixed(2)}`); assert.ok(Math.abs(b.min[1] - a.min[1]) < 0.3, `${k} stays as high as its back`); }
 });
 
+test('what is given a place on one that goes sits there, however far off its way begins', async () => {
+  const { at } = await scene(`body('elephant', { real: { body: 5.2, height: 3.1, tail: 1.2, weight: 5200, trunk: 2, tusk: 1, ear: 1.2 }, legs: { feet: 'pads' }, coat: 'bare', color: '#847c74', facing: 90, move: { like: 'plod', along: [[-9, 0], [-2, 0]] } }); bird('egret', { real: { length: 0.5, span: 0.9 }, color: '#f4f4f0', on: 'elephant', at: [0, 0.1], facing: 90 });`, ['elephant', 'egret']), [a, b] = at.egret, [e, f] = at.elephant;
+  assert.ok(a.min[1] > 2.6 && Math.abs(mid(a, 0) - mid(e, 0)) < 0.7 && Math.abs(mid(a, 2) - mid(e, 2)) < 0.4, `on the middle of its back: ${JSON.stringify([a, e])}`); assert.ok(Math.abs(mid(b, 0) - mid(a, 0) - (mid(f, 0) - mid(e, 0))) < 0.45, 'and it goes along');
+});
+
 test('an animal whose trunk is measured has one, and with it the neck of an elephant', async () => {
   const { at } = await scene("body('elephant', { real: { body: 4.8, height: 2.95, tail: 1.1, weight: 4800, trunk: 1.85, tusk: 0.6, ear: 0.85 }, legs: { feet: 'pads' }, ears: { shape: 'fan' }, tusks: {}, coat: 'bare', color: '#706456', at: [0, 0], facing: 90 });", ['elephant-head', 'elephant-body']); assert.ok(at['elephant-head'][0].max[1] < 1.35 * 2.95, `its head is ${at['elephant-head'][0].max[1]} m up`); assert.ok(at['elephant-head'][0].min[1] < 1.2, 'its trunk hangs down');
 });

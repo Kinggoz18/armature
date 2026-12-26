@@ -113,6 +113,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 |---|---|
 | Movement in a word | Animals walk, trot and gallop, birds fly, people walk, wave and work, cars drive round bends, boats rock, trains run on their line, clocks and mills turn. Whoever sits in something goes along, and so does the camera. |
 | Movement from a film | Give it a film of a person, or of an animal on four legs seen from the side. A model that sees well marks the joints once, for about $0.10 to $0.26, and Armature works out one clean movement. From then on any model can put it on what it builds: a person, an animal, or a robot of its own parts. The app's Movements page keeps them, shows how each was read and tries it on a body; `armature clip` and `arm_movement` do the same from the command line and an MCP client. |
+| Things that fall | A bottle topples over its edge and lies there, a ball bounces, a crate falls and settles, a wheel rolls away: one word each (`move: 'topples'`). How long it takes follows from size and shape. Liquids that pour or spill are not simulated. |
 | Movement that is checked | Every motion is tried at many moments: nothing jumps or passes through anything, and a loop ends where it began. A model with eyes is shown six moments of it in their order. |
 | Changes in words | "Make it winter", "show it from the side", "add her calf". The model is told what is where in the picture, changes a few lines, and everything else stays as it was. |
 | Every version kept | Go back to any of them and go on from there. |
