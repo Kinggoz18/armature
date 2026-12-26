@@ -4,14 +4,22 @@ import { add3, ball, back, by, clamp, lerp3, limb, mix, ridge, turned, both, typ
 import type { Arm, Bones, Joint, Leg } from './bones.ts';
 
 const put = (j: Joint) => (x: number, y: number, z: number): V3 => add3(j.at, by(j.turn, [x, y, z]));
-/** Trunk and neck. What is under clothes is a smooth form with no detail: everybody wears at least the base layer, which is part of the skin itself. */
-export function trunk(b: Bones): Solid[] {
-  const s = b.size, H = s.height, P = put(b.pelvis), W = put(b.waist), C = put(b.chest), N = put(b.neck), w = s.woman * (1 - s.child), c = s.child, lean = clamp(1 - 2.2 * s.fat, 0, 1), m = s.muscle * (1 - c), list: Solid[] = [], front = by(b.chest.turn, [0, 0, 1]), cw = s.chestW, cd = s.chestD, k = H, sy = s.shoulderUp - 0.17 * H * (s.shoulderUp / (0.283 * H)), soft = 1 + 0.5 * Math.max(0, s.fat - 0.3);
+/** The broad forms of a trunk: hips to shoulders, the shoulders from joint to joint, the front of the chest, the seat and a belly. An arm that reaches across feels its way round them (bones.ts). */
+export function core(b: Pick<Bones, 'size' | 'pelvis' | 'waist' | 'chest'>, right: V3, left: V3): Solid[] {
+  const s = b.size, H = s.height, P = put(b.pelvis), W = put(b.waist), C = put(b.chest), w = s.woman * (1 - s.child), m = s.muscle * (1 - s.child), list: Solid[] = [], front = by(b.chest.turn, [0, 0, 1]), cw = s.chestW, cd = s.chestD, k = H, sy = s.shoulderUp - 0.17 * H * (s.shoulderUp / (0.283 * H));
   list.push(limb([P(0, 0.012 * k, -0.006 * k), P(0, 0.05 * k, -0.003 * k), W(0, 0.006 * k, 0), C(0, -0.036 * k, 0.003 * k), C(0, 0.022 * k, 0.004 * k), C(0, 0.066 * k, -0.004 * k), C(0, 0.1 * k, -0.014 * k)], [[s.hipW * 0.94, s.hipD * 0.86], [mix(s.hipW, s.waistW, 0.5), mix(s.hipD, s.waistD, 0.42)], [s.waistW, s.waistD], [mix(s.waistW, cw, 0.62), mix(s.waistD, cd, 0.7)], [cw, cd * 1.04], [cw * 0.93, cd * 0.97], [cw * 0.66, cd * 0.72]], { k: 0.02 * k, up: front }));
   // Shoulders: from one joint over the top of the ribs to the other, and the slope of the neck muscle down to each.
-  const [R, L] = b.arms; list.push(limb([R.shoulder, C(-0.05 * k, sy + 0.006 * k, -0.014 * k), C(0, sy + 0.004 * k, -0.014 * k), C(0.05 * k, sy + 0.006 * k, -0.014 * k), L.shoulder], [0.0235 * k, 0.029 * k, 0.034 * k, 0.029 * k, 0.0235 * k].map(v => v * mix(1, 1.08, m)), { k: 0.03 * k }));
+  list.push(limb([right, C(-0.05 * k, sy + 0.006 * k, -0.014 * k), C(0, sy + 0.004 * k, -0.014 * k), C(0.05 * k, sy + 0.006 * k, -0.014 * k), left], [0.0235 * k, 0.029 * k, 0.034 * k, 0.029 * k, 0.0235 * k].map(v => v * mix(1, 1.08, m)), { k: 0.03 * k }));
   // The front of the chest and the seat, each one broad soft form from side to side.
   list.push(ball(C(0, sy - mix(0.056, 0.078, w) * k, cd * mix(0.42, 0.5, w)), [mix(0.074, 0.071, w) * k, mix(0.046, 0.054, w) * k, mix(0.026 + 0.006 * m, 0.0345, w) * k * s.chest], { k: mix(0.036, 0.05, w) * k, turn: b.chest.turn }), ball(P(0, -0.018 * k, -s.hipD * 0.42), [s.hipW * 0.86, 0.052 * k, s.hipD * 0.66], { k: 0.03 * k, turn: b.pelvis.turn }));
+  return list;
+}
+/** The belly, of whom has one. */
+export function paunch(b: Pick<Bones, 'size' | 'waist'>): Solid[] { const s = b.size, k = s.height, W = put(b.waist), soft = 1 + 0.5 * Math.max(0, s.fat - 0.3); return s.belly > 0 ? [ball(W(0, -0.02 * k, s.waistD * 0.35 + s.belly * 0.45), [s.waistW * 0.86, 0.075 * k * soft * (1 + 1.6 * Math.max(0, s.belly / k - 0.035) / 0.035 * 0.12), s.waistD * 0.55 + s.belly * 0.75], { k: 0.04 * k, turn: b.waist.turn })] : []; }
+/** Trunk and neck. What is under clothes is a smooth form with no detail: everybody wears at least the base layer, which is part of the skin itself. */
+export function trunk(b: Bones): Solid[] {
+  const s = b.size, H = s.height, W = put(b.waist), C = put(b.chest), N = put(b.neck), w = s.woman * (1 - s.child), c = s.child, lean = clamp(1 - 2.2 * s.fat, 0, 1), m = s.muscle * (1 - c), list: Solid[] = [], front = by(b.chest.turn, [0, 0, 1]), cw = s.chestW, cd = s.chestD, k = H, sy = s.shoulderUp - 0.17 * H * (s.shoulderUp / (0.283 * H));
+  list.push(...core(b, b.arms[0].shoulder, b.arms[1].shoulder));
   for (const a of b.arms) {
     const q = a.side, up = (x: number, y: number, z: number) => add3(a.shoulder, by(a.upper, [x * q, y, z])), acr = add3(a.shoulder, by(b.chest.turn, [q * 0.004 * k, 0.019 * k, -0.002 * k]));
     list.push(limb([N(q * 0.012 * k, 0.044 * k, -0.019 * k), N(q * 0.024 * k, 0.012 * k, -0.02 * k), lerp3(N(q * 0.045 * k, -0.017 * k, -0.017 * k), acr, 0.42), acr], [0.0125, 0.014, 0.0115, 0.007].map(v => v * k * mix(0.8, 1.35, s.muscle) * mix(1, 0.86, w)), { k: 0.026 * k }));
@@ -19,7 +27,7 @@ export function trunk(b: Bones): Solid[] {
     list.push(limb([C(q * 0.045 * k, sy - 0.04 * k, cd * 0.62), lerp3(C(q * 0.082 * k, sy - 0.024 * k, 0.028 * k), up(-0.004 * k, -0.045 * k, 0.012 * k), 0.4)], [0.02 * k * mix(0.8, 1.15, m), 0.0125 * k * mix(0.8, 1.15, m)], { k: 0.03 * k }), limb([lerp3(C(q * 0.085 * k, sy - 0.03 * k, -0.026 * k), up(-0.008 * k, -0.05 * k, -0.012 * k), 0.4), C(q * cw * 0.86, sy - 0.085 * k, -0.02 * k), W(q * s.waistW * 0.82, 0.018 * k, -0.018 * k)], [0.0165, 0.018, 0.008].map(v => v * k * mix(0.75, 1.35, m)), { k: 0.028 * k }));
     list.push(ball(C(q * 0.043 * k, sy - 0.034 * k, -cd * 0.72), [0.034 * k, 0.046 * k, 0.018 * k], { k: 0.034 * k, turn: both(b.chest.turn, turned(-8, q * -14, q * 8)) }));
   }
-  if (s.belly > 0) list.push(ball(W(0, -0.02 * k, s.waistD * 0.35 + s.belly * 0.45), [s.waistW * 0.86, 0.075 * k * soft * (1 + 1.6 * Math.max(0, s.belly / k - 0.035) / 0.035 * 0.12), s.waistD * 0.55 + s.belly * 0.75], { k: 0.04 * k, turn: b.waist.turn }));
+  list.push(...paunch(b));
   // The neck, leaning forward as it does, into the skull.
   const nw = s.neckW, nd = s.neckD; list.push(limb([N(0, -0.03 * k, 0), N(0, 0.012 * k, 0.001 * k), lerp3(N(0, 0.05 * k, 0.003 * k), add3(b.head.at, by(b.head.turn, [0, -0.13 * s.head, 0.004 * k])), 0.5), add3(b.head.at, by(b.head.turn, [0, 0.03 * s.head, 0.002 * k]))], [[nw * 1.22, nd * 1.12], [nw * 1.02, nd * 1.0], [nw * 0.97, nd * 0.98], [nw * 0.98, nd * 1.0]], { k: mix(0.02, 0.014, w) * k, up: front }));
   // What lies under thin skin: the cords of the throat from behind the ear to the pit of the neck, the collar bones, the pit itself, the apple.

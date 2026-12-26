@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { bonesOf, type PoseSpec } from '../src/page/people/bones.ts';
+import { kindOf, moveOf } from '../src/page/people/move.ts';
 import { headPlace, waysTo, type HeadPlace, type Way } from '../src/page/people/headto.ts';
 import { leaners, leanOn } from '../src/page/people/backed.ts';
 import { flatness, layBack, WRITES } from '../src/page/people/flat.ts';
@@ -59,4 +60,27 @@ test('who leans has the shoulders at what is behind them: upright at a wall, fur
     const H = size.height, l = leaners(size, how), wall = leanOn(l, H, how, () => 0), rock = leanOn(l, H, how, y => -0.55 * y), log = leanOn(l, H, how, y => (y < 0.2 * H ? 0 : null)); assert.ok(wall && rock, how);
     assert.ok(wall.gap < 0.02 * H, `${how}: the shoulders are ${wall.gap} m from the wall`); assert.ok(rock.by >= wall.by + 5, `${how}: ${rock.by} degrees back on a rock and ${wall.by} at a wall`); assert.ok(wall.bones.pelvis.at[2] - wall.bones.chest.at[2] >= -0.02 * H, 'the hips are no further back than the shoulders'); if (how === 'sit') assert.ok(log, 'a log is leant against sitting'); else assert.equal(log, null);
   }
+});
+
+test('an arm that reaches to the other side goes round its own body and not through it', () => {
+  type P = [number, number, number]; const minus = (a: P, b: P): P => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot = (a: P, b: P): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], between = (a: P, b: P, t: number): P => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+  for (const [who, s] of Object.entries(people)) for (const name of ['stand', 'sit'] as const) for (const arm of [0, 1]) {
+    const H = s.height, of = (to?: P) => { let far = false; const own: PoseSpec['arms'] = [{}, {}]; if (to) own[arm] = { to }; const b = bonesOf(s, { name, spine: {}, head: {}, arms: own, legs: [{}, {}], ...(name === 'sit' ? { seat: 0.27 * H } : {}) }, 1, () => { far = true; }); return { b, far }; }, base = of().b;
+    // How deep a point is in the oval between the waist and the neck.
+    const deep = (b: typeof base, p: P): number => { const L: [typeof base.waist, number, number][] = [[b.waist, s.waistW, s.waistD], [b.chest, s.chestW, s.chestD], [b.neck, 0.5 * s.chestW, 0.5 * s.chestD]]; let m = 0; for (let i = 0; i < 2; i++) { const [A, aw, ad] = L[i], [B, bw, bd] = L[i + 1], ax = minus(B.at as P, A.at as P), t = dot(minus(p, A.at as P), ax) / dot(ax, ax); if (t < 0 || t > 1) continue; const q = minus(p, between(A.at as P, B.at as P, t)), T = b.chest.turn, w = aw + (bw - aw) * t, d = ad + (bd - ad) * t; m = Math.max(m, (1 - Math.hypot(dot(q, T[0] as P) / w, dot(q, T[2] as P) / d)) * Math.min(w, d)); } return m; };
+    const side = arm ? -1 : 1, C = base.chest.at as P; let n = 0; for (const x of [0.04, 0.1, 0.16, 0.2]) for (const y of [-0.14, -0.06, 0.02, 0.08]) for (const z of [0.13, 0.19]) { const { b, far } = of([C[0] + side * x * H, C[1] + y * H, C[2] + z * H]); if (far) continue; n++; const a = b.arms[arm]; for (let k = 0; k <= 10; k++) { const m = Math.max(deep(b, between(a.elbow as P, a.wrist as P, k / 10)), deep(b, between(a.shoulder as P, a.elbow as P, 0.5 + 0.05 * k))); assert.ok(m < 0.012 * H, `${who}, ${name}, ${arm ? 'left' : 'right'} hand to ${[x, y, z]}: the arm is ${(100 * m).toFixed(1)} cm deep in the body`); } }
+    assert.ok(n > 12, `${n} of the places are within reach`);
+  }
+});
+
+test('who spins turns over the foot that carries them, whole rounds, wherever they stand; who sits does not', () => {
+  const s = people.woman, H = s.height, spec = (name: 'stand' | 'sit', raised: boolean): PoseSpec => ({ name, spine: {}, head: {}, arms: [{}, {}], legs: [raised ? { raise: 'side', bend: 90 } : {}, {}], ...(name === 'sit' ? { seat: 0.27 * H } : {}) });
+  for (const w of ['spin', 'spins', 'spinning', 'twirling', 'pirouettes', 'whirls']) assert.equal(kindOf(w, false, () => {})?.kind, 'spin', w);
+  for (const raised of [true, false]) {
+    const base = spec('stand', raised), still = bonesOf(s, base, 1), at: [number, number, number] = [2.5, 0, -1], go = moveOf({ kind: 'spin', spec: {} }, s, 1, at, 35, base, still, null, null, [false, false], 0, 1, () => {}), foot = (t: number): number[] => { const r = go.at(t).root!, b = bonesOf(s, go.at(t).pose, 1), low = Math.min(...b.legs.map(l => l.ankle[1])), l = b.legs.filter(q => q.ankle[1] < low + 0.03 * H).map(q => { const x = q.ankle[0] + q.foot[2][0] * 0.3 * s.foot, z = q.ankle[2] + q.foot[2][2] * 0.3 * s.foot, c = Math.cos(r.yaw), n = Math.sin(r.yaw); return [r.x + x * c + z * n, r.z - x * n + z * c]; }); return [0, 1].map(k => l.reduce((a, p) => a + p[k], 0) / l.length); };
+    const from = foot(0), first = go.at(0).root!, last = go.at(go.seconds).root!; assert.ok(Math.abs(first.yaw - (35 * Math.PI) / 180) < 1e-9 && Math.abs(first.x - at[0]) < 1e-9 && Math.abs(first.z - at[2]) < 1e-9, 'it begins as they stand');
+    for (let i = 0; i <= 40; i++) { const p = foot((go.seconds * i) / 40); assert.ok(Math.hypot(p[0] - from[0], p[1] - from[1]) < 0.012 * H, `the foot has gone ${(100 * Math.hypot(p[0] - from[0], p[1] - from[1])).toFixed(1)} cm`); }
+    const rounds = (last.yaw - first.yaw) / (2 * Math.PI); assert.ok(rounds >= 2 && Math.abs(rounds - Math.round(rounds)) < 1e-9 && Math.hypot(last.x - first.x, last.z - first.z) < 1e-9, `${rounds} rounds`); assert.ok(go.closed && !go.way);
+  }
+  const base = spec('sit', false), said: string[] = [], sits = moveOf({ kind: 'spin', spec: {} }, s, 1, [0, 0, 0], 0, base, bonesOf(s, base, 1), null, null, [false, false], 0, 1, t => said.push(t)); assert.equal(sits.kind, 'idle'); assert.match(said.join(), /who sits does not spin/);
 });

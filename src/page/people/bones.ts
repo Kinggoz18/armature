@@ -2,7 +2,8 @@
 // A program names a stance and says in plain words what an arm or a leg does instead; feet are then put on the ground, hands where they
 // were sent, and the joints between are found from the lengths of the bones. Weight is on one leg and nothing is quite level, as in anybody
 // who stands and is not a dummy. +Z is where the person faces, +X is their left.
-import { add3, sub3, by, back, both, clamp, cross3, dot3, inverse, len3, lerp3, mix, smooth, turned, unit3, UPRIGHT, type Turn, type V3 } from './field.ts';
+import { core, paunch } from './flesh.ts';
+import { add3, sub3, by, back, both, clamp, cross3, dot3, field, inverse, len3, lerp3, mix, smooth, turned, unit3, UPRIGHT, type Turn, type V3 } from './field.ts';
 
 export const STANCES = ['stand', 'walk', 'run', 'sit', 'kneel', 'crouch', 'lean'] as const;
 export type Stance = (typeof STANCES)[number];
@@ -143,7 +144,9 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
   // Who has both legs in the air stands on the lower of the two all the same.
   if (seat === null && p.name !== 'kneel' && raised.every(r => r.l.raise !== undefined)) { const sole = Math.min(...legs.flatMap(l => [-0.2, 0.3, 0.74].map(z => add3(l.ankle, by(l.foot, [0, -s.ankle, z * s.foot]))[1]))); pelvisAt = [pelvisAt[0], pelvisAt[1] - sole, pelvisAt[2]]; place2(false); }
   // The back: three bends one above the other, against the tilt of the hips so that the head stays over the feet.
-  const chestTurnWish = { x: own, z: roll * 1.75 - spine.side, y: spine.twist + twist * 0.9 }, waistTurn = p.turns?.waist ?? both(pelvisTurn, turned(own * 0.45 - 2, chestTurnWish.y * 0.4, chestTurnWish.z * 0.5)), chestTurn = p.turns?.chest ?? both(pelvisTurn, turned(own - 3 + stoop * 0.55, chestTurnWish.y, chestTurnWish.z));
+  // A hand that reaches for a place on the other side takes the chest along a little.
+  const along3 = p.spine.twist !== undefined || p.turns || lies ? 0 : [0, 1].reduce((sum, i) => { const a = p.arms[i], q = i ? 1 : -1; return sum + (Array.isArray(a.to) && !a.exact && !a.thing ? -q * 18 * smooth(-0.02 * H, 0.17 * H, -q * dot3(sub3(a.to as V3, pelvisAt), pelvisTurn[0])) : 0); }, 0);
+  const chestTurnWish = { x: own, z: roll * 1.75 - spine.side, y: spine.twist + along3 + twist * 0.9 }, waistTurn = p.turns?.waist ?? both(pelvisTurn, turned(own * 0.45 - 2, chestTurnWish.y * 0.4, chestTurnWish.z * 0.5)), chestTurn = p.turns?.chest ?? both(pelvisTurn, turned(own - 3 + stoop * 0.55, chestTurnWish.y, chestTurnWish.z));
   const t = s.shoulderUp / (0.283 * H), waistAt = add3(pelvisAt, by(pelvisTurn, [0, 0.085 * H * t, -0.004 * H])), chestAt = add3(waistAt, by(waistTurn, [0, 0.085 * H * t, -0.002 * H])), neckAt = add3(chestAt, by(chestTurn, [0, s.neckUp - 0.17 * H * t, -0.022 * H - 0.0003 * stoop * H]));
   const level = back(chestTurn, Y), nod0 = -degs(Math.atan2(level[2], level[1])), neckLong = s.atlas - s.neckUp, headTurn = { y: p.head.turn ?? (p.name === 'stand' ? -7 * heavy : 0), x: p.head.nod ?? 0, z: p.head.tilt ?? (p.name === 'stand' ? 2.2 * heavy : 0) };
   // A head looks ahead whatever the back does; the neck shares what is between them.
@@ -187,7 +190,17 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
         const F: V3 = [-u2[0], -u2[1], -u2[2]], G = given.thing.way ?? (Math.abs(F[1]) > 0.72 && F[1] < 0 ? unit3(add3(by(chestTurn, Z), Y, 0.35)) : Y); let D = add3(F, G, -dot3(F, G)); D = len3(D) < 0.2 ? unit3(add3(add3(by(chestTurn, Z), G, -dot3(by(chestTurn, Z), G)), chestWay([-0.5, 0, 0]), 0.4)) : unit3(D); const off = angle(D, F), most = 68; if (off > most) { const ax = cross3(F, D); if (len3(ax) > 1e-3) D = by(spin(unit3(ax), most), F); } const Z2 = unit3(add3(G, D, -dot3(G, D))), Y2: V3 = [-D[0], -D[1], -D[2]]; hand = both([cross3(Y2, Z2), Y2, Z2], turned(-6.8));
       } return { J, bend, T1, T2, hand };
     };
-    let R = solve(wrist); if (place?.exact && !ex) for (let i = 0; i < 4; i++) { const r = given.thing?.r ?? 0.017; wrist = add3(place.at, by(R.hand, [-side * (0.066 * s.hand + r), -0.41 * s.hand, 0]), -1); R = solve(wrist); } const { J } = R;
+    let R = solve(wrist); if (place?.exact && !ex) for (let i = 0; i < 4; i++) { const r = given.thing?.r ?? 0.017; wrist = add3(place.at, by(R.hand, [-side * (0.066 * s.hand + r), -0.41 * s.hand, 0]), -1); R = solve(wrist); }
+    // An arm goes round its own body and not through it: on the way to the other side the elbow comes out and forward, by as little as it takes, so that a movement has no jump in it.
+    const own2 = { size: s, pelvis: { at: pelvisAt, turn: pelvisTurn }, waist: { at: waistAt, turn: waistTurn }, chest: { at: chestAt, turn: chestTurn } }, body = (place?.exact || ex) && !lies ? [...core(own2, side < 0 ? S : local([-s.sx, 0, 0]), side < 0 ? local([-s.sx, 0, 0]) : S), ...paunch(own2)] : [], worn = p.pad?.trunk ?? 0;
+    const armIn = (J: { mid: V3; end: V3 }): number => { let m = 0; for (let k = 0; k <= 5; k++) m = Math.max(m, s.rElbow + worn - field(body, ...lerp3(S, J.mid, 0.56 + 0.088 * k)), (1 - 0.06 * k) * s.rFore + worn - field(body, ...lerp3(J.mid, J.end, k / 6))); return m; };
+    if (body.length && armIn(R.J) > 0.008 * H) {
+      const pole0 = unit3(pole), w0 = wrist, ahead = dot3(sub3(wrist, S0), chestTurn[2]) > -0.02 * H, n = chestWay([0.6, 0.15, ahead ? 1 : -1]);
+      const tried = (k: number): { R: typeof R; wrist: V3; deep: number } => { pole = add3(pole0, n, k); let w = w0, q = solve(w); if (place?.exact && !ex) for (let i = 0; i < 4; i++) { const r = given.thing?.r ?? 0.017; w = add3(place.at, by(q.hand, [-side * (0.066 * s.hand + r), -0.41 * s.hand, 0]), -1); q = solve(w); } return { R: q, wrist: w, deep: armIn(q.J) }; };
+      let lo = 0, best = { R, wrist, deep: armIn(R.J) }; for (const k of [0.3, 0.7, 1.4, 3, 8]) { const q = tried(k); if (q.deep <= 0.008 * H) { let hi = k; best = q; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2, o = tried(m); if (o.deep <= 0.008 * H) { hi = m; best = o; } else lo = m; } break; } lo = k; if (q.deep < best.deep - 1e-4) best = q; }
+      ({ R, wrist } = best);
+    }
+    const { J } = R;
     if (place?.exact && !ex && len3(sub3(J.end, wrist)) > 0.012 * H) say(`the ${side > 0 ? 'left' : 'right'} hand cannot reach [${place.at.map(v => +v.toFixed(2)).join(', ')}] from where the person is (it is ${len3(sub3(J.end, wrist)).toFixed(2)} m too far${len3(sub3(place.at, S0)) < 0.2 * H ? ' in' : ''}); it goes as far as the arm does`); wrist = J.end;
     const palm = add3(wrist, by(R.hand, [-side * 0.13 * s.hand, -grip, 0.03 * s.hand])); return { side, shoulder: S, elbow: J.mid, wrist, upper: R.T1, fore: R.T2, hand: R.hand, raised: rise, bend: R.bend, palm };
   }) as [Arm, Arm];

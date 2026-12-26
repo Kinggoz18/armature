@@ -13,7 +13,7 @@ The strong models could think for up to 8,000 tokens a reply both ways, the smal
 
 | Average mark, nine sentences | Without Armature | With Armature | Seconds without | Seconds with |
 |---|---|---|---|---|
-| Haiku 4.5 | 1.5 ($0.03) | **3.4** ($0.09) | 27 | 437 |
+| Haiku 4.5 | 1.5 ($0.03) | **3.4** ($0.08) | 27 | 437 |
 | Sonnet 4.6 | 2.2 ($0.22) | **3.5** ($0.36) | 167 | 715 |
 | Sonnet 5.6 | 7.3 ($0.26) | **7.6** ($0.43) | 148 | 370 |
 | Opus 5.6 | 7.5 ($0.88) | **8.3** ($1.53) | 340 | 554 |
@@ -27,6 +27,15 @@ Of the 36 pairs Armature's was the better picture in 30 and the worse in 4; 2 we
 | Haiku 4.5 | 1.3 | **4.0** |
 | Sonnet 4.6 | 2.1 | **4.3** |
 | Sonnet 5.6 | 6.3 (one page did not run) | **7.9** |
+
+**Deep builds.** The two small models built the same nine sentences once more with `--deep`. A new judge marked ordinary and deep builds side by side, again without knowing which was which:
+
+| Average mark | Ordinary | Deep | Seconds, ordinary | Seconds, deep |
+|---|---|---|---|---|
+| Haiku 4.5, nine scenes | 3.4 ($0.08) | **3.9** ($0.15) | 437 | 494 |
+| Sonnet 4.6, eight scenes | 3.6 ($0.37) | **4.4** ($0.60) | 736 | 762 |
+
+A deep build helps a little and not every time: 9 of the 17 scenes got better, 7 got worse and 1 stayed even. The ninth scene of Sonnet 4.6 never ran. It gave an animal its place with two numbers, which Armature took for a place to the side and a height, and eleven versions failed on that. It has been mended since; the scene was not built again.
 
 **How far to trust it**
 

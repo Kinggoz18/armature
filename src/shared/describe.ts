@@ -72,7 +72,7 @@ what: push sweep dig chop hammer cut stir toss pour write paint sew knead wipe c
 By themselves: doing: 'waves', 'claps', 'sleeping'; pose: 'skis', 'dives', 'leaps', 'handstand'.
 WITH SOMEBODY made before: doing: { what: 'dances with', with: 'father' }, or hugs, shakes hands with, whispers to, carries, holds the hand of; tell only the second. { what: 'combs the hair', at: 'child' }.
 ON SOMETHING made before: on: 'bench' (a chair, a step, a bed) and they sit on it; on: 'bike' (a scooter, an animal) and they ride it. On the ground: pose: 'cross-legged', 'lying', 'face down', 'one knee'. against: 'rock' has it at their back, pose: 'sit' or standing.
-TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
+TO MOVE: move: 'walk', or run wave nod shake look talk clap dance spin idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
   const m = human('neighbour', {
     at: [0, 0, 0], facing: 20,   // 0 looks at the viewer, 90 to the right

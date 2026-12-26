@@ -14,7 +14,7 @@ It is made for models that struggle to do this alone, such as small hosted model
 
 | Average mark, nine sentences | Without Armature | With Armature |
 |---|---|---|
-| Haiku 4.5 | 1.5 ($0.03) | **3.4** ($0.09) |
+| Haiku 4.5 | 1.5 ($0.03) | **3.4** ($0.08) |
 | Sonnet 4.6 | 2.2 ($0.22) | **3.5** ($0.36) |
 | Sonnet 5.6 | 7.3 ($0.26) | **7.6** ($0.43) |
 | Opus 5.6 | 7.5 ($0.88) | **8.3** ($1.53) |
