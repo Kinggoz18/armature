@@ -91,6 +91,8 @@ export class Ground {
   laid: ((x: number, z: number) => number | null) | null = null;
   /** The eye and what it looks at: between them the land keeps below the line of sight. */
   sight: { eye: V3; to: V3; half: number }[] = [];
+  /** The same for the places somebody comes to on their way. The land stays as it is there; trees and bushes stand aside. */
+  goes: { eye: V3; to: V3; half: number }[] = [];
   /** What floats: x, z, how far its hull reaches from its middle, how deep it lies. Water that was only said to be on one side comes to where it lies,
    * and is deep enough under it; what stands on dry land keeps its feet dry. */
   /** Bridges: where their middle is, which way they go (radians from +z). What flows runs under them, from the boat that is on its way there, if there is one. */

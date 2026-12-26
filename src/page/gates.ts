@@ -69,6 +69,8 @@ function frameGate({ facts, arm }: Ctx): GateResult {
 }
 
 const hasWater = (scene: THREE.Scene): boolean => { let w = false; scene.traverse(o => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (!Array.isArray(m) && m?.userData?.armatureSurface?.kind === 'water') w = true; }); return w; };
+/** The whole that a part belongs to. */
+const topOf = (o: THREE.Object3D, scene: THREE.Object3D): THREE.Object3D => { let q = o; while (q.parent && q.parent !== scene) q = q.parent; return q; };
 // ---------- no-overlap ----------
 const UNWRAPPED_BECAUSE: Record<Unwrapped['why'], string> = { ground: 'it holds the ground', wrapper: 'it only wraps another group', only: 'it holds the whole scene' };
 
@@ -399,9 +401,11 @@ async function supportedOverTime(ctx: Ctx, sys: MotionSystem | null, allowed: Re
   const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes);
   if (!sys || !sys.motions.length || ctx.late?.()) return first;
   let last: GateResult = { gate: 'supported', ok: true };
+  // Who sits on somebody that goes was looked at where they set out; from there on they are carried.
+  const carried = (ids: string[]): boolean => ids.some(n => { const o = ctx.arm.scene.getObjectByName(n); return !!o && sys.rides(topOf(o, ctx.arm.scene)); });
   if (moved.size) {
     sys.renderAt(D);
-    try { const m = measure(ctx.arm, ctx.passes, ctx.idOf, ctx.byId, []); last = await supportedGate(ctx.arm, m.facts, m.bodies, (gate, ...ids) => !hit(moved)(ids) || allowed(gate, ...ids), []); }
+    try { const m = measure(ctx.arm, ctx.passes, ctx.idOf, ctx.byId, []); last = await supportedGate(ctx.arm, m.facts, m.bodies, (gate, ...ids) => !hit(moved)(ids) || carried(ids.flat()) || allowed(gate, ...ids), []); }
     finally { sys.renderAt(0); }
   }
   // Objects hidden at t = 0 or at the end are judged where they first show.

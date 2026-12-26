@@ -142,3 +142,8 @@ test('an asset tier is the budget of one item; delivery names the cameras qualit
   for (const words of ['Detailed, for a desktop browser: a car', 'Light enough for a phone, something similar', 'Detailed, a guitar on a bar']) assert.equal(answer(one, { fidelity: words }).target.tier, undefined, words);
   assert.equal(answer(one, { fidelity: 'Detailed, for AR on a desktop' }).target.tier, 'web-desktop-item');
 });
+
+test('what a request says already is not asked for again', () => {
+  const of = (request: string, ...kinds: string[]): string[] => questions(setFields({ ...emptyBrief(request) }, { subjects: kinds.map(kind => ({ id: kind, kind })) })).map(q => q.id);
+  const boy = of('A boy in a yellow raincoat rides an elephant along a jungle path.', 'human', 'animal'); assert.ok(!boy.some(id => /^(human|animal)\./.test(id)), boy.join(', ')); assert.ok(of('Somebody walks an animal through the rain.', 'human', 'animal').includes('human.who') && of('Somebody walks an animal through the rain.', 'human', 'animal').includes('animal.species')); assert.ok(!of('A windmill on a hill', 'building').includes('building.identity')); assert.ok(of('A replica of a real station', 'building').includes('building.identity'));
+});

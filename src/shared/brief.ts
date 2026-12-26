@@ -177,11 +177,18 @@ const MOVES = /\b(walk(?:s|ing)?\b|run(?:s|ning)?\b|fl(?:y|ies|ying)|travel|mov(
 const RESPONDS = /\b(turns? (?:on|off)|switch|click|toggle|press|interactive|button|tap)\b/i;
 const MOTION_OPTIONS = ['A still scene', 'A short loop', 'A sequence of moments', 'Interactive: it responds to clicks'];
 
+/** What a request leaves open about something of which only the kind is known. "A boy in a yellow raincoat rides an elephant" says who, what they wear and what they ride: to be asked for it again was to be asked by somebody who
+ * had not listened. Only "somebody", "an animal", "a real one" leave it open. */
+const OPEN: Record<string, (request: string) => boolean> = {
+  who: r => /\b(?:persons?|people|humans?|somebody|someone|figures?|characters?)\b/i.test(r) && !/\b(?:boys?|girls?|child|children|kids?|toddlers?|bab(?:y|ies)|teen\w*|wom[ae]n|m[ae]n|lad(?:y|ies)|old|young|elderly|male|female|grand\w+|mothers?|fathers?)\b/i.test(r),
+  attire: r => OPEN.who(r) && !/\b(?:in (?:an?|his|her|their) [\w -]{2,40}|wear\w*|dressed|coat|raincoat|jacket|dress|shirt|suit|uniform|robe|armou?r|cloak|apron|hat)\b/i.test(r),
+  species: r => /\b(?:animals?|creatures?|beasts?|pets?|monsters?|plants?|flowers?|trees?)\b/i.test(r), identity: r => /\b(?:real|actual|famous|exact|replica|existing|historic\w*)\b/i.test(r), markings: () => false,
+};
 /** What is still missing, as at most five questions, most expensive to change later first. */
 export function questions(b: Brief): Question[] {
   const qs: Question[] = [];
   for (const s of b.subjects) for (const r of SUBJECT_RULES[s.kind]) {
-    if (s.given[r.key] || b.answers[`${s.id}.${r.key}`] || (r.when && !r.when(s))) continue;
+    if (s.given[r.key] || b.answers[`${s.id}.${r.key}`] || (r.when && !r.when(s)) || (s.id === s.kind && b.request.trim() && OPEN[r.key]?.(b.request) === false)) continue;
     qs.push({ id: `${s.id}.${r.key}`, fills: `subjects.${s.id}.given.${r.key}`, text: r.text(s.id), options: r.options, default: r.options[0], why: r.why, impact: r.impact });
   }
   if (b.source.style === 'default' && !b.answers.style) qs.push({ id: 'style', fills: 'style', text: 'How realistic should it look?', options: ['Realistic', 'Stylised', 'Low-poly'], default: 'Realistic', why: 'Changes every material and the level of detail.', impact: 4 });

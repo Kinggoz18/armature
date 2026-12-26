@@ -79,6 +79,8 @@ export class MotionSystem {
   carry(of: THREE.Object3D, riders: () => THREE.Object3D[]): void { this.loads.set(of, { riders, list: [], from: null }); }
   /** Whether one of two rides on the other: a blanket lies close on the back it is on, and is pressed a little where that bends. */
   bears(a: THREE.Object3D, b: THREE.Object3D): boolean { for (const [o, l] of this.loads) { let w: THREE.Object3D = o; while (w.parent && w.parent !== this.scene) w = w.parent; if ((w === a && l.list.includes(b)) || (w === b && l.list.includes(a))) return true; } return false; }
+  /** Whether it rides on something that goes: that holds it up, wherever they are by then. */
+  rides(o: THREE.Object3D): boolean { for (const l of this.loads.values()) if (l.list.includes(o)) return true; return false; }
   private takeAlong(): void {
     const D = new THREE.Matrix4(), P = new THREE.Matrix4();
     for (const [o, l] of this.loads) {

@@ -10,7 +10,7 @@ import path from 'node:path';
 import * as z from 'zod';
 import { DESCRIPTION_GUIDE, descriptionJsonSchema } from '../shared/description.ts';
 import { firstJson, keenEyes, modelLabel, type Message, type ModelClient, type Part, type ToolCall, type ToolDef, type Turn } from './models.ts';
-import { emptyBrief, questions, type Question } from '../shared/brief.ts';
+import { emptyBrief, questions, setFields, type Question } from '../shared/brief.ts';
 import { lookAdvice } from '../shared/quality.ts';
 import { criticLine } from './critic.ts';
 import { DOCS, DOC_TOPICS, searchDocs } from '../shared/docs.ts';
@@ -366,6 +366,8 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
   // The user's own words are the brief's request from the start: a model that sets subjects and style without
   // repeating the request left the critic with "no production brief" (2026-12-20).
   if (o.seedRequest) { const b = s.brief() ?? emptyBrief(); if (!b.request.trim() && o.brief.trim()) { b.request = o.brief.trim().slice(0, 2000); s.saveBrief(b); } }
+  // Whoever gives a movement has said that something moves, and how: they are not asked again.
+  if (o.movement) { const b = s.brief() ?? emptyBrief(); if (b.source.motion === 'default') s.saveBrief(setFields(b, { motion: { scope: 'loop', moments: ['all of the movement they gave'] } })); }
   // An evaluation's reports stay as they were: no advice on the look in them.
   s.advice = o.coach !== false;
   log({ event: 'start', model: modelLabel(o.client.spec), tier: o.tier, brief: o.brief, budget });

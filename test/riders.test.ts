@@ -38,3 +38,8 @@ test('a saddle, a bird and a child on the back of one that walks go along with i
 test('an animal whose trunk is measured has one, and with it the neck of an elephant', async () => {
   const { at } = await scene("body('elephant', { real: { body: 4.8, height: 2.95, tail: 1.1, weight: 4800, trunk: 1.85, tusk: 0.6, ear: 0.85 }, legs: { feet: 'pads' }, ears: { shape: 'fan' }, tusks: {}, coat: 'bare', color: '#706456', at: [0, 0], facing: 90 });", ['elephant-head', 'elephant-body']); assert.ok(at['elephant-head'][0].max[1] < 1.35 * 2.95, `its head is ${at['elephant-head'][0].max[1]} m up`); assert.ok(at['elephant-head'][0].min[1] < 1.2, 'its trunk hangs down');
 });
+
+test('whoever rides holds on to what they ride where they reach it, and trees and bushes leave the view to them open all along their way', async () => {
+  const { at, failing, said } = await scene(`${ELEPHANT(GOES)} const e2 = 0; void e2; arm.sdk.plants('undergrowth', { form: 'bush', height: [1.2, 2.5], width: 1.5, where: 'around', from: 2, to: 40, amount: 0.6 }); human('girl', { height: 1.3, age: 9, pose: 'sit', on: 'elephant', hold: { right: 'elephant ear', left: 'elephant ear' } });`, ['elephant', 'girl']);
+  assert.match(said, /what they ride is not in their hands/); const [a, b] = at.girl, went = mid(at.elephant[1], 0) - mid(at.elephant[0], 0); assert.ok(a.min[1] > 1.8 && Math.abs(mid(b, 0) - mid(a, 0) - went) < 0.45); assert.ok(Math.abs(mid(a, 0) - mid(at.elephant[0], 0)) < 1.2 && Math.abs(mid(a, 2) - mid(at.elephant[0], 2)) < 0.4, `she sits on it, and not beside it: ${JSON.stringify([a, at.elephant[0]])}`); assert.deepEqual(failing.filter(g => g !== 'budget'), []);
+});
