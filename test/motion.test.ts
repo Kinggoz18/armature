@@ -44,6 +44,20 @@ test('motion mistakes are loud', async () => {
   for (const [body, msg] of cases) assert.match((await run(body)).r.load.error ?? '', msg);
 });
 
+test('the wheels of a train are looked into once, not at every step; a jump is still found, and what nobody sees neither jumps nor counts', async () => {
+  // Four cars of eight wheels with ten spokes each, 360 named parts that turn 40 degrees between two pictures: looked at one by one, at every step, that took minutes.
+  const train = (o: { hides?: boolean; back?: boolean; slips?: boolean }) => `const m = new THREE.MeshStandardMaterial(), train = new THREE.Group(), wheels = [], puffs = []; train.name = 'train'; arm.scene.add(train);
+  const add = (to, name, geo, x, y, z) => { const q = new THREE.Mesh(geo, m); q.name = name; q.position.set(x, y, z); to.add(q); return q; }, box = new THREE.BoxGeometry(5, 1, 1.2), rim = new THREE.TorusGeometry(0.4, 0.05, 6, 20), spoke = new THREE.BoxGeometry(0.04, 0.72, 0.04);
+  for (let c = 0; c < 4; c++) { add(train, 'car-' + c, box, 6 * c, 1.4, 0); for (let k = 0; k < 8; k++) { const w = new THREE.Group(); w.name = 'wheel-' + c + '-' + k; w.position.set(6 * c - 2 + 1.3 * (k % 4), 0.45, k < 4 ? 0.9 : -0.9); train.add(w); wheels.push(w); add(w, w.name + '-rim', rim, 0, 0, 0); for (let s = 0; s < 10; s++) add(w, w.name + '-spoke-' + s, spoke, 0, 0, 0).rotation.z = s * Math.PI / 10; } }
+  for (let k = 0; k < 6; k++) puffs.push(add(arm.scene, 'puff-' + k, new THREE.SphereGeometry(0.2, 8, 6), 0, 6, -3));
+  animate('goes', t => { const x = ((t * 15 + ${o.back ? 30 : 0}) % 60) - 30; train.position.x = x; ${o.hides ? 'train.visible = Math.abs(x) < 29;' : ''} for (const w of wheels) w.rotation.z = -(t * 1200 + (${!!o.slips} && w.name === 'wheel-2-3' && t > 1.01 ? 100 : 0)) * Math.PI / 180;
+    puffs.forEach((q, k) => { const age = t - k * 0.5; q.visible = age > 0 && age < 1; if (q.visible) q.position.y = 6 + age; }); }, { duration: 4, loop: 'repeat' });`;
+  const motion = async (o: Parameters<typeof train>[0]) => { const t0 = Date.now(), { r, s } = await run(train(o)); assert.ok(r.load.ok, r.load.error); await s.close(); return { ...gate(r, 'motion'), seconds: (Date.now() - t0) / 1000 }; };
+  const goes = await motion({ hides: true, back: true }); assert.equal(goes.ok, true, goes.message); assert.ok(goes.seconds < 40, `it took ${goes.seconds.toFixed(0)} s`);
+  const seen = await motion({ back: true }); assert.equal(seen.ok, false); assert.match(seen.message ?? '', /train jumps 59\.\d+ m between t = 1\.97 and 2\.00 s/);
+  const slips = await motion({ hides: true, back: true, slips: true }); assert.equal(slips.ok, false); assert.match(slips.message ?? '', /wheel-2-3 snaps \d+ deg between t = 1\.00 and 1\.03 s/);
+});
+
 test('an AnimationClip is evaluated through its interpolants, so out-of-order sampling matches', async () => {
   const { r } = await run(`const d = part('drone', shapes.box(0.4, 0.1, 0.4), undefined, { at: [0, 1, 0] });
   clip(d, new THREE.AnimationClip('hover', 2, [new THREE.VectorKeyframeTrack('.position', [0, 1, 2], [0, 1, 0, 1, 1.5, 0, 0, 1, 0])]), { loop: 'once' });

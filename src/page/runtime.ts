@@ -361,7 +361,7 @@ const api = {
   motionFingerprints(times: number[]) {
     const s = need(), kit = s.arm.usedKit(); if (!kit) return [];
     const cams = [...s.arm.cameras.values()].map(e => e.camera);
-    const out = times.map(t => { kit.motion.renderAt(t); return { t, parts: fingerprint(s.arm.scene, cams).parts }; });
+    const out = times.map(t => { kit.motion.renderAt(t); return { t, parts: fingerprint(s.arm.scene, cams, true).parts }; });
     kit.motion.renderAt(0); return out;
   },
   /** What a named object is like at a time, by the names of its properties; without a name, the background, the fog and the cameras. */

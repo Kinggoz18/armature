@@ -317,8 +317,9 @@ function shapeOf(g: THREE.BufferGeometry): number | null {
 }
 /** Everything a motion can change, per named object and in all: world transforms, visibility,
  * materials, geometry, morph targets, instances, lights, background, fog and the registered
- * cameras. The motion gate compares these between orders and between pages. */
-export function fingerprint(scene: THREE.Scene, cameras: THREE.Camera[]): { values: Float64Array; parts: Record<string, string> } {
+ * cameras. The motion gate compares these between orders and between pages, and asks for what is `seen` only: where a
+ * puff of smoke lies while it is hidden shows in no picture. */
+export function fingerprint(scene: THREE.Scene, cameras: THREE.Camera[], seen = false): { values: Float64Array; parts: Record<string, string> } {
   const all: number[] = [], parts: Record<string, string> = {};
   scene.updateMatrixWorld(true);
   const objectNumbers = (o: THREE.Object3D) => {
@@ -332,7 +333,8 @@ export function fingerprint(scene: THREE.Scene, cameras: THREE.Camera[]): { valu
     return n;
   };
   // One by one: thrown in all at once, the numbers of a large geometry are more than a call takes.
-  scene.traverse(o => { const n = objectNumbers(o); for (let i = 0; i < n.length; i++) all.push(n[i]); if (o.name) parts[o.name] = hashNumbers(n); });
+  const tell = (o: THREE.Object3D): void => { const there = o.visible || !seen, n = there ? objectNumbers(o) : [0]; for (let i = 0; i < n.length; i++) all.push(n[i]); if (o.name) parts[o.name] = hashNumbers(n); if (there) for (const c of o.children) tell(c); };
+  tell(scene);
   const g: number[] = [];
   const bg = scene.background; if (bg instanceof THREE.Color) g.push(bg.r, bg.g, bg.b); else if (bg) g.push(cloudsAt());
   const fog = scene.fog as (THREE.Fog & THREE.FogExp2) | null; if (fog) g.push(fog.color.r, fog.color.g, fog.color.b, fog.near ?? 0, fog.far ?? 0, fog.density ?? 0);

@@ -26,7 +26,7 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
   const tops = new Map<THREE.Object3D, THREE.Object3D>(), top = (o: THREE.Object3D): THREE.Object3D => { let t = tops.get(o); if (!t) { t = o; while (t.parent && t.parent !== scene) t = t.parent; tops.set(o, t); } return t; };
   const named = new Map<string, THREE.Object3D>(); scene.traverse(o => { if (o.name) named.set(o.name, o); });
   const cams = () => [...arm.cameras.values()].map(e => e.camera);
-  const take = (t: number) => { sys.renderAt(t); return fingerprint(scene, cams()); };
+  const take = (t: number) => { sys.renderAt(t); return fingerprint(scene, cams(), true); };
   const differing = (a: Record<string, string>, b: Record<string, string>) => Object.keys(a).filter(k => a[k] !== b[k]).slice(0, 4);
   const moved = sys.movedNames();
 
@@ -75,18 +75,31 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
     for (let k = 0; k < 8; k++) { const c = (a + b) / 2; sys.renderAt(c); const pc = poseOf(o); if (size(pa, pc) >= size(pc, pb)) { b = c; pb = pc; } else { a = c; pa = pc; } }
     return size(pa, pb) - unit > 0.5 * whole;
   };
+  // Each closer look draws the scene ten times. The wheels of a train turn fast at every step, and all its spokes with them: looked at one by one, at every step, that took minutes.
+  // A step no larger than one of the same thing that was found to be steady is steady too, since a jump of that size would look no different.
+  const steady = new Map<string, number>(), jumps = (how: string, v: number, o: THREE.Object3D, t0: number, t1: number, size: (a: Pose, b: Pose) => number, unit: number): boolean => {
+    const k = `${how} ${o.id}`, was = steady.get(k); if (was !== undefined && v <= 1.1 * was) return false;
+    const bad = snaps(o, t0, t1, size, unit); if (!bad) steady.set(k, v); return bad;
+  };
   // How long the whole is that something belongs to: a propeller goes as fast as its aircraft.
   const lengths = new Map<THREE.Object3D, number>(), lengthOf = (o: THREE.Object3D): number => { const w = top(o); let l = lengths.get(w); if (l === undefined) { const s = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3()); lengths.set(w, l = Math.max(s.x, s.y, s.z)); } return l; };
-  const tracked = [...named.values()].filter(o => moved.has(o.name) && ((o as THREE.Mesh).isMesh || o.children.length));
-  let prev = new Map<THREE.Object3D, Pose>(); sys.renderAt(0); for (const o of tracked) prev.set(o, poseOf(o));
+  const tracked = [...named.values()].filter(o => moved.has(o.name) && ((o as THREE.Mesh).isMesh || o.children.length)), among = new Set(tracked), shown = (o: THREE.Object3D): boolean => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; };
+  const carrier = new Map(tracked.map(o => { let p = o.parent; while (p && !among.has(p)) p = p.parent; return [o, p] as const; }));
+  // Where a part is on what carries it. One that stays there (a spoke in its wheel) is judged with it.
+  const held = (o: THREE.Object3D): THREE.Matrix4 | null => { const c = carrier.get(o); return c ? c.matrixWorld.clone().invert().multiply(o.matrixWorld) : null; };
+  const stays = (a: THREE.Matrix4 | null, b: THREE.Matrix4 | null): boolean => !!a && !!b && a.elements.every((v, i) => Math.abs(v - b.elements[i]) <= 1e-5 * (1 + Math.abs(v)));
+  interface At extends Pose { on: THREE.Matrix4 | null; seen: boolean }
+  const stand = (): Map<THREE.Object3D, At> => new Map(tracked.map(o => [o, { ...poseOf(o), on: held(o), seen: shown(o) }]));
+  sys.renderAt(0); let prev = stand();
   outer: for (let s = 1; s <= steps; s++) {
     const t = Math.min(D, s * dt); sys.renderAt(t);
-    const now = new Map<THREE.Object3D, Pose>(); for (const o of tracked) now.set(o, poseOf(o));
+    const now = stand();
     if (!cutAt(t - dt, t)) for (const o of tracked) {
-      const a = prev.get(o)!, b = now.get(o)!, d = b.p.distanceTo(a.p);
-      if (d > 0.5 + 1e-6 && !(d < (8 / 30) * lengthOf(o) && !snaps(o, t - dt, t, (p, q) => p.p.distanceTo(q.p), 0))) { items.push({ msg: `${o.name} jumps ${mm(d)} between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s (over 15 m/s). Make the motion continuous and slower, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
-      if (turn(a, b) > 30 && snaps(o, t - dt, t, turn, 0)) { items.push({ msg: `${o.name} snaps ${turn(a, b).toFixed(0)} deg between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s. Turn it over time, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
-      if (grow(a, b) > 1.5 && snaps(o, t - dt, t, grow, 1)) { items.push({ msg: `${o.name} changes size ${grow(a, b).toFixed(1)}x between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s. Scale it over time, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
+      const a = prev.get(o)!, b = now.get(o)!, d = b.p.distanceTo(a.p); if (stays(a.on, b.on)) continue;
+      if (!a.seen || !b.seen) continue;   // out of sight before or after: a puff of smoke that is gone, or a train put back to its start while nobody sees it, does not jump
+      if (d > 0.5 + 1e-6 && !(d < (8 / 30) * lengthOf(o) && !jumps('goes', d, o, t - dt, t, (p, q) => p.p.distanceTo(q.p), 0))) { items.push({ msg: `${o.name} jumps ${mm(d)} between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s (over 15 m/s). Make the motion continuous and slower, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
+      if (turn(a, b) > 30 && jumps('turns', turn(a, b), o, t - dt, t, turn, 0)) { items.push({ msg: `${o.name} snaps ${turn(a, b).toFixed(0)} deg between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s. Turn it over time, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
+      if (grow(a, b) > 1.5 && jumps('grows', grow(a, b), o, t - dt, t, grow, 1)) { items.push({ msg: `${o.name} changes size ${grow(a, b).toFixed(1)}x between t = ${(t - dt).toFixed(2)} and ${t.toFixed(2)} s. Scale it over time, or declare the jump with timeline(...).cut(time).`, ids: [o.name] }); break outer; }
     }
     prev = now;
   }
@@ -105,10 +118,11 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
     const size = (id: string) => { const b = bs.find(q => q.id === id); return b ? Math.max(...b.box.getSize(new THREE.Vector3()).toArray()) : 0; };
     return !driven.has(nameOf(x.a)) && !driven.has(nameOf(x.b)) && top(named.get(nameOf(x.a))!) !== top(named.get(nameOf(x.b))!) && x.depth! > Math.max(0.002, 0.005 * Math.min(size(x.a), size(x.b)));
   };
-  const pen = (t: number, subset: THREE.Mesh[]) => { sys.renderAt(t); const bs = bodies(subset).filter(b => b.finite && !b.backdrop); return pairFacts(bs, new Map()).penetrations.filter(x => deep(bs, x)); };
   const pairKey = (a: string, b: string) => [a, b].sort().join('|');
   const solid = meshes.filter(m => m.name && !driven.has(m.name));
   const movingMeshes = solid.filter(m => { for (let p: THREE.Object3D | null = m; p; p = p.parent) if (moved.has(p.name)) return true; return false; });
+  // Two things that both stand still go no further into each other: a wood is not tried against its hill again.
+  const goes = new Set<THREE.Object3D>(movingMeshes), pen = (t: number, subset: THREE.Mesh[]) => { sys.renderAt(t); const bs = bodies(subset).filter(b => b.finite && !b.backdrop); return pairFacts(bs, new Map(), undefined, (a, b) => goes.has(a.mesh) || goes.has(b.mesh)).penetrations.filter(x => deep(bs, x)); };
   if (movingMeshes.length && items.length < 6 && !late?.()) {
     const startPairs = new Set(pen(0, meshes).map(p => pairKey(nameOf(p.a), nameOf(p.b))));
     const gbox = new Map<THREE.Mesh, THREE.Box3>();
@@ -119,7 +133,6 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
       let g = gbox.get(m); if (!g) { m.geometry.computeBoundingBox(); g = m.geometry.boundingBox!.clone(); gbox.set(m, g); }
       return g.clone().applyMatrix4(m.matrixWorld);
     };
-    const shown = (o: THREE.Object3D) => { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; };
     const thin = (b: THREE.Box3) => Math.min(b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z) < 0.004;
     interface Hit { t: number; a: THREE.Mesh; b: THREE.Mesh; centres: number }
     const runs: Hit[][] = [], open = new Map<string, Hit[]>();
@@ -154,6 +167,7 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
     const frames = new Map<number, Set<THREE.Mesh>>();
     for (const h of picks.sort((x, y) => x.centres - y.centres).slice(0, SWEEP_CHECKS)) { const f = frames.get(h.t) ?? new Set(); f.add(h.a); f.add(h.b); frames.set(h.t, f); }
     for (const [t, set] of [...frames].sort((x, y) => x[0] - y[0])) {
+      if (late?.()) break;
       const tops = new Map([...set].map(m => [nameOf(m.name), top(m)])), extra = pen(t, [...set]).filter(p => { const x = tops.get(nameOf(p.a)), y = tops.get(nameOf(p.b)); return !startPairs.has(pairKey(nameOf(p.a), nameOf(p.b))) && !(x && y && sys.bears(x, y)); });
       if (extra.length) { items.push({ msg: `at t = ${t.toFixed(2)} s ${extra.slice(0, 3).map(p => `${p.a} x ${p.b} overlap ${mm(p.depth!)}`).join(', ')}. Keep moving parts clear of each other, or bake them with physics.`, ids: extra.flatMap(p => [nameOf(p.a), nameOf(p.b)]) }); break; }
     }

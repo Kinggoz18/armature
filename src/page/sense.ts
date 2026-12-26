@@ -429,13 +429,14 @@ export function overOneAnother(all: Body[]): Body[][] {
   for (const q of order) { const b = all[q].box, still: number[] = []; for (const p of open) { const a = all[p].box; if (a.max.x + 0.011 < b.min.x) continue; still.push(p); if (a.min.z <= b.max.z + 0.011 && b.min.z <= a.max.z + 0.011) { out[p].push(q); out[q].push(p); } } still.push(q); open = still; }
   return out.map(l => l.sort((a, b) => a - b).map(i => all[i]));
 }
-export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm): { contacts: PairFact[]; penetrations: PairFact[] } {
+/** What touches and what goes into what. `of` leaves out the pairs nobody asks about. */
+export function pairFacts(all: Body[], pairs: Map<string, number>, arm?: Arm, of?: (a: Body, b: Body) => boolean): { contacts: PairFact[]; penetrations: PairFact[] } {
   const sections = arm?.sections ?? [], part = new Map<Body, string>(); if (sections.length) for (const b of all) if (b.instance < 0) { const n = sections.find(s => b.id === s || b.id.startsWith(`${s}-`)); if (n) part.set(b, n); }
   const known = arm ? memory(arm).pairs : null, stamps = new Map<Body, string>(), stamp = (b: Body) => stamps.get(b) ?? stamps.set(b, `${b.id}@${stampOf(b)}`).get(b)!; if (known && known.size > 60_000) known.clear();
   const contacts: PairFact[] = [], penetrations: PairFact[] = [], wholes = new Map<Body, THREE.Object3D | null>(), whole = (b: Body) => { let w = wholes.get(b); if (w === undefined) wholes.set(b, w = wholeOf(b.mesh)); return w; };
   const live = all.filter(b => b.finite), members = new Map<string, number>(); for (const b of live) members.set(b.assembly, (members.get(b.assembly) ?? 0) + 1);
   const near = beside(live, 0.0061); for (let i = 0; i < live.length; i++) for (const j of near[i]) {
-    const a = live[i], b = live[j];
+    const a = live[i], b = live[j]; if (of && !of(a, b)) continue;
     if (!a.box.clone().expandByScalar(laid(a) || laid(b) ? 0.006 : CONTACT).intersectsBox(b.box)) continue;
     if (strewn(a) && strewn(b) && (a.mesh !== b.mesh || SCATTER.has(a.mesh))) continue; if (a.mesh !== b.mesh && GROWN.has(a.mesh) && GROWN.has(b.mesh)) continue;   // two plants side by side reach into each other
     if ((STREWN.has(a.mesh) && !isWater(a.mesh) && !isLand(b.mesh)) || (STREWN.has(b.mesh) && !isWater(b.mesh) && !isLand(a.mesh))) continue;
