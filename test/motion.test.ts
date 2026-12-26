@@ -55,6 +55,9 @@ test('the wheels of a train are looked into once, not at every step; a jump is s
   const motion = async (o: Parameters<typeof train>[0]) => { const t0 = Date.now(), { r, s } = await run(train(o)); assert.ok(r.load.ok, r.load.error); await s.close(); return { ...gate(r, 'motion'), seconds: (Date.now() - t0) / 1000 }; };
   const goes = await motion({ hides: true, back: true }); assert.equal(goes.ok, true, goes.message); assert.ok(goes.seconds < 40, `it took ${goes.seconds.toFixed(0)} s`);
   const seen = await motion({ back: true }); assert.equal(seen.ok, false); assert.match(seen.message ?? '', /train jumps 59\.\d+ m between t = 1\.97 and 2\.00 s/);
+  // It drove 0.8 m a picture for a second, and stands: a jump of just that size is still one.
+  const bus = await run(`const bus = new THREE.Mesh(new THREE.BoxGeometry(8, 2, 2), new THREE.MeshStandardMaterial()); bus.name = 'bus'; bus.position.y = 1; arm.scene.add(bus); animate('drives', t => { bus.position.x = -12 + 24 * Math.min(t, 1) + (t > 2.01 ? 0.8 : 0); }, { duration: 3, loop: 'once' });`);
+  assert.match(gate(bus.r, 'motion').message ?? '', /bus jumps 0\.8\d+ m between t = 2\.00 and 2\.03 s/); await bus.s.close();
   const slips = await motion({ hides: true, back: true, slips: true }); assert.equal(slips.ok, false); assert.match(slips.message ?? '', /wheel-2-3 snaps \d+ deg between t = 1\.00 and 1\.03 s/);
 });
 

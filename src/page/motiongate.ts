@@ -76,10 +76,11 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
     return size(pa, pb) - unit > 0.5 * whole;
   };
   // Each closer look draws the scene ten times. The wheels of a train turn fast at every step, and all its spokes with them: looked at one by one, at every step, that took minutes.
-  // A step no larger than one of the same thing that was found to be steady is steady too, since a jump of that size would look no different.
-  const steady = new Map<string, number>(), jumps = (how: string, v: number, o: THREE.Object3D, t0: number, t1: number, size: (a: Pose, b: Pose) => number, unit: number): boolean => {
-    const k = `${how} ${o.id}`, was = steady.get(k); if (was !== undefined && v <= 1.1 * was) return false;
-    const bad = snaps(o, t0, t1, size, unit); if (!bad) steady.set(k, v); return bad;
+  // While something keeps going, a step no larger than one of its own that was found to be steady is steady too, since a jump of that size would look no different. Out of rest it is looked into again.
+  const steady = new Map<string, { most: number; at: number; v: number }>(), jumps = (how: string, v: number, o: THREE.Object3D, t0: number, t1: number, size: (a: Pose, b: Pose) => number, unit: number): boolean => {
+    const k = `${how} ${o.id}`, was = steady.get(k), goes = !!was && Math.abs(was.at - t0) < 1e-6 && was.v >= 0.5 * v;
+    if (!(goes && v <= 1.1 * was!.most) && snaps(o, t0, t1, size, unit)) return true;
+    steady.set(k, { most: Math.max(v, was?.most ?? 0), at: t1, v }); return false;
   };
   // How long the whole is that something belongs to: a propeller goes as fast as its aircraft.
   const lengths = new Map<THREE.Object3D, number>(), lengthOf = (o: THREE.Object3D): number => { const w = top(o); let l = lengths.get(w); if (l === undefined) { const s = new THREE.Box3().setFromObject(w).getSize(new THREE.Vector3()); lengths.set(w, l = Math.max(s.x, s.y, s.z)); } return l; };
