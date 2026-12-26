@@ -2,7 +2,7 @@
 
 > Armature helps language models build 3D scenes in three.js. The model writes a program; Armature runs it in a closed browser page, measures the live scene, says what is wrong and by how much, and is not done until every check passes. It works with hosted APIs and local models, from an app, a command line, an MCP client or HTTP. It is open source under the GNU Affero General Public License 3.0 (AGPL-3.0-only): commercial use is allowed, and whoever shares it, a changed version, or a service built on it must share the source code under the same license.
 
-It helps weaker models. In a blind test on five sentences, Claude Haiku 4.5 went from 1.0 to 2.8 of 10, Sonnet 4.6 from 2.7 to 3.5 and Sonnet 5 from 2.3 to 3.4 with it. Sonnet 5.6 went down from 7.6 to 6.4 and Opus 5.6 from 7.8 to 6.5.
+It helps weak and strong models. In a blind test on nine sentences, Claude Haiku 4.5 went from 1.6 to 3.3 of 10 with it, Sonnet 4.6 from 2.1 to 3.4, Sonnet 5.6 from 6.6 to 8.1 and Opus 5.6 from 6.8 to 7.7.
 
 ## Start here
 

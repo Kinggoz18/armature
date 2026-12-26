@@ -4,6 +4,32 @@ There are two ways to find out whether Armature helps: a benchmark judged by loo
 
 ## The benchmark in the README
 
+Nine sentences, written by a separate helper and not read by anybody working on Armature until the code was fixed: animals, a person at work, a machine, a place, objects. Four models built each of them twice on 25 December 2026:
+
+- **Without Armature:** the sentence and the rules of the page. One reply, taken as it came.
+- **With Armature:** an ordinary build. Haiku 4.5 and Sonnet 4.6 described the scene and the kit built it; Sonnet 5.6 and Opus 5.6 modelled everything themselves and used Armature to look and to measure.
+
+The strong models could think for up to 8,000 tokens a reply both ways, the small ones for 8,000 without Armature and 3,000 with it. All 72 pictures were put under letters in a random order, and an AI judge marked each from 0 to 10, in half steps, without knowing what made it. A page that did not run got 0; there was one, without Armature.
+
+| Average mark, nine sentences | Without Armature | With Armature | Seconds without | Seconds with |
+|---|---|---|---|---|
+| Haiku 4.5 | 1.6 ($0.03) | **3.3** ($0.07) | 32 | 190 |
+| Sonnet 4.6 | 2.1 ($0.18) | **3.4** ($0.24) | 137 | 216 |
+| Sonnet 5.6 | 6.6 ($0.26) | **8.1** ($0.39) | 166 | 297 |
+| Opus 5.6 | 6.8 ($0.84) | **7.7** ($1.24) | 328 | 470 |
+
+Of the 36 pairs Armature's was the better picture in 26 and the worse in 5; 5 were even.
+
+**How far to trust it**
+
+- Every scene was built once, and nine sentences are few. One lucky or unlucky run can move an average.
+- The judge is an AI model, not a person, and it looked at pictures, not at how things move.
+- Marks of different judgings can't be compared with each other: beside stronger pictures the same picture gets less.
+- Two builds of the strong models lost a round to a fault of Armature's own, which has been put right since.
+- The models ran as agents inside Claude Code, through Armature's own driver. Prices are worked out from their tokens, not from a bill.
+
+## The benchmark before it, 24 December 2026
+
 Twelve sentences, written by a separate helper and not read by anybody working on Armature until the first scenes were built. Each was built twice by a model:
 
 - **Without Armature:** the sentence and the rules of the page. One reply, taken as it came. The model could think first.

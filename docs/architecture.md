@@ -104,6 +104,12 @@ What comes out of a film is data, so it takes a model that sees well only once. 
 
 People are read from any side, in what they do once and in what repeats. Animals are read from the side only, and only in what repeats: a walk, a trot, a run. Fingers and faces are not read. The clip goes to the model as single pictures and nowhere else, and the app deletes its copy when it has been read.
 
+The app keeps what was read (`src/app/library.ts`) and shows it without a model: as lines, worked out from the data alone (`src/host/figure.ts`), with the footfalls as its timeline, and on a body of the kit or a robot of loose parts (`src/app/tryon.ts`). A scene that uses a movement keeps its own copy, so deleting one from the page breaks nothing.
+
+Whoever rides on something that moves goes along with it: `MotionSystem.carry` moves riders with the bone they sit nearest to, and `src/page/skin.ts` keeps the box of a skin up to date when its bones move, so that things are put where the body is and not where it was made.
+
+A judge that is to say whether something moves as it should is shown six moments that follow one another through the whole of a stride (`src/page/moments.ts`). Evenly spread, they could all fall on the same point of it, and a walking animal looked like a toy that is pushed along.
+
 ## The checks
 
 `runs`, `finite`, `frame`, `no-overlap`, `depth-conflict`, `supported`, `connected`, `in-bounds`, `relations`, `motion`, `claims`, `facts`, `hygiene` and `budget`. A scene is finished only when all of them pass. A program can declare an exception, with a reason, and the digest shows it.

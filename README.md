@@ -2,7 +2,7 @@
 
 **[See it live: armature-showcase.pages.dev](https://armature-showcase.pages.dev/)**. Compare every scene with and without Armature, and turn the scenes round.
 
-Armature helps smaller language models build better 3D scenes in three.js. You write a sentence, or give it a picture, or a clip whose movement something is to have. The model describes the scene in a program, and Armature runs it, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
+Armature helps language models build better 3D scenes in three.js. You write a sentence, or give it a picture, or a film whose movement something is to have. A small model describes the scene and Armature's kit builds it; a strong one models everything itself. Either way Armature runs the program, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
 
 It is made for models that struggle to do this alone, such as small hosted models and models on your own computer. It works with any hosted API, any OpenAI-compatible endpoint and local models through Ollama, from an app, the command line, an MCP client or HTTP.
 
@@ -10,20 +10,19 @@ It is made for models that struggle to do this alone, such as small hosted model
 
 ## Does it work?
 
-**For weaker models, yes. For the strongest, not yet.** Five models built the same five sentences, once in a single reply of their own and once with Armature. An AI judge marked all the pictures from 0 to 10 without knowing what made them. In brackets is the price of a scene.
+**Yes, for all four models we tested last.** They built the same nine new sentences, once in a single reply of their own and once with Armature: animals, a person at work, a machine, a place, objects. An AI judge marked all the pictures from 0 to 10 without knowing what made them. In brackets is the price of a scene.
 
-| Average mark, five sentences | Without Armature | With Armature |
+| Average mark, nine sentences | Without Armature | With Armature |
 |---|---|---|
-| Haiku 4.5 | 1.0 ($0.03) | **2.8** ($0.09) |
-| Sonnet 4.6 | 2.7 ($0.19) | **3.5** ($0.29) |
-| Sonnet 5 | 2.3 ($0.27) | **3.4** ($0.19) |
-| Sonnet 5.6 | **7.6** ($0.26) | 6.4 ($0.49) |
-| Opus 5.6 | **7.8** ($0.85) | 6.5 ($1.16) |
+| Haiku 4.5 | 1.6 ($0.03) | **3.3** ($0.07) |
+| Sonnet 4.6 | 2.1 ($0.18) | **3.4** ($0.24) |
+| Sonnet 5.6 | 6.6 ($0.26) | **8.1** ($0.39) |
+| Opus 5.6 | 6.8 ($0.84) | **7.7** ($1.24) |
 
-- **Weaker models gain.** Haiku 4.5, Sonnet 4.6 and Sonnet 5 made better pictures with Armature. They are still far from good.
-- **The strongest models lose.** Sonnet 5.6 and Opus 5.6 are already good alone. With Armature they scored lower and cost more, so use them without it if one picture is all you want.
-- **Over twelve sentences**, marked separately, Haiku 4.5 went from 1.6 to 4.2 and Sonnet 4.6 from 3.2 to 5.1.
-- **Movement is weaker.** Of ten scenes that were asked to move, three plainly did what was asked.
+- **Strong models gain now.** Two days earlier they lost with it (Sonnet 5.6 went from 7.6 to 6.4). What changed: they model everything themselves, and Armature gives them eyes and a ruler instead of rules.
+- **Small models gain, and are still far from good.** What they lack is form: a truck where a combine harvester was asked for, parts that do not join.
+- **Not on every subject.** Opus did better alone on two of the nine.
+- **It takes longer.** Two to eight minutes a scene with it, half a minute to five without.
 
 Every scene was built once, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program ([its code](https://github.com/Kinggoz18/armature-showcase)).
 
@@ -113,7 +112,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Feature | What it does |
 |---|---|
 | Movement in a word | Animals walk, trot and gallop, birds fly, people walk, wave and work, cars drive round bends, boats rock, trains run on their line, clocks and mills turn. Whoever sits in something goes along, and so does the camera. |
-| Movement from a clip | Attach a film of a person, or of an animal on four legs seen from the side. A model that sees well marks the joints once, for about $0.15 to $0.35, and Armature works out one clean movement from the marks: how long a round takes, which foot stands when, how far a stride goes. From then on any model, however small, can put it on a person, an animal of another build, or a robot of its own parts. |
+| Movement from a film | Give it a film of a person, or of an animal on four legs seen from the side. A model that sees well marks the joints once, for about $0.10 to $0.26, and Armature works out one clean movement. From then on any model can put it on what it builds: a person, an animal, or a robot of its own parts. The app's Movements page keeps them, shows how each was read and tries it on a body; `armature clip` and `arm_movement` do the same from the command line and an MCP client. |
 | Movement that is checked | Every motion is tried at many moments: nothing jumps or passes through anything, and a loop ends where it began. A model with eyes is shown six moments of it in their order. |
 | Changes in words | "Make it winter", "show it from the side", "add her calf". The model is told what is where in the picture, changes a few lines, and everything else stays as it was. |
 | Every version kept | Go back to any of them and go on from there. |
