@@ -398,7 +398,7 @@ async function supportedOverTime(ctx: Ctx, sys: MotionSystem | null, allowed: Re
   const late = new Set([...(sys?.settlingNames() ?? [])].filter(n => moved.has(n)));
   const D = sys?.duration() ?? 0;
   if (late.size) notes.push(`${[...late].slice(0, 4).join(', ')}${late.size > 4 ? ' and others' : ''}: baked physics starts them where the simulation starts, so their support is judged where the scene ends (t = ${D.toFixed(2)} s), not at t = 0`);
-  const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes);
+  const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes, n => { const o = ctx.arm.scene.getObjectByName(n); return !!o && !!sys?.rides(topOf(o, ctx.arm.scene)); });
   if (!sys || !sys.motions.length || ctx.late?.()) return first;
   let last: GateResult = { gate: 'supported', ok: true };
   // Who sits on somebody that goes was looked at where they set out; from there on they are carried.

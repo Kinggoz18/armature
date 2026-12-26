@@ -2,6 +2,7 @@
 // belongs to what has its feet is worked out here, and the stride itself in stride.ts. Everything is a pure function of time, so any moment can be looked at by itself, and a loop closes on itself because
 // a whole number of strides is fitted into it.
 import * as THREE from 'three';
+import { steered } from '../bends.ts';
 import { mended, nearest } from '../mend.ts';
 import { bonesOf, POSTURES, type Build, type Pose } from './bones.ts';
 import type { Moment } from './rig.ts';
@@ -28,7 +29,7 @@ export function moveOf(where: string, given: MoveSpec | Gait | string | undefine
   // length for every speed had a dog at 35 km/h beat six times a second.
   const beat = BEATS[kind], asClip = clip ? { S: clip.gait!.stride * H, often: clamp(typeof o.pace === 'number' ? o.pace : hurry, 0.1, 5) / (clip.seconds * Math.sqrt(H / (clip.height ?? H))) } : null, speed = asClip ? (typeof o.speed === 'number' && o.speed > 0 ? (film ? Math.min(30, o.speed) : clamp(o.speed, 0.3 * asClip.S * asClip.often, 2.4 * asClip.S * asClip.often)) : asClip.S * asClip.often) : typeof o.speed === 'number' && o.speed > 0 ? Math.min(30, o.speed) : beat.speed * Math.sqrt(H), usual = beat.stride * H, often = (beat.speed * Math.sqrt(H)) / usual, S = asClip ? asClip.S : Math.max(beat.reach[0] * H, Math.min(beat.reach[1] * H, usual * Math.max(0.6, speed / (often * usual)) ** 0.85)); let path: THREE.CatmullRomCurve3 | null = null, closed = false;
   const pts = Array.isArray(o.along) ? o.along.filter(p => Array.isArray(p) && p.length > 1 && p.every(v => typeof v === 'number' && Number.isFinite(v))).map(p => new THREE.Vector3(p[0], 0, (p as number[])[2] ?? p[1])) : [];
-  if (pts.length > 1) { closed = pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.35 * H; if (closed) pts.pop(); path = new THREE.CatmullRomCurve3(pts, closed, 'centripetal'); }
+  if (pts.length > 1) { closed = pts.length > 2 && pts[0].distanceTo(pts[pts.length - 1]) < 0.35 * H; if (closed) pts.pop(); /* in no bend tighter than such a body has in it, or than one can hold at that speed */ path = new THREE.CatmullRomCurve3(steered(pts, closed, kind === 'walk' ? 1.1 * H : Math.max((kind === 'trot' ? 1.8 : 2.4) * H, (speed * speed) / 9)), closed, 'centripetal'); }
   else if (typeof o.circle === 'number' && o.circle > 0) { const R = Math.max(0.6 * H, o.circle), a = THREE.MathUtils.degToRad(facing), mid = new THREE.Vector3(at[0] + Math.cos(a) * R, 0, at[2] - Math.sin(a) * R); closed = true; path = new THREE.CatmullRomCurve3(Array.from({ length: 12 }, (_, i) => { const q = -a + Math.PI + (i / 12) * -TAU; return new THREE.Vector3(mid.x + Math.cos(q) * R, 0, mid.z + Math.sin(q) * R); }), true, 'catmullrom', 0.5); }
   if (path) { path.arcLengthDivisions = 400; const length = path.getLength(), strides = Math.max(1, Math.round(length / S)); return { kind, speed, seconds: length / speed, path, length, closed, strides, stride: length / strides / H, ...(clip ? { seen: clip.gait as Seen, ...(typeof o.speed === 'number' && o.speed > 0 ? {} : { rhythm: asClip!.often }) } : {}) }; }
   const strides = kind === 'walk' ? 3 : 4; return { kind, speed, seconds: (strides * S) / speed, path: null, length: 0, closed: true, strides, stride: S / H, ...(clip ? { seen: clip.gait as Seen, ...(typeof o.speed === 'number' && o.speed > 0 ? {} : { rhythm: asClip!.often }) } : {}) };

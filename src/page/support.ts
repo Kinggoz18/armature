@@ -40,7 +40,7 @@ function sunk(box: THREE.Box3, land: Body): boolean {
   }
   return false;
 }
-export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed, notes: string[]): Promise<GateResult> {
+export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed, notes: string[], /** Whether it is taken along by one that goes about. */ riding?: (assembly: string) => boolean): Promise<GateResult> {
   const items: Item[] = [];
   const fact = new Map(facts.objects.map(o => [o.id, o]));
   const byAsm = new Map<string, Body[]>();
@@ -67,6 +67,8 @@ export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allo
       items.push({ msg: `${asm}: hangs only on ${leanOn.join(', ')}, which ${leanOn.length > 1 ? 'are' : 'is'} not held up from below either. Rest one of them on a surface, or if they are mounted, declare arm.allow.floating(${asm}, reason).`, ids: [asm] });
       continue;
     }
+    // Whoever rides sits between what is before them and behind them, on the coat: the one they ride holds them.
+    if (side && riding?.(asm)) continue;
     if (side) { items.push({ msg: `${asm}: touches ${leanOn.join(', ')} only from the side, and nothing holds it up. Rest it on a surface, or if it is mounted, declare arm.allow.floating(${asm}, reason).`, ids: [asm] }); continue; }
     // Floating. Advice uses the straight-down drop: the nearest surface may be beside it.
     let drop = Infinity, dropId = '';
@@ -81,6 +83,7 @@ export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allo
       }
     }
     if (facts.stage.ground && box.min.y >= -CONTACT && box.min.y < drop) { drop = box.min.y; dropId = 'the ground'; }
+    if (drop <= CONTACT && dropId) continue; // it lies on it: on the coat of an animal, which is no surface of its own
     items.push({ msg: drop === Infinity ? `${asm}: nothing below it. Rest it on a surface, or declare arm.allow.floating(${asm}, reason).` : `${asm}: ${mm(drop)} above ${dropId} directly below. Move it -Y ${mm(drop)}, or declare arm.allow.floating(${asm}, reason).`, ids: [asm] });
   }
   const settle = settleList.length ? await settleTest(arm, facts, bodies, byAsm, settleList, notes) : [];

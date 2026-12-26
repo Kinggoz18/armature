@@ -49,18 +49,24 @@ export class Kit extends Told {
   protected override onLand(): boolean { return !!this.natureInstance?.landed; }
   protected override laidOut(): void {
     this.opened(); this.layBed(); this.launch(); if (this.natureInstance) { this.natureInstance.settle(this.shots.find(s => typeof s.from?.side === 'number')?.from?.side as number | undefined); for (const s of this.shots) if (s.subject) s.subject = this.natureInstance.subjects(s.subject, s); this.erupts(); } this.leaves1();
-    if (this.feels.length) { const land = this.arm.scene.getObjectByName('land') as THREE.Mesh | undefined; if (land?.geometry && land.geometry !== this.feltOn) { this.feltOn = land.geometry; for (const f of this.feels) f(); } }
+    this.feelAgain();
     // Where a scene is described, what was put together from plain shapes in it is told the call that makes it whole, even if no such call was made yet.
     // A page that was handed over has nobody to tell, and may not carry that part of the kit.
     (this.placed ?? (this.arm.hands && !this.frozen && this.describes() ? aside(() => this.places) : null))?.settle();
     if (this.outdoor) fitOutdoor(this.arm, this.outdoor);
   }
+  /** Who goes over the land feels it once more when it lies otherwise than before; and a camera that goes along with one of them goes up or down with where they set out from, or it would look at the ground they stood on until then. */
+  private feelAgain(framed = false): void {
+    if (!this.feels.length) return; const land = this.arm.scene.getObjectByName('land') as THREE.Mesh | undefined; if (!land?.geometry || land.geometry === this.feltOn) return; this.feltOn = land.geometry;
+    const start = (o: THREE.Object3D): number => (o.userData.armatureTurns as THREE.Vector3[] | undefined)?.[0]?.y ?? 0, seen = framed ? this.motion.followed().map(({ camera, of }) => ({ camera, of, y: start(of) })) : []; for (const f of this.feels) f();
+    for (const { camera, of, y } of seen) { const by = start(of) - y; if (Math.abs(by) > 0.004) { camera.position.y += by; camera.updateMatrixWorld(true); } }
+  }
   /** A valley or a cliff turns to where it is seen from: the first shot is looked for again in the land as it then lies. */
-  protected override turned(camera: THREE.PerspectiveCamera, again: () => void): void { if (this.natureInstance?.turn(camera)) again(); if (this.meetsEyes(camera)) again(); }
+  protected override turned(camera: THREE.PerspectiveCamera, again: () => void): void { if (this.natureInstance?.turn(camera)) { this.feelAgain(); again(); } if (this.meetsEyes(camera)) again(); }
   protected override shotsStand(): void {
     this.byTheSmall();
     // The town round a paved place is laid when it is known where the picture is taken from: laid before, it stood in the way, and the camera went round it into one of its houses.
     this.placed?.beyond();
   }
-  protected override inView(): void { this.runDown(); this.snowsHere(); if (this.natureInstance) { this.natureInstance.grow(); /* a herd is far enough away */ if (this.touchesDown.length <= 12) for (const t of this.touchesDown.splice(0)) if (t.group.parent) t.down(); } this.skies(); this.wetGround(); }
+  protected override inView(): void { this.runDown(); this.snowsHere(); if (this.natureInstance) { this.natureInstance.grow(); this.feelAgain(true); /* a herd is far enough away */ if (this.touchesDown.length <= 12) for (const t of this.touchesDown.splice(0)) if (t.group.parent) t.down(); } this.skies(); this.wetGround(); }
 }

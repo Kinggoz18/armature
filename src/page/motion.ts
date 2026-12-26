@@ -71,6 +71,8 @@ export class MotionSystem {
   private along = new Map<THREE.Camera, { of: THREE.Object3D; from: THREE.Vector3 | null; by: THREE.Vector3 }>();
   /** `of` may say where its foot is on it (armaturePivot): what was built away from the origin swings about that when it turns. */
   follow(camera: THREE.Camera, of: THREE.Object3D): void { this.along.set(camera, { of, from: null, by: new THREE.Vector3() }); }
+  /** The cameras that go along with something, and what that is. */
+  followed(): { camera: THREE.Camera; of: THREE.Object3D }[] { return [...this.along].map(([camera, f]) => ({ camera, of: f.of })); }
   /** How far what a camera goes along with is, at the time last shown, from where it was at the start; null for a camera that stays. */
   gone(camera: THREE.Camera): THREE.Vector3 | null { return this.along.get(camera)?.by ?? null; }
 
