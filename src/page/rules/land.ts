@@ -1,7 +1,7 @@
 // A place in nature and its air: the land and its water, what grows, and smoke, steam, fire and all that falls, rises or runs down.
 import * as THREE from 'three';
 import { subjectOf } from '../shot.ts';
-import { mended, brief, asPoint } from '../mend.ts';
+import { mended, brief, asPoint, quiet } from '../mend.ts';
 import { isVapour, vapour, type SmokeSpec } from '../vapour.ts';
 import { spray, sprayed } from '../spray.ts';
 import { Nature, type LandSpec, type Land, type TreesSpec, type PlantsSpec, type Grown, type Branch, type BranchSpec, type Flower, type FlowerSpec } from '../nature/index.ts';
@@ -70,6 +70,8 @@ export class Landed extends Lighting {
     let spec = given && typeof given === 'object' ? given : {};
     // Tarmac that was said together with a path of it is that road, with country on both its sides, and no paving without an end.
     { const p = spec.path as { kind?: unknown; wide?: unknown } | null | undefined, black = (c: unknown): boolean => /asphalt|tarmac|blacktop|\broad\b/i.test(String((c as { kind?: unknown } | null)?.kind ?? c ?? '')), all = Array.isArray(spec.cover) ? spec.cover : [spec.cover]; if (p && typeof p === 'object' && !Array.isArray(p) && black(p.kind) && all.some(black)) { const rest = all.filter(c => c !== undefined && !black(c)); spec = { ...spec, cover: (rest.length ? rest : ['grass', 'earth']) as LandSpec['cover'], path: { ...p, wide: Math.max(typeof p.wide === 'number' ? p.wide : 0, 6.5) } as LandSpec['path'] }; mended('land: tarmac covers the road (path) and not the country it runs through'); } }
+    // A town far off is made where towns are made, round what stands here, and no range of hills is put for it.
+    { const f = spec.far as { kind?: unknown; height?: unknown } | string | undefined, kind = String((f && typeof f === 'object' ? f.kind : f) ?? '').toLowerCase(), houses = /town|village|houses|roofs|suburb/.test(kind); if (/\b(cit(y|ies)|towns?|villages?|houses|suburbs?|sky ?line|(city|town) ?scape|downtown|metropolis|sky ?scrapers?|high ?rises?|(tower )?blocks|buildings|towers|urban|(house ?)?roofs|roof ?tops)\b/.test(kind.replace(/[-_]+/g, ' '))) { spec = { ...spec, far: 'none' }; const high = f && typeof f === 'object' ? Number(f.height) : NaN; quiet(() => (this as unknown as { places: { building(id: string, spec: never): unknown } }).places.building(houses ? 'town-houses-skyline' : 'city', { ...(high > 5 && high < 400 ? { height: high } : {}) } as never)); } }
     const cover = Array.isArray(spec.cover) ? spec.cover : [spec.cover], first = cover[0] as { kind?: unknown; color?: string } | string | undefined, stuff = String((first && typeof first === 'object' ? first.kind : first) ?? '');
     // Nothing grows on asphalt: a yard, a square or a street is paved with what was said, and lay as pale grass.
     // Said with something that lies round it, or with a shape or a distance of its own, it is a yard in a land.

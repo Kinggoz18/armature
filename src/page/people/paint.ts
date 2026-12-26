@@ -109,7 +109,7 @@ const pores = (): THREE.CanvasTexture => once('pores', () => {
 /** Skin that light goes a little way into: the edge between lit and unlit is broad and red, not a line. */
 export function skinMaterial(dark: number, wet = 0): THREE.MeshPhysicalMaterial {
   const m = new THREE.MeshPhysicalMaterial({ color: 0xffffff, vertexColors: true, roughness: mix(0.54, 0.46, dark) - 0.14 * wet, bumpMap: pores(), bumpScale: 0.55, sheen: 0.22, sheenRoughness: 0.55, sheenColor: new THREE.Color(mix(1, 0.6, dark), mix(0.72, 0.45, dark), mix(0.6, 0.4, dark)), specularIntensity: 0.62, clearcoat: 0.08 + 0.3 * wet, clearcoatRoughness: 0.42 });
-  const wrap = [0.42, 0.17, 0.1].map(v => (v * mix(1, 0.45, dark)).toFixed(3)).join(', '); m.onBeforeCompile = s => {
+  const wrap = [0.26, 0.14, 0.095].map(v => (v * mix(1, 0.45, dark)).toFixed(3)).join(', '); m.onBeforeCompile = s => {
     const lit = THREE.ShaderChunk.lights_physical_pars_fragment, a = 'vec3 irradiance = dotNL * directLight.color;', b = 'reflectedLight.directDiffuse += irradiance * diffuseBRDF * ( 1.0 - F );'; if (!lit.includes(a) || !lit.includes(b)) return;
     s.fragmentShader = s.fragmentShader.replace('#include <lights_physical_pars_fragment>', lit.replace(a, `${a} vec3 armWrap = vec3( ${wrap} ); vec3 armSoft = clamp( ( dot( geometryNormal, directLight.direction ) + armWrap ) / ( ( 1.0 + armWrap ) * ( 1.0 + 0.55 * armWrap ) ), 0.0, 1.0 ) * directLight.color;`).replace(b, 'reflectedLight.directDiffuse += armSoft * diffuseBRDF * ( 1.0 - F );'));
   }; m.customProgramCacheKey = () => `armature-skin ${wrap}`; return m;

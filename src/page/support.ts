@@ -40,6 +40,11 @@ function sunk(box: THREE.Box3, land: Body): boolean {
   }
   return false;
 }
+/** Whether somebody was put on a seat that is still under them, their hips no higher over it than hips are. */
+function seated(arm: Arm, asm: string): boolean {
+  const o = arm.scene.getObjectByName(asm) as (THREE.Object3D & { places?: Record<string, number[]> }) | undefined, on = o?.userData.armatureOn as THREE.Object3D[] | undefined, h = o?.places?.hips; if (!o || !LIVES.has(o) || !on?.length || !h) return false; const k = (Number(o.userData.armatureTall) || 1.7) / 1.7, x = h[0] + o.position.x, y = h[1] + o.position.y, z = h[2] + o.position.z;
+  return on.some(q => { if (!q.parent) return false; const b = new THREE.Box3().setFromObject(q); return x > b.min.x - 0.06 && x < b.max.x + 0.06 && z > b.min.z - 0.06 && z < b.max.z + 0.06 && y - b.max.y < 0.2 * k && b.max.y - y < 0.6; });
+}
 export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed, notes: string[], /** Whether it is taken along by one that goes about. */ riding?: (assembly: string) => boolean): Promise<GateResult> {
   const items: Item[] = [];
   const fact = new Map(facts.objects.map(o => [o.id, o]));
@@ -67,6 +72,8 @@ export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allo
       items.push({ msg: `${asm}: hangs only on ${leanOn.join(', ')}, which ${leanOn.length > 1 ? 'are' : 'is'} not held up from below either. Rest one of them on a surface, or if they are mounted, declare arm.allow.floating(${asm}, reason).`, ids: [asm] });
       continue;
     }
+    // Whoever sits on something has their clothes and their flesh between it and the bones: a finger's breadth of air under a sleeve is no fall, though their hands lie on what is before them.
+    if (side && seated(arm, asm)) continue;
     // Whoever rides sits between what is before them and behind them, on the coat: the one they ride holds them.
     if (side && riding?.(asm)) continue;
     if (side) { items.push({ msg: `${asm}: touches ${leanOn.join(', ')} only from the side, and nothing holds it up. Rest it on a surface, or if it is mounted, declare arm.allow.floating(${asm}, reason).`, ids: [asm] }); continue; }
