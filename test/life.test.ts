@@ -461,6 +461,6 @@ test('what is called by the name of something with a shell and jointed legs is b
 });
 
 test('a gallop over a short way runs straight on instead of on the spot, and a walk ends where it was said to end', () => {
-  const g = moveOf('it', { kind: 'gallop', along: [[-8, 0], [8, 0]] }, 1, [0, 0, 0], 0)!, w = moveOf('it', { kind: 'walk', along: [[-2, 0], [2, 0]] }, 1, [0, 0, 0], 0)!, end = g.path!.getPointAt(1), last = w.path!.getPointAt(1); assert.ok(g.seconds > 8 && g.seconds < 11, `${g.seconds} s`); assert.ok(Math.abs(end.z) < 0.05 && end.x > 40, `straight on: ${end.toArray()}`); assert.ok(Math.abs(g.path!.getPointAt(0).x + 8) < 0.01); assert.ok(last.distanceTo(w.path!.getPointAt(0)) < 4.2 && Math.abs(last.x - 2) < 0.05);
+  const g = moveOf('it', { kind: 'gallop', along: [[-8, 0], [8, 0]] }, 1, [0, 0, 0], 0)!, w = moveOf('it', { kind: 'walk', along: [[-2, 0], [2, 0]] }, 1, [0, 0, 0], 0)!, end = g.path!.getPointAt(1), last = w.path!.getPointAt(1); assert.ok(g.seconds > 11.5 && g.seconds < 13, `${g.seconds} s`); assert.ok(Math.abs(end.z) < 0.05 && end.x > 40, `straight on: ${end.toArray()}`); assert.ok(Math.abs(g.path!.getPointAt(0).x + 8) < 0.01); assert.ok(last.distanceTo(w.path!.getPointAt(0)) < 4.2 && Math.abs(last.x - 2) < 0.05);
   const round = moveOf('it', { kind: 'gallop', along: [[-8, 0], [0, 8], [8, 0], [0, -8], [-8, 0]] }, 1, [0, 0, 0], 0)!; assert.equal(round.closed, true); assert.ok(round.length < 90, 'a round stays a round');
 });
