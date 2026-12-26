@@ -45,7 +45,7 @@ const CHANGE = `Reply with edits, one ${FENCE}edit block for each place: the lin
 
 /** A build, or a change to what stands, by a model that models freely. */
 export async function freely(c: DescribedContext): Promise<{ stop: Stop; usage: Usage; error?: string }> {
-  const s = c.session; s.described = false; s.free = true; s.goes = null; s.checkMs = 45_000; const total = noUsage(), started = Date.now(), minutes = (): number => (Date.now() - started) / 60000; let error: string | undefined;
+  const s = c.session; s.described = false; s.free = true; s.goes = null; s.checkMs = 60_000; const total = noUsage(), started = Date.now(), minutes = (): number => (Date.now() - started) / 60000; let error: string | undefined;
   const over = (): Stop | null => (c.shouldStop() ? 'stopped' : total.turns >= c.budget.maxTurns ? 'turns' : minutes() >= c.budget.maxMinutes ? 'time' : total.input + total.output >= c.budget.maxTokens ? 'tokens' : null);
   const refs = s.references(), size = s.referenceSize(), shape = s.shape ?? (size ? size.width / size.height : 1.5); s.shape = shape;
   const refPart: Part[] = !c.sees ? [] : (refs.length ? refs.slice(-4).map(f => readFileSync(f).toString('base64')) : c.pictures ?? []).map(picture), system = SYSTEM.replace('ASPECT', shape.toFixed(3));
