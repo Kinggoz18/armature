@@ -52,6 +52,8 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
     { const [hi, lo] = a.box.max.y > b.box.max.y ? [a, b] : [b, a], hs = hi.box.getSize(new THREE.Vector3()), ls = lo.box.getSize(new THREE.Vector3()), h = lo.box.max.y - hi.box.min.y, c = hi.box.getCenter(new THREE.Vector3()); if (!hi.fast && !on.get(hi)?.has(lo) && h > 0.003 && h < Math.min(0.7, 0.4 * hs.y) && ls.x > 0.9 * hs.x && ls.z > 0.9 * hs.z && c.x > lo.box.min.x && c.x < lo.box.max.x && c.z > lo.box.min.z && c.z < lo.box.max.z) {
       const ray = new THREE.Raycaster(), tops = [[0, 0], [0.2, 0], [-0.2, 0], [0, 0.2], [0, -0.2]].map(([x, z]) => { ray.set(new THREE.Vector3(c.x + x * hs.x, lo.box.max.y + 0.5, c.z + z * hs.z), new THREE.Vector3(0, -1, 0)); return ray.intersectObjects(lo.bodies.map(q => q.mesh), false)[0]?.point.y ?? -Infinity; }), top = Math.max(...tops); if (tops.filter(y => y > top - 0.02).length > 2) { const up2 = top - hi.box.min.y; go(load(hi), new THREE.Vector3(0, up2 + 0.0001, 0)); lines.push(`${hi.name} ${(up2 * 100).toFixed(1)} cm up, onto ${lo.name}`); continue; } } }
     if (rests(a, b) || rests(b, a)) continue;
+    // What somebody's work stands on, a wheel, a bench, a board, stays under it but for a hand's breadth: half a metre off, it took the pot out of their hands. What is in them is told then.
+    const worker = [a, b].find(t => Array.isArray(t.top.userData.armatureWorks)), base = worker === a ? b : a, theirs = !!worker && (worker.top.userData.armatureWorks as THREE.Object3D[]).some(w => { const T = things.get(w); return w === base.top || (!!T && load(base).includes(T)); });
     // The one the picture is of stays; of two others the smaller goes.
     const order = [a, b].filter(t => !t.fast).sort((x, y) => Number(x.heavy) - Number(y.heavy) || Number(x.main) - Number(y.main) || bulk(x) - bulk(y)); let done = false;
     for (const t of order) {
@@ -60,6 +62,7 @@ export function setApart(arm: Arm, facts: Facts, bodies: Body[], main: THREE.Obj
       // As short a way as may be, and rather to the side or back than towards the viewer.
       const tries = ways.map(u => ({ u, d: clearBy(m[0], m[1], u) + 0.012 })).filter(q => q.d < most).map(q => ({ ...q, cost: q.d * (1 + 0.6 * Math.max(0, near ? q.u[0] * near.x + q.u[1] * near.y : 0)) })).sort((x, y) => x.cost - y.cost);
       for (const q of tries) {
+        if (theirs && q.d > 0.08) continue;
         const by: P2 = [q.u[0] * q.d, q.u[1] * q.d]; if (room && list.some(x => x.box.min.x + by[0] < room.min.x || x.box.max.x + by[0] > room.max.x || x.box.min.z + by[1] < room.min.z)) continue;
         if ([...things.values()].some(x => !list.includes(x) && list.some(y => { if (rests(y, x) || x.box.max.y - x.box.min.y < 0.03) return false; const w = meet(y, x, by); return !!w && clearBy(w[0], w[1], [1, 0]) > 0.003 && !(x !== other && (() => { const v = meet(y, x); return !!v && clearBy(v[0], v[1], [1, 0]) > 0.003; })()); }))) continue;
         go(list, new THREE.Vector3(by[0], 0, by[1])); lines.push(`${t.name} ${q.d.toFixed(2)} m aside, out of ${other.name}`); done = true; break;

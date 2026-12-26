@@ -30,6 +30,15 @@ test('a bottle topples over its edge, lies on its side on the table and nowhere 
   const tree = turned([[0.25, 0], [0.2, 5], [0.05, 9]]), T = tumble('tree', 'topples', tree, none)!; let down = 0; for (let t = 0; t < T.seconds && !down; t += 0.02) if (at(T, tree, t).max.y < 0.7) down = t; assert.ok(down > 2.2 && down < 5, `${down.toFixed(1)} s`);
 });
 
+test('what comes down on its belly rolls on to where its weight is borne, on whatever shape of foot, and nothing of it is ever in the ground', () => {
+  const glass = turned([[0.034, 0], [0.036, 0.002], [0.004, 0.006], [0.004, 0.09], [0.032, 0.13], [0.036, 0.15], [0.029, 0.19]]), chest = [-0.25, 0.25].flatMap(x => [-0.25, 0.25].flatMap(z => [0, 0.9].flatMap(y => [[0, 0.03, 0], [0.03, 0, 0], [0, 0, 0.03]].map(([a, b, c]) => new THREE.Vector3(x - Math.sign(x) * a, y ? y - b : b, z - Math.sign(z) * c))))), egg = turned(Array.from({ length: 24 }, (_, i) => { const a = (Math.PI * (i + 0.5)) / 24; return [0.05 * Math.sin(a), 0.09 - 0.09 * Math.cos(a)] as [number, number]; }));
+  for (const [name, pts, flat] of [['a wine glass', glass, 0.075], ['a chest with its edges taken off', chest, 0.52], ['an egg', egg, 0.105]] as const) {
+    const w = tumble(name, { kind: 'topples', towards: 'right', after: 0 }, pts, none)!, end = at(w, pts, w.seconds), foot = Math.min(...pts.map(p => p.y)), low = Array.from({ length: 200 }, (_, i) => at(w, pts, (i / 199) * w.seconds).min.y - foot); assert.ok(Math.abs(at(w, pts, 0).min.y - foot) < 1e-6, `${name} stands where it stood`); assert.ok(low.every(y => Math.abs(y) < 1e-3), `${name}: ${Math.min(...low)} to ${Math.max(...low)}`); assert.ok(end.max.y - end.min.y < flat + 0.004, `${name} lies: ${end.max.y - end.min.y}`);
+    // Its weight is over what it lies on: both sides of its middle touch the ground.
+    const M = w.at(w.seconds, new THREE.Matrix4()), P = pts.map(p => p.clone().applyMatrix4(M)), feet = P.filter(p => p.y < 0.004).map(p => p.x), c = end.getCenter(new THREE.Vector3()).x; if (name !== 'an egg') assert.ok(Math.min(...feet) < c && Math.max(...feet) > c, `${name} bears on both sides of its middle`);
+  }
+});
+
 test('what falls comes down as things do on Earth, and comes to rest where it stands', () => {
   const w = tumble('cup', { kind: 'falls', from: 1.25, after: 0 }, bottle, none)!, high = (t: number): number => at(w, bottle, t).min.y - 0.75; assert.ok(Math.abs(high(0) - 1.25) < 1e-6); assert.ok(Math.abs(high(0.3) - (1.25 - 9.81 * 0.09 / 2)) < 1e-3); assert.ok(high(Math.sqrt(2.5 / 9.81)) < 1e-3, 'after half a second it is down');
   let top = 0; for (let t = 0.52; t < 0.9; t += 0.01) { assert.ok(high(t) > -1e-6); top = Math.max(top, high(t)); } assert.ok(top > 0.03 && top < 0.12, `it rebounds ${top.toFixed(3)} m`); assert.ok(Math.abs(high(w.seconds)) < 1e-9);
