@@ -83,7 +83,8 @@ export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allo
     for (const m of members) for (const u of [0.1, 0.5, 0.9]) for (const w of [0.1, 0.5, 0.9]) {
       const o = new THREE.Vector3(m.box.min.x + u * (m.box.max.x - m.box.min.x), m.box.min.y + 1e-4, m.box.min.z + w * (m.box.max.z - m.box.min.z));
       for (const t of bodies) {
-        if (!t.finite || t.backdrop || t.assembly === asm) continue;
+        // A line straight down meets only what lies under it: a meadow of a hundred thousand blades was tried against everything there is, and took minutes.
+        if (!t.finite || t.backdrop || t.assembly === asm || t.box.min.y > o.y || o.x < t.box.min.x || o.x > t.box.max.x || o.z < t.box.min.z || o.z > t.box.max.z) continue;
         const inv = new THREE.Matrix4().copy(t.matrix).invert();
         const hit = t.bvh.raycastFirst(new THREE.Ray(o.clone().applyMatrix4(inv), down.clone().transformDirection(inv)), THREE.DoubleSide);
         if (hit) { const d = hit.point.clone().applyMatrix4(t.matrix).distanceTo(o) - 1e-4; if (d < drop) { drop = Math.max(0, d); dropId = t.id; } }

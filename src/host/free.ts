@@ -65,7 +65,7 @@ export async function freely(c: DescribedContext): Promise<{ stop: Stop; usage: 
     const r = await (c.around ?? (<T>(w: () => Promise<T>) => w()))(() => s.run(code, { seed: c.seed ?? 1 })), failing = r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${plainly(g.message ?? '').slice(0, 320)}`), noted = r.gates.filter(g => g.noted !== undefined).map(g => `${g.gate}: ${plainly(g.noted!).slice(0, 320)}`);
     c.log({ event: 'tool', name: 'arm_run', isError: !r.facts, text: r.digest.slice(0, 6000), images: 0, revision: r.revision }); c.passed?.();
     // It ran, and only the measuring took too long, as with thousands of separate pieces: its picture says enough, and its writer is told once what was not done.
-    if (!r.facts && r.gates.some(g => /measuring the scene timed out/.test(g.noted ?? g.message ?? ''))) return { st: await looked(code, r.revision, [], ['nothing could be measured: there are too many separate meshes (many of one thing are better one InstancedMesh, which also runs far better)']), said: '' };
+    if (!r.facts && r.gates.some(g => /measuring the scene timed out/.test(g.noted ?? g.message ?? ''))) return { st: await looked(code, r.revision, [], ['nothing could be measured in the time there is: too many separate meshes (many of one thing are better one InstancedMesh, which also runs far better), or finely made surfaces that touch one another']), said: '' };
     return r.facts ? { st: await looked(code, r.revision, failing, noted), said: '' } : { st: null, said: failing.join('\n') || r.digest.slice(0, 1200) };
   };
   /** The program a reply holds: whole, or its edits put into the one that stands. */

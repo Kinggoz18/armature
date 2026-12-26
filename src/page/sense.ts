@@ -126,6 +126,12 @@ export function offLevel(o: THREE.Object3D): boolean { for (let p: THREE.Object3
 export function shown(o: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (!p.visible) return false; return true; }
 const finiteMatrix = (m: THREE.Matrix4) => m.elements.every(Number.isFinite);
 
+/** Of a crowd, a meadow or a gravel path of tens of thousands of copies in one InstancedMesh, so many are measured, evenly spread over it. Each held against the ground by itself they took minutes, and nothing in the scene was measured at all. */
+const PICKED = 200;
+/** Every how manieth copy of a mesh is measured: 1 is each of them. */
+export const stepOf = (mesh: THREE.Object3D): number => { const n = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh).count : 1; return n > 2 * PICKED ? Math.ceil(n / PICKED) : 1; };
+/** The name of a copy, or of the measured one that stands for it. */
+export const copyOf = (mesh: THREE.Object3D, instance: number): string => (instance < 0 ? mesh.name : `${mesh.name}#${instance - (instance % stepOf(mesh))}`);
 /** One body per visible mesh, and per instance of an InstancedMesh. Skinned meshes are posed. */
 const trees = new WeakMap<THREE.BufferGeometry, { tree: MeshBVH; points: ArrayLike<number>; version: number; order: string; count: number }>();
 /** Building a tree puts a mesh's triangles into another order; another one built on it since would leave the first one wrong. A look at some of them tells. */
@@ -147,9 +153,9 @@ export function bodies(meshes: THREE.Mesh[]): Body[] {
     const okGeometry = (pos.array as ArrayLike<number>).length > 0 && Array.prototype.every.call(pos.array, Number.isFinite);
     const tris = (geometry.index ? geometry.index.count : pos.count) / 3;
     const inst = (mesh as THREE.InstancedMesh).isInstancedMesh ? (mesh as THREE.InstancedMesh) : null;
-    const n = inst ? inst.count : 1;
+    const n = inst ? inst.count : 1, step = stepOf(mesh);
     const bvh = okGeometry ? bvhOf(geometry) : null;
-    for (let i = 0; i < n; i++) {
+    for (let i = 0; i < n; i += step) {
       const matrix = mesh.matrixWorld.clone();
       if (inst) { const im = new THREE.Matrix4(); inst.getMatrixAt(i, im); matrix.multiply(im); }
       const finite = okGeometry && finiteMatrix(matrix);
@@ -454,7 +460,7 @@ function positionWord(cx: number, cy: number, size: number): string {
 
 function viewFacts(name: string, camera: THREE.Camera, arm: Arm, passes: Passes, idOf: Map<THREE.Object3D, number>, byId: Map<number, { mesh: THREE.Object3D; instance: number }>, all: Body[], size = 256): ViewFact {
   const full = passes.ids(arm.scene, camera, idOf, size);
-  const key = (id: number) => { const h = byId.get(id); return h ? (h.instance >= 0 ? `${h.mesh.name}#${h.instance}` : h.mesh.name) : null; };
+  const key = (id: number) => { const h = byId.get(id); return h ? copyOf(h.mesh, h.instance) : null; };
   const visible = new Map<string, number>(), sx = new Map<string, number>(), sy = new Map<string, number>();
   let objectPixels = 0;
   for (let i = 0; i < full.length; i++) {

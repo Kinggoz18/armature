@@ -120,3 +120,13 @@ test('what stands on the floor of a room made in one piece only touches it, and 
     const p = f.penetrations.find(x => [x.a, x.b].sort().join() === 'bed,room'), depth = p?.depth ?? 0; assert.ok(depth >= least && depth <= most, `sunk ${sunk} m, it is said to be ${depth} m deep in the room`);
   }
 });
+
+test('a meadow of a hundred thousand blades is measured by a sample of them, and what stands in it as before', async () => {
+  const run = await env.open(), t0 = Date.now(), r = await run.call('load', env.program('meadow', HEAD + `export default function (arm) {
+    arm.scene.add(box('floor', 40, 0.1, 40, 0, -0.05, 0)); arm.scene.add(box('stool', 0.4, 0.5, 0.4, 0, 0.25, 0)); arm.scene.add(box('lamp', 0.2, 0.2, 0.2, 1, 0.62, 0));
+    const blades = new THREE.InstancedMesh(new THREE.BoxGeometry(0.01, 0.2, 0.002), new THREE.MeshStandardMaterial({ color: 0x4a7a3a }), 100000), m = new THREE.Matrix4(); blades.name = 'blades'; let s = 7; const u = () => (s = (s * 16807) % 2147483647) / 2147483647;
+    for (let i = 0; i < 100000; i++) blades.setMatrixAt(i, m.makeTranslation(38 * (u() - 0.5), 0.1003 + 0.0004 * u(), 38 * (u() - 0.5))); arm.scene.add(blades); light(arm); camera(arm, [3, 2, 6]);
+  }`), 1); assert.equal(r.ok, true, r.error); const f = await run.call('facts'), c = await run.call('check'), took = (Date.now() - t0) / 1000; await run.close();
+  const some = f.objects.filter(o => o.id.startsWith('blades#')); assert.equal(some.length, 200, 'two hundred of them stand for all'); assert.ok(c.notes.some(n => /blades: 100000 copies, of which 200, spread evenly over them, are measured/.test(n)), JSON.stringify(c.notes));
+  assert.deepEqual(obj(f, 'stool').restsOn, ['floor']); near(obj(f, 'lamp').gap!, 0.52, 0.03, 'the lamp hangs over the floor, or a blade of grass'); assert.ok(c.gates.some(g => g.gate === 'supported' && !g.ok && /lamp/.test(g.message ?? '')), 'and the lamp in mid-air is found'); assert.ok(took < 60, `${took.toFixed(0)} s`);
+});

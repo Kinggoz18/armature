@@ -13,7 +13,7 @@ import { exportGlb } from './glb.ts';
 import { saved } from './making/saved.ts';
 import { stirs, toldOf } from './stirs.ts';
 import { Passes } from './passes.ts';
-import { measure, groundBodies, isBackdropMesh, offLevel, pinLods, type Facts } from './sense.ts';
+import { copyOf, measure, groundBodies, isBackdropMesh, offLevel, pinLods, stepOf, type Facts } from './sense.ts';
 import { respond as respondClaim } from './claims.ts';
 import { labelled, fingerprint } from './motion.ts';
 import { tellingMoments } from './moments.ts';
@@ -96,6 +96,11 @@ function register(scene: THREE.Scene) {
   return { idOf, byId, dupes };
 }
 
+/** Says which crowds of copies are measured by a sample of them. */
+function crowded(arm: Arm, idOf: Map<THREE.Object3D, number>): void {
+  const l = [...idOf.keys()].map(m => ({ m, step: stepOf(m), n: (m as THREE.InstancedMesh).count })).filter(x => x.step > 1); if (l.length) arm.notes.push(`${l.slice(0, 4).map(x => `${x.m.name}: ${x.n} copies, of which ${Math.ceil(x.n / x.step)}, spread evenly over them, are measured`).join('; ')}${l.length > 4 ? `; and ${l.length - 4} more such crowds` : ''}`);
+}
+
 /** A three-quarter view that frames the whole scene, used when a program registers no camera. */
 function autoCamera(scene: THREE.Scene): THREE.PerspectiveCamera {
   const box = new THREE.Box3(); scene.traverse(o => { if ((o as THREE.Mesh).isMesh && !isBackdropMesh(o) && !offLevel(o)) box.expandByObject(o, false); });
@@ -176,6 +181,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   arm.scene.updateMatrixWorld(true);
   const { idOf, byId, dupes } = register(arm.scene);
   for (const m of mendedAgain().slice(0, 3)) { const i = arm.notes.findIndex(n => n.replace(/^put right: /, '').replace(/-?\d+(\.\d+)?(e-?\d+)?/g, '#').startsWith(m.kind)); if (i >= 0) arm.notes[i] += ` (${m.times} times in all)`; }
+  crowded(arm, idOf);
   if (dupes.size) arm.notes.push(`several meshes share the name ${[...dupes].slice(0, 5).join(', ')}; they are listed as name, name~2, name~3. Give each a unique name.`);
   let auto = false;
   if (arm.cameras.size === 0) { arm.camera('auto', autoCamera(arm.scene)); auto = true; }
@@ -214,6 +220,7 @@ function adopt(seed: number): LoadResult {
   const arm = new Arm(renderer, seed, cap.scene);
   arm.scene.updateMatrixWorld(true);
   const { idOf, byId, dupes } = register(arm.scene);
+  crowded(arm, idOf);
   if (dupes.size) arm.notes.push(`several meshes share the name ${[...dupes].slice(0, 5).join(', ')}`);
   arm.camera('page', cap.camera); cap.camera.updateMatrixWorld();
   // State the page exposes on window.state is what state claims read.
@@ -508,7 +515,7 @@ const api = {
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i]; if (!id) continue;
       const hit = s.byId.get(id); if (!hit) { stray++; continue; }
-      const k = hit.instance >= 0 ? `${hit.mesh.name}#${hit.instance}` : hit.mesh.name;
+      const k = copyOf(hit.mesh, hit.instance);
       counts[k] = (counts[k] ?? 0) + 1; sx[k] = (sx[k] ?? 0) + (i % size) + 0.5; sy[k] = (sy[k] ?? 0) + Math.floor(i / size) + 0.5;
     }
     const centroids: Record<string, [number, number]> = {};

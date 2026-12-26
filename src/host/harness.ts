@@ -363,7 +363,7 @@ export class Session {
     const pageProblems = page && !timedOut ? [...page.errors(), ...page.webglProblems()] : [];
     const syntax = !load.ok && /^SyntaxError/.test(load.error ?? '') ? await syntaxAt(code) : linesAt(code, load.ok ? '' : load.error ?? '');
     // It ran, and only the measuring took too long: for whoever models freely that is told, and nothing more.
-    const unmeasured = !!opts.free && load.ok && !facts && /^measuring the scene timed out/.test(problem), runs: GateResult = unmeasured ? { gate: 'runs', ok: true, noted: `${problem}: there are too many separate meshes. It runs, and nothing in it was measured` } : problem ? { gate: 'runs', ok: false, message: problem }
+    const unmeasured = !!opts.free && load.ok && !facts && /^measuring the scene timed out/.test(problem), runs: GateResult = unmeasured ? { gate: 'runs', ok: true, noted: `${problem}: there are too many separate meshes, or finely made surfaces that touch one another. It runs, and nothing in it was measured` } : problem ? { gate: 'runs', ok: false, message: problem }
       : !load.ok ? { gate: 'runs', ok: false, message: `the program failed: ${stable(load.error ?? 'unknown error').split('\n')[0].slice(0, 600).replace(/\.$/, syntax ? '' : '.')}${syntax ? `. ${syntax}` : ''}` }
       : pageProblems.length ? { gate: 'runs', ok: false, message: `${pageProblems.length} error(s) in the page: ${stable(pageProblems[0]).slice(0, 300)}` }
       : { gate: 'runs', ok: true };

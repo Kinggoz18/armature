@@ -7,7 +7,7 @@ import { lensAt } from './picture.ts';
 import type { Arm } from './arm.ts';
 import type { Passes, Frame } from './passes.ts';
 import { sampleCameras } from './gates.ts';
-import { isBackdropMesh } from './sense.ts';
+import { copyOf, isBackdropMesh, stepOf } from './sense.ts';
 import { subjectOf } from './shot.ts';
 
 export type Sheet = 'overview' | 'form' | 'marks' | 'ortho' | 'wire' | 'blind' | 'report';
@@ -125,7 +125,7 @@ export async function sheet(kind: Sheet, arm: Arm, passes: Passes, idOf: Map<THR
   // marks: hero and one orbit view, each unmarked and then with numbered marks at each visible object's centre.
   const cams = [hero.camera, ...orbitAround(arm.scene, hero.camera, 1)];
   const numberOf = new Map<string, number>(); let next = 1;
-  const keyOf = (id: number) => { const h = byId.get(id); return h ? (h.instance >= 0 ? `${h.mesh.name}#${h.instance}` : h.mesh.name) : null; };
+  const keyOf = (id: number) => { const h = byId.get(id); /* nobody points at one blade of a meadow */ return h && stepOf(h.mesh) === 1 ? copyOf(h.mesh, h.instance) : null; };
   const centres = cams.map(c => {
     const ids = passes.ids(arm.scene, c, idOf, size), acc = new Map<string, [number, number, number]>();
     for (let i = 0; i < ids.length; i++) { const k = ids[i] ? keyOf(ids[i]) : null; if (!k) continue; const a = acc.get(k) ?? [0, 0, 0]; a[0] += i % size; a[1] += Math.floor(i / size); a[2]++; acc.set(k, a); }
