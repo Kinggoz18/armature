@@ -1,5 +1,5 @@
 // The tools: one registry behind every facade. The MCP server, the
-// HTTP facade and the built-in driver all call these handlers, so a model sees the same ten tools
+// HTTP facade and the built-in driver all call these handlers, so a model sees the same tools
 // whichever way it arrives.
 import type { ReadResult } from './movement.ts';
 import { asking, toldOf } from '../shared/clip/told.ts';

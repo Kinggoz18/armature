@@ -1,7 +1,7 @@
 BODIES: body(id, spec) makes any animal or invented creature on legs. What you say makes it one. Leave out what is as on most. What has jointed legs and a shell (crab, lobster, spider): insect().
   const b = body('beast', {
     real: { body: 1.2, height: 0.75, tail: 0.4, weight: 38, ear: 0.11, hair: 0.04 },   // FIRST every size, in metres, as a book gives it: body from the nose to the root of the tail, height at the shoulder, weight in kg; and what else shows: head neck ear tuft horn hair foot tailThick mane beard dewlap tusk trunk (a nose that hangs) span (wings).
-    on: log,   // a branch(), rock, table made before; 'water', deep: 0.5 (so far up it); at: [x, y, z]
+    on: log,   // a branch(), rock, table made before; 'water', deep: 0.5 (so far up it); at: [x, y, z], or [x, z] on the ground
     facing: 55,   // 0 faces the viewer, 90 a side view, head to the right; 40 to 65 is best
     pose: 'stand',   // stand walk trot gallop leap sit crouch (stalking) rear graze (drinks) lie kneel side (asleep) back bow (to play, to stretch) sit-up (on its haunches) swim hang (on: a branch; 'hang by its feet') climb (on: a tree, a wall; 'climb head down'); with these or alone: howl roar yawn call asleep curled ('sit yawn')
     hold: nut,   // or a list; in the paws of one that sits up or lies, else in its mouth

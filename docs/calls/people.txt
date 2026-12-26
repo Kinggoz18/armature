@@ -10,7 +10,7 @@ ON SOMETHING made before: on: 'bench' (a chair, a step, a bed) and they sit on i
 TO MOVE: move: 'walk', or run wave nod shake look talk clap dance idle; true with doing. { kind: 'walk', along: [[x, z], [x, z]] } goes over the ground. Leave out pose, arms and legs.
 WHO:
   const m = human('neighbour', {
-    at: [0, 0, 0], facing: 20,   // 0 looks at the viewer, 90 to the right
+    at: [0, 0, 0], facing: 20,   // or [x, z] on the ground; 0 looks at the viewer, 90 to the right
     sex: 'female', age: 34, height: 1.68, weight: 61,   // build: 'athletic' (slim stocky frail pregnant)
     skin: 'light',   // pale fair light medium olive tan brown dark deep, or a colour
     hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3 },   // bald cropped short bob long, or cm; curl: 0.9 is tight; tied: bun ponytail plaits; fringe: true; grey: 0 to 1
