@@ -49,15 +49,17 @@ function neckOf(b: Bones, D: number, W: number, H: number, end: number): Mass[] 
   return [{ path: [v3(n0), v3(n1), v3(n2), v3(n3)], r: [[0.32 * W, 0.36 * D], [Math.max(nr * 0.9, 0.28 * W), lerp(Math.max(nr * 1.1, 0.31 * D), Math.min(0.42 * D, Math.max(nr * 1.05, 0.35 * D)), k)], [(nr + end) * 0.42, (nr + end) * (0.5 + 0.03 * k)], [end * 0.84, end]], up, blend: 0.14 * D }];
 }
 export type FootOf = (l: Leg, t: number) => Mass[];
+/** The legs of an elephant are columns from the belly down: no knob at the elbow or the knee, and hardly thinner under them. */
+const pillared = (b: Bones): boolean => makeOf(b) === 'pads' && b.build.legs.thick > 0.09;
 function foreleg(l: Leg, b: Bones, t: number, H: number, D: number, W: number, L: number, foot: FootOf): Mass[] {
-  const s = l.side, S = l.root, E = l.bend, A = l.ankle, F = l.ball, full = l.free ? Math.max(0.45, l.k) : 1, make = makeOf(b), T = (z: number, y: number, x: number) => b.trunk(z * L + l.dz, H - y * D, s * x * W);
+  const s = l.side, S = l.root, E = l.bend, A = l.ankle, F = l.ball, full = l.free ? Math.max(0.45, l.k) : 1, make = makeOf(b), post = pillared(b), T = (z: number, y: number, x: number) => b.trunk(z * L + l.dz, H - y * D, s * x * W);
   // Behind the way of the forearm, square to it, in the plane it moves in.
-  const d = A.clone().sub(E), q = new THREE.Vector3(0, d.z, -d.y).normalize(); if (q.z > 0 && d.y < 0) q.negate(); const heel = E.clone().addScaledVector(mix(S, E, 1).sub(S).normalize(), 0.35 * t).addScaledVector(q, 0.95 * t), arm: [number, number][] = make === 'pads' ? [[1.5 * t, 1.6 * t], [1.36 * t, 1.42 * t], [1.12 * t, 1.16 * t], [1.06 * t, 1.08 * t]] : make === 'hooves' ? [[1.3 * t, 1.7 * t], [1.2 * t, 1.6 * t], [0.78 * t, 0.94 * t], [0.72 * t, 0.8 * t]] : [[1.2 * t, 1.72 * t], [1.18 * t, 1.66 * t], [0.78 * t, 0.9 * t], [0.72 * t, 0.66 * t]];
+  const d = A.clone().sub(E), q = new THREE.Vector3(0, d.z, -d.y).normalize(); if (q.z > 0 && d.y < 0) q.negate(); const heel = E.clone().addScaledVector(mix(S, E, 1).sub(S).normalize(), (post ? 0 : 0.35) * t).addScaledVector(q, (post ? 0.25 : 0.95) * t), arm: [number, number][] = post ? [[1.26 * t, 1.36 * t], [1.2 * t, 1.26 * t], [1.1 * t, 1.12 * t], [1.06 * t, 1.08 * t]] : make === 'pads' ? [[1.5 * t, 1.6 * t], [1.36 * t, 1.42 * t], [1.12 * t, 1.16 * t], [1.06 * t, 1.08 * t]] : make === 'hooves' ? [[1.3 * t, 1.7 * t], [1.2 * t, 1.6 * t], [0.78 * t, 0.94 * t], [0.72 * t, 0.8 * t]] : [[1.2 * t, 1.72 * t], [1.18 * t, 1.66 * t], [0.78 * t, 0.9 * t], [0.72 * t, 0.66 * t]];
   return [
     // The blade slopes from beside the withers forwards to the point of the shoulder; the upper arm comes back from there to the elbow, and the muscle behind them fills the corner.
     { path: [v3(T(0.215, 0.2, 0.2)), v3(T(0.305, 0.4, 0.3)), v3(mix(S, T(0.36, 0.56, 0.31), 0.35))], r: [[0.07 * W * full, 0.115 * D * full], [0.115 * W * full, 0.16 * D * full], [0.14 * W * full, 0.15 * D * full]], blend: 0.15 * D },
     { path: [v3(S), v3(mix(S, E, 0.5)), v3(E)], r: [[0.14 * W * full, 0.155 * D * full], [0.13 * W * full, 0.15 * D * full], arm[0]], blend: 0.12 * D * full },
-    { path: [v3(T(0.16, 0.5, 0.36)), v3(mix(T(0.17, 0.72, 0.36), heel, 0.3)), v3(heel)], r: [[0.075 * W * full, 0.12 * D * full], [0.085 * W * full, 0.125 * D * full], [0.7 * t, 0.85 * t]], blend: 0.13 * D * full },
+    { path: [v3(T(0.16, 0.5, 0.36)), v3(mix(T(0.17, 0.72, 0.36), heel, 0.3)), v3(heel)], r: [[0.075 * W * full, 0.12 * D * full], post ? [0.075 * W, 0.1 * D] : [0.085 * W * full, 0.125 * D * full], [0.7 * t, 0.85 * t]], blend: 0.13 * D * full },
     // Below the elbow it is muscle for a third of the way, and from there bone and sinew.
     { path: [v3(E), v3(mix(E, A, 0.24)), v3(mix(E, A, 0.64)), v3(A)], r: arm, blend: 0.8 * t },
     { at: v3(A.clone().add(new THREE.Vector3(0, 0, 0.08 * t))), size: make === 'hooves' ? [0.8 * t, 1.0 * t, 0.86 * t] : make === 'pads' ? [1.0 * t, 1.0 * t, 1.0 * t] : [0.8 * t, 0.85 * t, 0.7 * t], blend: 0.4 * t },
@@ -66,11 +68,11 @@ function foreleg(l: Leg, b: Bones, t: number, H: number, D: number, W: number, L
   ];
 }
 function hindleg(l: Leg, b: Bones, t: number, H: number, D: number, W: number, L: number, foot: FootOf): Mass[] {
-  const s = l.side, R = l.root, K = l.bend, A = l.ankle, F = l.ball, make = makeOf(b), top = H * (1 + b.build.trunk.rump), T = (z: number, y: number, x: number) => b.trunk(z * L, top - y * D, s * x * W), /* what bounds away has its strength in its thighs */ ham = 1 + Math.max(0.2 * (b.build.hunch ?? 0), b.build.trunk.pitch > 34 && b.build.legs.fore < 0.75 ? 0.42 : 0), back = b.ahead.clone().negate();
+  const s = l.side, R = l.root, K = l.bend, A = l.ankle, F = l.ball, make = makeOf(b), post = pillared(b), top = H * (1 + b.build.trunk.rump), T = (z: number, y: number, x: number) => b.trunk(z * L, top - y * D, s * x * W), /* what bounds away has its strength in its thighs */ ham = 1 + Math.max(0.2 * (b.build.hunch ?? 0), b.build.trunk.pitch > 34 && b.build.legs.fore < 0.75 ? 0.42 : 0), back = b.ahead.clone().negate();
   const behind = (a: THREE.Vector3, c: THREE.Vector3): THREE.Vector3 => { const d = c.clone().sub(a), q = new THREE.Vector3(0, d.z, -d.y); if (q.lengthSq() < 1e-12) return new THREE.Vector3(0, 0, -1); return q.normalize(); };
   // Behind the shin is where the thigh comes from, and behind the thigh is away from the shin.
   const qs = behind(K, A), qt = behind(R, K); if (qs.dot(R.clone().sub(K)) < 0 === qs.dot(F.clone().sub(A)) > 0 && qs.z > 0) qs.negate(); if (qt.dot(A.clone().sub(K)) < 0) qt.negate(); const sole = A.clone().sub(F).normalize(), heel = A.clone().addScaledVector(sole, 0.72 * t).addScaledVector(qs, 0.82 * t);
-  const shin: (number | [number, number])[] = make === 'pads' ? [1.5 * t, 1.36 * t, 1.12 * t, 1.05 * t] : make === 'hooves' ? [[1.4 * t, 1.85 * t], [1.2 * t, 1.75 * t], [0.7 * t, 0.94 * t], [0.64 * t, 0.9 * t]] : [[1.3 * t, 1.85 * t], [1.14 * t, 1.8 * t], [0.66 * t, 0.9 * t], [0.58 * t, 0.68 * t]];
+  const shin: (number | [number, number])[] = post ? [1.28 * t, 1.22 * t, 1.1 * t, 1.06 * t] : make === 'pads' ? [1.5 * t, 1.36 * t, 1.12 * t, 1.05 * t] : make === 'hooves' ? [[1.4 * t, 1.85 * t], [1.2 * t, 1.75 * t], [0.7 * t, 0.94 * t], [0.64 * t, 0.9 * t]] : [[1.3 * t, 1.85 * t], [1.14 * t, 1.8 * t], [0.66 * t, 0.9 * t], [0.58 * t, 0.68 * t]];
   const lower: Mass[] = [
     { path: [v3(K), v3(mix(K, A, 0.26).addScaledVector(qs, 0.5 * t)), v3(mix(K, A, 0.64).addScaledVector(qs, 0.08 * t)), v3(A)], r: shin, blend: 0.8 * t },
     ...(make === 'pads' ? [] : [{ path: [v3(mix(K, A, 0.36).addScaledVector(qs, 1.25 * t)), v3(mix(K, A, 0.7).addScaledVector(qs, 1.1 * t)), v3(heel)], r: [[0.4 * t, 0.46 * t], [0.3 * t, 0.34 * t], [0.36 * t, 0.4 * t]], blend: 0.5 * t } as Mass, { path: [v3(heel), v3(A.clone().addScaledVector(qs, 0.3 * t).addScaledVector(sole, -0.5 * t))], r: [[0.34 * t, 0.36 * t], [0.5 * t, 0.46 * t]], blend: 0.4 * t } as Mass, { at: v3(A), size: [0.66 * t, 0.74 * t, 0.7 * t] as V3, blend: 0.35 * t }]),
@@ -85,9 +87,9 @@ function hindleg(l: Leg, b: Bones, t: number, H: number, D: number, W: number, L
   void back; const beef = make === 'pads' ? 1.1 : 1;
   return [
     // From the hip bone down to the knee, broad from the side and flat from behind; and what comes down behind it from the seat, and goes over into the calf.
-    { path: [v3(T(-0.35, 0.36, 0.19)), v3(mix(R, K, 0.34).addScaledVector(qt, 0.04 * D)), v3(mix(R, K, 0.72).addScaledVector(qt, 0.05 * D)), v3(K)], r: [[0.12 * W * ham * beef, 0.16 * D * ham], [0.15 * W * ham * beef, 0.25 * D * ham], [0.13 * W * ham * beef, 0.21 * D * ham], [1.36 * t * ham, 1.95 * t * ham]], blend: 0.2 * D },
-    { path: [v3(T(-0.43, 0.4, 0.15)), v3(mix(R, K, 0.46).addScaledVector(qt, 0.24 * D)), v3(mix(R, K, 0.82).addScaledVector(qt, 0.26 * D)), v3(mix(K, A, 0.34).addScaledVector(qs, 1.1 * t))], r: [[0.1 * W * beef, 0.13 * D], [0.125 * W * ham * beef, 0.15 * D * ham], [0.1 * W * ham * beef, 0.115 * D * ham], [0.6 * t, 0.8 * t]], blend: 0.17 * D },
-    { at: v3(K.clone().addScaledVector(qt, -0.35 * t)), size: [1.05 * t, 1.3 * t, 1.1 * t], blend: 1.0 * t },
+    { path: [v3(T(-0.35, 0.36, 0.19)), v3(mix(R, K, 0.34).addScaledVector(qt, 0.04 * D)), v3(mix(R, K, 0.72).addScaledVector(qt, 0.05 * D)), v3(K)], r: [[0.12 * W * ham * beef, 0.16 * D * ham], [0.15 * W * ham * beef, 0.25 * D * ham], post ? [0.13 * W, 0.17 * D] : [0.13 * W * ham * beef, 0.21 * D * ham], post ? [1.28 * t, 1.42 * t] : [1.36 * t * ham, 1.95 * t * ham]], blend: 0.2 * D },
+    { path: [v3(T(-0.43, 0.4, 0.15)), v3(mix(R, K, 0.46).addScaledVector(qt, (post ? 0.16 : 0.24) * D)), v3(mix(R, K, 0.82).addScaledVector(qt, (post ? 0.1 : 0.26) * D)), v3(mix(K, A, 0.34).addScaledVector(qs, (post ? 0.3 : 1.1) * t))], r: [[0.1 * W * beef, 0.13 * D], [0.125 * W * ham * beef, 0.15 * D * ham], [0.1 * W * ham * beef, 0.115 * D * ham], [0.6 * t, 0.8 * t]], blend: 0.17 * D },
+    ...(post ? [] : [{ at: v3(K.clone().addScaledVector(qt, -0.35 * t)), size: [1.05 * t, 1.3 * t, 1.1 * t] as V3, blend: 1.0 * t }]),
     ...lower,
   ];
 }

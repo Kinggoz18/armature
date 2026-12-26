@@ -51,7 +51,7 @@ test('a change needs a scene that is there, and words', async () => {
 test('a movement is read from a clip and kept for every scene, or comes with the request', async () => {
   const film = filmTo(path.join(work, 'film')), keen = at.replace('stand-in', 'keen'); const none = await run('movement'); assert.equal(none.code, 0, none.said); assert.match(none.said, /none are kept yet/);
   // One that cannot point says so, and nothing is kept.
-  const blind = await run('movement', film, '--model', at, '--fps', String(FILM.fps)); assert.equal(blind.code, 1, blind.said); assert.match(blind.said, /stand-in cannot point at joints closely enough to read a movement/);
+  const blind = await run('movement', film, '--model', at, '--fps', String(FILM.fps)); assert.equal(blind.code, 2, blind.said); assert.match(blind.said, /stand-in cannot point at joints closely enough to read a movement/);
   const r = await run('movement', film, '--model', keen, '--fps', String(FILM.fps), '--name', 'Slow walk', '--who', 'the one in grey'); assert.equal(r.code, 0, r.said); assert.match(r.said, /24 of 24 moments marked/); assert.match(r.said, /'slow-walk': a person in grey, walks to the right, over and over, once round in (?:0\.9\d|1\.0\d) s, going ahead/); assert.match(r.said, /move: \{ like: 'slow-walk' \}/); assert.ok(existsSync(path.join(work, 'movements/slow-walk.json')) && existsSync(path.join(work, 'movements/slow-walk.png')));
   assert.match((await run('movement')).said, /^'slow-walk': a person in grey/m); assert.match((await run('movement', path.join(work, 'nothing.mp4'), '--model', keen)).said, /there is no file/);
   // With a request: read by one model, built by another, which is told how to use it.

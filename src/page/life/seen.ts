@@ -1,8 +1,8 @@
 // How animals really go. A racing hound was read off twelve pictures that Eadweard Muybridge took of one in the 1880s (Animal Locomotion, 1887, plate 710, long in the public domain): its back, neck, head
 // and tail as curves that come round, its feet as the way each swings from its shoulder or its hip, from one step to the next. Which moment of the stride a picture shows was told by the feet that stand,
 // since a foot that stands goes back exactly as fast as the ground. Worked out from sines, a gait has every part go to and fro by itself, and it shows: here the head comes down as the back stretches, the
-// shoulders slide, and the tail answers the hips, because in life they did. The other gaits are set by hand in the same terms, after his plates of a dog at a walk and what is known of the footfalls of
-// dogs, horses and cattle, and are not measured.
+// shoulders slide, and the tail answers the hips, because in life they did. The walks of an elephant and of a camel are read off his plates as well. The other gaits are set by hand in the same terms, after his plates of a dog
+// at a walk and what is known of the footfalls of dogs, horses and cattle, and are not measured.
 import type { Curve, Seen } from '../../shared/clip/movement.ts';
 export type { Curve, Seen, Step } from '../../shared/clip/movement.ts';
 /** A hound flat out, round in a ring as dogs run: the far hind foot, the near one, the near fore foot and then the far one, and twice in a stride nothing on the ground. */
@@ -51,3 +51,29 @@ export const WALK: Seen = {
 };
 /** What a curve is at a share of the stride. */
 export const along = (k: Curve, phase: number): number => { let v = k[0]; for (let m = 1; 2 * m < k.length; m++) v += k[2 * m - 1] * Math.cos(2 * Math.PI * m * phase) + k[2 * m] * Math.sin(2 * Math.PI * m * phase); return v; };
+/** An elephant at a walk: every leg a column, its sole flat until the leg is far behind, and always two feet on the ground. Read off twenty-four pictures (plate 733) by Armature itself, as it reads any clip (shared/clip/four.ts). */
+export const ELEPHANT: Seen = {
+  back: [[0, 0.7, 2.1, 2.9, 0.9, 0.3, 0], [0, 2.8, 1.4, 2.1, -1, 0.1, 0], [0, 1.4, 0.3, 0.6, -1, 0, 0], [0, 1.5, 0.6, 1, 0.8, 0, 0]],
+  neck: [0, -5, 2.5, -1.1, 1, 0, 0.1], face: [0, 1.9, -1, 0.7, -1.5, 0, 0], tail: [[52.8, -2, 2.3, 0.5, 4.2, 0.6, 0.1], [64, -10.9, -1.7, -2.5, 2, 0.3, 1.2], [64, -34.6, 2.4, 1.2, -18.2, 1.8, -2.6]],
+  hip: [0, -0.016, 0.015, 0.001, -0.005], shoulder: [0, -0.03, 0.008, 0.005, -0.003], ahead: [0], aside: [0, -1.8, -4.6], lean: [[0, 2.4, 0], [0, -0.4, 2]],
+  feet: {
+    fore: [[-0.27, 0.417, -0.683, -59, 10, 0], [-0.135, 0.208, -0.683, -76, 4, 0], [0, 0, -0.683, -89, -1, 0], [0.135, -0.208, -0.683, -101, -13, 0], [0.216, -0.333, -0.683, -119, -48, 0], [0.27, -0.417, -0.683, -140, -74, 0], [0.295, -0.371, -0.656, -149, -82, 0.019], [0.346, -0.267, -0.627, -161, -91, 0.051], [0.398, -0.141, -0.591, -161, -91, 0.079], [0.449, -0.013, -0.578, -149, -85, 0.085], [0.5, 0.123, -0.6, -128, -74, 0.069], [0.551, 0.256, -0.627, -103, -54, 0.051], [0.602, 0.367, -0.645, -80, -22, 0.042], [0.654, 0.436, -0.662, -65, 1, 0.032], [0.705, 0.435, -0.683, -59, 10, 0.015]],
+    hind: [[-0.277, 0.427, -0.776, -61, 4, 0], [-0.138, 0.214, -0.776, -73, -4, 0], [0, 0, -0.776, -91, -3, 0], [0.139, -0.214, -0.776, -110, 3, 0], [0.222, -0.342, -0.776, -122, -12, 0], [0.277, -0.427, -0.776, -127, -27, 0], [0.302, -0.419, -0.771, -128, -33, 0.008], [0.351, -0.367, -0.756, -129, -41, 0.019], [0.401, -0.288, -0.743, -125, -42, 0.025], [0.45, -0.193, -0.74, -118, -35, 0.023], [0.5, -0.067, -0.753, -108, -22, 0.017], [0.55, 0.07, -0.773, -96, -10, 0.011], [0.599, 0.196, -0.78, -83, -2, 0.009], [0.649, 0.309, -0.776, -72, 2, 0.012], [0.698, 0.383, -0.774, -63, 4, 0.01]],
+  },
+  middle: { fore: [0.835, 0.376], hind: [0.565, 0.127] }, leg: { fore: 0.8, hind: 0.89 }, last: { fore: 0.132, hind: 0.139 }, held: { fore: 0.54, hind: 0.554 }, stride: 1.543,
+  carried: 0.95, streams: 0.85, sinks: 0, slides: 9, folds: { fore: 110, hind: 118 }, low: { fore: 0.683, hind: 0.776 }, apart: { fore: 0.3, hind: 0.3 },
+};
+/** A camel at a walk: both feet of one side go almost together. Read in the same way off sixteen pictures (plate 737), which show less than one stride. */
+export const CAMEL: Seen = {
+  back: [[0, -0.4, -0.2, 2.6, 6.1, 0, 0], [0, -0.2, 0, 5.6, 3.2, 0, 0], [0, -0.9, 0, 1.5, -0.1, 0, 0], [0, 0.6, -0.2, -3.8, -1.1, 0, 0]],
+  neck: [0, -0.6, -0.4, 1.1, 0.1, 0, 0], face: [0, -0.1, 0, -0.5, 0.4, 0, 0], tail: [[39, -0.1, -0.1, 1.5, 0.2, 0, 0], [46.8, 0.1, 0.3, -3.2, -10.2, 0, 0], [41.6, -0.5, -0.7, -6.8, -10.2, 0.1, -0.1]],
+  hip: [0, 0.012, -0.003, -0.007, 0.002], shoulder: [0, 0.003, -0.004, -0.002, 0.002], ahead: [0], aside: [0, -1.8, -4.6], lean: [[0, 2.4, 0], [0, -0.4, 2]],
+  feet: {
+    fore: [[-0.355, 0.472, -0.653, -84, -1, 0], [-0.177, 0.236, -0.653, -68, 17, 0], [0, 0, -0.653, -83, 4, 0], [0.178, -0.236, -0.653, -99, -17, 0], [0.284, -0.378, -0.653, -114, -48, 0], [0.355, -0.472, -0.653, -131, -79, 0], [0.371, -0.399, -0.675, -134, -85, 0.001], [0.403, -0.347, -0.661, -140, -93, 0.007], [0.435, -0.272, -0.643, -144, -97, 0.016], [0.468, -0.188, -0.63, -143, -94, 0.024], [0.5, -0.102, -0.625, -139, -86, 0.025], [0.532, -0.012, -0.626, -130, -71, 0.02], [0.565, 0.09, -0.632, -118, -51, 0.012], [0.597, 0.199, -0.641, -103, -28, 0.005], [0.629, 0.293, -0.649, -90, -9, 0.002]],
+    hind: [[-0.332, 0.442, -0.766, -49, 18, 0], [-0.166, 0.221, -0.766, -52, 15, 0], [0, 0, -0.766, -71, 0, 0], [0.166, -0.221, -0.766, -86, -10, 0], [0.266, -0.353, -0.766, -97, -22, 0], [0.332, -0.442, -0.766, -101, -40, 0], [0.35, -0.375, -0.726, -102, -44, 0.013], [0.388, -0.355, -0.719, -100, -51, 0.021], [0.425, -0.31, -0.721, -95, -50, 0.019], [0.463, -0.24, -0.728, -88, -41, 0.011], [0.5, -0.144, -0.732, -80, -25, 0.008], [0.537, -0.023, -0.733, -70, -7, 0.011], [0.575, 0.114, -0.738, -62, 8, 0.014], [0.612, 0.249, -0.752, -55, 18, 0.011], [0.65, 0.354, -0.772, -50, 18, 0.004]],
+  },
+  middle: { fore: [0.422, 0.931], hind: [0.278, 0.769] }, leg: { fore: 0.8, hind: 0.916 }, last: { fore: 0.245, hind: 0.267 }, held: { fore: 0.71, hind: 0.664 }, stride: 1.33,
+  carried: 0.95, streams: 0.85, sinks: 0.036, slides: 9, folds: { fore: 110, hind: 103 }, low: { fore: 0.653, hind: 0.766 }, apart: { fore: 0.3, hind: 0.3 },
+};
+/** Those two with how long a stride took them, and how high they stood at the shoulders. */
+export const FILMED = { elephant: { gait: ELEPHANT, seconds: 1.793, height: 2.6 }, camel: { gait: CAMEL, seconds: 1.27, height: 1.9 } } as const;
