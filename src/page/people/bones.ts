@@ -194,10 +194,10 @@ export function bonesOf(s: Size, p: PoseSpec, seed: number, say: (text: string) 
     // An arm goes round its own body and not through it: on the way to the other side the elbow comes out and forward, by as little as it takes, so that a movement has no jump in it.
     const own2 = { size: s, pelvis: { at: pelvisAt, turn: pelvisTurn }, waist: { at: waistAt, turn: waistTurn }, chest: { at: chestAt, turn: chestTurn } }, body = (place?.exact || ex) && !lies ? [...core(own2, side < 0 ? S : local([-s.sx, 0, 0]), side < 0 ? local([-s.sx, 0, 0]) : S), ...paunch(own2)] : [], worn = p.pad?.trunk ?? 0;
     const armIn = (J: { mid: V3; end: V3 }): number => { let m = 0; for (let k = 0; k <= 5; k++) m = Math.max(m, s.rElbow + worn - field(body, ...lerp3(S, J.mid, 0.56 + 0.088 * k)), (1 - 0.06 * k) * s.rFore + worn - field(body, ...lerp3(J.mid, J.end, k / 6))); return m; };
-    if (body.length && armIn(R.J) > 0.008 * H) {
+    /* an arm may lean on a body, and cloth gives */ const gives = 0.007 * H + 0.5 * worn; if (body.length && armIn(R.J) > gives) {
       const pole0 = unit3(pole), w0 = wrist, ahead = dot3(sub3(wrist, S0), chestTurn[2]) > -0.02 * H, n = chestWay([0.6, 0.15, ahead ? 1 : -1]);
       const tried = (k: number): { R: typeof R; wrist: V3; deep: number } => { pole = add3(pole0, n, k); let w = w0, q = solve(w); if (place?.exact && !ex) for (let i = 0; i < 4; i++) { const r = given.thing?.r ?? 0.017; w = add3(place.at, by(q.hand, [-side * (0.066 * s.hand + r), -0.41 * s.hand, 0]), -1); q = solve(w); } return { R: q, wrist: w, deep: armIn(q.J) }; };
-      let lo = 0, best = { R, wrist, deep: armIn(R.J) }; for (const k of [0.3, 0.7, 1.4, 3, 8]) { const q = tried(k); if (q.deep <= 0.008 * H) { let hi = k; best = q; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2, o = tried(m); if (o.deep <= 0.008 * H) { hi = m; best = o; } else lo = m; } break; } lo = k; if (q.deep < best.deep - 1e-4) best = q; }
+      let lo = 0, best = { R, wrist, deep: armIn(R.J) }; for (const k of [0.3, 0.7, 1.4, 3, 8]) { const q = tried(k); if (q.deep <= gives) { let hi = k; best = q; for (let i = 0; i < 7; i++) { const m = (lo + hi) / 2, o = tried(m); if (o.deep <= gives) { hi = m; best = o; } else lo = m; } break; } lo = k; if (q.deep < best.deep - 1e-4) best = q; }
       ({ R, wrist } = best);
     }
     const { J } = R;

@@ -131,10 +131,11 @@ export class Calling extends Landed {
     // A short coat has no hairs to see, only the sheen they give a skin.
     const of = (p: BodyPiece): THREE.Material => (bare && p.kind !== 'eye' ? bare : p.kind === 'eye' ? new THREE.MeshPhysicalMaterial({ map: p.map ?? null, roughness: 0.06, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1.2 }) : p.kind === 'coat' ? fleece(false, p.curly ? 'curls' : !!p.geometry.getAttribute('uv')) : p.kind === 'close' ? fleece(true) : p.kind === 'jelly' ? jelly(p.clear ?? 0.5) : p.kind === 'film' ? hide(made.tall, made.hide, true) : p.kind === 'skin' ? (made.bare ? hide(made.grain ?? made.tall, made.hide) : made.close || p.geometry.getAttribute('lie') ? sleek(made.tall, !!p.geometry.getAttribute('lie'), !made.close) : this.mat.surface('hair', { color: 0xffffff, relief: 0.4 })) : mat.pbr(p.kind === 'gloss' ? { color: 0xffffff, roughness: 0.42, clearcoat: 0.35, clearcoatRoughness: 0.35 } : p.kind === 'horn' ? { color: 0xffffff, roughness: 0.5 } : p.kind === 'thin' ? { color: 0xffffff, roughness: 0.58, side: THREE.DoubleSide } : { color: 0xffffff, roughness: 0.82 }));
     const glows = (spec as { glow?: unknown; lit?: unknown; glowing?: unknown } | null)?.glow ?? (spec as { lit?: unknown } | null)?.lit ?? (spec as { glowing?: unknown } | null)?.glowing, lights = (p: BodyPiece): THREE.Material => { const m = of(p); if (glows === undefined || ['eye', 'horn', 'gloss'].includes(p.kind) || m === bare) return m; const own = m.clone(); own.onBeforeCompile = m.onBeforeCompile; own.customProgramCacheKey = m.customProgramCacheKey; aglow(own, glows, spec?.color); return own; };
+    /* what has no backbone and is to move has bones of its own along its arms */ const limp = (made as { mover?: Mover | null }).mover ?? null; let heads: number | null = null;
     const parts: THREE.Object3D[] = made.pieces.map(p => {
-      const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig ? p.geometry : carry(p.geometry, turn), lights(p), { fixed: true, finish: false }); let own: THREE.Mesh = mesh;
+      const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig || limp ? p.geometry : carry(p.geometry, turn), lights(p), { fixed: true, finish: false }); let own: THREE.Mesh = mesh;
       // A body that moves is one skin over a skeleton; its parts stay the parts they were.
-      if (made.rig) own = this.boned(mesh);
+      if (made.rig || limp) own = this.boned(mesh);
       // Hairs let light through and pass it on: to the sky's light a coat is as open as the skin it grows from (darkroom.ts).
       // Nor does it throw hard shadows on itself, which made holes in it: the body under it throws the animal's.
       if (p.kind === 'close' || p.kind === 'coat') { own.castShadow = false; own.userData.armatureFlat = true; } if (p.kind === 'jelly') own.castShadow = false; if (['coat', 'close', 'own', 'thin', 'film', 'jelly'].includes(p.kind)) SOFT.add(own); return own;
@@ -143,6 +144,7 @@ export class Calling extends Landed {
     // Arms hold on to what they lie on, and a soft body sits in the mouth of a jar.
     if ((made.hide === 'wet' || made.grips) && spec?.on !== undefined) { let o = this.under(spec.on, asPoint(spec.at)); while (made.grips && o?.parent && o.parent !== this.arm.scene) o = o.parent; if (o) { this.arm.allow.overlap(group, o, made.grips ? 'its feet hold it' : 'its arms hold it'); if (made.grips) group.userData.armatureHolds = o; } }
     const lifted = { by: 0 }; let feel: (() => void) | null = null, felt1 = false;
+    if (limp) heads = this.setGoing(id, group, parts as THREE.SkinnedMesh[], limp, turn);
     if (made.rig) {
       const { rig, move } = made.rig, P = new THREE.Vector3(), W = new THREE.Vector3(); for (const b of rig.bones) group.add(b); turn.decompose(group.position, group.quaternion, group.scale); group.updateMatrixWorld(true); for (const o of parts) (o as THREE.SkinnedMesh).bind(rig.skeleton, new THREE.Matrix4());
       if (move.path) { const box = new THREE.Box3(); for (const o of parts) { const g = (o as THREE.Mesh).geometry; if (!g.boundingBox) g.computeBoundingBox(); box.union(g.boundingBox!); } const way: THREE.Vector3[] = [], turns: THREE.Vector3[] = [], first = move.path.getPointAt(0); for (let i = 0; i <= 24; i++) { const p = move.path.getPointAt(i / 24), w = move.path.getTangentAt(i / 24), m = new THREE.Matrix4().makeRotationY(Math.atan2(w.x, w.z)).setPosition(p.x, at[1], p.z); for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) { const c = new THREE.Vector3(x, y, z).applyMatrix4(m); way.push(c); turns.push(new THREE.Vector3(c.x - p.x + first.x, c.y, c.z - p.z + first.z)); } } group.userData.armatureWay = way; group.userData.armatureTurns = turns; }
@@ -166,13 +168,13 @@ export class Calling extends Landed {
       /* and who sits on it goes up and down with it */ for (const q of this.riders(group)) this.carryBy(q, new THREE.Vector3(0, by, 0));
       lifted.by = by; group.position.y += by; if (sunk) group.userData.armatureBuried = group.userData.armatureFrameLow = (group.userData.armatureBuried as number) + by; for (const p of Object.values(places)) p[1] += by; if (!felt1) for (const list of [group.userData.armatureWay, group.userData.armatureTurns] as (THREE.Vector3[] | undefined)[]) for (const p of list ?? []) p.y += by; group.updateMatrixWorld(true);
     } });
-    if (!made.rig && !made.aloft && !drifts && !sunk) this.touchesDown.push({ group, down: () => {
+    if (!made.rig && !limp && !made.aloft && !drifts && !sunk) this.touchesDown.push({ group, down: () => {
       // By the lowest places of its skin, wherever they are: under one that is curled up there is no foot.
       group.updateMatrixWorld(true); const under = this.underneath(null, group.position.y, made.tall, group), v = new THREE.Vector3(), low: THREE.Vector3[] = []; let least = Infinity; const each = (f: () => void): void => made.pieces.forEach((q, i) => { if (q.kind !== 'skin' && q.kind !== 'horn') return; const m = parts[i] as THREE.Mesh, P = m.geometry.getAttribute('position'); for (let k = 0; k < P.count; k++) { v.fromBufferAttribute(P, k).applyMatrix4(m.matrixWorld); f(); } }); each(() => { if (v.y < least) least = v.y; }); each(() => { if (v.y < least + 0.05 * made.tall) low.push(v.clone()); });
       const every = Math.max(1, Math.floor(low.length / 260)); let gap = Infinity; for (let k = 0; k < low.length; k += every) { const h = under(low[k].x, low[k].z, low[k].y); if (h !== null) gap = Math.min(gap, low[k].y - h); } if (!(gap > 5e-4 && gap < Math.min(0.02, 0.2 * made.tall))) return;
       const by = 1e-4 - gap; group.position.y += by; for (const p of Object.values(places)) p[1] += by; group.updateMatrixWorld(true);
     } });
-    this.whole(group, made.facing, !bare, null, places);
+    this.whole(group, heads ?? made.facing, !bare, null, places);
     if (made.meets) this.arm.allow.overlap(group, made.meets, 'its tongue sticks to it'); Object.assign(group, { places }); for (const h of made.holds) this.takesAll(group, several && several.length > 1 && h.thing === several[0] ? several : [h.thing], h.at, made.rig ? made.rig.rig.bones[made.rig.rig.names.indexOf(h.at === 'mouth' ? 'head' : 'chest')] : undefined);
     return Object.assign(group, { places });
   };
@@ -531,6 +533,8 @@ export class Calling extends Landed {
     spec = this.likened('human', id, spec);
     // A man of snow or of dough is no person who is made of something, but a figure with a form of its own.
     { const f = isBones(String(id), (spec ?? {}) as Record<string, unknown>) ? null /* bones are a body of their own */ : madeAs(String(id), spec, true); if (f) { const o = this.madeOf(String(id), spec as unknown as Record<string, unknown>, f); this.askedAs.set(o, { call: 'body', id: String(id), spec: { ...(spec as Record<string, unknown>) } }); return o; } }
+    // A pose that is a spin is one where they are to move, though the program only has them breathe.
+    if (spec && typeof spec === 'object' && ((spec as { move?: unknown }).move === 'idle' || (spec as { move?: unknown }).move === true) && /^\s*(?:spin|twirl|whirl|pirouett)/i.test(String((spec.pose as { name?: unknown } | undefined)?.name ?? spec.pose ?? ''))) spec = { ...spec, move: 'spin' } as HumanSpec;
     const asked = { ...(spec && typeof spec === 'object' ? spec : {}) } as Record<string, unknown>;
     // "with: 'spoon'", and nobody made one: a plain one is made for them.
     { const d = asked.doing as Record<string, unknown> | undefined, w = d && typeof d === 'object' && typeof d.with === 'string' ? d.with : null, t = w && !this.close(w) ? implement(w) ?? ((e): { word: string; spec: Plain } | null => (e ? { word: normalId(w), spec: { ...e, stands: true } as Plain } : null))(everyday(w)) : null; if (t) spec = { ...spec, doing: { ...d, with: this.thing(`${normalId(id)}-${t.word}`.slice(0, 44), t.spec as unknown as ThingSpec) } } as HumanSpec; }

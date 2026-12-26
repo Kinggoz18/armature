@@ -22,7 +22,7 @@ It is made for models that struggle to do this alone, such as small hosted model
 - **It held twice.** The day before, nine other sentences gave nearly the same: Haiku 4.5 from 1.6 to 3.3, Sonnet 4.6 from 2.1 to 3.4, Sonnet 5.6 from 6.6 to 8.1, Opus 5.6 from 6.8 to 7.7. Over both, Armature's picture was the better one in 56 of 72 pairs and the worse one in 9.
 - **Strong models gain now.** With the version of 24 December they lost with it (Sonnet 5.6 went from 7.6 to 6.4). What changed: they model everything themselves, and Armature gives them eyes and a ruler instead of rules.
 - **With a film the gain is larger.** For four sentences that came with one, Haiku 4.5 went from 1.3 to 4.0, Sonnet 4.6 from 2.1 to 4.3 and Sonnet 5.6 from 6.3 to 7.9.
-- **Small models gain, and are still far from good.** What they lack is form: a grey block where a washing machine was asked for, an octopus that never moves.
+- **Small models gain, and are still far from good.** What they lack is form: a grey block where a washing machine was asked for, a cobbler who sits on his workbench.
 - **Not every time.** In the newest test Sonnet 5.6 did better alone on two of the nine, and each small model on one.
 - **It takes longer.** Three to eight minutes a scene with it, half a minute to six without.
 
@@ -119,7 +119,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 
 | Feature | What it does |
 |---|---|
-| Movement in a word | Animals walk, trot and gallop, birds fly, people walk, wave and work, cars drive round bends, boats rock, trains run on their line, clocks and mills turn. Whoever sits in something goes along, and so does the camera. |
+| Movement in a word | Animals walk, trot and gallop, birds fly, an octopus crawls, a jellyfish pulses, people walk, wave, spin and work, cars drive round bends, boats rock, trains run on their line, clocks and mills turn. Whoever sits in something goes along, and so does the camera. |
 | Movement from a film | Give it a film of a person, or of an animal on four legs seen from the side. A model that sees well marks the joints once, for about $0.08 to $0.26, and Armature works out one clean movement. From then on any model can put it on what it builds: a person, an animal, or a robot of its own parts. The app's Movements page keeps them, shows how each was read and tries it on a body; `armature clip` and `arm_movement` do the same from the command line and an MCP client. |
 | Things that fall | A bottle topples over its edge and lies there, a ball bounces, a crate falls and settles, a wheel rolls away: one word each (`move: 'topples'`). How long it takes follows from size and shape. Liquids that pour or spill are not simulated. |
 | Movement that is checked | Every motion is tried at many moments: nothing jumps or passes through anything, and a loop ends where it began. A model with eyes is shown six moments of it in their order. |

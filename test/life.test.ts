@@ -15,7 +15,7 @@ import { sizeInsect, insectSaid } from '../src/page/wings/insect.ts';
 import { asJointed, jointedAs, jointedIn } from '../src/page/wings/names.ts';
 import { makeGeo } from '../src/page/geo/index.ts';
 import { asFinned, finned, finnedBones, warmBlooded } from '../src/page/life/flippers.ts';
-import { boneless } from '../src/page/life/soft.ts';
+import { boneless, soft } from '../src/page/life/soft.ts';
 import { postOf, type Rod } from '../src/page/life/grip.ts';
 import { asSaid } from '../src/page/life/sentence.ts';
 import { meanings } from '../src/page/meant.ts';
@@ -463,4 +463,18 @@ test('what is called by the name of something with a shell and jointed legs is b
 test('a gallop over a short way runs straight on instead of on the spot, and a walk ends where it was said to end', () => {
   const g = moveOf('it', { kind: 'gallop', along: [[-8, 0], [8, 0]] }, 1, [0, 0, 0], 0)!, w = moveOf('it', { kind: 'walk', along: [[-2, 0], [2, 0]] }, 1, [0, 0, 0], 0)!, end = g.path!.getPointAt(1), last = w.path!.getPointAt(1); assert.ok(g.seconds > 11.5 && g.seconds < 13, `${g.seconds} s`); assert.ok(Math.abs(end.z) < 0.05 && end.x > 40, `straight on: ${end.toArray()}`); assert.ok(Math.abs(g.path!.getPointAt(0).x + 8) < 0.01); assert.ok(last.distanceTo(w.path!.getPointAt(0)) < 4.2 && Math.abs(last.x - 2) < 0.05);
   const round = moveOf('it', { kind: 'gallop', along: [[-8, 0], [0, 8], [8, 0], [0, -8], [-8, 0]] }, 1, [0, 0, 0], 0)!; assert.equal(round.closed, true); assert.ok(round.length < 90, 'a round stays a round');
+});
+
+test('what has no backbone moves: suckers hold while the body goes past, a round closes on itself, and no skin is torn', () => {
+  const real = makeGeo(1), kit = { form: (m: never, o: never) => real.form(m, o), strands: (l: never, o: never) => real.strands(l, o), seed: 3 } as unknown as Lent, made = (spec: Record<string, unknown>) => soft('it', { arms: { count: 8 }, ...spec }, kit, () => 0);
+  /** The points of a piece as they are at a moment, in the world. */
+  const skinAt = (m: ReturnType<typeof made>, name: string, t: number): Float32Array => { const v = m.mover!, g = m.pieces.find(p => p.name === name)!.geometry, N = g.getAttribute('position'), I = g.getAttribute('skinIndex'), X = g.getAttribute('skinWeight'); v.pose(t); const M = v.bones.bones.map((b, i) => new THREE.Matrix4().compose(b.position, b.quaternion, b.scale).multiply(v.bones.skeleton.boneInverses[i])), P = new THREE.Vector3(), Q = new THREE.Quaternion(), W = new THREE.Matrix4(), a = new THREE.Vector3(), c = new THREE.Vector3(), s = new THREE.Vector3(), out = new Float32Array(3 * N.count); if (v.way) { v.root(t, P, Q); W.compose(P, Q, new THREE.Vector3(1, 1, 1)); } for (let i = 0; i < N.count; i++) { a.fromBufferAttribute(N, i); s.set(0, 0, 0); for (let k = 0; k < 4; k++) { const w = X.getComponent(i, k); if (w) s.addScaledVector(c.copy(a).applyMatrix4(M[I.getComponent(i, k)]), w); } s.applyMatrix4(W).toArray(out, 3 * i); } return out; };
+  const still = made({ real: { body: 0.2, arm: 0.6 } }); assert.equal(still.mover, null, 'nobody asked it to move');
+  for (const [what, spec, kind] of [['one that crawls', { real: { body: 0.2, arm: 0.6 }, move: { kind: 'crawl', along: [[0, 0], [0, 2]] } }, 'creep'], ['one that is told to walk', { real: { body: 0.2, arm: 0.6 }, move: { kind: 'walk', circle: 2 } }, 'creep'], ['one that swims', { real: { body: 0.2, arm: 0.6 }, pose: 'swim', move: true }, 'swim'], ['a bell', { torso: { shape: 'bell' }, real: { bell: 0.3 }, arms: { count: 4 }, threads: { count: 40 }, move: 'swim' }, 'drift'], ['a crown on a stalk', { torso: { shape: 'column' }, real: { height: 0.2 }, arms: { count: 60 }, move: 'crawl' }, 'stir'], ['a star', { real: { span: 0.3 }, arms: { count: 5, flat: true }, move: 'idle' }, 'stir']] as [string, Record<string, unknown>, string][]) {
+    fresh(); const m = made(spec), v = m.mover!; assert.equal(v?.kind, kind, `${what}: ${v?.kind}`); assert.ok(!told.length, `${what}: ${told[0]}`);
+    for (const p of m.pieces) { const g = p.geometry, N = g.getAttribute('position'), ix = g.index!.array, B = 0.2; const a = skinAt(m, p.name, 0), z = skinAt(m, p.name, v.seconds); if (v.loop) { let off = 0; for (let i = 0; i < a.length; i++) off = Math.max(off, Math.abs(a[i] - z[i])); assert.ok(off < 1e-3, `${what}: ${p.name} is ${(1000 * off).toFixed(1)} mm off after a round`); }
+      let most = 0; for (const u of [0.13, 0.37, 0.61, 0.86]) { const w = skinAt(m, p.name, v.seconds * u); for (let i = 0; i < ix.length; i++) { const e = ix[i], f = ix[i % 3 === 2 ? i - 2 : i + 1], d = (l: { [n: number]: number }) => Math.hypot(l[3 * e] - l[3 * f], l[3 * e + 1] - l[3 * f + 1], l[3 * e + 2] - l[3 * f + 2]); most = Math.max(most, d(w) - d(N.array)); } } assert.ok(most < 0.16 * B, `${what}: an edge of ${p.name} is drawn out by ${(1000 * most).toFixed(0)} mm`); }
+  }
+  // At every moment most of what lies on the ground stays where it is while the body goes on.
+  const m = made({ real: { body: 0.2, arm: 0.6 }, move: { kind: 'creep', along: [[0, 0], [0, 2]] } }), dt = 0.1, v = m.mover!, speed = 2 / v.seconds; for (const t of [1.3, 4.1, 7.7]) { const a = skinAt(m, 'arms', t), b = skinAt(m, 'arms', t + dt); let holds = 0, lies = 0; for (let i = 0; i < a.length; i += 3) if (a[i + 1] < 0.012) { lies++; if (Math.hypot(b[i] - a[i], b[i + 2] - a[i + 2]) < 0.35 * speed * dt) holds++; } assert.ok(lies > 400 && holds / lies > 0.6, `at ${t} s ${holds} of ${lies} points on the ground hold on`); }
 });
