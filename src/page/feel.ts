@@ -23,6 +23,6 @@ export function feeler(list: THREE.Mesh[]): (x: number, z: number, from: number,
       line.origin.copy(o.set(x, from, z)).applyMatrix4(k.inv!); line.direction.copy(d.set(0, way, 0)).transformDirection(k.inv!); for (const h of k.tree.raycast(line, THREE.DoubleSide)) { p.copy(h.point).applyMatrix4(k.m.matrixWorld); if ((p.y - from) * way > far) continue; out.push({ y: p.y, up: h.face ? n.copy(h.face.normal).transformDirection(k.m.matrixWorld).y : 1 }); }
     }
     if (plain.length) { ray.set(o.set(x, from, z), d.set(0, way, 0)); ray.near = 0; ray.far = far; for (const h of ray.intersectObjects(plain, false)) out.push({ y: h.point.y, up: h.face ? n.copy(h.face.normal).transformDirection(h.object.matrixWorld).y : 1 }); }
-    return out;
+    /* a height that is no number would be everybody's who stands there */ return out.some(f => !Number.isFinite(f.y)) ? out.filter(f => Number.isFinite(f.y)) : out;
   };
 }

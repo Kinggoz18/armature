@@ -167,6 +167,17 @@ export class Moving extends Naming {
     // A place that is known by its name is where it is, though a ray may go between two wires of the floor there.
     const top = tops.length ? mostMet(tops) : box.max.y, y = spot && !world && Math.abs(top - spot.y) > 0.05 && /\binside$/i.test(String(on)) ? spot.y : top; mine.push(new THREE.Box2(new THREE.Vector2(x - half, z - half), new THREE.Vector2(x + half, z + half))); return { ...rest, at: [x, y, z] };
   }
+  /** A place of two numbers is one on the ground, [x, z], for whatever lives as it is for a thing, a car or a house: read as [x, height] it hung a person told [1.2, 3] three metres up in the air. On something, a bird is as far from the
+   * middle of it, and on top. Only for what flies, climbs or hangs, for a fish and for smoke, a second number above nought is how high. */
+  protected across(call: string, spec: unknown): unknown {
+    const g = spec && typeof spec === 'object' ? spec as Record<string, unknown> : null, at = g && Array.isArray(g.at) && g.at.length === 2 && g.at.every(v => typeof v === 'number' && Number.isFinite(v)) ? g.at as [number, number] : null; if (!g || !at || !['body', 'human', 'bird', 'insect', 'fish', 'smoke'].includes(call)) return spec;
+    const word = (x: unknown, k: string): string => String((x && typeof x === 'object' ? (x as Record<string, unknown>)[k] : x) ?? ''), how = `${word(g.pose, 'name')} ${word(g.move, 'kind')}`, high = call === 'fish' || call === 'smoke' || /\b(?:fl(?:y|ies|ew|ight|utter|ap)|glid|soar|hover|div(?:e|ing)|swoop|land(?:s|ing)|climb|cling|creep|hang|swing|jump|leap|fall)/i.test(how);
+    const o = (call === 'bird' || call === 'insect') && g.on !== undefined && !high ? this.under(g.on, null) : null; if (o) {
+      let top: THREE.Object3D = o; while (top.parent && top.parent !== this.arm.scene) top = top.parent; /* a branch knows its own places, and who goes about has those on it counted along (aboard) */ if ((o as { hangs?: unknown }).hangs || typeof (o as { at?: unknown }).at === 'function' || GROWN.has(top) || Array.isArray(top.userData.armatureWay)) return spec;
+      o.updateWorldMatrix(true, true); const b = new THREE.Box3().setFromObject(o); if (b.isEmpty()) return spec; const c = b.getCenter(new THREE.Vector3()), held = (v: number, lo: number, hi: number): number => (hi - lo < 0.02 ? (lo + hi) / 2 : Math.max(lo + 0.01, Math.min(hi - 0.01, v))); return { ...g, at: [held(c.x + at[0], b.min.x, b.max.x), b.max.y, held(c.z + at[1], b.min.z, b.max.z)] };
+    }
+    return { ...g, at: high && at[1] > 0 ? [at[0], at[1], 0] : [at[0], 0, at[1]] };
+  }
   /** What an animal holds comes to where its paws or its teeth are, or into its bill: crosswise when it is long, its middle there, and it goes along with them. */
   /** Which way a thing is longest as it lies there, whatever way it was turned: by how much to turn it about the plumb line until that runs from left to right, how much longer than broad it is, and how long. */
   protected runs(o: THREE.Object3D): { yaw: number; more: number; long: number } {
