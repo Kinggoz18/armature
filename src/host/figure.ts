@@ -28,7 +28,8 @@ function person(m: Movement, n: number): Figure {
 
 /** An animal on four legs is shown on legs as long as those that were seen, with a trunk as such animals have it. */
 function animal(m: Movement, n: number): Figure {
-  const g = m.gait!, H = 1, slow = (g.held.fore + g.held.hind) / 2 > 0.5, build: Build = { height: H, trunk: { length: slow ? 0.98 : 1.06, deep: 0.46, wide: 0.24, waist: 0.8, rump: 0, hump: 0, humpAt: 0, humps: 0, belly: 0, pitch: 0 }, neck: { length: 0.44, thick: 0.18, rise: 30 }, legs: { thick: 0.07, feet: slow ? 'cloven' : 'paws', sprawl: 0, pairs: 2, fore: 1 } };
+  // One whose last bones are short walks on posts, and is shown on them.
+  const g = m.gait!, H = 1, slow = (g.held.fore + g.held.hind) / 2 > 0.5, posts = slow && g.last.fore < 0.17 && g.last.hind < 0.17, build: Build = posts ? { height: H, trunk: { length: 1, deep: 0.55, wide: 0.38, waist: 1, rump: 0, hump: 0, humpAt: 0, humps: 0, belly: 0, pitch: 0 }, neck: { length: 0.27, thick: 0.3, rise: 14 }, legs: { thick: 0.12, feet: 'pads', sprawl: 0, pairs: 2, fore: 1 } } : { height: H, trunk: { length: slow ? 0.98 : 1.06, deep: 0.46, wide: 0.24, waist: 0.8, rump: 0, hump: 0, humpAt: 0, humps: 0, belly: 0, pitch: 0 }, neck: { length: 0.44, thick: 0.18, rise: 30 }, legs: { thick: 0.07, feet: slow ? 'cloven' : 'paws', sprawl: 0, pairs: 2, fore: 1 } };
   const move = paced(moveOf('figure', { like: m.name, movement: m }, H, [0, 0, 0], 0)!, build), one = move.seconds / move.strides, L = build.trunk.length, order = [-1, 1], frames = Array.from({ length: n }, (_, i): number[] => {
     const u = i / n, b = momentOf(move, u * one, build, 'stand', 0).bones, at = (z: number, y: number): V3 => { const v = b.trunk(z * L, y); return [v.x, v.y, v.z]; }, v3 = (v: { x: number; y: number; z: number }): V3 => [v.x, v.y, v.z], tail0 = at(-0.5, 0.88), out: V3[] = [];
     // The tail from its root, piece by piece; then the back, the neck and the head.
