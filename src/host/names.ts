@@ -108,15 +108,35 @@ export function apart(code: string): { code: string; renamed: string[] } {
 }
 
 /** What a program names before it makes it: "hold: { left: violin }", with const violin = thing('violin', ...) further down. A describing call waits for what it knows by name, so the
- * earlier uses are given the name it is made under. */
-export function forward(code: string): { code: string; early: string[] } {
-  const early: string[] = [];
+ * earlier uses are given the name it is made under. Only uses that would stop the program: a function that is called later finds what was made by then, and a d of its own is not the d further down. */
+export async function forward(code: string): Promise<{ code: string; early: string[] }> {
+  const early: string[] = [], base = /export\s+default/.test(code) ? '\n}' : '';
   for (const d of made(code)) {
-    const id = new RegExp(`^(?:const|let|var) ${d.name.replace(/\$/g, '\\$')}\\s*=\\s*(?:await\\s+)?(?:[\\w$]+\\.)*[\\w$]+\\(\\s*(['"])([^'"\\n]{1,60})\\1`).exec(d.text)?.[2]; if (!id) continue; const tk = tokens(code); let out = '', last = 0, n = 0;
-    for (const [i, t] of tk.entries()) { if (t.at >= d.at) break; if (t.t !== 'id' || t.s !== d.name) continue; const before = tk[i - 1]?.s, after = tk[i + 1]?.s; if (before === '.' || before === '?.' || after === '.' || after === '(' || after === '=' || after === '=>' || (after === ':' && before !== '?') || /^(const|let|var|function|class)$/.test(before ?? '')) continue; const short = (before === '{' || before === ',') && (after === ',' || after === '}') && open(tk, i) === '{'; out += code.slice(last, t.at) + (short ? `${t.s}: '${id}'` : `'${id}'`); last = t.end; n++; }
+    const id = new RegExp(`^(?:const|let|var) ${d.name.replace(/\$/g, '\\$')}\\s*=\\s*(?:await\\s+)?(?:[\\w$]+\\.)*[\\w$]+\\(\\s*(['"])([^'"\\n]{1,60})\\1`).exec(d.text)?.[2]; if (!id) continue; const tk = tokens(code); if (!tk.some((t, i) => t.at < d.at && t.t === 'id' && t.s === d.name && atOnce(tk, i, d.name)) || !(await unbound(code.slice(0, d.at) + base).catch(() => [d.name])).includes(d.name)) continue; let out = '', last = 0, n = 0;
+    for (const [i, t] of tk.entries()) { if (t.at >= d.at) break; if (t.t !== 'id' || t.s !== d.name) continue; const before = tk[i - 1]?.s, after = tk[i + 1]?.s; if (before === '.' || before === '?.' || after === '.' || after === '(' || after === '=' || after === '=>' || (after === ':' && before !== '?') || /^(const|let|var|function|class)$/.test(before ?? '') || !atOnce(tk, i, d.name)) continue; const short = (before === '{' || before === ',') && (after === ',' || after === '}') && open(tk, i) === '{'; out += code.slice(last, t.at) + (short ? `${t.s}: '${id}'` : `'${id}'`); last = t.end; n++; }
     if (n) { code = out + code.slice(last); early.push(d.name); }
   }
   return { code, early };
+}
+/** Whether a word is read when the program gets there, and is the program's own: not in a function, which is called later, and not where a block or a loop has a word of its own by that name. */
+function atOnce(tk: Token[], i: number, name: string): boolean {
+  const shuts = (s: string): boolean => /^[)\]}]$/.test(s), opens = (k: number): number => { let d = 0; for (; k >= 0; k--) { if (shuts(tk[k].s)) d++; else if (OPEN[tk[k].s] && !--d) return k; } return 0; }, ends = (k: number): number => { let d = 0; for (; k < tk.length; k++) { if (OPEN[tk[k].s]) d++; else if (shuts(tk[k].s) && !--d) return k; } return tk.length; };
+  /** Whether that level makes the word itself, between two places. */
+  const own = (a: number, b: number): boolean => {
+    for (let k = a; k < b; k++) {
+      if (OPEN[tk[k].s]) { k = ends(k); continue; } if (/^(function|class)$/.test(tk[k].s) && tk[k + 1]?.s === name) return true; if (!/^(const|let|var)$/.test(tk[k].s)) continue;
+      for (let d = 0, q = k + 1, value = false; q < b; q++) { const s = tk[q].s; if (OPEN[s]) d++; else if (shuts(s)) d--; if (d < 0 || (!d && (s === ';' || s === 'of' || s === 'in'))) break; if (!d && s === ',') value = false; else if (!d && s === '=') value = true; else if (!value && tk[q].t === 'id' && s === name && tk[q + 1]?.s !== ':') return true; }
+    } return false;
+  };
+  const e = tk.findIndex((t, k) => t.s === 'export' && tk[k + 1]?.s === 'default'); let body = -1; if (e >= 0) for (let k = e; k < tk.length; k++) { if (tk[k].s === '(') k = ends(k); else if (tk[k].s === '{') { body = k; break; } }
+  // Outwards from the word, bracket by bracket: `over` is what stands before this statement, `next` what stands before this value.
+  for (let k = i - 1, over = false, next = false; k > body; k--) {
+    const s = tk[k].s; if (s === ')' && !over) { const o = opens(k), at = tk[o - 1]?.s === 'await' ? o - 2 : o - 1; if (tk[at]?.s === 'for' && own(o + 1, k)) return false; k = o; continue; } if (shuts(s)) { k = opens(k); continue; }
+    if (!OPEN[s]) { if (s === '=>' && !next) return false; if (s === ';' || /^(const|let|var)$/.test(s)) over = next = true; else if (s === ',') next = true; continue; }
+    const before = tk[k - 1]?.s ?? '', close = ends(k), after = tk[close + 1]?.s, head = /^(if|for|while|switch|with|await)$/; over = next = false;
+    if (s === '(' && (after === '=>' || (after === '{' && !head.test(before)))) return false; if (s === '(' && before === 'for' && own(k + 1, close)) return false;
+    if (s === '{' && (before === '=>' || (before === ')' && !head.test(tk[opens(k - 1) - 1]?.s ?? '')) || own(k + 1, close))) return false;
+  } return true;
 }
 /** The bracket a word stands in. */
 const open = (tk: Token[], i: number): string | undefined => { let d = 0; for (let k = i - 1; k >= 0; k--) { if (/^[)\]}]$/.test(tk[k].s)) d++; else if (OPEN[tk[k].s]) { if (!d) return tk[k].s; d--; } } return undefined; };
@@ -154,7 +174,7 @@ function bareThree(code: string, missing: string[]): { code: string; names: stri
 /** Forms written in three.js need it, and few programs that describe say so: it is brought in where THREE is used and comes from nowhere. */
 export const withThree = (code: string): string => (/\bTHREE\s*\./.test(code) && !/\bimport\s[^;\n]*\bTHREE\b/.test(code) && !/\b(?:const|let|var)\s+(?:\{[^}]*\bTHREE\b[^}]*\}|THREE)\s*=/.test(code) ? `import * as THREE from 'three';\n${code}` : code);
 export async function putRight(code: string): Promise<{ code: string; said: string[] }> {
-  const said: string[] = [], a = tidy(code), own = sdkOf(a.code), q = quoted(own.code), b = apart(q.code), f = forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), three = bareThree(c.code, c.missing), w = worded(three.code, three.missing);
+  const said: string[] = [], a = tidy(code), own = sdkOf(a.code), q = quoted(own.code), b = apart(q.code), f = await forward(b.code), c = await fetchMissing(f.code).catch(() => ({ code: f.code, fetched: [] as string[], missing: [] as string[] })), three = bareThree(c.code, c.missing), w = worded(three.code, three.missing);
   if (three.names.length) said.push(`${three.names.slice(0, 5).join(', ')}: ${three.names.length > 1 ? 'names' : 'a name'} of three.js, taken from THREE`);
   if (own.moved.length) said.push(`${own.moved.slice(0, 5).map(n => `arm.${n}`).join(', ')}: ${own.moved.length > 1 ? 'they are calls' : 'it is a call'} of arm.sdk, which is used`);
   if (q.quotes) said.push(`${q.quotes} quote${q.quotes > 1 ? 's' : ''} left out in the program ${q.quotes > 1 ? 'are' : 'is'} put in`);
