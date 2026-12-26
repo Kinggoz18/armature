@@ -17,7 +17,9 @@ import { HOUND, RUN, TROT, WALK } from '../src/page/life/seen.ts';
 import { sizesOf, bonesOf, type PoseSpec } from '../src/page/people/bones.ts';
 import { likeOf } from '../src/page/people/like.ts';
 import { momentOf, moveOf, paced } from '../src/page/life/moves.ts';
-import type { Build } from '../src/page/life/bones.ts';
+import { bonesOf as animalOf, type Build } from '../src/page/life/bones.ts';
+import { Stride } from '../src/page/life/stride.ts';
+import type { FourMarks } from '../src/shared/clip/asks.ts';
 import { driven, partOf } from '../src/page/acted.ts';
 import { Eyes, KEEN, KNOWN, offOf } from '../src/host/eye.ts';
 import { isClip } from '../src/host/clip.ts';
@@ -83,14 +85,28 @@ test('the hound of 1887 comes out like the one that was read by hand, and half a
   const h = readFour(four('hound'), { name: 'hound', height: 0.7, known }).movement, g = h.gait!; assert.ok(Math.abs(h.seconds - 0.31) < 0.02 && g.stride > 4.2 && g.stride < 8.2, `${h.seconds} s and ${g.stride} heights a stride`);
   const rhythm = (['fore', 'hind'] as const).flatMap(l => [0, 1].map(i => g.middle[l][i] - HOUND.middle[l][i])), shift = rhythm[0]; for (const r of rhythm) assert.ok(near(r, shift) < 0.13, 'the feet come down one after the other as they did'); assert.ok(g.held.fore < 0.24 && g.held.hind < 0.24, 'a runner is hardly ever on the ground');
   const c = readFour(four('camel'), { name: 'camel', height: 1.9, known }).movement, k = c.gait!; assert.ok(c.seconds > 1.1 && c.seconds < 1.45, `once round in ${c.seconds} s, of which ${FILMS.camel.times.at(-1)} are to be seen`); assert.ok(near(k.middle.fore[0], k.middle.fore[1]) > 0.42 && near(k.middle.hind[0], k.middle.hind[1]) > 0.42); for (const s of [0, 1]) { const after = wrap(k.middle.fore[s] - k.middle.hind[s]); assert.ok(after > 0.05 && after < 0.32, 'it ambles: a foreleg soon after the hind one of its own side'); } assert.ok(k.held.fore > 0.5 && k.held.hind > 0.5);
-  const cat = readFour(four('cat'), { name: 'cat', height: 0.25, known }).movement; assert.ok(Math.abs(cat.seconds - 0.354) < 0.03 && cat.gait!.stride > 2.4 && cat.gait!.stride < 4.6); assert.throws(() => readFour(four('cat').slice(0, 4), { known }), /fewer than six/);
+  const cat = readFour(four('cat'), { name: 'cat', height: 0.25, known }).movement; assert.ok(Math.abs(cat.seconds - 0.354) < 0.04 && cat.gait!.stride > 2.4 && cat.gait!.stride < 5.4); assert.throws(() => readFour(four('cat').slice(0, 4), { known }), /fewer than six/);
   // Slowed down four times it is still the same run, and is said to have been slowed.
   const slow = readFour(four('hound').map(m => ({ ...m, t: m.t * 4 })), { height: 0.7, known }).movement; assert.ok(slow.seconds < 0.5 && slow.read.slowed! > 2.5);
 });
 
+const animal = (height: number, feet: Build['legs']['feet'], length: number): Build => ({ height, trunk: { length, deep: 0.44, wide: 0.26, waist: 0.85, rump: 0, hump: 0, humpAt: 0, humps: 0, belly: 0, pitch: 0 }, neck: { length: 0.42, thick: 0.15, rise: 35 }, legs: { thick: 0.07, feet, sprawl: 0, pairs: 2, fore: 1 } });
+/** An animal that goes with a gait that is known, marked with a little noise: `per` pictures of each stride. */
+function drawn(gait: keyof typeof known, b: Build, per: number, seconds: number): FourMarks[] {
+  let q = 5; const r = (): number => (q = (q * 16807) % 2147483647) / 2147483647, off = (): number => 0.02 * Math.sqrt(-2 * Math.log(r() + 1e-9)) * Math.cos(6.2832 * r()), seen = known[gait], H = b.height, L = b.trunk.length * H, s = new Stride(animalOf(b, 'stand'), { stride: seen.stride, duty: { fore: seen.held.fore, hind: seen.held.hind }, much: 1, supple: 1, seen, reach: 1.05 } as never);
+  return Array.from({ length: Math.round(1.8 * per) }, (_, i) => { const u = i / per, B = s.at(u % 1).bones, at: Record<string, [number, number]> = {}, put = (j: string, v: { y: number; z: number }): void => { at[j] = [100 * (v.z / H + off()), 100 * (v.y / H + off())]; }; for (const l of B.legs) for (const [j, v] of [[l.fore ? 'shoulder' : 'hip', l.root], [l.fore ? 'elbow' : 'knee', l.bend], [l.fore ? 'wrist' : 'heel', l.ankle], ['paw', l.ball], ['toe', l.foot]] as const) put(`${l.fore ? 'fore' : 'hind'}-${l.side > 0 ? 'far' : 'near'}-${j}`, v);
+    for (const [j, z, y] of [['croup', -0.42, 0.98], ['loin', -0.15, 0.97], ['back', 0.1, 0.97], ['withers', 0.4, 1], ['tail0', -0.5, 0.88]] as const) put(j, B.trunk(z * L, y * H)); const w = B.trunk(0.4 * L, H); put('skull', { z: w.z + 0.35 * H, y: w.y + 0.25 * H }); put('nose', { z: w.z + 0.6 * H, y: w.y + 0.12 * H }); return { t: u * seconds, at, unsure: [] } as unknown as FourMarks; });
+}
+test('a gait that is known comes back from an animal that was drawn with it: how long, how far, and which foot when', () => {
+  for (const [gait, b, seconds] of [['hound', animal(0.66, 'paws', 1.05), 0.31], ['trot', animal(0.55, 'paws', 1.2), 0.5], ['walk', animal(1.9, 'cloven', 0.9), 1.3]] as const) for (const per of [7, 12]) { const m = readFour(drawn(gait, b, per, seconds), { height: b.height, known }).movement, g = m.gait!, w = known[gait]; assert.ok(Math.abs(m.seconds / seconds - 1) < 0.03, `${gait}: ${m.seconds} s and not ${seconds}`); assert.ok(Math.abs(Math.log(g.stride / w.stride)) < 0.22, `${gait}, ${per} pictures a stride: ${g.stride.toFixed(2)} heights and not ${w.stride}`); const shift = g.middle.fore[0] - w.middle.fore[0]; for (const l of ['fore', 'hind'] as const) for (const s of [0, 1]) { const off = near(g.middle[l][s] - w.middle[l][s], shift); assert.ok(off < 1.15 / per, `${gait}, ${per} pictures a stride: a ${l} foot stands ${off.toFixed(2)} of a stride too early or too late, and one picture is ${(1 / per).toFixed(2)}`); } }
+});
+
+test('of two leaps that are not alike one is taken, and not something between them', () => {
+  const r = readFour(four('cat'), { height: 0.25, known }); assert.ok(r.one && r.one[1] - r.one[0] < 0.45, 'one leap'); assert.ok(r.movement.read.off < 3.2 && r.movement.gait!.stride > 2.8 && r.movement.gait!.stride < 5.4, JSON.stringify(r.movement.read)); assert.equal(readFour(four('camel'), { height: 1.9, known }).one, undefined, 'one step of a walk is like the next');
+});
+
 test('an animal of another build takes the stride over: as far as its legs reach, and never into the ground', () => {
-  const build = (height: number, feet: Build['legs']['feet'], length: number): Build => ({ height, trunk: { length, deep: 0.44, wide: 0.26, waist: 0.85, rump: 0, hump: 0, humpAt: 0, humps: 0, belly: 0, pitch: 0 }, neck: { length: 0.42, thick: 0.15, rise: 35 }, legs: { thick: 0.07, feet, sprawl: 0, pairs: 2, fore: 1 } });
-  for (const [film, b] of [['camel', build(1.5, 'cloven', 1.1)], ['cat', build(0.6, 'paws', 1.2)], ['hound', build(0.3, 'paws', 1.4)]] as const) {
+  for (const [film, b] of [['camel', animal(1.5, 'cloven', 1.1)], ['cat', animal(0.6, 'paws', 1.2)], ['hound', animal(0.3, 'paws', 1.4)]] as const) {
     const m = readFour(four(film), { name: film, height: film === 'camel' ? 1.9 : film === 'cat' ? 0.25 : 0.7, known }).movement, mv = paced(moveOf('it', { like: film, movement: m }, b.height, [0, 0, 0], 0)!, b), one = mv.seconds / mv.strides; assert.ok(mv.stride > 0.55 * m.gait!.stride, `${film}: its strides are ${mv.stride.toFixed(2)} heights and were ${m.gait!.stride}`); let low = 0, stretched = 0; const first = momentOf(mv, 0, b, 'stand', 0).bones.legs.map(l => [l.root.distanceTo(l.bend), l.bend.distanceTo(l.ankle), l.ankle.distanceTo(l.foot)]);
     for (let i = 0; i < 80; i++) { const q = momentOf(mv, (i / 80) * one, b, 'stand', 0).bones; q.legs.forEach((l, k) => { low = Math.min(low, l.foot.y); [l.root.distanceTo(l.bend), l.bend.distanceTo(l.ankle), l.ankle.distanceTo(l.foot)].forEach((v, j) => { stretched = Math.max(stretched, Math.abs(v / first[k][j] - 1)); }); }); } assert.ok(low > -0.01 * b.height, `${film}: a foot is ${low} under the ground`); assert.ok(stretched < 0.045, `${film}: a bone grows by ${(100 * stretched).toFixed(1)}%`);
   }

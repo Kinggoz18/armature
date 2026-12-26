@@ -298,6 +298,12 @@ function geometryNumbers(g: THREE.BufferGeometry, out: number[]): void {
   const a = p.array as ArrayLike<number>, step = Math.max(1, Math.floor(a.length / 30000));
   for (let i = 0; i < a.length; i += step) out.push(a[i]);
 }
+/** A geometry as one number. It is read through again only when three.js was told that it changed (its version), or when some of it did change without a word: few things that move change their points. */
+const shapes = new WeakMap<object, { version: number; points: ArrayLike<number>; some: string; as: number }>();
+function shapeOf(g: THREE.BufferGeometry): number | null {
+  const p = g.attributes.position as THREE.BufferAttribute | undefined; if (!p) return null; const a = p.array as ArrayLike<number>, version = p.version ?? (p as unknown as { data?: { version: number } }).data?.version ?? 0, step = Math.max(1, Math.floor(a.length / 48)), few: number[] = []; for (let i = 0; i < a.length; i += step) few.push(a[i]); const some = hashNumbers(few), had = shapes.get(p);
+  if (had && had.version === version && had.points === a && had.some === some) return had.as; const all: number[] = []; geometryNumbers(g, all); const as = parseInt(hashNumbers(all), 16); shapes.set(p, { version, points: a, some, as }); return as;
+}
 /** Everything a motion can change, per named object and in all: world transforms, visibility,
  * materials, geometry, morph targets, instances, lights, background, fog and the registered
  * cameras. The motion gate compares these between orders and between pages. */
@@ -308,7 +314,7 @@ export function fingerprint(scene: THREE.Scene, cameras: THREE.Camera[]): { valu
     const n: number[] = [...o.matrixWorld.elements, o.visible ? 1 : 0];
     const mesh = o as THREE.Mesh, mats = mesh.material;
     for (const m of mats ? (Array.isArray(mats) ? mats : [mats]) : []) materialNumbers(m, n);
-    if (mesh.geometry) geometryNumbers(mesh.geometry, n);
+    if (mesh.geometry) { const s = shapeOf(mesh.geometry); if (s !== null) n.push(s); }
     if (mesh.morphTargetInfluences) n.push(...mesh.morphTargetInfluences);
     const inst = o as THREE.InstancedMesh; if (inst.isInstancedMesh) { n.push(inst.count); const a = inst.instanceMatrix.array; for (let i = 0; i < a.length; i++) n.push(a[i]); }
     const l = o as THREE.SpotLight; if (l.isLight) n.push(l.intensity, l.color.r, l.color.g, l.color.b, l.distance ?? 0, l.angle ?? 0, l.penumbra ?? 0, l.decay ?? 0);
