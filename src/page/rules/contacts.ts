@@ -39,8 +39,11 @@ export class Touching extends Standing {
     if (over > 0.01 && palm) { const f = deg(Number(who.userData.armatureFacing) || 0), e = own === 'left' ? 1 : -1, P = (who as { places?: Record<string, number[]> }).places!.hips, y = Math.max(foot + 0.52 * tall, base - over), x = e * 0.1 * tall, z = 0.27 * tall; arms = { ...arms, [own]: { to: [P[0] + Math.cos(f) * x + Math.sin(f) * z, y, P[2] - Math.sin(f) * x + Math.cos(f) * z].map(v => +v.toFixed(3)), hand: 'flat', palm: 'up' } }; delete arms.both; spec.arms = arms; next = this.anew(next, id, spec); }
     arms = { ...arms, [q.side]: { ...laidOn(next, q.T, q.place, q.side), hand: 'relaxed' } }; delete arms.both; spec.arms = arms; return this.anew(next, id, spec);
   }
+  private draped = false;
   /** Each contact made so, by the members that whoever or whatever is in it is told by. Whoever is touched is put there first, and whoever touches them after. */
   protected inTouch(): void {
+    // A blanket that was put on an animal lies over its back, whether a sentence says so or only the call that made it.
+    if (!this.draped) { this.draped = true; for (const T of [...this.arm.scene.children]) { const B = T.userData.armatureOnto as THREE.Object3D | undefined; if (!B || B.parent !== this.arm.scene || LIVES.has(T) || !WHOLE.has(T) || !isCloth(T, measures(T) as [number, number, number])) continue; if (this.clothOver(T, B, 'back')) mended(`${T.name}: it lies over the back of ${B.name}, as cloth does`); } }
     if (!this.touchSaid.length || this.touched) return; this.touched = true; const missing = this.contacts().flatMap(c => [c.a, c.b]).filter(e => !e.o && !e.ground);
     for (const word of new Set(missing.map(e => e.words.toLowerCase().trim()))) { const own = everyday(word), made = implement(word) ?? implement(word.split(/[\s-]+/).at(-1)!) ?? (own ? { spec: { ...own, stands: true } as Plain } : null); if (made && !this.there(word)) this.thing(normalId(word), made.spec as unknown as ThingSpec); }
     // Cloth first, since hands lie on it where it has come to lie.

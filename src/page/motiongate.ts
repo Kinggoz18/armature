@@ -130,7 +130,7 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
       const seen = new Set<string>(), meet = (p: THREE.Box3, q: THREE.Box3): boolean => p.min.x <= q.max.x + 0.002 && q.min.x <= p.max.x + 0.002 && p.min.y <= q.max.y + 0.002 && q.min.y <= p.max.y + 0.002 && p.min.z <= q.max.z + 0.002 && q.min.z <= p.max.z + 0.002;
       for (const a of movingMeshes) {
         const ba = boxes.get(a); if (!ba) continue;
-        for (const [w, whole] of wholes) if (w !== top(a) && meet(ba, whole.box)) for (const [b, bb] of whole.parts) {
+        for (const [w, whole] of wholes) if (w !== top(a) && meet(ba, whole.box) && !sys.bears(top(a), w)) for (const [b, bb] of whole.parts) {
           const ox = Math.min(ba.max.x, bb.max.x) - Math.max(ba.min.x, bb.min.x), oy = Math.min(ba.max.y, bb.max.y) - Math.max(ba.min.y, bb.min.y), oz = Math.min(ba.max.z, bb.max.z) - Math.max(ba.min.z, bb.min.z);
           if (Math.min(ox, oy, oz) <= (thin(ba) || thin(bb) ? -0.002 : 0.002)) continue;
           const key = pairKey(a.name, b.name); if (seen.has(key) || startPairs.has(key)) continue;
@@ -154,7 +154,7 @@ export async function motionGate(arm: Arm, sys: MotionSystem | null, late?: () =
     const frames = new Map<number, Set<THREE.Mesh>>();
     for (const h of picks.sort((x, y) => x.centres - y.centres).slice(0, SWEEP_CHECKS)) { const f = frames.get(h.t) ?? new Set(); f.add(h.a); f.add(h.b); frames.set(h.t, f); }
     for (const [t, set] of [...frames].sort((x, y) => x[0] - y[0])) {
-      const extra = pen(t, [...set]).filter(p => !startPairs.has(pairKey(nameOf(p.a), nameOf(p.b))));
+      const tops = new Map([...set].map(m => [nameOf(m.name), top(m)])), extra = pen(t, [...set]).filter(p => { const x = tops.get(nameOf(p.a)), y = tops.get(nameOf(p.b)); return !startPairs.has(pairKey(nameOf(p.a), nameOf(p.b))) && !(x && y && sys.bears(x, y)); });
       if (extra.length) { items.push({ msg: `at t = ${t.toFixed(2)} s ${extra.slice(0, 3).map(p => `${p.a} x ${p.b} overlap ${mm(p.depth!)}`).join(', ')}. Keep moving parts clear of each other, or bake them with physics.`, ids: extra.flatMap(p => [nameOf(p.a), nameOf(p.b)]) }); break; }
     }
   }

@@ -40,6 +40,11 @@ export class Moving extends Naming {
     const M = new THREE.Matrix4().makeTranslation(about.x, 0, about.z).multiply(new THREE.Matrix4().makeRotationY(deg(turn))).multiply(new THREE.Matrix4().makeTranslation(-about.x, 0, -about.z)), v = new THREE.Vector3(); o.applyMatrix4(M); for (const p of new Set([...Object.values((o as { places?: Record<string, number[]> }).places ?? {}), ...((o.userData.armatureRests as number[][] | undefined) ?? [])])) if (Array.isArray(p) && p.length === 3) v.fromArray(p).applyMatrix4(M).toArray(p);
     const h = o.userData.armatureHands as { at: number[] } | undefined; if (h) h.at = v.fromArray(h.at).applyMatrix4(M).toArray(); if (typeof o.userData.armatureFacing === 'number') o.userData.armatureFacing = (((o.userData.armatureFacing as number) + turn + 540) % 360) - 180; o.updateMatrixWorld(true);
   }
+  /** Somebody alive that is meant where a thing is said to be on them: 'elephant', 'old elephant back', or what the call that made them gave. */
+  protected beast(on: unknown): THREE.Object3D | null {
+    if ((on as THREE.Object3D | undefined)?.isObject3D) { let o = on as THREE.Object3D; while (o.parent && !(o.parent as THREE.Scene).isScene) o = o.parent; return LIVES.has(o) ? o : null; } if (typeof on !== 'string' || !on.trim()) return null;
+    const n = normalId(on); return this.arm.scene.children.filter(o => LIVES.has(o) && (n === o.name || n.startsWith(`${o.name}-`))).sort((a, b) => b.name.length - a.name.length)[0] ?? null;
+  }
   /** What goes along when a thing is moved: what somebody holds, who sits on it, and what stands on it. */
   protected along(o: THREE.Object3D, had: Set<THREE.Object3D> = new Set()): Set<THREE.Object3D> {
     if (had.has(o)) return had; had.add(o); const b = new THREE.Box3().setFromObject(o), ray = new THREE.Raycaster();

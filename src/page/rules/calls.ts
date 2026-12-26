@@ -22,7 +22,7 @@ import { onSprings } from '../things/level.ts';
 import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, padsOf, coralsOf, coralSkin, littleFish, sizeInsect, manySaid, swarmOf, type Bit, type InsectSpec, type BirdSpec, type FishSpec, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from '../wings/index.ts';
 import { jointedAs, asJointed } from '../wings/names.ts';
 import { isBackdropMesh } from '../sense.ts';
-import { goingParts, single, WATER as IN_WATER } from '../meant.ts';
+import { goingParts, restsOn, single, WATER as IN_WATER } from '../meant.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from '../marks.ts';
 import { removeOutdoor, type OutdoorOptions } from '../outdoor.ts';
 import { deg, mat, normalId, heightOn } from '../sdk.ts';
@@ -119,7 +119,7 @@ export class Calling extends Landed {
     const parts: THREE.Object3D[] = made.pieces.map(p => {
       const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig ? p.geometry : carry(p.geometry, turn), lights(p), { fixed: true, finish: false }); let own: THREE.Mesh = mesh;
       // A body that moves is one skin over a skeleton; its parts stay the parts they were.
-      if (made.rig) { const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); own = s; }
+      if (made.rig) own = this.boned(mesh);
       // Hairs let light through and pass it on: to the sky's light a coat is as open as the skin it grows from (darkroom.ts).
       // Nor does it throw hard shadows on itself, which made holes in it: the body under it throws the animal's.
       if (p.kind === 'close' || p.kind === 'coat') { own.castShadow = false; own.userData.armatureFlat = true; } if (p.kind === 'jelly') own.castShadow = false; if (['coat', 'close', 'own', 'thin', 'film', 'jelly'].includes(p.kind)) SOFT.add(own); return own;
@@ -138,7 +138,8 @@ export class Calling extends Landed {
       this.motion.animate(`${normalId(id)}-${move.kind}`, t => {
         made.rig!.at(t); if (!move.path) { still.decompose(group.position, group.quaternion, group.scale); group.position.y += lifted.by; return; }
         const u = move.closed ? (((t / move.seconds) % 1) + 1) % 1 : Math.max(0, Math.min(1, t / move.seconds)); move.path.getPointAt(u, P); move.path.getTangentAt(u, W); const h = height(P.x, P.z, u); group.position.set(P.x, Number.isFinite(h) ? h : at[1] + lifted.by, P.z); group.rotation.set(0, Math.atan2(W.x, W.z), 0);
-      }, { duration: move.seconds, loop: move.closed ? 'repeat' : 'once', objects: [group] });
+      }, { duration: move.seconds, loop: move.closed ? 'repeat' : 'once', objects: [group] }); if (!move.path) group.userData.armaturePace = move.speed;
+      this.borne(group, rig.bones.find(b => b.name === 'ribs'));
     }
     if (made.floats !== null && !over && !deepSea && !made.rig) { this.swimsLater(group, at[1] + made.floats); if ((spec as { deep?: unknown }).deep === undefined) this.overlooked(group, at[1] + made.floats); } if (!made.aloft && made.floats === null && !over) this.overlooked(group);
     const drifts = lake || deepSea || (made.aloft && made.floats === null && /swim|div/i.test(String(typeof spec?.pose === 'object' ? spec.pose?.name : spec?.pose))); if (made.floats !== null && !lake && !deepSea) group.userData.armatureFloats = { deep: made.floats, at: at[1] }; if (drifts) this.arm.allow.floating(group, 'it swims'); else if (made.aloft) this.arm.allow.floating(group, made.grips ? 'it holds on to what it hangs from or climbs' : 'it leaps');
@@ -517,7 +518,7 @@ export class Calling extends Landed {
     const part = (p: (typeof made.pieces)[number]): THREE.Object3D => {
       const mesh = this.part(`${normalId(id)}-${p.name}`, made.rig ? p.geometry : p.geometry.applyMatrix4(turn), p.material, { fixed: true, finish: false }); if (!made.rig) return mesh;
       // Who moves is one skeleton with everything over it.
-      const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); return s;
+      return this.boned(mesh);
     }, own = (p: THREE.Object3D): void => { this.arm.allow.detached(p.name, 'worn on the body'); p.userData.armatureFine = /-(head|eyes?|cornea|brows|lashes|teeth|hand|nails)\b/.test(p.name) ? 0.1 : 0.25; if (/-(hair|beard|brows?|lashes|stubble|moustache)/.test(p.name)) p.userData.armatureFlat = true; }, parts = made.pieces.map(part); if (!made.finish) parts.forEach(own);
     for (const [k, v] of Object.entries(made.places)) places[k] = new THREE.Vector3(...v).applyMatrix4(turn).toArray() as [number, number, number];
     const held: (THREE.Object3D | string)[] = [], inHand: { o: THREE.Object3D; i: number; rel?: THREE.Matrix4 }[] = []; for (const [i, q] of made.grips.entries()) {
@@ -542,6 +543,11 @@ export class Calling extends Landed {
       mended(`${this.askedAs.get(who)!.id}: "${m.said.slice(0, 60)}": nobody made the ${phrase}; a plain one is made (make it before, and hold: '${id}' in the call that makes the animal)`);
     }
   }
+  /** Whoever sits on somebody who moves, and what lies over them, goes along with their back: over the ground, and up and down in every step. What they hold goes with the hand or the mouth it is in. */
+  private borne(who: THREE.Object3D, back?: THREE.Object3D): void { this.motion.carry(back ?? who, () => {
+    const B = new THREE.Box3().setFromObject(who), low = B.min.y + 0.25 * (B.max.y - B.min.y), b = new THREE.Box3(), on = this.along(who); for (const q of this.arm.scene.children) if (q !== who && !on.has(q) && WHOLE.has(q) && !GROWN.has(q) && !COUNTRY.has(q) && !Array.isArray(q.userData.armatureWay) && !b.setFromObject(q).isEmpty() && b.min.y > low && b.intersectsBox(B) && (q.userData.armatureOnto === who || restsOn(q, who))) for (const r of this.along(q)) on.add(r);
+    return [...on].filter(q => q !== who && q.parent === this.arm.scene && q.userData.armatureHeldBy !== who && !q.userData.armatureHeld);
+  }); }
   /** Puts who moves over their skeleton, and has it go: on the spot, or along its way over the ground, with what they hold in their hands. */
   private moves(id: string, group: THREE.Group, parts: THREE.Object3D[], rig: NonNullable<ReturnType<typeof human>['rig']>, turn: THREE.Matrix4, inHand: { o: THREE.Object3D; i: number; rel?: THREE.Matrix4 }[], at: [number, number, number]): void {
     const still = turn.clone(), size = new THREE.Vector3(), way = new THREE.Matrix4(), put = new THREE.Matrix4(); for (const b of rig.bones) group.add(b); turn.decompose(group.position, group.quaternion, group.scale); group.updateMatrixWorld(true); for (const o of parts) (o as THREE.SkinnedMesh).bind(rig.skeleton, new THREE.Matrix4());
@@ -552,7 +558,8 @@ export class Calling extends Landed {
     this.motion.animate(`${normalId(id)}-${rig.kind}`, t => {
       const now = rig.at(t); if (now.root) { group.position.set(now.root.x, at[1], now.root.z); group.rotation.set(0, now.root.yaw, 0); way.compose(group.position, group.quaternion, group.scale); } else { still.decompose(group.position, group.quaternion, group.scale); way.copy(still); }
       for (const { o, i, rel } of inHand) { put.copy(way).multiply(now.grips[i]); if (rel) put.multiply(rel); if (o.parent) { o.parent.updateWorldMatrix(true, false); put.premultiply(o.parent.matrixWorld.clone().invert()); } put.decompose(o.position, o.quaternion, size); }
-    }, { duration: rig.seconds, loop: rig.closed ? 'repeat' : 'once', objects: [group, ...inHand.map(h => h.o)] });
+    }, { duration: rig.seconds, loop: rig.closed ? 'repeat' : 'once', objects: [group, ...inHand.map(h => h.o)] }); if (rig.goes) group.userData.armaturePace = rig.goes;
+    this.borne(group, rig.bones.find(b => b.name === 'chest'));
   }
   /** What the scene tells of whoever is described: what a word stands for, where a face is, what bears them (people/sense.ts). */
   private senses(id: string): Round {

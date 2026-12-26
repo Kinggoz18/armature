@@ -77,6 +77,8 @@ export class MotionSystem {
   /** What stands or sits on something that goes is taken along, whatever it does by itself: a driver, a load, somebody in a boat. */
   private loads = new Map<THREE.Object3D, { riders: () => THREE.Object3D[]; list: THREE.Object3D[]; from: THREE.Matrix4 | null }>();
   carry(of: THREE.Object3D, riders: () => THREE.Object3D[]): void { this.loads.set(of, { riders, list: [], from: null }); }
+  /** Whether one of two rides on the other: a blanket lies close on the back it is on, and is pressed a little where that bends. */
+  bears(a: THREE.Object3D, b: THREE.Object3D): boolean { for (const [o, l] of this.loads) { let w: THREE.Object3D = o; while (w.parent && w.parent !== this.scene) w = w.parent; if ((w === a && l.list.includes(b)) || (w === b && l.list.includes(a))) return true; } return false; }
   private takeAlong(): void {
     const D = new THREE.Matrix4(), P = new THREE.Matrix4();
     for (const [o, l] of this.loads) {

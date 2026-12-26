@@ -16,6 +16,7 @@ import { Passes } from './passes.ts';
 import { measure, groundBodies, isBackdropMesh, offLevel, pinLods, type Facts } from './sense.ts';
 import { respond as respondClaim } from './claims.ts';
 import { labelled, fingerprint } from './motion.ts';
+import { tellingMoments } from './moments.ts';
 import { check, type GateResult } from './gates.ts';
 import { sheet, closer, framed, type Sheet } from './views.ts';
 import { subjectMask } from '../shared/mask.ts';
@@ -346,6 +347,8 @@ const api = {
   /** Measure the scene and run the page-side gates in one pass. */
   /** The scene at time t (motion is a pure function of t). */
   renderAt(t: number) { const s = need(), kit = s.arm.usedKit(); if (kit) kit.motion.renderAt(t); s.last = undefined; return { t, duration: kit ? kit.motion.duration() : 0, moves: !!kit && kit.motion.motions.length > 0 }; },
+  /** The moments that show best how it moves, and none where nothing does (moments.ts). */
+  moments(n: number, most: number): number[] { const s = need(), kit = s.arm.usedKit(); if (!kit?.motion.motions.length || !(kit.motion.duration() > 0)) return []; const l = tellingMoments(s.arm.scene, kit.motion, n, most); s.last = undefined; return l; },
   /** Fingerprints of the scene at the given times, sampled in the given order (the host compares
    * them with the measured page's, taken in another order, in a page of its own). */
   motionFingerprints(times: number[]) {

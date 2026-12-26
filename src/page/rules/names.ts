@@ -2,6 +2,7 @@
 //
 // This is the first of the rules for described scenes. Each file here is a class that adds to the one before it and calls on nothing that comes after:
 // names, moving, again, photo, light, land, calls, stance, contacts, setting, told; the last, kit.ts, is the kit a program gets.
+import { overBones } from '../skin.ts';
 import * as THREE from 'three';
 import type { View } from '../shot.ts';
 import type { Geo } from '../geo/index.ts';
@@ -125,7 +126,7 @@ export class Naming extends Searching {
   /** The camera a street or a room was looked at with when it was made: along the street, or from inside the room. */
   protected brought: { by: 'street' | 'room'; camera: THREE.PerspectiveCamera } | null = null;
   /** A piece of something that moves: one skin over bones, which stays the part it was. */
-  protected boned(mesh: THREE.Mesh): THREE.SkinnedMesh { const s = new THREE.SkinnedMesh(mesh.geometry, mesh.material); s.name = mesh.name; s.userData = mesh.userData; s.frustumCulled = false; mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); return s; }
+  protected boned(mesh: THREE.Mesh): THREE.SkinnedMesh { const s = overBones(mesh); mesh.removeFromParent(); this.fixed.delete(mesh); this.arm.scene.add(s); this.fixed.add(s); return s; }
   /** The place that was said. A thing is no place, though it has one: read as one, the foot of a flower was where the bee sat. */
   protected spotOf(g: { at?: unknown; on?: unknown }): number[] | null { return asPoint(g.at) ?? ((g.on as THREE.Object3D | null | undefined)?.isObject3D ? null : asPoint(g.on)); }
   /** Whoever is only rough so far, and how each is made whole. A person takes seconds, and the kit makes one again whenever it finds a better place, a reach or a look for them: so until everybody stands, only the bones, the places and a rough body are made, and the head, the hands, the clothes and the hair once, at the end. A program that looks at what they are made of has them whole at once. */

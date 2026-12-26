@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { inside } from '../guard.ts';
 import { mended, asPoint } from '../mend.ts';
-import { drapeOver } from '../drape.ts';
+import { drapeAcross, drapeOver } from '../drape.ts';
 import { measures, pointOn } from '../touch.ts';
 import { restsOn, tops } from '../meant.ts';
 import { COUNTRY, HORIZON, LIVES, GROWN, WHOLE } from '../marks.ts';
@@ -17,12 +17,14 @@ export class Again extends Moving {
     // Whoever was told to hold it lets go of it first: it lies there, and their hands are on it.
     { const who = T.userData.armatureHeldBy as THREE.Object3D | undefined, had = who && this.askedAs.get(who); if (who && had) { const { hold: _h, doing: _d, ...rest } = had.spec; void [_h, _d]; this.anew(who, had.id, rest); } if (T.userData.armatureHeldBy) return false; } const P = (B as { places?: Record<string, number[]> }).places ?? {}, v = (p?: number[]): THREE.Vector3 | null => (p ? new THREE.Vector3(p[0], p[1], p[2]) : null), box = new THREE.Box3().setFromObject(B), s = box.getSize(new THREE.Vector3()), mid = box.getCenter(new THREE.Vector3()), size = measures(T), alive = LIVES.has(B);
     const head = v(P['head-top'] ?? P.head ?? P.nose), foot = v(P['right-foot'] ?? P.rump ?? P.tail), way = alive && head && foot ? head.clone().sub(foot) : null, flat = !!way && Math.hypot(way.x, way.z) > 1.3 * Math.abs(way.y), low = /\b(?:lap|knees?|legs?|back|shoulders?|head)\b/.test(place); if (alive && !flat && !low) return false;
-    let along: number, at: THREE.Vector3; if (flat && way) { along = Math.atan2(way.x, way.z); const from = pointOn(B, place || 'chest') ?? mid, d = new THREE.Vector3(Math.sin(along), 0, Math.cos(along)); at = from.clone().addScaledVector(d, 0.05 * way.length() - size[0] / 2); }
+    // Over the back of one that stands on four legs it lies across, its long way down both sides, and its middle on the middle of the back.
+    const its = this.askedAs.get(B), four = flat && its?.call === 'body' && !/\b(?:l(?:ie|ying|aid|ays?)|sleep\w*|asleep|curl\w*|ball|side|rest\w*|sit\w*)\b/i.test(JSON.stringify(its.spec.pose ?? '')), middle = four ? pointOn(B, 'back') ?? mid : null;
+    let along: number, at: THREE.Vector3; if (middle && way) { along = Math.atan2(way.x, way.z) + Math.PI / 2; at = middle.clone(); } else if (flat && way) { along = Math.atan2(way.x, way.z); const from = pointOn(B, place || 'chest') ?? mid, d = new THREE.Vector3(Math.sin(along), 0, Math.cos(along)); at = from.clone().addScaledVector(d, 0.05 * way.length() - size[0] / 2); }
     else { const r = alive ? null : this.runs(B); along = r && r.more > 1.35 ? -r.yaw + Math.PI / 2 : deg(Number(B.userData.armatureFacing) || 0); at = (alive ? pointOn(B, place) : null) ?? mid; }
     // What bears them is under the cloth as well, and what stands close by is not.
     const bears = new Set<THREE.Object3D>([B, ...(((B.userData.armatureOn as THREE.Object3D[] | undefined) ?? []).map(o => { let q = o; while (q.parent && !(q.parent as THREE.Scene).isScene) q = q.parent; return q; }))]); for (const o of this.arm.scene.children) if (o !== T && WHOLE.has(o) && !COUNTRY.has(o) && !GROWN.has(o) && !HORIZON.has(o) && !LIVES.has(o) && !o.userData.armatureShell && restsOn(B, o)) bears.add(o); if (alive && !flat) bears.delete(B), bears.add(B); void s;
-    const land = this.arm.scene.getObjectByName('land'), floor = (land ? tops(land, at.x, at.z)[0] : undefined) ?? Math.min(0, box.min.y); for (const o of bears) this.rough.get(o)?.(); /* cloth lies on what they really are */ drapeOver(T, [...bears], { at, along, floor, lengthways: true, seed: T.name.length });
-    T.userData.armatureDraped = true; T.userData.armatureStays = true; delete T.userData.armatureSetDown; const own = (T as { places?: Record<string, number[]> }).places; if (own) { const b = new THREE.Box3().setFromObject(T), c = b.getCenter(new THREE.Vector3()); for (const k of Object.keys(own)) own[k] = [c.x, b.max.y, c.z]; } for (const o of bears) this.arm.allow.overlap(T, o, 'it lies over it'); this.arm.allow.floating(T, `it lies over ${B.name}`); return true;
+    const land = this.arm.scene.getObjectByName('land'), floor = (land ? tops(land, at.x, at.z)[0] : undefined) ?? Math.min(0, box.min.y); for (const o of bears) this.rough.get(o)?.(); /* cloth lies on what they really are */ if (middle) drapeAcross(T, [B], { at, along, floor, seed: T.name.length }); else drapeOver(T, [...bears], { at, along, floor, lengthways: true, seed: T.name.length });
+    T.userData.armatureDraped = true; T.userData.armatureStays = true; delete T.userData.armatureSetDown; const own = (T as { places?: Record<string, number[]> }).places; if (own) { const b = new THREE.Box3().setFromObject(T), c = b.getCenter(new THREE.Vector3()); for (const k of Object.keys(own)) own[k] = [c.x, b.max.y, c.z]; } T.userData.armatureOn = [B]; for (const o of bears) this.arm.allow.overlap(T, o, 'it lies over it'); this.arm.allow.floating(T, `it lies over ${B.name}`); return true;
   }
   protected roughly(group: THREE.Group, first: THREE.Object3D[], make: () => THREE.Object3D[]): void {
     const list = group.children, whole = (): void => {
