@@ -6,23 +6,25 @@ Armature helps language models build better 3D scenes in three.js. You write a s
 
 It is made for models that struggle to do this alone, such as small hosted models and models on your own computer. It works with any hosted API, any OpenAI-compatible endpoint and local models through Ollama, from an app, the command line, an MCP client or HTTP.
 
-![Two sentences built by five models, without Armature and with it](docs/images/results.webp)
+![Two of the nine sentences of the newest test, built by four models without Armature and with it, each picture with its mark](docs/images/results.webp)
 
 ## Does it work?
 
-**Yes, for all four models we tested last.** They built the same nine new sentences, once in a single reply of their own and once with Armature: animals, a person at work, a machine, a place, objects. An AI judge marked all the pictures from 0 to 10 without knowing what made them. In brackets is the price of a scene.
+**Yes, for all four models we tested last.** They built the same nine new sentences, once in a single reply of their own and once with Armature: animals, a person at work, a place, an object, and three things that move. An AI judge marked all the pictures from 0 to 10 without knowing what made them. In brackets is the price of a scene.
 
 | Average mark, nine sentences | Without Armature | With Armature |
 |---|---|---|
-| Haiku 4.5 | 1.6 ($0.03) | **3.3** ($0.07) |
-| Sonnet 4.6 | 2.1 ($0.18) | **3.4** ($0.24) |
-| Sonnet 5.6 | 6.6 ($0.26) | **8.1** ($0.39) |
-| Opus 5.6 | 6.8 ($0.84) | **7.7** ($1.24) |
+| Haiku 4.5 | 1.5 ($0.03) | **3.4** ($0.09) |
+| Sonnet 4.6 | 2.2 ($0.22) | **3.5** ($0.36) |
+| Sonnet 5.6 | 7.3 ($0.26) | **7.6** ($0.43) |
+| Opus 5.6 | 7.5 ($0.88) | **8.3** ($1.53) |
 
-- **Strong models gain now.** Two days earlier they lost with it (Sonnet 5.6 went from 7.6 to 6.4). What changed: they model everything themselves, and Armature gives them eyes and a ruler instead of rules.
-- **Small models gain, and are still far from good.** What they lack is form: a truck where a combine harvester was asked for, parts that do not join.
-- **Not on every subject.** Opus did better alone on two of the nine.
-- **It takes longer.** Two to eight minutes a scene with it, half a minute to five without.
+- **It held twice.** The day before, nine other sentences gave nearly the same: Haiku 4.5 from 1.6 to 3.3, Sonnet 4.6 from 2.1 to 3.4, Sonnet 5.6 from 6.6 to 8.1, Opus 5.6 from 6.8 to 7.7. Over both, Armature's picture was the better one in 56 of 72 pairs and the worse one in 9.
+- **Strong models gain now.** With the version of 24 December they lost with it (Sonnet 5.6 went from 7.6 to 6.4). What changed: they model everything themselves, and Armature gives them eyes and a ruler instead of rules.
+- **With a film the gain is larger.** For four sentences that came with one, Haiku 4.5 went from 1.3 to 4.0, Sonnet 4.6 from 2.1 to 4.3 and Sonnet 5.6 from 6.3 to 7.9.
+- **Small models gain, and are still far from good.** What they lack is form: a grey block where a washing machine was asked for, an octopus that never moves.
+- **Not every time.** In the newest test Sonnet 5.6 did better alone on two of the nine, and each small model on one.
+- **It takes longer.** Three to eight minutes a scene with it, half a minute to six without.
 
 Every scene was built once, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program ([its code](https://github.com/Kinggoz18/armature-showcase)).
 

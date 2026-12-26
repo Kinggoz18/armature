@@ -4,12 +4,42 @@ There are two ways to find out whether Armature helps: a benchmark judged by loo
 
 ## The benchmark in the README
 
-Nine sentences, written by a separate helper and not read by anybody working on Armature until the code was fixed: animals, a person at work, a machine, a place, objects. Four models built each of them twice on 25 December 2026:
+Nine sentences, written by a separate helper and not read by anybody working on Armature until the code was fixed: animals, a person at work, a place, an object, and three in which something moves. Four models built each of them twice on 26 December 2026:
 
 - **Without Armature:** the sentence and the rules of the page. One reply, taken as it came.
 - **With Armature:** an ordinary build. Haiku 4.5 and Sonnet 4.6 described the scene and the kit built it; Sonnet 5.6 and Opus 5.6 modelled everything themselves and used Armature to look and to measure.
 
-The strong models could think for up to 8,000 tokens a reply both ways, the small ones for 8,000 without Armature and 3,000 with it. All 72 pictures were put under letters in a random order, and an AI judge marked each from 0 to 10, in half steps, without knowing what made it. A page that did not run got 0; there was one, without Armature.
+The strong models could think for up to 8,000 tokens a reply both ways, the small ones for 8,000 without Armature and 3,000 with it. All 71 pictures were put under letters in a random order, and an AI judge marked each from 0 to 10, in half steps, without knowing what made it. Where something was to move, the judge saw six moments in their order. A page that did not run got 0; there was one, without Armature.
+
+| Average mark, nine sentences | Without Armature | With Armature | Seconds without | Seconds with |
+|---|---|---|---|---|
+| Haiku 4.5 | 1.5 ($0.03) | **3.4** ($0.09) | 27 | 437 |
+| Sonnet 4.6 | 2.2 ($0.22) | **3.5** ($0.36) | 167 | 715 |
+| Sonnet 5.6 | 7.3 ($0.26) | **7.6** ($0.43) | 148 | 370 |
+| Opus 5.6 | 7.5 ($0.88) | **8.3** ($1.53) | 340 | 554 |
+
+Of the 36 pairs Armature's was the better picture in 30 and the worse in 4; 2 were even.
+
+**Four more sentences came with a film**, and something in them was to move like the body in it: an antelope like a galloping hound, a rhinoceros like a walking elephant, a stone gargoyle like a woman who serves at tennis, a diver like somebody walking. Without Armature a model got the film as a row of pictures, with it the movement that had been read from it. The judge saw the film beside the sheets.
+
+| Average mark, four sentences | Without Armature | With Armature |
+|---|---|---|
+| Haiku 4.5 | 1.3 | **4.0** |
+| Sonnet 4.6 | 2.1 | **4.3** |
+| Sonnet 5.6 | 6.3 (one page did not run) | **7.9** |
+
+**How far to trust it**
+
+- Every scene was built once, and nine sentences are few. One lucky or unlucky run can move an average.
+- The judge is an AI model, not a person, and it looked at pictures and at moments, not at films.
+- Marks of different judgings can't be compared with each other: beside stronger pictures the same picture gets less.
+- Eight of the 22 scenes by the strong models, those with a film included, had so many leaves, blades and needles that Armature could not measure them. The models went on without its numbers. That has been put right since, and the scenes were not built again.
+- The computer was busy with other work, so the times with Armature are too long. The day before, the same models took 190 to 470 seconds.
+- The models ran as agents inside Claude Code, through Armature's own driver. Prices are worked out from their tokens, not from a bill.
+
+## The benchmark before it, 25 December 2026
+
+Nine other sentences, the same four models and the same way of testing: animals, a person at work, a machine, a place, objects. All 72 pictures were marked by one judge:
 
 | Average mark, nine sentences | Without Armature | With Armature | Seconds without | Seconds with |
 |---|---|---|---|---|
@@ -20,15 +50,9 @@ The strong models could think for up to 8,000 tokens a reply both ways, the smal
 
 Of the 36 pairs Armature's was the better picture in 26 and the worse in 5; 5 were even.
 
-**How far to trust it**
+Two builds of the strong models lost a round to a fault of Armature's own, which has been put right since.
 
-- Every scene was built once, and nine sentences are few. One lucky or unlucky run can move an average.
-- The judge is an AI model, not a person, and it looked at pictures, not at how things move.
-- Marks of different judgings can't be compared with each other: beside stronger pictures the same picture gets less.
-- Two builds of the strong models lost a round to a fault of Armature's own, which has been put right since.
-- The models ran as agents inside Claude Code, through Armature's own driver. Prices are worked out from their tokens, not from a bill.
-
-## The benchmark before it, 24 December 2026
+## The first benchmark of this kind, 24 December 2026
 
 Twelve sentences, written by a separate helper and not read by anybody working on Armature until the first scenes were built. Each was built twice by a model:
 
