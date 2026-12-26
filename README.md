@@ -2,7 +2,7 @@
 
 **[See it live: armature-showcase.pages.dev](https://armature-showcase.pages.dev/)**. Compare every scene with and without Armature, and turn the scenes round.
 
-Armature helps language models build better 3D scenes in three.js. You write a sentence, or give it a picture, or a film whose movement something is to have. A small model describes the scene and Armature's kit builds it; a strong one models everything itself. Either way Armature runs the program, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
+Armature helps language models build better 3D scenes and models in three.js, from a whole valley to a part for a 3D printer. You write a sentence, or give it a picture, or a film whose movement something is to have. A small model describes the scene and Armature's kit builds it; a strong one models everything itself. Either way Armature runs the program, measures the live scene, and tells the model what is wrong and by how much, so that it can repair it.
 
 It is made for models that struggle to do this alone, such as small hosted models and models on your own computer. It works with any hosted API, any OpenAI-compatible endpoint and local models through Ollama, from an app, the command line, an MCP client or HTTP.
 
