@@ -19,6 +19,7 @@ test('folders and files that must stay out are refused wherever they are, and an
   for (const f of ['.internal/plan.md', '.armature/x.json', '.artifacts/a.png', '.env', 'src/.env.local', 'a/server.pem', '.github/workflows/ci.yml', 'PROMPT.md']) assert.deepEqual(rules(f), ['must stay out'], f);
   for (const f of ['.env.example', '.github/CODEOWNERS', 'docs/architecture.md', 'src/page/keys.ts']) assert.deepEqual(rules(f), [], f);
   assert.deepEqual(rules('a.png', '', '', 2_000_000), ['too large']);
+  assert.deepEqual(rules('public/scenes/2/engine-AB12.js', '', '', 6_000_000), [], 'the built engine of the showcase'); assert.deepEqual(rules('public/scenes/2/engine-AB12.js', '', '', 9_000_000), ['too large']); assert.deepEqual(rules('src/engine-AB12.js', '', '', 6_000_000), ['too large']);
 });
 
 test('a copy\'s own words are matched whole and in any case, as patterns between slashes, and in names of files', () => {

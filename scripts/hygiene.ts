@@ -30,6 +30,8 @@ const BINARY = /\.(png|jpe?g|webp|avif|gif|ico|woff2?|ttf|wasm|glb|zip|armature)
 /** Kept word for word from elsewhere: only keys are looked for. */
 const VERBATIM = /^(LICENSE|CODE_OF_CONDUCT\.md|package-lock\.json|vendor\/.*)$/;
 const LARGEST = 1_000_000;
+/** The showcase's scenes share one built file with the whole kit in it, about six megabytes; its script writes it under this name. */
+const ENGINE = /^public\/scenes\/(?:[\w-]+\/)?engine-[\w-]+\.js$/, ENGINE_LARGEST = 8_000_000;
 
 export function privateRules(text: string): Rule[] {
   return text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('#')).map(l => {
@@ -44,7 +46,7 @@ const scan = (file: string, text: string, rules: Rule[]): Finding[] => text.spli
 export function checkFile(file: string, bytes: number, text: string | null, words: Rule[]): Finding[] {
   const out: Finding[] = [];
   if (PATHS.test(file)) out.push({ file, line: 0, rule: 'must stay out', text: file });
-  if (bytes > LARGEST) out.push({ file, line: 0, rule: 'too large', text: `${bytes} bytes, the most is ${LARGEST}` });
+  const most = ENGINE.test(file) ? ENGINE_LARGEST : LARGEST; if (bytes > most) out.push({ file, line: 0, rule: 'too large', text: `${bytes} bytes, the most is ${most}` });
   out.push(...scan(file, file, words).map(f => ({ ...f, line: 0 })));
   if (text === null || BINARY.test(file)) return out;
   return [...out, ...scan(file, text, VERBATIM.test(file) ? SECRETS : [...SECRETS, ...PERSONAL, ...NOTES, ...words])];
