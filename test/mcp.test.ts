@@ -2,7 +2,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { GATES } from '../src/host/harness.ts';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, mkdirSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { Client } from '@modelcontextprotocol/client';
@@ -34,6 +34,10 @@ export default function (arm) {
   arm.scene.add(new THREE.HemisphereLight(0xffffff, 0x444444, 1.8));
   const c = new THREE.PerspectiveCamera(40, 1, 0.1, 50); c.position.set(1.4, 1.4, 2); c.lookAt(0, 0.6, 0); arm.camera('hero', c);
 }`;
+
+test('the server says which version of Armature it is, the one in package.json', () => {
+  const { version } = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')) as { version: string }; assert.match(version, /^\d+\.\d+\.\d+$/); assert.equal(client.getServerVersion()?.version, version);
+});
 
 test('lists its tools on the 2026-07-28 revision, and arm_docs answers by topic', async () => {
   assert.equal(client.getProtocolEra(), 'modern');

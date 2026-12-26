@@ -19,14 +19,14 @@ It is made for models that struggle to do this alone, such as small hosted model
 | Sonnet 5.6 | 7.3 ($0.26) | **7.6** ($0.43) |
 | Opus 5.6 | 7.5 ($0.88) | **8.3** ($1.53) |
 
-- **It held twice.** The day before, nine other sentences gave nearly the same: Haiku 4.5 from 1.6 to 3.3, Sonnet 4.6 from 2.1 to 3.4, Sonnet 5.6 from 6.6 to 8.1, Opus 5.6 from 6.8 to 7.7. Over both, Armature's picture was the better one in 56 of 72 pairs and the worse one in 9.
-- **Strong models gain now.** With the version of 24 December they lost with it (Sonnet 5.6 went from 7.6 to 6.4). What changed: they model everything themselves, and Armature gives them eyes and a ruler instead of rules.
+- **It held twice.** Nine other sentences gave nearly the same: Haiku 4.5 from 1.6 to 3.3, Sonnet 4.6 from 2.1 to 3.4, Sonnet 5.6 from 6.6 to 8.1, Opus 5.6 from 6.8 to 7.7. Over both, Armature's picture was the better one in 56 of 72 pairs and the worse one in 9.
+- **Strong models gain since version 0.2.** With version 0.1 they lost by it (Sonnet 5.6 went from 7.6 to 6.4). What changed: they model everything themselves, and Armature gives them eyes and a ruler instead of rules.
 - **With a film the gain is larger.** For four sentences that came with one, Haiku 4.5 went from 1.3 to 4.0, Sonnet 4.6 from 2.1 to 4.3 and Sonnet 5.6 from 6.3 to 7.9.
 - **Small models gain, and are still far from good.** What they lack is form: a grey block where a washing machine was asked for, a cobbler who sits on his workbench.
 - **Not every time.** In the newest test Sonnet 5.6 did better alone on two of the nine, and each small model on one.
 - **It takes longer.** Three to eight minutes a scene with it, half a minute to six without.
 
-Every scene was built once, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program ([its code](https://github.com/Kinggoz18/armature-showcase)).
+Every scene was built once, and only Claude models have been tested, so read these as a first indication. [How it was measured](docs/evaluation.md). The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program ([its code](https://github.com/Kinggoz18/armature-showcase)).
 
 ## Show it a film, and it moves like that
 
@@ -176,6 +176,8 @@ On the command line a model is `anthropic:<model>` or `openai:<model>@<base-url>
 - [Evaluation](docs/evaluation.md): how the results above were measured, and how to measure your own
 - [Building with Armature](skill/SKILL.md): for agents that build scenes
 - [Agent guide](AGENTS.md): for agents and people who change the code
+- [To do](ROADMAP.md): what comes next, what it can't do yet, and what is done
+- [Changelog](CHANGELOG.md): what each version brought
 - [llms.txt](llms.txt): a short map of the repository for language models
 
 ## Contributing

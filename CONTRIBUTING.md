@@ -2,6 +2,8 @@
 
 Thanks for wanting to help. Please read this page before you open a pull request.
 
+Looking for something to do? The [to-do list](ROADMAP.md) has what comes next and what is missing.
+
 ## How a change gets in
 
 1. **Open an issue first**, with one of the templates, and wait until it is labelled `accepted`.

@@ -4,7 +4,7 @@ There are two ways to find out whether Armature helps: a benchmark judged by loo
 
 ## The benchmark in the README
 
-Nine sentences, written by a separate helper and not read by anybody working on Armature until the code was fixed: animals, a person at work, a place, an object, and three in which something moves. Four models built each of them twice on 26 December 2026:
+Nine sentences, written by a separate helper and not read by anybody working on Armature until the code was fixed: animals, a person at work, a place, an object, and three in which something moves. Four models built each of them twice on 26 December 2026, with what is now version 0.2:
 
 - **Without Armature:** the sentence and the rules of the page. One reply, taken as it came.
 - **With Armature:** an ordinary build. Haiku 4.5 and Sonnet 4.6 described the scene and the kit built it; Sonnet 5.6 and Opus 5.6 modelled everything themselves and used Armature to look and to measure.
@@ -61,7 +61,7 @@ Of the 36 pairs Armature's was the better picture in 26 and the worse in 5; 5 we
 
 Two builds of the strong models lost a round to a fault of Armature's own, which has been put right since.
 
-## The first benchmark of this kind, 24 December 2026
+## The first benchmark of this kind, 24 December 2026, version 0.1
 
 Twelve sentences, written by a separate helper and not read by anybody working on Armature until the first scenes were built. Each was built twice by a model:
 
@@ -92,7 +92,7 @@ In the first, the two older models' pictures of all twelve sentences:
 - Every scene was built once. One lucky or unlucky run can move an average, and five sentences are few.
 - The judge is an AI model, not a person. The same pictures of the older models mostly got less in the second judging, beside stronger ones, so marks of the two judgings can't be compared with each other.
 - Inside Armature the models answered without long thinking. That may hold the strongest ones back.
-- The scenes were made with one version of 24 December 2026. Repairs made since then are not in the marks.
+- The scenes were made with version 0.1. Repairs made since then are not in the marks.
 - The models ran as agents inside Claude Code, through Armature's own driver. Prices are worked out from their tokens, not from a bill.
 
 The [showcase](https://armature-showcase.pages.dev/) has every picture, scene, mark and program.

@@ -15,6 +15,7 @@ It helps weak and strong models. In a blind test on nine sentences, Claude Haiku
 - [AGENTS.md](https://github.com/Kinggoz18/armature/blob/main/AGENTS.md): commands, where things live, standing rules
 - [docs/architecture.md](https://github.com/Kinggoz18/armature/blob/main/docs/architecture.md): what each part does and what happens in a run
 - [docs/evaluation.md](https://github.com/Kinggoz18/armature/blob/main/docs/evaluation.md): how results are measured
+- [ROADMAP.md](https://github.com/Kinggoz18/armature/blob/main/ROADMAP.md): what comes next, known limits, what is done; [CHANGELOG.md](https://github.com/Kinggoz18/armature/blob/main/CHANGELOG.md): what each version brought
 - [CONTRIBUTING.md](https://github.com/Kinggoz18/armature/blob/main/CONTRIBUTING.md): issues first, the contributor agreement, what is not accepted
 
 ## License and policies

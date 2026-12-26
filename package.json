@@ -1,6 +1,6 @@
 {
   "name": "armature",
-  "version": "0.0.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Helps language models build 3D scenes in three.js: it runs the model's program, measures the live scene, says what is wrong and by how much, and is not done until every check passes.",
   "type": "module",
