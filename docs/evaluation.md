@@ -32,10 +32,10 @@ Of the 36 pairs Armature's was the better picture in 30 and the worse in 4; 2 we
 
 | Average mark | Ordinary | Deep | Seconds, ordinary | Seconds, deep |
 |---|---|---|---|---|
-| Haiku 4.5, nine scenes | 3.4 ($0.08) | **3.9** ($0.15) | 437 | 494 |
-| Sonnet 4.6, eight scenes | 3.6 ($0.37) | **4.4** ($0.60) | 736 | 762 |
+| Haiku 4.5, nine scenes | 3.4 ($0.08) | **4.1** ($0.15) | 437 | 494 |
+| Sonnet 4.6, eight scenes | 3.6 ($0.37) | **4.2** ($0.60) | 736 | 762 |
 
-A deep build helps a little and not every time: 9 of the 17 scenes got better, 7 got worse and 1 stayed even. The ninth scene of Sonnet 4.6 never ran. It gave an animal its place with two numbers, which Armature took for a place to the side and a height, and eleven versions failed on that. It has been mended since; the scene was not built again.
+A deep build helps a little and not every time: 9 of the 17 scenes got better, 6 got worse and 2 stayed even. The ninth scene of Sonnet 4.6 never ran. It gave an animal its place with two numbers, which Armature took for a place to the side and a height, and eleven versions failed on that. It has been mended since; the scene was not built again. The three sentences in which something moves were marked by a second judge: the first one had seen pictures without what Armature sets going by itself, such as the wheel of a mill.
 
 **How far to trust it**
 
