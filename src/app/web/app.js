@@ -379,6 +379,8 @@ async function tickScene() {
   const id = S.id, mine = sc;
   try {
     const s = await api('GET', '/api/scenes/' + id + '?since=' + S.seq); if (S.page !== 'scene' || S.id !== id || sc !== mine) return;
+    // Two calls can be under way at once, both asked from the same message on: what the first one brought is not drawn again.
+    s.items = s.items.filter(i => i.n > S.seq);
     const first = !S.scene; S.scene = s; S.seq = Math.max(S.seq, s.seq);
     if (first && s.model && modelOf(s.model)) { S.pick.model = s.model; if (TIERS[s.tier]) S.pick.tier = s.tier; sc.composer.sync(); }
     if (!sc.title.hidden) sc.title.textContent = s.title; document.title = s.title + ' - Armature';
@@ -394,7 +396,7 @@ async function tickScene() {
     if (s.items.some(i => i.kind === 'run' || i.kind === 'end') || first) { drawSideSoon(); }
     drawInspector();
   } catch (e) { if (sc === mine && sc) sc.composer.say(String(e.message || e), true); }
-  sceneTimer = setTimeout(tickScene, S.scene && S.scene.running ? 700 : 2500);
+  clearTimeout(sceneTimer); sceneTimer = setTimeout(tickScene, S.scene && S.scene.running ? 700 : 2500);
 }
 let sideSoon = 0; function drawSideSoon() { clearTimeout(sideSoon); sideSoon = setTimeout(tickApp, 150); }
 function showRevision(n) { S.insp.rev = S.scene && n === S.scene.current ? null : n; drawInspector(); }

@@ -402,6 +402,17 @@ test('a scene goes out as one Armature file and comes in again, from the window 
   assert.equal((await call('DELETE', `/api/scenes/${r.id}`)).status, 200); assert.equal((await call('GET', `/api/scenes/${mine.id}?since=0`)).body!.revisionList.length, before.revisionList.length);
 });
 
+test('the window draws each message once, also when several of its calls are under way at the same time', async () => {
+  const mine = (await call('GET', '/api/app')).body!.scenes.find((s: { revisions: number; state: string }) => s.revisions > 0 && s.state !== 'running') as Record<string, any>, said = (await call('GET', `/api/scenes/${mine.id}?since=0`)).body!.items.filter((i: { kind: string }) => i.kind === 'user').length;
+  const { browser } = await launchBrowser(); try {
+    const page = await browser.newPage({ viewport: { width: 1200, height: 700 } }); await page.goto(app.url); await page.waitForSelector('#app *');
+    // Every answer takes its time, as on a busy machine, and the window asks again before the first one is there.
+    await page.route(/\/api\/scenes\/[^/]+\?since=/, async r => { await wait(500); await r.continue(); }); await page.locator('button.item', { hasText: mine.title }).first().click();
+    for (let i = 0; i < 3; i++) { await wait(80); await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); }
+    await page.locator('.msg.user').first().waitFor(); await wait(900); assert.equal(await page.locator('.msg.user').count(), said);
+  } finally { await browser.close(); }
+});
+
 test('the evaluation runs on the app\'s models: seats, a paid run only when the owner says so, progress and a report', async () => {
   const SEL = '/api/eval?briefs=lamp&conditions=A,B';
   let e = (await call('GET', SEL)).body!;
