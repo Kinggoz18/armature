@@ -116,6 +116,10 @@ node scripts/bench.ts sheet --runs mine
 
 Leave out `--only` for all the briefs, and add `--deep` for deep builds or `--tag=-2` for a repeat. The briefs are in `eval/modelling/`. `village`, `posed-human` and `landscape` follow pictures that are not ours to give out: put your own in `.armature/bench/refs/` as `<id>.png`, or leave them out. Judge the pictures by eye.
 
+## People as judges
+
+People can mark the same pictures, blind, on the scale the AI judge uses. Write a list: `{"title": "...", "scenes": [{"id": "s1", "sentence": "...", "pictures": [{"file": "a.png", "from": "before", "ai": 4.5}]}]}`. A file is looked for beside the list, one that is missing is shown as a scene that did not run, and `ai` may be left out. Then `node scripts/blind.ts make list.json sheets` writes `sheets/sheet.html`, one file with every picture inside it under shuffled letters, and `sheets/key.json`, which says which letter is which. Send the sheet and keep the key. Each person marks every picture from 0 to 10 in half steps and sends back the marks file that the page makes. `node scripts/blind.ts score sheets marks-one.json marks-two.json` then prints, for each person, the average mark of each `from` beside the AI's, how often they put two pictures of one scene in the same order as the AI, and how far their marks are from its marks.
+
 ## The built-in evaluation
 
 It answers a different question: which layer earns its cost? Each condition adds one.
