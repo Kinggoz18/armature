@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { brief, mended } from '../mend.ts';
 import { outwards } from './inwards.ts';
 import { Maker, type Body } from './maker.ts';
+import { seated } from './seated.ts';
 import type { Piece, V3 } from './mesh.ts';
 import type { Stuff, StuffSpec } from './stuff.ts';
 
@@ -44,7 +45,8 @@ function piecesOf(q: THREE.Mesh, M: THREE.Matrix4): { piece: Piece; material: TH
 export function byHand(where: string, build: unknown, seed: number): Hand | null {
   if (typeof build !== 'function') return null; const root = new THREE.Group();
   try { const back = (build as (g: THREE.Group, mat: typeof byWords) => unknown)(root, byWords); if ((back as THREE.Object3D | null)?.isObject3D && back !== root && !(back as THREE.Object3D).parent) root.add(back as THREE.Object3D); } catch (e) { mended(`${where}: build stops at "${String((e as Error)?.message ?? e).slice(0, 140)}"; ${root.children.length ? 'what it had made until then is kept' : 'nothing of it was made'}`); }
-  outwards(root, where, m => { const w = (m as unknown as Record<symbol, unknown>)[WORDS] as { material?: unknown } | string | undefined; return typeof w === 'string' ? w : String(w?.material ?? ''); });
+  const said = (m: THREE.Material): string => { const w = (m as unknown as Record<symbol, unknown>)[WORDS] as { material?: unknown; color?: unknown } | string | undefined; return typeof w === 'string' ? w : [w?.material, w?.color].filter(x => x !== undefined).join(' '); };
+  outwards(root, where, said); seated(root, where, said);
   root.updateMatrixWorld(true); const bodies = new Map<string, Laid[]>(), left: string[] = [], one = new THREE.Matrix4(), M = new THREE.Matrix4(); let k = 0;
   root.traverse(o => {
     const q = o as THREE.Mesh & { isInstancedMesh?: boolean; count?: number; instanceColor?: unknown; getMatrixAt?: (i: number, m: THREE.Matrix4) => void; getColorAt?: (i: number, c: THREE.Color) => void }; if ((o as THREE.Light).isLight) { left.push('a light'); return; } if ((o as THREE.Line).isLine || (o as THREE.Points).isPoints) { left.push('lines without thickness (a thin tube is one that is seen)'); return; } if (!q.isMesh || !o.visible) return;
