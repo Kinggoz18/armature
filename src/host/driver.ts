@@ -10,7 +10,7 @@ import path from 'node:path';
 import * as z from 'zod';
 import { DESCRIPTION_GUIDE, descriptionJsonSchema } from '../shared/description.ts';
 import { firstJson, keenEyes, modelLabel, type Message, type ModelClient, type Part, type ToolCall, type ToolDef, type Turn } from './models.ts';
-import { emptyBrief, questions, setFields, type Question } from '../shared/brief.ts';
+import { emptyBrief, isToMove, questions, setFields, type Question } from '../shared/brief.ts';
 import { lookAdvice } from '../shared/quality.ts';
 import { criticLine } from './critic.ts';
 import { DOCS, DOC_TOPICS, searchDocs } from '../shared/docs.ts';
@@ -480,7 +480,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
       const words = `${o.brief}${o.change && !cur0 && !carryOn ? `\nThey have added since: ${o.change}` : ''}${told ? `\n${told}` : ''}`;
       s.assist = !isFree;
       try {
-        r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: !!o.movement || MOVING.test(`${o.brief} ${o.change ?? ''}`), ...(o.movement ? { movement: asking(o.movement, isFree) } : {}), sees: canSee,
+        r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: !!o.movement || isToMove(s.brief(), o.brief, o.change, MOVING.test(`${o.brief} ${o.change ?? ''}`)), ...(o.movement ? { movement: asking(o.movement, isFree) } : {}), sees: canSee,
           pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
       } finally { s.assist = false; s.described = false; s.free = false; s.goes = null; s.checkMs = 90_000; }
       kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }

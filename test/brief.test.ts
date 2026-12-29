@@ -2,7 +2,7 @@
 // questions, most expensive to change first; defaults become assumptions.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { emptyBrief, setFields, questions, answer, assumeDefaults, MAX_QUESTIONS } from '../src/shared/brief.ts';
+import { emptyBrief, setFields, questions, answer, assumeDefaults, MAX_QUESTIONS, isToMove, saysItMoves } from '../src/shared/brief.ts';
 
 const MARS = 'a human who travels to Mars on a realistic spacecraft';
 const mars = (extra: Record<string, unknown> = {}) => setFields(emptyBrief(), {
@@ -107,7 +107,7 @@ test('motion is asked or assumed, a scene is asked about its setting, and an opt
   const moving = assumeDefaults(setFields(emptyBrief('a desk lamp that turns on'), { subjects: [{ id: 'lamp', kind: 'product' }] }));
   assert.equal(moving.motion.scope, 'interactive'); assert.equal(moving.interactive, true);
   // A scene is asked when it is set and what the camera shows.
-  assert.deepEqual(ask('a rainy street at night', [{ id: 'street', kind: 'scene' }]).map(q => q.id).slice(0, 3), ['style', 'street.setting', 'street.focus']);
+  assert.deepEqual(ask('a street', [{ id: 'street', kind: 'scene' }]).map(q => q.id).slice(0, 3), ['style', 'street.setting', 'street.focus']);
   // Answers: an option that asks for a name, an unknown level of detail and a made-up key are refused.
   const b = setFields(emptyBrief('a truck'), { subjects: [{ id: 'truck', kind: 'vehicle' }] });
   assert.throws(() => answer(b, { 'truck.identity': 'A named real one (say which)' }), /asks for more; give the name or the list itself/);
@@ -146,4 +146,25 @@ test('an asset tier is the budget of one item; delivery names the cameras qualit
 test('what a request says already is not asked for again', () => {
   const of = (request: string, ...kinds: string[]): string[] => questions(setFields({ ...emptyBrief(request) }, { subjects: kinds.map(kind => ({ id: kind, kind })) })).map(q => q.id);
   const boy = of('A boy in a yellow raincoat rides an elephant along a jungle path.', 'human', 'animal'); assert.ok(!boy.some(id => /^(human|animal)\./.test(id)), boy.join(', ')); assert.ok(of('Somebody walks an animal through the rain.', 'human', 'animal').includes('human.who') && of('Somebody walks an animal through the rain.', 'human', 'animal').includes('animal.species')); assert.ok(!of('A windmill on a hill', 'building').includes('building.identity')); assert.ok(of('A replica of a real station', 'building').includes('building.identity'));
+});
+
+test('a sentence that says when it is, or what the weather is, is not put down as a clear day', () => {
+  const assumed = (request: string, id = 'scene'): string => assumeDefaults(setFields(emptyBrief(request), { subjects: [{ id, kind: 'scene' }] })).assumptions.join('\n');
+  for (const said of ['A man running along a beach at sunset.', 'a rainy street at night', 'a table by candlelight', 'a pier in thick fog', 'a field on a sunny morning', 'a road in a snowstorm']) assert.doesNotMatch(assumed(said), /in what weather/, said);
+  assert.doesNotMatch(assumed('a rainy street at night', 'street'), /in what weather/); assert.match(assumed('a bench in a park'), /in what weather\? Assumed: Daytime, clear\./);
+});
+
+test('a verb says that something moves, and a noun of the same letters does not', () => {
+  const moves = 'A man running along a beach at sunset.|a dog running through a field|Two men walk down a road.|A boy in a yellow raincoat rides an elephant along a path.|a chess set where the knight moves|A train crossing a viaduct in autumn|A boat sailing across a bay|Leaves falling in a park|children flying kites on a hill|A camel galloping over dunes|Make the fish swim|let the ball roll down the ramp|a globe that spins|a door opening slowly|create a film of a man running|a red ball rolls off a table|a surfer riding a wave|A gull soaring over the cliffs|a boy cycling to school|a flower growing from a seed|Birds fly over a field|a man jogging|Two dogs chase a ball|a paper boat drifts and turns in the stream'.split('|');
+  const stands = 'a pair of running shoes|a red vase|a desk lamp that turns on|bread rolls on a plate|a playground with swings and a slide|a walking stick by a door|an opening in the rock|the landing of an old staircase|a road running through a desert|a bridge crossing a river|big waves on a rocky shore|a fly on a wall|a ballet dancer|ivy growing up a wall|sunlight falling on a wooden floor|a swimming pool at noon|a rowing boat on the shore|a racing car in a garage|rolling hills with a farm|a flying buttress|a rocking chair on a porch|a garden walk with roses|a shop opening onto a square|a man sitting on a bench|a film of dust on a shelf'.split('|');
+  assert.deepEqual(moves.filter(s => !saysItMoves(s)), []); assert.deepEqual(stands.filter(s => saysItMoves(s)), []);
+});
+
+test('what the user answered decides whether it moves, before any word of the sentence, and a change decides before that', () => {
+  const b = emptyBrief('A man running along a beach'), said = (motion: string) => answer(b, { motion });
+  // "A sequence of moments" was put down for him, and he stood there in the middle of a step.
+  assert.equal(isToMove(assumeDefaults(b), b.request), true); assert.equal(isToMove(null, b.request), true); assert.equal(isToMove(said('A still scene'), b.request), false); assert.equal(isToMove(said('A short loop'), 'a red vase'), true); assert.equal(isToMove(assumeDefaults(emptyBrief('a red vase')), 'a red vase'), false);
+  // "A light switch" is asked about as something to click, and nobody said that it moves.
+  assert.equal(isToMove(assumeDefaults(emptyBrief('a light switch on a wall')), 'a light switch on a wall'), false);
+  assert.equal(isToMove(said('A still scene'), b.request, 'let him run faster'), true); assert.equal(isToMove(assumeDefaults(b), b.request, 'make it a still picture'), false); assert.equal(isToMove(assumeDefaults(b), b.request, 'give him a red shirt'), true);
 });

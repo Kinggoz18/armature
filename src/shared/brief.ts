@@ -170,11 +170,34 @@ const SUBJECT_RULES: Record<SubjectKind, { key: string; impact: number; text: (i
   ],
   object: [{ key: 'identity', impact: 4, text: id => `Which ${id}?`, options: ['An invented but plausible one', 'A named real one (say which)'], why: 'Decides whether real dimensions are researched.' }],
 };
-/** Words in a request that say something moves, or responds. */
-/** A plain verb asks for motion too ("make the fish swim"), but not a thing of the same name ("a wave", "the fall"). */
-const ASKED = /\b(?:make|let|have|should|must|will|to|can|and)\b(?:(?![.;]).){0,40}?(?<!\b(?:a|an|the|its|his|her|each|one|every|of) )\b(?:swim|roll|wave|drive|grow|fall|swing|blow|ride)\b(?! (?:of|over the shoulder|front|shutter))/i;
-const MOVES = /\b(walk(?:s|ing)?\b|run(?:s|ning)?\b|fl(?:y|ies|ying)|travel|mov(?:e|es|ing)|turn(?:s|ing)?\b(?! on| off)|spin(?:s|ning)?\b|rotat|opens|opening|clos(?:es|ing)|driv(?:es|ing)|jump(?:s|ing)?\b|falls|falling|grows|growing|animat|sequence|loop|rid(?:es|ing)|rolls\b|swings|swinging|wav(?:es|ing)|danc|launch(?:es|ing)?\b|lands\b|landing|crawl|swims|swimming|blows|blowing)/i;
+/** Whether a request says that something moves. What it says so with are verbs, and most of them are nouns too: a man running, and running shoes; a ball that rolls, and bread rolls; a plane landing, and the landing of a stair. */
+const THINGS = 'shoes?|boots?|sticks?|gear|gloves?|kit|suits?|trunks|costumes?|caps?|hats?|helmets?|goggles|jackets?|pools?|boards?|boats?|cars?|bikes?|tracks?|machines?|wheels?|pins?|hills?|stock|buttress(?:es)?|saucers?|stages?|strips?|craft|nets?|lights?|chairs?|castles?|schools?|lessons?|rinks?|ranges?|poles?|circles?|hours|vans?|boxes|frames?|crops?';
+/** What lies or stands where it is, though a road runs to the sea, a bridge crosses a river and light falls on a floor. */
+const LIES = 'roads?|streets?|paths?|tracks?|trails?|lanes?|walls?|fences?|hedges?|bridges?|rails?|railways?|lines?|pipes?|cables?|cracks?|seams?|stripes?|ridges?|corridors?|stairs?|staircases?|steps|borders?|beams?|lights?|sunlight|moonlight|shadows?|hair';
+const VERB = 'walk|run|jog|sprint|race|gallop|trot|canter|leap|jump|hop|crawl|march|stroll|chase|swim|surf|sail|row|fly|soar|glide|hover|flap|ride|cycle|drive|speed|ski|skate|slide|roll|tumble|spin|rotate|whirl|twirl|dance|sway|swing|rock|wave|bounce|juggle|fall|move|travel|drift|launch|land|turn|open|close|blow'.split('|');
+const doing = (v: string): string => (v === 'ski' ? 'skiing' : /^[^aeiou]*[aeiou][bdgmnpt]$/.test(v) ? `${v}${v.at(-1)}ing` : v === 'travel' ? 'travell?ing' : `${v.replace(/e$/, '')}ing`), does = (v: string): string => (/(?:ch|sh)$/.test(v) ? `${v}es` : /[^aeiou]y$/.test(v) ? `${v.slice(0, -1)}ies` : `${v}s`);
+const SMALL = 'of|with|in|on|at|by|from|for|to|into|onto|over|under|near|and|or|through|across|along|beside|behind|down|up';
+const SAYS = [
+  // "running along", "dancing", "riding a wave"; not "the running shoes", "an opening in the rock", "a road running to the sea".
+  new RegExp(`(?<!\\b(?:${LIES})\\s+)(?<!\\b(?:an?|the|this|stairs?|upper|lower|small|narrow|wide)\\s+(?=(?:open|clos|land|turn)ing))\\b(?:${VERB.map(doing).join('|')})\\b(?!\\s+(?:${THINGS})\\b)(?!(?<=turning)\\s+(?:on|off)\\s*(?:[.,;]|$))(?!(?<=opening)\\s+(?:in|on)?to\\b)`, 'i'),
+  // "a boy in a yellow raincoat rides", "she walks", "a set where the knight moves"; not "the waves", "a plate of bread rolls".
+  new RegExp(`\\b(?:he|she|it|who|which|that|(?:an?|the|his|her|its|their|my|your|our|one|each|every|another)(?:\\s+(?!(?:${SMALL})\\b)[\\w'-]+){1,4})\\s+(?<!\\b(?:${LIES})\\s+)(?:${VERB.map(does).join('|')})\\b(?!\\s+of\\b)(?!(?<=turns)\\s+(?:on|off)\\b)`, 'i'),
+  // "two men walk", "birds fly"; not "a garden walk", "a fly on a wall".
+  new RegExp(`\\b(?:they|men|women|people|children|mice|geese|sheep|fish|deer|(?!(?:${LIES})\\b)[\\w-]*[^\\Ws]s)\\s+(?:${VERB.join('|')})\\b(?!\\s+(?:on|off|of)\\b)`, 'i'),
+  // Told to, not only the thing of that name: "make the fish swim", "let it fall".
+  new RegExp(`\\b(?:make|let|have|should|must|will|to|can|and)\\b(?:(?![.;]).){0,40}?(?<!\\b(?:an?|the|its|his|her|each|one|every|of) )\\b(?:${VERB.join('|')}|grow)\\b(?! (?:of|on|off|over the shoulder|front|shutter|to look))`, 'i'),
+  /\b(?:animat\w*|in motion|sequence|time-?lapse|loop(?:s|ing|ed)?|(?:walk|run|gallop|trot) cycle|(?:film|video|movie|clip) of (?:an?|the|his|her|my|our|two|three|some|people|somebody|someone)|taking off|takes off|crossing (?:an?|the|his|her|its|their|over)|grow(?:s|ing)? (?:from (?:an? |its |the )?(?:seed|bud|shoot)|taller|bigger|larger|higher))\b(?<!\b(?:bridges?|roads?|paths?|tracks?|lines?|beams?|cables?|pipes?|wires?) crossing \w+)/i,
+];
+export const saysItMoves = (request: string): boolean => SAYS.some(r => r.test(request));
 const RESPONDS = /\b(turns? (?:on|off)|switch|click|toggle|press|interactive|button|tap)\b/i;
+/** Asked to stand still after all: "make it a still picture", "stop him running". */
+const STILLED = /\b(?:still (?:picture|image|scene|photo|frame)|(?:stands?|standing|holds?|holding|keep(?:s|ing)?|be|is) still|stop(?:s|ped)? (?:\w+ ){0,3}(?:mov|runn|walk|spinn|turn|danc|animat)\w*|(?:no|without|remove the|take out the) (?:movement|motion|animation)|freeze|frozen in)\b/i;
+/** Whether something is to move in what is built. What the user answered counts before what a word of the request suggests, and where they were not asked it is what they are told was assumed: "a man running along a beach" was put down
+ * as a sequence of moments, and he stood there in the middle of a step. A change that asks for movement, or for none, counts before both. */
+export function isToMove(b: Brief | null, request: string, change = '', /** Whether a word of the request says so that is not known here. */ also = false): boolean {
+  if (change && STILLED.test(change)) return false; if (change && saysItMoves(change)) return true;
+  return b && b.source.motion !== 'default' ? b.motion.scope !== 'still' : also || saysItMoves(request);
+}
 const MOTION_OPTIONS = ['A still scene', 'A short loop', 'A sequence of moments', 'Interactive: it responds to clicks'];
 
 /** What a request leaves open about something of which only the kind is known. "A boy in a yellow raincoat rides an elephant" says who, what they wear and what they ride: to be asked for it again was to be asked by somebody who
@@ -182,13 +205,14 @@ const MOTION_OPTIONS = ['A still scene', 'A short loop', 'A sequence of moments'
 const OPEN: Record<string, (request: string) => boolean> = {
   who: r => /\b(?:persons?|people|humans?|somebody|someone|figures?|characters?)\b/i.test(r) && !/\b(?:boys?|girls?|child|children|kids?|toddlers?|bab(?:y|ies)|teen\w*|wom[ae]n|m[ae]n|lad(?:y|ies)|old|young|elderly|male|female|grand\w+|mothers?|fathers?)\b/i.test(r),
   attire: r => OPEN.who(r) && !/\b(?:in (?:an?|his|her|their) [\w -]{2,40}|wear\w*|dressed|coat|raincoat|jacket|dress|shirt|suit|uniform|robe|armou?r|cloak|apron|hat)\b/i.test(r),
+  setting: r => !/\b(?:sun(?:set|down|rise|ny|lit|shine|light)|dawn|dusk|twilight|golden hour|evening|morning|noon|midday|afternoon|daylight|by day|night(?:time|fall)?|midnight|moon(?:lit|light)|star(?:lit|ry)|(?:candle|lamp|torch|fire)(?:lit|light)|in the dark|darkness|overcast|cloudy|rain(?:y|ing|storm)?|drizzle|downpour|storm\w*|thunder\w*|wind(?:y|swept)|gale|snow(?:y|ing|storm|fall)|blizzard|fog(?:gy)?|mist(?:y)?|haz[ey])\b/i.test(r),
   species: r => /\b(?:animals?|creatures?|beasts?|pets?|monsters?|plants?|flowers?|trees?)\b/i.test(r), identity: r => /\b(?:real|actual|famous|exact|replica|existing|historic\w*)\b/i.test(r), markings: () => false,
 };
 /** What is still missing, as at most five questions, most expensive to change later first. */
 export function questions(b: Brief): Question[] {
   const qs: Question[] = [];
   for (const s of b.subjects) for (const r of SUBJECT_RULES[s.kind]) {
-    if (s.given[r.key] || b.answers[`${s.id}.${r.key}`] || (r.when && !r.when(s)) || (s.id === s.kind && b.request.trim() && OPEN[r.key]?.(b.request) === false)) continue;
+    if (s.given[r.key] || b.answers[`${s.id}.${r.key}`] || (r.when && !r.when(s)) || ((s.id === s.kind || r.key === 'setting') && b.request.trim() && OPEN[r.key]?.(b.request) === false)) continue;
     qs.push({ id: `${s.id}.${r.key}`, fills: `subjects.${s.id}.given.${r.key}`, text: r.text(s.id), options: r.options, default: r.options[0], why: r.why, impact: r.impact });
   }
   if (b.source.style === 'default' && !b.answers.style) qs.push({ id: 'style', fills: 'style', text: 'How realistic should it look?', options: ['Realistic', 'Stylised', 'Low-poly'], default: 'Realistic', why: 'Changes every material and the level of detail.', impact: 4 });
@@ -202,7 +226,7 @@ export function questions(b: Brief): Question[] {
   // "a lamp that turns on" ended as a still with nothing recorded). It ranks high only
   // when the request's own words say something moves or responds.
   if (b.source.motion === 'default' && !b.answers.motion) {
-    const responds = RESPONDS.test(b.request), moves = MOVES.test(b.request) || ASKED.test(b.request);
+    const responds = RESPONDS.test(b.request), moves = saysItMoves(b.request);
     qs.push({ id: 'motion', fills: 'motion.scope', text: 'Should anything move or respond?', options: MOTION_OPTIONS, default: responds ? MOTION_OPTIONS[3] : moves ? MOTION_OPTIONS[2] : MOTION_OPTIONS[0], why: 'A still, a loop, a sequence and an interactive scene are built differently from the first part on.', impact: responds || moves ? 4.2 : 1.5 });
   }
   // For anything that moves, which moments it shows decides the key poses: it outranks style (the
