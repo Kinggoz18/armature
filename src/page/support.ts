@@ -9,9 +9,10 @@ import { type Body, type Facts, CONTACT, nearestOf, wayTo, isClosed, isLand, isW
 import type { GateResult } from './gates.ts';
 import type { MotionSystem } from './motion.ts';
 import { provenance } from './geo/check.ts';
+import { type Advice, frameFor, frameNote, lowestFirst } from './frames.ts';
 
 type Allowed = (gate: string, ...ids: string[][]) => boolean;
-type Item = { msg: string; ids: string[] };
+type Item = { msg: string; ids: string[]; /** How low what is to move stands, for the order it is said in. */ y?: number };
 const mm = (x: number) => (x < 0.01 ? `${(x * 1000).toFixed(1)} mm` : `${x.toFixed(3)} m`);
 const fail = (gate: string, items: Item[], details?: unknown): GateResult =>
   items.length ? { gate, ok: false, message: items.slice(0, 4).map(i => i.msg).join(' | ') + (items.length > 4 ? ` | +${items.length - 4} more` : ''), ids: [...new Set(items.flatMap(i => i.ids))], details } : { gate, ok: true, details };
@@ -69,7 +70,7 @@ export function strides(arm: Arm, sys: MotionSystem, at: number, bodies: Body[])
 }
 /** How near a foot comes to the ground it treads on: the sole gives, and the land is felt every few steps only. */
 const STEP = 0.02;
-export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed, notes: string[], /** Whether it is taken along by one that goes about. */ riding?: (assembly: string) => boolean, /** Whether it is between two steps. */ stepping?: (assembly: string) => boolean): Promise<GateResult> {
+export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed, notes: string[], /** Whether it is taken along by one that goes about. */ riding?: (assembly: string) => boolean, /** Whether it is between two steps. */ stepping?: (assembly: string) => boolean, /** Told of every move that is advised. */ advised?: (a: Advice) => void): Promise<GateResult> {
   const items: Item[] = [];
   const fact = new Map(facts.objects.map(o => [o.id, o]));
   const byAsm = new Map<string, Body[]>();
@@ -117,7 +118,10 @@ export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allo
     if (facts.stage.ground && box.min.y >= -CONTACT && box.min.y < drop) { drop = box.min.y; dropId = 'the ground'; }
     if (drop <= CONTACT && dropId) continue; // it lies on it: on the coat of an animal, which is no surface of its own
     if (drop < 0.3 * box.getSize(new THREE.Vector3()).y && stepping?.(asm)) continue;
-    items.push({ msg: drop === Infinity ? `${asm}: nothing below it. Rest it on a surface, or declare arm.allow.floating(${asm}, reason).` : `${asm}: ${mm(drop)} above ${dropId} directly below. Move it -Y ${mm(drop)}, or declare arm.allow.floating(${asm}, reason).`, ids: [asm] });
+    if (drop === Infinity) { items.push({ msg: `${asm}: nothing below it. Rest it on a surface, or declare arm.allow.floating(${asm}, reason).`, ids: [asm] }); continue; }
+    const move = new THREE.Vector3(0, -drop, 0), msg = `${asm}: ${mm(drop)} above ${dropId} directly below. Move it -Y ${mm(drop)}${frameNote(frameFor(arm.scene, asm, members.map(m => m.mesh)), move)}, or declare arm.allow.floating(${asm}, reason).`;
+    items.push({ msg, ids: [asm], y: box.min.y });
+    advised?.({ key: asm, id: asm, gate: 'supported', move, on: fact.get(dropId)?.assembly ?? 'ground', msg });
   }
   const settle = settleList.length ? await settleTest(arm, facts, bodies, byAsm, settleList, notes) : [];
   for (const s of settle) {
@@ -135,7 +139,7 @@ export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allo
     const names = `${p.load.slice(0, 6).join(', ')}${p.load.length > 6 ? `, +${p.load.length - 6} more` : ''}`;
     items.push({ msg: `the pile ${names}: each piece is supported alone, but the centre of mass of ${p.base} and everything on it is ${mm(p.beyond)} beyond what holds ${p.base} up, so the pile topples. Move the upper pieces back over ${p.base}, or widen ${p.base}.`, ids: p.load });
   }
-  return fail('supported', items, { settle, piles });
+  return fail('supported', lowestFirst(items), { settle, piles });
 }
 
 /** Settle limits. Falling is judged by the centre of mass dropping, not by any movement: a
@@ -501,7 +505,7 @@ function outsideBy(pts: [number, number][], x: number, z: number): number {
 }
 
 /** Parts of one group must form one connected piece (contact or overlap). */
-export function connectedGate(facts: Facts, bodies: Body[], allowed: Allowed): GateResult {
+export function connectedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed): GateResult {
   const items: Item[] = [];
   const byAsm = new Map<string, Body[]>();
   for (const b of bodies) if (b.finite && !b.backdrop) { if (!byAsm.has(b.assembly)) byAsm.set(b.assembly, []); byAsm.get(b.assembly)!.push(b); }
@@ -527,8 +531,8 @@ export function connectedGate(facts: Facts, bodies: Body[], allowed: Allowed): G
       let best = Infinity, near = '', pair: [Body, Body] | null = null;
       for (const id of part) { const b = members.find(m => m.id === id)!; const n = nearestOf(b, main, best); if (n.body) { best = n.distance; near = n.body.id; pair = [b, n.body]; } }
       // How far is not enough to go on: a chimney was moved six times, never towards its roof.
-      const way = pair ? wayTo(...pair) : null, r3 = (n: number) => +n.toFixed(Math.abs(n) < 0.1 ? 4 : 3) || 0;
-      items.push({ msg: `${asm}: ${part.join(', ')} ${part.length > 1 ? 'are' : 'is'} not connected to the rest of ${asm} (${mm(best)} gap to ${near}${way ? `; moving ${part.length > 1 ? 'them' : 'it'} by [${way.toArray().map(r3).join(', ')}] closes it` : ''}). Attach it, take it out of the group if it is a separate object, or declare arm.allow.detached(${part[0]}, reason).`, ids: part });
+      const way = pair ? wayTo(...pair) : null, meshes = part.map(id => members.find(m => m.id === id)!), frames = way ? meshes.map(b => frameFor(arm.scene, b.id, [b.mesh])) : [], frame = frames.every(f => f && f.world.equals(frames[0]!.world)) ? frames[0] ?? null : null, r3 = (n: number) => +n.toFixed(Math.abs(n) < 0.1 ? 4 : 3) || 0;
+      items.push({ msg: `${asm}: ${part.join(', ')} ${part.length > 1 ? 'are' : 'is'} not connected to the rest of ${asm} (${mm(best)} gap to ${near}${way ? `; moving ${part.length > 1 ? 'them' : 'it'} by [${way.toArray().map(r3).join(', ')}] closes it${frameNote(frame, way)}` : ''}). Attach it, take it out of the group if it is a separate object, or declare arm.allow.detached(${part[0]}, reason).`, ids: part });
     }
   }
   return fail('connected', items);

@@ -12,6 +12,7 @@ import { type Body, type Facts, type Unwrapped, beside, CONTACT, normaliseId, me
 import type { MotionSystem } from './motion.ts';
 import { supportedGate, connectedGate, strides } from './support.ts';
 import { liveRelations } from './solve.ts';
+import { type Advice, frameFor, frameNote, lowestFirst, restack, restackNote, riderNote, riders } from './frames.ts';
 import { checkClaims, type ClaimResult } from './claims.ts';
 import { motionGate } from './motiongate.ts';
 
@@ -19,7 +20,7 @@ export interface GateResult { gate: string; ok: boolean; message?: string; ids?:
 import { runMeasures } from './quality/index.ts';
 import { MAX_VERTICES, TIER_LIMITS, type TierLimits } from '../shared/tiers.ts';
 import type { Measure } from '../shared/quality.ts';
-interface Ctx { arm: Arm; passes: Passes; idOf: Map<THREE.Object3D, number>; byId: Map<number, { mesh: THREE.Object3D; instance: number }>; facts: Facts; bodies: Body[]; /** Whether enough time has gone into measuring: what is only told is then left out. */ late?: () => boolean }
+interface Ctx { arm: Arm; passes: Passes; idOf: Map<THREE.Object3D, number>; byId: Map<number, { mesh: THREE.Object3D; instance: number }>; facts: Facts; bodies: Body[]; /** Whether enough time has gone into measuring: what is only told is then left out. */ late?: () => boolean; /** Every move the checks advise. */ advice?: Advice[] }
 
 const mm = (x: number) => (x < 0.01 ? `${(x * 1000).toFixed(1)} mm` : `${x.toFixed(3)} m`);
 /** Small lengths to two significant figures, so a 0.004 mm gap does not print as 0.0 mm. */
@@ -74,10 +75,11 @@ const topOf = (o: THREE.Object3D, scene: THREE.Object3D): THREE.Object3D => { le
 // ---------- no-overlap ----------
 const UNWRAPPED_BECAUSE: Record<Unwrapped['why'], string> = { ground: 'it holds the ground', wrapper: 'it only wraps another group', only: 'it holds the whole scene' };
 
-function overlapGate({ arm, facts }: Ctx, allowed: ReturnType<typeof exceptions>): GateResult {
+function overlapGate({ arm, facts, bodies, advice }: Ctx, allowed: ReturnType<typeof exceptions>): GateResult {
   const byId = new Map(facts.objects.map(o => [o.id, o]));
   const decalPair = (a: string, b: string) => [...arm.decals].some(d => { const on = d.userData.armatureDecalOn as THREE.Object3D; return (d.name === a && on?.name === b) || (d.name === b && on?.name === a); });
-  const items: { msg: string; ids: string[] }[] = [];
+  const items: { msg: string; ids: string[]; y?: number }[] = [];
+  const frame = (id: string) => frameFor(arm.scene, id, bodies.filter(b => b.id === id).map(b => b.mesh));
   for (const p of facts.penetrations) {
     const a = byId.get(p.a)!, b = byId.get(p.b)!;
     if (a.assembly === b.assembly) continue;                         // parts of one assembly
@@ -87,28 +89,38 @@ function overlapGate({ arm, facts }: Ctx, allowed: ReturnType<typeof exceptions>
     if (p.depth! < 0.3 && [p.a, p.b].some(id => { const o = arm.scene.getObjectByName(id); return !!o && SOFT.has(o); })) continue;   // fur lies against what it touches
     const opposite = p.direction!.replace(/^[+-]/, s => (s === '+' ? '-' : '+'));
     const groupHint = a.assembly !== a.id && b.assembly === b.id ? ` If ${b.id} is part of ${a.assembly}, add it to that group (parts of one group may overlap).` : b.assembly !== b.id && a.assembly === a.id ? ` If ${a.id} is part of ${b.assembly}, add it to that group (parts of one group may overlap).` : '';
-    items.push({ msg: `${a.id} x ${b.id}: ${mm(p.depth!)} deep. Move ${a.id} ${p.direction} or ${b.id} ${opposite} by ${mm(p.depth!)}, or declare arm.allow.overlap(${a.id}, ${b.id}, reason).${groupHint}`, ids: [a.id, b.id] });
+    const by = (direction: string) => new THREE.Vector3().setComponent('XYZ'.indexOf(direction[1]), direction[0] === '+' ? p.depth! : -p.depth!);
+    const msg = `${a.id} x ${b.id}: ${mm(p.depth!)} deep. Move ${a.id} ${p.direction}${frameNote(frame(a.id), by(p.direction!))} or ${b.id} ${opposite}${frameNote(frame(b.id), by(opposite))} by ${mm(p.depth!)}, or declare arm.allow.overlap(${a.id}, ${b.id}, reason).${groupHint}`;
+    items.push({ msg, ids: [a.id, b.id], y: Math.min(a.min[1], b.min[1]) });
+    // Where one is to be lifted out of the other, it is the one that stands on it.
+    if (p.direction![1] === 'Y') { const [up, down] = p.direction === '+Y' ? [a, b] : [b, a]; advice?.push({ key: up.assembly, id: up.id, gate: 'no-overlap', move: by('+Y'), on: down.assembly, msg }); }
   }
-  return fail('no-overlap', items);
+  return fail('no-overlap', lowestFirst(items));
 }
 
 // ---------- in-bounds ----------
-function boundsGate({ facts }: Ctx, allowed: ReturnType<typeof exceptions>): GateResult {
-  const items: { msg: string; ids: string[] }[] = [];
+function boundsGate({ arm, facts, bodies, advice }: Ctx, allowed: ReturnType<typeof exceptions>): GateResult {
+  const items: { msg: string; ids: string[]; y?: number }[] = [];
   const hasGround = facts.objects.some(o => o.support === 'ground');
   for (const o of facts.objects) {
     if (!o.finite || o.support === 'ground' || o.support === 'backdrop' || allowed('in-bounds', [o.id, o.assembly])) continue;
-    if (facts.stage.ground && !hasGround && o.min[1] < -CONTACT) items.push({ msg: `${o.id}: sinks ${mm(-o.min[1])} below the ground (y = 0). Move it +Y ${mm(-o.min[1])}.`, ids: [o.id] });
+    const say = (axis: number, by: number, what: string, rest: string) => {
+      const move = new THREE.Vector3().setComponent(axis, by), msg = `${o.id}: ${what}. Move it ${by > 0 ? '+' : '-'}${'XYZ'[axis]} ${mm(Math.abs(by))}${frameNote(frameFor(arm.scene, o.id, bodies.filter(b => b.id === o.id).map(b => b.mesh)), move)}${rest}`;
+      items.push({ msg, ids: [o.id], y: o.min[1] });
+      advice?.push({ key: o.assembly, id: o.id, gate: 'in-bounds', move, msg });
+    };
+    if (facts.stage.ground && !hasGround && o.min[1] < -CONTACT) say(1, -o.min[1], `sinks ${mm(-o.min[1])} below the ground (y = 0)`, '.');
     const B = facts.stage.bounds;
     if (B) {
       const lo = [-B[0] / 2, 0, -B[2] / 2], hi = [B[0] / 2, B[1], B[2] / 2];
       for (let k = 0; k < 3; k++) {
-        if (o.max[k] > hi[k] + CONTACT) items.push({ msg: `${o.id}: ${mm(o.max[k] - hi[k])} beyond the stage on +${'XYZ'[k]}. Move it -${'XYZ'[k]}, or declare arm.allow.outside(${o.id}, reason).`, ids: [o.id] });
-        if (k !== 1 && o.min[k] < lo[k] - CONTACT) items.push({ msg: `${o.id}: ${mm(lo[k] - o.min[k])} beyond the stage on -${'XYZ'[k]}. Move it +${'XYZ'[k]}, or declare arm.allow.outside(${o.id}, reason).`, ids: [o.id] });
+        const allow = `, or declare arm.allow.outside(${o.id}, reason).`;
+        if (o.max[k] > hi[k] + CONTACT) say(k, hi[k] - o.max[k], `${mm(o.max[k] - hi[k])} beyond the stage on +${'XYZ'[k]}`, allow);
+        if (k !== 1 && o.min[k] < lo[k] - CONTACT) say(k, lo[k] - o.min[k], `${mm(lo[k] - o.min[k])} beyond the stage on -${'XYZ'[k]}`, allow);
       }
     }
   }
-  return fail('in-bounds', items);
+  return fail('in-bounds', lowestFirst(items));
 }
 
 // ---------- depth-conflict ----------
@@ -398,7 +410,7 @@ async function supportedOverTime(ctx: Ctx, sys: MotionSystem | null, allowed: Re
   const late = new Set([...(sys?.settlingNames() ?? [])].filter(n => moved.has(n)));
   const D = sys?.duration() ?? 0;
   if (late.size) notes.push(`${[...late].slice(0, 4).join(', ')}${late.size > 4 ? ' and others' : ''}: baked physics starts them where the simulation starts, so their support is judged where the scene ends (t = ${D.toFixed(2)} s), not at t = 0`);
-  const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes, n => { const o = ctx.arm.scene.getObjectByName(n); return !!o && !!sys?.rides(topOf(o, ctx.arm.scene)); }, sys?.motions.length ? strides(ctx.arm, sys, 0, ctx.bodies) : undefined);
+  const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes, n => { const o = ctx.arm.scene.getObjectByName(n); return !!o && !!sys?.rides(topOf(o, ctx.arm.scene)); }, sys?.motions.length ? strides(ctx.arm, sys, 0, ctx.bodies) : undefined, a => ctx.advice?.push(a));
   if (!sys || !sys.motions.length || ctx.late?.()) return first;
   let last: GateResult = { gate: 'supported', ok: true };
   // Who sits on somebody that goes was looked at where they set out; from there on they are carried.
@@ -422,6 +434,17 @@ async function supportedOverTime(ctx: Ctx, sys: MotionSystem | null, allowed: Re
   return { gate: 'supported', ok: false, message: parts.join(' | '), ids: [...new Set([...(first.ok ? [] : first.ids ?? []), ...(last.ok ? [] : last.ids ?? []), ...midIds])] };
 }
 
+/** Added once every check has spoken: a move given to what stands on something that is itself to move. */
+function sayWhatStandsOnWhat({ arm, facts, bodies, advice }: Ctx, gates: GateResult[]): void {
+  const assembly = new Map(facts.objects.map(o => [o.id, o.assembly]));
+  const under = (key: string) => facts.objects.filter(o => o.assembly === key).flatMap(o => o.restsOn.flatMap(id => { const a = assembly.get(id); return a && a !== key ? [a] : []; }));
+  const meshes = (id: string) => bodies.filter(b => b.id === id || b.assembly === id).map(b => b.mesh), frame = (id: string) => frameFor(arm.scene, id, meshes(id));
+  const add = (msg: string, note: string) => { const gate = gates.find(g => g.message?.includes(msg)); if (gate) gate.message = gate.message!.replace(msg, () => `${msg} ${note}`); };
+  // Each goes straight after its message, so what is added last is read first.
+  for (const r of riders(advice ?? [], under, [...new Set(assembly.values())])) add(r.msg, riderNote(r, frame));
+  for (const s of restack(advice ?? [], under)) add(s.msg, restackNote(s, frame(s.id)));
+}
+
 /** Every gate runs in isolation: one that cannot run fails with a reason instead of aborting the check. */
 /** Claims (except responds, which the host runs in fresh pages): fails if any measured claim fails. */
 function claimsGate(results: ClaimResult[]): GateResult {
@@ -440,10 +463,11 @@ export async function check(ctx: Ctx): Promise<{ gates: GateResult[]; notes: str
   const known = new Set([...ctx.facts.objects.flatMap(o => [o.id, o.assembly])]);
   const allowed = exceptions(ctx.arm, known, notes);
   structureNotes(ctx, notes);
+  ctx.advice = [];
   const runs: [string, () => GateResult | Promise<GateResult>][] = [
     ['finite', () => finiteGate(ctx, allowed)], ['frame', () => frameGate(ctx)], ['no-overlap', () => overlapGate(ctx, allowed)],
     ['depth-conflict', () => depthConflictGate(ctx)], ['supported', () => supportedOverTime(ctx, kit?.motion ?? null, allowed, notes)],
-    ['connected', () => connectedGate(ctx.facts, ctx.bodies, allowed)], ['in-bounds', () => boundsGate(ctx, allowed)], ['relations', () => relationsGate(ctx)], ['budget', () => budgetGate(ctx, notes)],
+    ['connected', () => connectedGate(ctx.arm, ctx.facts, ctx.bodies, allowed)], ['in-bounds', () => boundsGate(ctx, allowed)], ['relations', () => relationsGate(ctx)], ['budget', () => budgetGate(ctx, notes)],
     ['motion', () => motionGate(ctx.arm, ctx.arm.usedKit()?.motion ?? null, ctx.late)],
     ['claims', () => { claims = kit ? checkClaims({ arm: ctx.arm, passes: ctx.passes, idOf: ctx.idOf, byId: ctx.byId, facts: ctx.facts, motion: kit.motion, ledger: kit.ledger }) : []; return claimsGate(claims); }],
   ];
@@ -453,6 +477,7 @@ export async function check(ctx: Ctx): Promise<{ gates: GateResult[]; notes: str
     try { gates.push(await run()); }
     catch (e) { gates.push({ gate, ok: false, message: `the ${gate} check could not run: ${String((e as Error)?.message ?? e).slice(0, 300)}` }); }
   }
+  sayWhatStandsOnWhat(ctx, gates);
   if (ctx.late?.()) notes.push(`not looked into any further, since measuring it takes too long: ${ctx.facts.objects.length} separate pieces${left.length ? ` (left out: ${left.join(', ')})` : ''}. Many of one thing are better one InstancedMesh, which also runs far better`);
   return { gates, notes: [...new Set(notes)], declared: declarations(ctx.arm), solve: kit?.reportLines() ?? [], claims, responds: claims.filter(c => c.pending).length, measures: quality.measures };
 }
