@@ -7,6 +7,7 @@ import { HORIZON, SCATTER, LIVES, SOFT, wholeOf } from './marks.ts';
 import type { Arm } from './arm.ts';
 import { type Body, type Facts, CONTACT, nearestOf, wayTo, isClosed, isLand, isWater } from './sense.ts';
 import type { GateResult } from './gates.ts';
+import type { MotionSystem } from './motion.ts';
 import { provenance } from './geo/check.ts';
 
 type Allowed = (gate: string, ...ids: string[][]) => boolean;
@@ -45,7 +46,30 @@ function seated(arm: Arm, asm: string): boolean {
   const o = arm.scene.getObjectByName(asm) as (THREE.Object3D & { places?: Record<string, number[]> }) | undefined, on = o?.userData.armatureOn as THREE.Object3D[] | undefined, h = o?.places?.hips; if (!o || !LIVES.has(o) || !on?.length || !h) return false; const k = (Number(o.userData.armatureTall) || 1.7) / 1.7, x = h[0] + o.position.x, y = h[1] + o.position.y, z = h[2] + o.position.z;
   return on.some(q => { if (!q.parent) return false; const b = new THREE.Box3().setFromObject(q); return x > b.min.x - 0.06 && x < b.max.x + 0.06 && z > b.min.z - 0.06 && z < b.max.z + 0.06 && y - b.max.y < 0.2 * k && b.max.y - y < 0.6; });
 }
-export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed, notes: string[], /** Whether it is taken along by one that goes about. */ riding?: (assembly: string) => boolean): Promise<GateResult> {
+/** Whether one who goes somewhere is only between two steps. Who runs has both feet off the ground at one moment and one of them on it a quarter of a second later; who hangs over the ground comes down on it at no moment. So their lowest
+ * point is looked for a little before and after the moment in question, and what lies under it is the ground they stand on. */
+export function strides(arm: Arm, sys: MotionSystem, at: number, bodies: Body[]): (assembly: string) => boolean {
+  return asm => {
+    const who = arm.scene.getObjectByName(asm); if (!who || !LIVES.has(who) || !Array.isArray(who.userData.armatureWay)) return false;
+    const v = new THREE.Vector3(), low = new THREE.Vector3(), down = new THREE.Vector3(0, -1, 0), inv = new THREE.Matrix4(), ray = new THREE.Ray(), end = sys.duration(), others = bodies.filter(b => b.finite && !b.backdrop && b.assembly !== asm);
+    try {
+      for (const by of [0.08, 0.16, 0.24, 0.32, 0.4]) for (const t of [at + by, at - by]) {
+        if (t < 0 || t > end) continue; sys.renderAt(t); who.updateMatrixWorld(true); low.y = Infinity;
+        who.traverseVisible(o => { const m = o as THREE.Mesh, n = m.isMesh ? m.geometry.getAttribute('position')?.count ?? 0 : 0; for (let i = 0; i < n; i++) if (m.getVertexPosition(i, v).applyMatrix4(m.matrixWorld).y < low.y) low.copy(v); });
+        for (const b of others) {
+          if (low.x < b.box.min.x || low.x > b.box.max.x || low.z < b.box.min.z || low.z > b.box.max.z || b.box.min.y > low.y + STEP) continue;
+          inv.copy(b.matrix).invert(); ray.set(v.copy(low).setY(low.y + STEP), down).applyMatrix4(inv); const hit = b.bvh.raycastFirst(ray, THREE.DoubleSide);
+          if (hit && Math.abs(hit.point.applyMatrix4(b.matrix).y - low.y) <= STEP) return true;
+        }
+        if (arm.onStage && Math.abs(low.y) <= STEP) return true;
+      }
+    } finally { sys.renderAt(at); }
+    return false;
+  };
+}
+/** How near a foot comes to the ground it treads on: the sole gives, and the land is felt every few steps only. */
+const STEP = 0.02;
+export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allowed: Allowed, notes: string[], /** Whether it is taken along by one that goes about. */ riding?: (assembly: string) => boolean, /** Whether it is between two steps. */ stepping?: (assembly: string) => boolean): Promise<GateResult> {
   const items: Item[] = [];
   const fact = new Map(facts.objects.map(o => [o.id, o]));
   const byAsm = new Map<string, Body[]>();
@@ -92,6 +116,7 @@ export async function supportedGate(arm: Arm, facts: Facts, bodies: Body[], allo
     }
     if (facts.stage.ground && box.min.y >= -CONTACT && box.min.y < drop) { drop = box.min.y; dropId = 'the ground'; }
     if (drop <= CONTACT && dropId) continue; // it lies on it: on the coat of an animal, which is no surface of its own
+    if (drop < 0.3 * box.getSize(new THREE.Vector3()).y && stepping?.(asm)) continue;
     items.push({ msg: drop === Infinity ? `${asm}: nothing below it. Rest it on a surface, or declare arm.allow.floating(${asm}, reason).` : `${asm}: ${mm(drop)} above ${dropId} directly below. Move it -Y ${mm(drop)}, or declare arm.allow.floating(${asm}, reason).`, ids: [asm] });
   }
   const settle = settleList.length ? await settleTest(arm, facts, bodies, byAsm, settleList, notes) : [];

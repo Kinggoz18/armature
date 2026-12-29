@@ -70,3 +70,23 @@ test('in a scene that moves the sentence sets going whom the program left still:
     const top = await page.evaluate<number>(`globalThis.__kept.sdk.natureInstance.waterAt(1.6, 0.6).top`); assert.ok(top < -0.08, `the ice lies at ${top}`); assert.ok(a.feet - top < 0.13, `he stands ${a.feet - top} m over the ice`); assert.ok(a.dress < 0.05 + top + 0.02, `she is at ${a.dress}, the ice at ${top}`);
   } finally { await h.stop(); rmSync(work, { recursive: true, force: true }); }
 });
+
+test('in a scene: a man said to run does, upright, to the place he is said to run to or straight along, and only who hangs over the ground is told so', async () => {
+  const work = mkdtempSync(path.join(os.tmpdir(), 'armature-runs-')), h = await Harness.start({ workDir: work }); try {
+    const run = async (id: string, goes: string, body: string) => {
+      const s = h.session(id); s.described = true; s.assist = true; (s as unknown as { goes: string }).goes = goes;
+      const r = await s.run(`export default async function (arm) { const { human, land, look, photo, solve } = arm.sdk; globalThis.__kept = arm; look.outdoor({ time: 'sunset' }); land({ relief: 'level', cover: 'sand' }); ${body} photo({ of: 'runner', fill: 0.5 }); await solve(); }`); assert.ok(r.facts, r.digest.slice(0, 600));
+      const p = await s.ensurePage(), page = (p as unknown as { page: { evaluate<T>(f: string): Promise<T> } }).page, at = async (t: number): Promise<{ x: number; z: number; hips: number }> => { await p.call('renderAt', t); return page.evaluate(`(() => { const g = globalThis.__kept.scene.getObjectByName('runner'); let hips = null; g.updateMatrixWorld(true); g.traverse(o => { if (o.isBone && o.name === 'hips') hips = o; }); return { x: g.position.x, z: g.position.z, hips: hips ? hips.matrixWorld.elements[13] : -1 }; })()`); };
+      return { r, at, bad: r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`) };
+    };
+    const who = "sex: 'male', age: 30, height: 1.78, wear: ['t-shirt', 'shorts', 'trainers']";
+    // A place to run to is no work for the hands: he went down on his knees to reach for it.
+    const to = await run('to', 'A man running along a beach at sunset.', `human('runner', { at: [0, 0, 6], ${who}, pose: 'run', doing: { what: 'run', at: [3, 0, -40] } });`), a = await to.at(0), b = await to.at(3); assert.ok(b.z < a.z - 7 && Math.abs(b.x - a.x) < 2, `from ${a.x}, ${a.z} to ${b.x}, ${b.z}`); assert.deepEqual(to.bad, []);
+    for (const t of [0, 0.4, 0.9, 1.7]) { const q = await to.at(t); assert.ok(q.hips > 0.75, `his hips are at ${q.hips}`); }
+    // Nothing said of how he goes: along a beach is straight on, the way he looks, for as long as the scene lasts.
+    const along = await run('along', 'A man running along a beach at sunset.', `human('runner', { at: [0, 0, 0], facing: 90, ${who}, pose: 'run' });`), c = await along.at(0), d = await along.at(8); assert.ok(d.x - c.x > 18 && Math.abs(d.z - c.z) < 1.5, `from ${c.x}, ${c.z} to ${d.x}, ${d.z}`); assert.deepEqual(along.bad, []);
+    // Fast, he is off the ground at the first moment and at the last, and stands on it in between.
+    const fast = await run('fast', 'A man sprints along a beach.', `human('runner', { at: [-10, 0, 12], ${who}, pose: 'run', move: { kind: 'run', along: [[-10, 12], [6, -6]], speed: 5.8 } });`); assert.deepEqual(fast.bad, []);
+    const hangs = await run('hangs', 'A man sprints along a beach.', `const g = human('runner', { at: [-10, 0, 12], ${who}, pose: 'run', move: { kind: 'run', along: [[-10, 12], [6, -6]], speed: 5.8 } }); arm.sdk.animate('lifted', () => { g.position.y += 0.3; }, { objects: [g] });`); assert.match(hangs.bad.join(' '), /supported: runner: 0\.\d+ m above land/);
+  } finally { await h.stop(); rmSync(work, { recursive: true, force: true }); }
+});

@@ -10,7 +10,7 @@ import { PROFILES } from './arm.ts';
 import type { Passes } from './passes.ts';
 import { type Body, type Facts, type Unwrapped, beside, CONTACT, normaliseId, measure, offLevel, isLand } from './sense.ts';
 import type { MotionSystem } from './motion.ts';
-import { supportedGate, connectedGate } from './support.ts';
+import { supportedGate, connectedGate, strides } from './support.ts';
 import { liveRelations } from './solve.ts';
 import { checkClaims, type ClaimResult } from './claims.ts';
 import { motionGate } from './motiongate.ts';
@@ -398,14 +398,14 @@ async function supportedOverTime(ctx: Ctx, sys: MotionSystem | null, allowed: Re
   const late = new Set([...(sys?.settlingNames() ?? [])].filter(n => moved.has(n)));
   const D = sys?.duration() ?? 0;
   if (late.size) notes.push(`${[...late].slice(0, 4).join(', ')}${late.size > 4 ? ' and others' : ''}: baked physics starts them where the simulation starts, so their support is judged where the scene ends (t = ${D.toFixed(2)} s), not at t = 0`);
-  const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes, n => { const o = ctx.arm.scene.getObjectByName(n); return !!o && !!sys?.rides(topOf(o, ctx.arm.scene)); });
+  const first = await supportedGate(ctx.arm, ctx.facts, ctx.bodies, (gate, ...ids) => (gate === 'supported' && hit(late)(ids)) || allowed(gate, ...ids), notes, n => { const o = ctx.arm.scene.getObjectByName(n); return !!o && !!sys?.rides(topOf(o, ctx.arm.scene)); }, sys?.motions.length ? strides(ctx.arm, sys, 0, ctx.bodies) : undefined);
   if (!sys || !sys.motions.length || ctx.late?.()) return first;
   let last: GateResult = { gate: 'supported', ok: true };
   // Who sits on somebody that goes was looked at where they set out; from there on they are carried.
   const carried = (ids: string[]): boolean => ids.some(n => { const o = ctx.arm.scene.getObjectByName(n); return !!o && sys.rides(topOf(o, ctx.arm.scene)); });
   if (moved.size) {
     sys.renderAt(D);
-    try { const m = measure(ctx.arm, ctx.passes, ctx.idOf, ctx.byId, []); last = await supportedGate(ctx.arm, m.facts, m.bodies, (gate, ...ids) => !hit(moved)(ids) || carried(ids.flat()) || allowed(gate, ...ids), []); }
+    try { const m = measure(ctx.arm, ctx.passes, ctx.idOf, ctx.byId, []); last = await supportedGate(ctx.arm, m.facts, m.bodies, (gate, ...ids) => !hit(moved)(ids) || carried(ids.flat()) || allowed(gate, ...ids), [], undefined, strides(ctx.arm, sys, D, m.bodies)); }
     finally { sys.renderAt(0); }
   }
   // Objects hidden at t = 0 or at the end are judged where they first show.
