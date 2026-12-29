@@ -3,6 +3,7 @@
 // lighter and what is above a little darker, as on nearly everything that lives.
 import * as THREE from 'three';
 import { fbm, seeded } from '../geo/noise.ts';
+import { shadingOf } from '../geo/coat.ts';
 import type { Bones, V3 } from './bones.ts';
 import type { Measures } from './head.ts';
 
@@ -65,7 +66,7 @@ export function onHead(m: Measures, tip: number, snout: number, earTop: number):
 }
 
 /** The colour of the skin at every vertex, over the shading the form already has. */
-export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours, H: number, seed: number, /** 1 where a vertex keeps the colour it has, as the inside of an ear does. */ keep?: Float32Array, /** Where this piece is on the whole: a patch runs on from the neck to the head. */ whole?: THREE.Matrix4, /** Triangles after which its markings are fine enough. */ most = 11_000): void {
+export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours, H: number, seed: number, /** 1 where a vertex keeps the colour it has, as the inside of an ear does. */ keep?: Float32Array, /** Where this piece is on the whole: a patch runs on from the neck to the head. */ whole?: THREE.Matrix4, /** Triangles after which its markings are fine enough. */ most = 11_000): ((p: THREE.Vector3, n: THREE.Vector3) => V3) | undefined {
   // The skin was thinned where it is flat, and a flank is flat: a patch painted on what is left ran out along triangles as long as a hand.
   const old = { P: g.getAttribute('position').array, N: g.getAttribute('normal').array, K: g.getAttribute('color').array }, pos = Array.from(old.P), nor = Array.from(old.N), was = Array.from(old.K), held = keep ? Array.from(keep) : null; let idx = Array.from(g.index!.array); const col: number[] = [], lit: number[] = [];
   const of = c.hairy ? pelt : lin, base = of(c.base), jag = fbm(seed + 31, 3), warp = fbm(seed + 77, 2), tone = fbm(seed + 5, 3), p = new THREE.Vector3(), n = new THREE.Vector3(), order = Object.entries(c.paint).filter(([, v]) => v !== undefined).map(([k, v]) => [k as Place, of(v!)] as const);
@@ -98,7 +99,7 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
   };
   const count = pos.length / 3; for (let i = 0; i < count; i++) col.push(...colourAt(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], nor[3 * i], nor[3 * i + 1], nor[3 * i + 2]));
   // Every edge whose ends, or whose middle and ends, have different colours is halved, until it is as short as a lock of hair is broad.
-  const marks = c.patterns.length || order.some(([, v]) => v.some((q, k) => Math.abs(q ** 0.5 - base[k] ** 0.5) > 0.06)), fine = H / 210, far = Math.min(Infinity, ...c.patterns.map(q => Math.max(0.42 * q.scale * H, 2 * fine))), root = (v: number) => Math.sqrt(Math.max(0, v));
+  const marks = c.patterns.length || order.some(([, v]) => v.some((q, k) => Math.abs(q ** 0.5 - base[k] ** 0.5) > 0.06)), fine = H / 210, far = Math.min(Infinity, ...c.patterns.map(q => Math.max((q.kind === 'rosettes' ? 0.2 : 0.42) * q.scale * H, 2 * fine))), root = (v: number) => Math.sqrt(Math.max(0, v));
   if (marks) for (let pass = 0; pass < 7 && idx.length < 3 * most; pass++) {
     const mids = new Map<number, number>(), many = 1 << 21, out: number[] = [], differ = (a: number, b: number) => Math.max(Math.abs(root(col[3 * a]) - root(col[3 * b])), Math.abs(root(col[3 * a + 1]) - root(col[3 * b + 1])), Math.abs(root(col[3 * a + 2]) - root(col[3 * b + 2]))); let halved = 0;
     const mid = (a: number, b: number): number => { const k = a < b ? a * many + b : b * many + a, had = mids.get(k); if (had !== undefined) return had; const l = Math.hypot(pos[3 * a] - pos[3 * b], pos[3 * a + 1] - pos[3 * b + 1], pos[3 * a + 2] - pos[3 * b + 2]), d = l > fine ? differ(a, b) : 0; let i = -1; if (l > fine && (d > 0.13 || l > far)) { i = pos.length / 3; for (let q = 0; q < 3; q++) { pos.push((pos[3 * a + q] + pos[3 * b + q]) / 2); was.push((was[3 * a + q] + was[3 * b + q]) / 2); } const x = nor[3 * a] + nor[3 * b], y = nor[3 * a + 1] + nor[3 * b + 1], z = nor[3 * a + 2] + nor[3 * b + 2], m = Math.hypot(x, y, z) || 1; nor.push(x / m, y / m, z / m); if (held) held.push((held[a] + held[b]) / 2); col.push(...colourAt(pos[3 * i], pos[3 * i + 1], pos[3 * i + 2], x / m, y / m, z / m)); halved++; } mids.set(k, i); return i; };
@@ -108,4 +109,8 @@ export function paintSkin(g: THREE.BufferGeometry, belongs: Belongs, c: Colours,
   const total = pos.length / 3; for (let i = 0; i < total; i++) { const k = held ? smooth(0.3, 0.7, held[i]) : 0; for (let q = 0; q < 3; q++) col[3 * i + q] = Math.max(0, (0.013 + 0.987 * col[3 * i + q]) * lit[i]) * was[3 * i + q] * (1 - k) + was[3 * i + q] * k; }
   const put = (name: string, a: number[]) => g.setAttribute(name, new THREE.BufferAttribute(Float32Array.from(a), 3)); put('position', pos); put('normal', nor); put('color', col); g.setIndex(new THREE.BufferAttribute(Uint32Array.from(idx), 1)); if (g.getAttribute('uv')) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(2 * total), 2)); g.boundingBox = null; g.boundingSphere = null;
   if (held) g.setAttribute('inner', new THREE.BufferAttribute(Float32Array.from(held), 1)); g.deleteAttribute('own'); g.userData.painted = true;
+  // The hairs of a marked coat ask for their colour where they are, and are shaded as the form under them is.
+  if (!c.patterns.length) return undefined;
+  shadingOf.set(g, Float32Array.from(was));
+  return (p0, n0) => { const out = colourAt(p0.x, p0.y, p0.z, n0.x, n0.y, n0.z), light = lit.pop()!; return out.map(v => Math.max(0, (0.013 + 0.987 * v) * light)) as V3; };
 }
