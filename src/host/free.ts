@@ -9,8 +9,9 @@ import { speaksOf } from '../shared/remedy.ts';
 import { syntaxAt } from './syntax.ts';
 import { PAGES } from '../shared/describe.ts';
 
-/** Which models go the free way when nobody says: those that were measured to be better alone, and what is newer or larger of the same makers. */
-export const modelsFreely = (model: string): boolean => /(?:opus|fable|mythos)-(?:[5-9]|\d\d)|sonnet-(?:5-[5-9]|[6-9]|\d\d)|gpt-(?:[6-9]|\d\d)(?![\w-]*(?:mini|nano))|gemini-(?:[4-9]|\d\d)[\w.-]*pro/i.test(model);
+/** Which models go the free way when nobody says: those that were measured to be better alone, and what is newer or larger of the same makers.
+ * A gateway may write a version with a dot where the maker writes a hyphen (claude-sonnet-5.6). */
+export const modelsFreely = (model: string): boolean => /(?:opus|fable|mythos)-(?:[5-9]|\d\d)|sonnet-(?:5[-.][5-9]|[6-9]|\d\d)|gpt-(?:[6-9]|\d\d)(?![\w-]*(?:mini|nano))|gemini-(?:[4-9]|\d\d)[\w.-]*pro/i.test(model);
 
 const text = (t: string): Part => ({ type: 'text', text: t }), picture = (png: string): Part => ({ type: 'image', png }), FENCE = '```';
 const WHITE = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC';
