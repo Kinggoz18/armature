@@ -75,7 +75,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Models | `src/host/models.ts`, `doctor.ts` | Small clients for hosted and local models, and the test that finds what a model can do |
 | Research | `src/host/research.ts`, `fetch.ts`, `extractor.ts`, `factcheck.ts` | Reads sources with no tools in reach, and turns agreed facts into checks |
 | Critic | `src/host/critic.ts` | Yes-or-no questions about what can't be measured, answered in a fresh conversation |
-| Exports | `src/host/export.ts`, `doors.ts`, `src/page/used.ts`, `player.ts`, `glb.ts` | HTML file, module, GLB, STL, 3MF. The page notes which families of the describing kit a scene called on, and an export takes along those and no others. One of a scene in which nothing was described goes without the rules for such scenes and the search as well |
+| Exports | `src/host/export.ts`, `doors.ts`, `src/page/used.ts`, `player.ts`, `glb.ts`, `clips.ts` | HTML file, module, GLB, STL, 3MF. The page notes which families of the describing kit a scene called on, and an export takes along those and no others. One of a scene in which nothing was described goes without the rules for such scenes and the search as well |
 | Armature files | `src/app/pack.ts` | A scene with its whole history, out and in |
 | Kit | `src/page/sdk.ts`, `geo/`, `surface.ts`, `outdoor.ts`, `water.ts` | Parts, shapes, materials, relations, skies |
 | Rules for described scenes | `src/page/rules/` | What a name means, what stands on what, who touches what, how people and animals are finished, the light and the place a picture tells of. Each file is a class that adds to the one before it, from the plain kit in `sdk.ts` and the search in `search.ts` to the whole kit in `rules/kit.ts` |

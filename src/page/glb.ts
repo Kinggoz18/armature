@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 import type { Arm } from './arm.ts';
 import type { MotionSystem } from './motion.ts';
+import { clipsOf } from './clips.ts';
 
 export interface GlbResult { base64: string; bytes: number; animated: number; seconds: number; notes: string[] }
 
@@ -62,6 +63,9 @@ export async function exportGlb(arm: Arm, motion: MotionSystem | null, fps: numb
   within(arm.scene, back);
   // Which bone a skin hangs from may be left out, and what the exporter names is the first bone, which is not the root of all of them.
   const exporter = new GLTFExporter(); exporter.register(w => ({ writer: w, afterParse: () => { for (const s of (w as unknown as { json: { skins?: { skeleton?: number }[] } }).json.skins ?? []) delete s.skeleton; } }) as never);
+  // Each movement by itself, beside the one that plays the scene. Whoever stands still gets a skeleton for it here, for as long as the file is written.
+  const own = clipsOf(arm, motion, fps, maxSeconds); back.push(own.back); animations.push(...own.animations);
+  if (own.animations.length) notes.push(`scene.glb: ${own.animations.length} movement${own.animations.length > 1 ? 's' : ''} as a clip of ${own.animations.length > 1 ? 'their' : 'its'} own: ${own.animations.map(a => a.name).join(', ')}`);
   let buffer: ArrayBuffer; try { buffer = await exporter.parseAsync(arm.scene, { binary: true, animations, onlyVisible: false }) as ArrayBuffer; } finally { back.forEach(f => f()); }
   const b = new Uint8Array(buffer);
   let s = ''; for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000));

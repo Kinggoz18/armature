@@ -168,6 +168,8 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Bring in an Armature file, or a scene's folder | `node bin/armature.ts import <file or folder>`; in the app, Import beside the scenes, or drop it on the window |
 | Run the evaluation pilot | `node bin/armature.ts eval plan --config <file>`, then `run`, `project`, `vote`, `machine`, `report` (see [eval/config.example.json](eval/config.example.json)) |
 
+In an exported GLB file the clip `motion` plays the scene as it is, and each movement is also a clip of its own on the skeleton, made on the spot so that it loops: idle, walk and run of a person, idle, walk, trot and gallop of an animal, and each movement of whatever else moves. Who sits or lies has idle and what they do, but no gaits.
+
 On the command line a model is `anthropic:<model>` or `openai:<model>@<base-url>`, and one that is not on this machine is a paid call that needs `--allow-hosted`. In the app, models are connected on the Models screen: a key for a hosted API, or a runtime found on this machine. The evaluation is also a section of the app. Agents that load skills can use [skill/SKILL.md](skill/SKILL.md).
 
 ## Documents

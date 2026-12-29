@@ -18,7 +18,7 @@ export interface Rigging {
   b: Bones; rest: Bones; astride: Bones; size: Size; k: number; pieces: Piece[]; /** The skin of the body where it is, and the solids it was made of. */ skin: Float32Array; straight: Float32Array; flesh: { trunk: import('./field.ts').Solid[]; arms: import('./field.ts').Solid[][]; legs: import('./field.ts').Solid[][] };
   cloths: Hung[]; /** How far what is worn on the legs under it stands off them. */ legPad: number; /** From the head's own millimetres to where the head is. */ head: { origin: V3; f: number; turn: Turn }; mouth: { y: number; half: number }; eyes: [V3, V3]; /** How far the lids turn to close, and how far down the jaw of the face as it was made is, in degrees. */ lid: number; jaw: number; /** What is in the hands: where it is, which hand it goes with, and whether the work says where it is at each moment. */ grips: { at: V3; turn: Turn; hand: number; tool: boolean }[]; toolAt(m: Moment, q: Bones): { at: V3; turn: Turn } | null; /** Hair that hangs: how long it is, in millimetres, and whether it is tied. */ hair: { long: number; tied: boolean }; going: Going; seed: number;
 }
-export interface Rigged { bones: THREE.Bone[]; skeleton: THREE.Skeleton; seconds: number; closed: boolean; kind: string; way: V3[] | null; /** Metres a second the ground goes back under who goes on the spot. */ goes?: number; /** Puts every bone where it is at a moment, and says where the whole person is and where what they hold is, in their own frame. */ at(t: number): { root: Moment['root']; grips: THREE.Matrix4[] } }
+export interface Rigged { bones: THREE.Bone[]; skeleton: THREE.Skeleton; seconds: number; closed: boolean; kind: string; way: V3[] | null; /** Metres a second the ground goes back under who goes on the spot. */ goes?: number; /** Puts every bone where it is at a moment, and says where the whole person is and where what they hold is, in their own frame. */ at(t: number): { root: Moment['root']; grips: THREE.Matrix4[] }; /** The same skeleton and skin going another way. */ along(going: Going): Rigged['at'] }
 
 const mat4 = (j: { at: V3; turn: Turn }): THREE.Matrix4 => matrixOf(j.turn, j.at, 1);
 /** A swinging thing: where it hangs from, which way is out, how long it is, and what may push it. */
@@ -44,6 +44,7 @@ export function rigOf(r: Rigging): Rigged {
   const bind = frames(b, { jaw: null, brow: 0, shut: 0, eyes: [0, 0], breath: 0 }, null);
 
   // ----- how what hangs swings: once through everything a loop does, and again until it repeats
+  const swingsOf = (going: Going): ((t: number) => Float64Array | null) => {
   const T = going.seconds, n = swings.length ? Math.max(8, Math.min(1400, Math.ceil(T * 30))) : 0, table = new Float32Array(2 * swings.length * (n + 1)); if (n) {
     const at = Array.from({ length: n + 1 }, (_, i) => { const m = going.at((i / n) * T), q = bonesOf(s, m.pose, r.seed), y = m.root ? m.root.yaw : 0, c = Math.cos(y), sn = Math.sin(y), out = (p: V3): V3 => (m.root ? [m.root.x / k + p[0] * c + p[2] * sn, p[1], m.root.z / k - p[0] * sn + p[2] * c] : p); return { q, hips: out(q.pelvis.at), head: out(q.head.at), yaw: y }; }), dt = T / n, loop = (i: number): number => (going.closed ? ((i % n) + n) % n : clamp(i, 0, n)), acc = (f: 'hips' | 'head', i: number): V3 => { const p = at[loop(i - 1)][f], c = at[loop(i)][f], q = at[loop(i + 1)][f]; return [0, 1, 2].map(j => clamp((p[j] - 2 * c[j] + q[j]) / (dt * dt), -14, 14)) as V3; };
     // How far out what hangs has to be for the legs, at each moment: that does not depend on how it swings.
@@ -63,6 +64,7 @@ export function rigOf(r: Rigging): Rigged {
     const W = 2 * swings.length, even = new Float32Array(table.length); if (going.closed) for (let c = 0; c < W; c++) table[n * W + c] = table[c]; for (let pass = 0; pass < 2; pass++) { for (let i = 0; i <= n; i++) for (let c = 0; c < W; c++) even[i * W + c] = 0.25 * table[loop(i - 1) * W + c] + 0.5 * table[loop(i) * W + c] + 0.25 * table[loop(i + 1) * W + c]; table.set(even); }
   }
   const swung = (t: number): Float64Array | null => { if (!n) return null; const W = 2 * swings.length, x = (going.closed ? (((t / T) % 1) + 1) % 1 : clamp(t / T, 0, 1)) * n, i = Math.min(n - 1, Math.floor(x)), f = x - i, out = new Float64Array(W); for (let c = 0; c < W; c++) out[c] = mix(table[i * W + c], table[(i + 1) * W + c], f); return out; };
+  return swung; };
 
   // ----- which bones every point goes with
   const onSkin = weigher(b, ['trunk', 'neck', 'arms', 'legs'], 0.018 * H / 1.77, r.flesh), clouds = new Map<string, Cloud>(), order: { c: Hung; cloud: Cloud }[] = [], skinCloud = new Cloud(0.02 * H / 1.77), near2 = 0.036 * H / 1.77;
@@ -102,7 +104,8 @@ export function rigOf(r: Rigging): Rigged {
   }
 
   const scaled = (m: THREE.Matrix4): THREE.Matrix4 => { if (k !== 1) { const e = m.elements; e[12] *= k; e[13] *= k; e[14] *= k; } return m; }, bones = names.map((q, i) => { const o = new THREE.Bone(); o.name = q; scaled(mat4(bind[i])).decompose(o.position, o.quaternion, o.scale); return o; }), skeleton = new THREE.Skeleton(bones, bind.map(j => scaled(mat4(j)).invert())); const S1 = new THREE.Vector3(), lay = r.grips.map(g => ({ g, m: scaled(mat4(g)) })), undo = [0, 1].map(i => scaled(mat4(bind[ARM + 3 * i + 2])).invert());
-  return { bones, skeleton, seconds: T, closed: going.closed, kind: going.kind, way: going.way, ...(going.goes ? { goes: going.goes } : {}), at: t => { const m = going.at(t), q = bonesOf(s, m.pose, r.seed), F = frames(q, m.face, swung(t)); F.forEach((f, i) => { const o = bones[i]; scaled(mat4(f)).decompose(o.position, o.quaternion, S1); if (i === CHEST) { const w = m.face.breath * 0.011; o.scale.set(1 + 0.5 * w, 1 + 0.3 * w, 1 + 1.6 * w); } }); const tool = r.grips.some(g => g.tool) ? r.toolAt(m, q) : null; return { root: m.root, grips: lay.map(({ g, m: M0 }) => (g.tool && tool ? scaled(mat4(tool)) : scaled(mat4(F[ARM + 3 * g.hand + 2])).multiply(undo[g.hand]).multiply(M0))) }; } };
+  const along = (going: Going): Rigged['at'] => { const swung = swingsOf(going); return t => { const m = going.at(t), q = bonesOf(s, m.pose, r.seed), F = frames(q, m.face, swung(t)); F.forEach((f, i) => { const o = bones[i]; scaled(mat4(f)).decompose(o.position, o.quaternion, S1); if (i === CHEST) { const w = m.face.breath * 0.011; o.scale.set(1 + 0.5 * w, 1 + 0.3 * w, 1 + 1.6 * w); } }); const tool = r.grips.some(g => g.tool) ? r.toolAt(m, q) : null; return { root: m.root, grips: lay.map(({ g, m: M0 }) => (g.tool && tool ? scaled(mat4(tool)) : scaled(mat4(F[ARM + 3 * g.hand + 2])).multiply(undo[g.hand]).multiply(M0))) }; }; };
+  return { bones, skeleton, seconds: going.seconds, closed: going.closed, kind: going.kind, way: going.way, ...(going.goes ? { goes: going.goes } : {}), at: along(going), along };
 }
 /** Points with their weights, found again by where they are. */
 class Cloud {

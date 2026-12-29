@@ -30,6 +30,9 @@ export interface Motion {
   cuts: number[];
   /** Objects it moves, when known (animate() functions may move anything). */
   objects: THREE.Object3D[];
+  /** Whose it is, and what it is called when a file holds each movement by itself (clips.ts). */
+  owner?: string;
+  label?: string;
   apply(t: number): void;
   /** True for baked physics: its bodies start where the simulation starts (often in the air). */
   simulated?: boolean;
@@ -106,15 +109,15 @@ export class MotionSystem {
   }
   baseOf(o: THREE.Object3D): Base | undefined { return this.base.get(o); }
 
-  /** The scene at time t, whatever was sampled before. */
-  renderAt(t: number): void {
+  /** The scene at time t, whatever was sampled before; with `only`, as that one movement alone has it. */
+  renderAt(t: number, only?: Motion): void {
     if (!Number.isFinite(t)) fail(`renderAt: t must be a finite number of seconds, got ${t}`);
     if (t !== 0 && [...this.along.values()].some(f => !f.from)) this.renderAt(0);
     for (const [o, b] of this.base) { o.position.copy(b.p); o.quaternion.copy(b.q); o.scale.copy(b.s); o.visible = b.visible; }
     for (const [c, b] of this.camBase) { const pc = c as THREE.PerspectiveCamera; c.position.copy(b.p); c.quaternion.copy(b.q); if (b.fov !== undefined) pc.fov = b.fov; if (b.zoom !== undefined) pc.zoom = b.zoom; pc.updateProjectionMatrix?.(); c.updateMatrixWorld(true); }
     if ([...this.loads.values()].some(l => !l.from)) { this.scene.updateMatrixWorld(true); for (const [o, l] of this.loads) if (!l.from) this.mounted(l, o); }
     (window as unknown as { __armatureSetClock?: (ms: number) => void }).__armatureSetClock?.(t * 1000);
-    for (const m of this.motions) m.apply(t);
+    for (const m of only ? [only] : this.motions) m.apply(t);
     if (this.loads.size) this.takeAlong();
     this.scene.updateMatrixWorld(true);
     for (const [c, f] of this.along) {
