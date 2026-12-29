@@ -4,7 +4,7 @@ import { mended, brief } from '../mend.ts';
 import type { LandSpec } from '../nature/index.ts';
 import { leavesBehind, SEASONS, type Season } from '../wings/index.ts';
 import { isBackdropMesh } from '../sense.ts';
-import { workplace } from '../meant.ts';
+import { workplace, vapourSaid } from '../meant.ts';
 import { shift } from '../replay.ts';
 import { COUNTRY, KIN, HORIZON, LIVES, GROWN, WHOLE, wholeOf } from '../marks.ts';
 import { removeStudio } from '../studio.ts';
@@ -41,6 +41,17 @@ export class Setting extends Touching {
       } else put('', [c.x, B.min.y + (s.y > 0.7 * Math.max(s.x, s.z) ? 0.55 : 0.3) * s.y, c.z], 0.85 * Math.max(0.6 * Math.min(s.x, s.z) + 0.4 * Math.max(s.x, s.z), 0.05), 1.15 * Math.max(s.y, 0.7 * Math.max(s.x, s.z)));
       if (Math.max(s.x, s.y, s.z) > 1.4 && !this.arm.scene.children.some(o => o.userData.armatureAir && /smoke/i.test(o.name))) this.smoke(`${id}-smoke`, { kind: 'smoke', at: [c.x, B.max.y - 0.05 * s.y, c.z], width: 1.1 * Math.max(s.x, s.z), height: 2.2 * s.y, drift: 0.5 * s.y, thick: 0.75, color: '#3b3836' });
       mended(`"${said.slice(0, 70)}": ${b.o.name} burns, and the program made no fire: flames are put to it (smoke('fire', { kind: 'fire', at, width, height }) says them your own way)`); return;
+    }
+  }
+  /** Steam or smoke that is said to rise from something, and that the program did not make. */
+  protected steamRises(): void {
+    const all = [...this.said, this.arm.goes ?? ''].filter(Boolean), there = (kind: string): boolean => this.arm.scene.children.some(o => o.userData.armatureAir && new RegExp(kind, 'i').test(`${o.name} ${(o.userData.armatureAirSaid as { kind?: string } | undefined)?.kind ?? ''}`));
+    for (const said of all) {
+      const v = vapourSaid(said); if (!v || there(v.kind)) continue; /* a chimney that smokes is no steam from a cup */
+      const chimney = v.of.some(w => /^chimneys?$/.test(w)) ? this.arm.scene.children.find(o => WHOLE.has(o) && (o as { places?: Record<string, number[]> }).places?.chimney) : undefined, b = chimney ? { o: chimney } : v.of.flatMap(w => this.named(w)).find(x => !x.at && WHOLE.has(x.o) && !LIVES.has(x.o) && !COUNTRY.has(x.o)); if (!b) continue;
+      b.o.updateMatrixWorld(true); const B = new THREE.Box3().setFromObject(b.o), s = B.getSize(new THREE.Vector3()), c = B.getCenter(new THREE.Vector3()), top = chimney ? (chimney as unknown as { places: Record<string, number[]> }).places.chimney : [c.x, B.max.y, c.z], width = chimney ? 0.6 : Math.max(0.03, 0.7 * Math.min(s.x, s.z)), height = chimney ? 3 : Math.min(4, Math.max(0.15, 2.5 * Math.max(s.y, width)));
+      this.smoke(`${normalId(b.o.name)}-${v.kind}`, { kind: v.kind, at: top, width, height, ...(this.arm.goes ? { moves: true } : {}) } as never);
+      mended(`"${said.slice(0, 70)}": ${v.kind} rises from ${b.o.name}, and the program made none; it is added (smoke('${v.kind}', { kind: '${v.kind}', at, width, height }) says it your own way)`); return;
     }
   }
   /** What is said to spill, pour or tumble out of something was often put inside it, where nobody sees it: it comes out at its door or its mouth, the first of it on the threshold and the rest before it. */

@@ -219,6 +219,42 @@ export function tumbleSaid(text: string, id: string): string | null {
   }
   return null;
 }
+/** What the request says comes down through the air: 'leaves', 'petals', 'snow' or 'rain'; null where nothing does, or it has come down already. */
+export function fallsSaid(text: string): 'leaves' | 'petals' | 'snow' | 'rain' | null {
+  const t = text.toLowerCase(), how = '(?:(?:is|are|gently|slowly|softly|still|keeps?)\\s+){0,2}';
+  for (const [kind, noun] of [['leaves', 'leaves|leaf'], ['petals', 'petals?|blossoms?'], ['snow', 'snow|snowflakes?'], ['rain', 'rain']] as const) {
+    const light = kind === 'leaves' || kind === 'petals';
+    if (new RegExp(`\\b(?:falling|drifting down|fluttering|${light ? 'drifting|swirling|tumbling' : 'pouring'})\\s+(?:[a-z]+\\s+)?(?:${noun})\\b|\\b(?:${noun})\\s+${how}(?:falls?|falling|(?:drift|float|com)(?:e?s|ing)? down|blow(?:s|ing)?${light ? '|flutter(?:s|ing)?|drift(?:s|ing)?|swirl(?:s|ing)?' : ''})\\b`).test(t)) return kind;
+  }
+  return /\bit(?:'s| is)? (?:snows|snowing)\b/.test(t) ? 'snow' : /\bit(?:'s| is)? (?:rains|raining)\b/.test(t) ? 'rain' : null;
+}
+/** A building or a room with its door or its shutters set swinging, where the request says they swing, open, shut or close; what was said of them is kept. */
+export function swungOpen(text: string, call: 'building' | 'room', id: string, spec: Record<string, unknown>): Record<string, unknown> {
+  /* the verb is the door's own: after it at once, or after 'of the old stone cottage', never after somebody else by the door */
+  const between = '(?:\\s+(?:of|to|on|in)\\s+(?:a|an|the|its|his|her|their)(?:\\s+(?!(?:and|while|as|who|where|by|at|near)\\b)[a-z-]+){1,4})?(?:\\s+(?:that|which|is|are|slowly|gently|softly|still|keeps?|wide)){0,2}';
+  /* 'a woman by the door opens a parcel': the door only says where somebody is */
+  const elsewhere = '(?<!\\b(?:by|at|near|beside|behind|from|through|to|outside|inside)\\s+(?:a|an|the|its|his|her|their)\\s+(?:(?!(?:a|an|the)\\b)[a-z-]+\\s+){0,2})';
+  const goes = (noun: string): boolean => new RegExp(`${elsewhere}\\b(?:${noun})\\b${between}\\s+(?:swing(?:s|ing)?|opens|opening and|open and (?:shut|close)|shut(?:s|ting)|clos(?:es|ing)|creak(?:s|ing)?|bang(?:s|ing)?|slam(?:s|ming)?|flap(?:s|ping)?)\\b|\\b(?:swinging|opening|closing|creaking|banging|slamming|flapping)\\s+(?:[a-z]+\\s+){0,1}(?:${noun})\\b`, 'i').test(text);
+  const obj = (x: unknown, word: string): Record<string, unknown> => (x && typeof x === 'object' && !Array.isArray(x) ? { ...x as object } : typeof x === 'string' ? { [word]: x } : {}), none = (x: unknown): boolean => x === false || x === 'none';
+  const swing = (x: unknown, word: string): Record<string, unknown> => { const d = obj(x, word); d.moves ??= true; d.open ??= 0.7; return d; }, out = { ...spec };
+  const gate = /gate|grid|portcullis/i.test(`${id} ${JSON.stringify(spec.door ?? '')}`);
+  if (goes(gate ? 'doors?|gates?' : 'doors?') && !none(spec.door)) out.door = Array.isArray(spec.door) ? spec.door.map(d => swing(d, 'wall')) : swing(spec.door, call === 'room' ? 'wall' : 'made');
+  // Only a building has shutters; its windows do not open, so "windows bang" moves what shutters they were given.
+  if (call === 'building' && !none(spec.windows)) {
+    const w = obj(spec.windows, /^(?:round|flat|arched|pointed|circle)/.test(String(spec.windows)) ? 'shape' : 'kind');
+    if (!none(w.shutters) && (goes('shutters?') || (w.shutters !== undefined && goes('windows?')))) { const s = obj(w.shutters, 'color'); s.moves ??= true; out.windows = { ...w, shutters: s }; }
+  }
+  return out;
+}
+/** Steam or smoke that the request says rises from something, and by what names that thing may be known. */
+export function vapourSaid(text: string): { kind: 'steam' | 'smoke'; of: string[] } | null {
+  const t = text.toLowerCase(), part = '[a-z-]+(?:\\s+(?!(?:of|on|in|at|and|as|while|beside|by|near|with|over|under|into)\\b)[a-z-]+){0,2}', what = `(${part})(?:\\s+of\\s+([a-z-]+))?`;
+  const names = (a: string, b?: string): string[] => { const w = a.split(/\s+/); return [...w.map((_, i) => w.slice(i).join(' ')), ...(b ? [b] : [])]; };
+  const from = new RegExp(`\\b(steam|smoke)\\s+(?:(?:is|gently|slowly|still)\\s+){0,2}(?:(?:ris(?:es|ing)|curl(?:s|ing)|drift(?:s|ing)|pour(?:s|ing)|billow(?:s|ing)|com(?:es|ing)|wisp(?:s|ing))\\s+)?(?:up\\s+)?(?:from|off|out of)\\s+(?:a|an|the|his|her|its|their|some)\\s+${what}`).exec(t);
+  if (from) return { kind: from[1] as 'steam', of: names(from[2], from[3]) };
+  const hot = new RegExp(`\\bsteaming\\s+(?:hot\\s+)?${what}`).exec(t); if (hot) return { kind: 'steam', of: names(hot[1], hot[2]) };
+  return /\bsmoking chimneys?\b/.test(t) ? { kind: 'smoke', of: ['chimney'] } : null;
+}
 /** Which parts of a thing go when the request says that it swings, turns, ticks or opens, and how: a swing on its ropes, a pendulum, a wheel, sails, a lid. By what the parts are called; null where none is. */
 export function goingParts(text: string, name: string, parts: unknown): Record<string, unknown> | null {
   if (!Array.isArray(parts)) return null; const l = parts.filter((p): p is Record<string, unknown> => !!p && typeof p === 'object').map(p => ({ id: String(p.id ?? p.part ?? ''), of: `${String(p.id ?? '')} ${String(p.part ?? '')} ${String(p.material ?? '')}`.toLowerCase() })).filter(p => p.id), find = (r: RegExp) => l.filter(p => r.test(p.of)), out: Record<string, unknown> = {}, says = (r: RegExp): boolean => r.test(text), own = `${name.toLowerCase()} ${text}`;

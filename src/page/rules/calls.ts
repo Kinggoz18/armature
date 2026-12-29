@@ -24,7 +24,7 @@ import { onSprings } from '../things/level.ts';
 import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, padsOf, coralsOf, coralSkin, littleFish, sizeInsect, manySaid, swarmOf, type Bit, type InsectSpec, type BirdSpec, type FishSpec, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from '../wings/index.ts';
 import { jointedAs, asJointed } from '../wings/names.ts';
 import { isBackdropMesh } from '../sense.ts';
-import { goingParts, restsOn, single, tumbleSaid, WATER as IN_WATER } from '../meant.ts';
+import { goingParts, restsOn, single, swungOpen, tumbleSaid, WATER as IN_WATER } from '../meant.ts';
 import { partNames } from '../things/by-hand.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from '../marks.ts';
 import { removeOutdoor, type OutdoorOptions } from '../outdoor.ts';
@@ -55,7 +55,10 @@ export class Calling extends Landed {
   protected readonly heard = new Set<string>();
   /** In a scene that is to move, what its kind does by itself is set going where the program says nothing of it: a car that is said to race drives, a boat lies on the waves or goes over them, sails turn, curtains and flames stir. */
   protected goingToo(n: string, a: unknown[]): unknown[] {
-    const g = a[1], text = (this.arm.goes ?? '').toLowerCase(); if (!g || typeof g !== 'object' || Array.isArray(g)) return a; const s = g as Record<string, unknown>; if (s.move !== undefined || s.moves !== undefined) return a; const own = String(a[0]).toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2), rests = /\b(?:parked|stopped|broken down|waiting|moored|anchored|abandoned|wrecked|aground)\b/.test(text), go = (more: Record<string, unknown>): unknown[] => [a[0], { ...s, ...more }, ...a.slice(2)];
+    let g = a[1]; const text = (this.arm.goes ?? '').toLowerCase(); if (!g || typeof g !== 'object' || Array.isArray(g)) return a;
+    // A door is not set going by what moves the rest of a house: it is asked for by itself.
+    if (text && (n === 'building' || n === 'room')) a = [a[0], g = swungOpen(text, n, String(a[0]), g as Record<string, unknown>), ...a.slice(2)];
+    const s = g as Record<string, unknown>; if (s.move !== undefined || s.moves !== undefined) return a; const own = String(a[0]).toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2), rests = /\b(?:parked|stopped|broken down|waiting|moored|anchored|abandoned|wrecked|aground)\b/.test(text), go = (more: Record<string, unknown>): unknown[] => [a[0], { ...s, ...more }, ...a.slice(2)];
     const at = Array.isArray(s.at) ? s.at as number[] : [0, 0], x = Number(at[0]) || 0, z = Number(at.at(-1)) || 0, f = THREE.MathUtils.degToRad(Number(s.facing) || 0), ahead = (m: number): number[][] => [[x, z], [+(x + m * Math.sin(f)).toFixed(1), +(z + m * Math.cos(f)).toFixed(1)]]; void own;
     if (n === 'vehicle') return !rests && /\b(?:driv|speed|rac(?:e|es|ing)\b|cross|roll|rush|pull|pass|climb|round|rattl|chug|thunder|travel|rid(?:e|es|ing)\b|go(?:es|ing)\b|deliver|chas|arriv|leav)/.test(text) ? go({ move: 'drive' }) : a;
     if (n === 'boat') return !rests && /\b(?:sail|cross|row|steam|plough|plow|glid|motor|pull|rac(?:e|es|ing)\b|leav|com(?:es|ing) in|paddl|cruis)/.test(text) ? go({ move: { kind: 'sail', along: ahead(45) } }) : go({ move: 'rock' });

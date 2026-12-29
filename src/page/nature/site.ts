@@ -34,6 +34,7 @@ import { clipped } from './growth.ts';
 import type { Tree, TreeForm } from './trees.ts';
 import { climb, fruitSkin, plantSkin, plot } from './plot.ts';
 import { drape, drawn, isWeed, weeds, weedSkin } from './weed.ts';
+import { fallsSaid } from '../meant.ts';
 import { falling, fallingOf, hailstones, type FallKind, type Falling, type FallingSpec } from './falling.ts';
 import { blownTo, galeOf, rod, sweep, type Gale } from './gale.ts';
 import { ROUND, WIND, blown, blownShadow, calm, setMoment } from '../wind.ts';
@@ -56,7 +57,7 @@ export interface LandSpec { /** spring summer autumn winter: of the ground, and 
 export interface Lent {
   scene: THREE.Scene; renderer: THREE.WebGLRenderer; seed: number;
   /** A part of the scene, under a name of its own, and several as one. */ part(id: string, g: THREE.BufferGeometry, m: THREE.Material): THREE.Mesh; assembly(id: string, parts: THREE.Object3D[]): THREE.Group;
-  /** What was said of the picture, in one line; and how something that lives was asked for. */ words?(): string; asked?(o: THREE.Object3D): { call: string; spec: Record<string, unknown> } | null;
+  /** What was said of the picture, in one line; the request of a moving scene; and how something that lives was asked for. */ words?(): string; request?(): string; asked?(o: THREE.Object3D): { call: string; spec: Record<string, unknown> } | null;
   /** Something is moved with all that is known of where it is. */ carry?(o: THREE.Object3D, by: THREE.Vector3): void;
   /** What is only in the air: nothing bears it, and nothing is measured on it. */ aloft(m: THREE.Mesh): void; /** It is right that this stands on nothing. */ free(m: THREE.Object3D, why: string): void; /** It is right that these two are a little in each other. */ touch?(a: THREE.Object3D, b: THREE.Object3D, why: string): void;
   /** Whether the picture is taken in a studio: there is a plain ground there, and no land. */ studio?(): boolean; /** Whether there is no air over it. */ space?(): boolean;
@@ -64,7 +65,7 @@ export interface Lent {
   /** Another thing has taken the place of one that was made before; somebody is made once more, as they were asked for. */ replaced?(was: THREE.Object3D, is: THREE.Object3D): void; redo?(who: THREE.Object3D): void;
   /** Takes a part out of the scene again, and its name with it. */ forget(m: THREE.Mesh): void; /** The land was made anew: what was let into it (a pool, a canal) opens it again. */ dug?(m: THREE.Mesh): void;
   /** How high a mesh is over a place, from above. */ top(m: THREE.Mesh): (x: number, z: number) => { y: number } | null;
-  camera(): THREE.PerspectiveCamera | null; /** How wide the picture is for its height, where that is known. */ shape(): number | null; /** What was said of the wind, 0 to 1 and where it comes from in degrees; null where nothing was. */ wind(): { power: number; from: number | null } | null; /** Whether anything in the scene moves by itself. */ moving(): boolean; /** Has something done at every moment of a round that comes round. */ goes(name: string, fn: (t: number) => void, seconds: number, what: THREE.Object3D[]): void; /** What the picture is of. */ subject(): THREE.Object3D[]; outdoor(): Outdoor; note(t: string): void;
+  camera(): THREE.PerspectiveCamera | null; /** How wide the picture is for its height, where that is known. */ shape(): number | null; /** What was said of the wind, 0 to 1 and where it comes from in degrees; null where nothing was. */ wind(): { power: number; from: number | null } | null; /** Whether anything in the scene moves by itself. */ moving(): boolean; /** Whether the scene is to be a moving one. */ toMove?(): boolean; /** Has something done at every moment of a round that comes round. */ goes(name: string, fn: (t: number) => void, seconds: number, what: THREE.Object3D[]): void; /** What the picture is of. */ subject(): THREE.Object3D[]; outdoor(): Outdoor; note(t: string): void;
 }
 export interface Land { /** The height of the ground. */ at(x: number, z: number): number; /** The height of the water, if there is any. */ water: number | null; mesh: THREE.Mesh; /** The face of a great wave is where the middle is: what is put there rides it. */ places: Record<string, V3> }
 
@@ -767,13 +768,14 @@ export class Nature implements Stage {
   }
   /** What falls from it, if anything does. */ private sky: Falling | null = null; /** Whether it rains. */ get rains(): boolean { return this.sky?.kind === 'rain'; }
   private going = false; get goes(): boolean { return this.going; }
+  /** What the request says comes down, in a moving scene where the land was told of nothing that does. */ private saidFalls: ReturnType<typeof fallsSaid> = null;
   /** Whether there is wind or anything else that moves; if so all that grows gives to it, together with what is drawn of it elsewhere. What an insect or a bird
    * sits on holds still for it. Without either nothing of this is there. */
   private blow(): { power: number; from: number | null } | null {
     const told = this.lent.words?.() ?? '', blows = /\b(gale|hurricane|gusts?|gusty|windswept|howling wind|storm wind|strong winds?|high winds?|blustery)\b/i.test(told) ? 0.65 : /\b(windy|wind (?:tears|tearing|blows|blowing|whips|whipping|rips|sweeps)|in the wind|blown by)\b/i.test(told) ? 0.45 : 0, had = this.lent.wind(); return had ? { ...had, power: Math.max(had.power, had.power > 0 ? blows : 0) } : blows ? { power: blows, from: null } : null;
   }
   private breeze(made: boolean): void {
-    const said = this.blow(), power = said ? said.power : this.lent.moving() ? 0.16 : null; if (power === null) { Heap.wind = 'none'; return; } Heap.wind = power > 0 ? 'some' : 'none';
+    /* what comes through the air of a moving scene comes down, though nothing else moves and no wind was said */ const said = this.blow(), down = !!this.lent.toMove?.() && !!(this.sky || this.pours || this.saidFalls), power = said ? said.power : this.lent.moving() || down ? 0.16 : null; if (power === null) { Heap.wind = 'none'; return; } Heap.wind = power > 0 ? 'some' : 'none';
     const W = WIND.way.value, e = this.going && W.z > 0 ? null : this.lent.camera(); if (e) { const w = this.eyeOf(e).way, a = said?.from == null ? null : (said.from * Math.PI) / 180, v = a === null ? this.windWay ?? drawn({ ground: this.ground ?? ({ water: null } as unknown as Ground), eye: { way: w } as Eye }, 0, 0) : [-Math.sin(a), -Math.cos(a)]; W.set(v[0], v[1], power, 0); this.going = true; this.lent.goes('wind', t => { setMoment(t); for (const m of this.stirred) (m as unknown as { armatureMoment: number }).armatureMoment = WIND.time.value.z; }, ROUND, []); if (this.borne.length) this.lent.goes('sea-bears', t => this.bear(t), ROUND, this.borne.flatMap(q => (q.goes ? [q.goes] : q.all.map(r => r.o)))); }
     const live: THREE.Box3[] = []; if (power > 0) this.lent.scene.traverse(o => { if (LIVES.has(o)) live.push(new THREE.Box3().setFromObject(o).expandByScalar(0.004)); }); const box = new THREE.Box3(); if (power > 0) this.lent.scene.traverse(o => { const m = o as THREE.Mesh; if (!m.isMesh) return; const s = SWAY.get(m.geometry); if (s) { if (!live.some(b => b.intersectsBox(box.setFromObject(m)))) m.geometry.setAttribute('sway', new THREE.BufferAttribute(s, 4)); SWAY.delete(m.geometry); } if (!m.geometry.getAttribute('sway')) return; for (const q of Array.isArray(m.material) ? m.material : [m.material]) { blown(q); this.stirred.add(q); } if (made || m.castShadow) blownShadow(m); });
   }
@@ -828,8 +830,10 @@ export class Nature implements Stage {
     if (this.season && !this.grown) this.covers = this.covers.map(c => (c ? seasoned(c, this.season!) : c)) as typeof this.covers;
     // Rain or snow that was said with the light falls on the land.
     if (this.mesh && !this.sky && this.spec.falling === undefined) { const w = this.lent.outdoor().weather; if (w === 'rain' || w === 'snow') this.sky = fallingOf(w); else if (/\bhail(?:stones?|storm)?\b/i.test(this.lent.words?.() ?? '')) this.sky = fallingOf('hail'); }
+    this.saidFalls = this.lent.toMove?.() && this.spec.falling === undefined ? fallsSaid(`${this.lent.words?.() ?? ''} . ${this.lent.request?.() ?? ''}`) : null;
+    if (this.mesh && !this.sky && this.saidFalls) this.sky = fallingOf(this.saidFalls);
     if (this.sky && !this.sky.said && (this.sky.kind === 'leaves' || this.sky.kind === 'petals') && /\b(gale|gusts?|gusty|storm|windy|swirl\w*|whirl\w*|wind (?:tear|rip|blow|whip)\w*)\b/i.test(this.lent.words?.() ?? '')) this.sky.amount = 0.9;
-    this.pots(); this.breeze(false); const cam = this.lent.camera(); if (!cam || (!this.ground && !this.noted.length)) { if (cam && this.boughs.length) this.trunks(cam); if (cam) { const e = this.eyeOf(cam); if (this.pours && !this.sky) { this.sky = fallingOf(this.pours); this.comesDown(e, reachOf(this.about())); } this.lies(e); } return; } const mark = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.fov].map(v => v.toFixed(3)).join(); if (this.grown === mark) return; this.grown = mark; this.raise(); { const of = this.about(); this.tone = of.length ? lightOf(of) : null; this.dim = this.tone === null ? 1 : lerp(1, 0.5, smooth(0.22, 0.46, this.tone)); }
+    this.pots(); this.breeze(false); const cam = this.lent.camera(); if (!cam || (!this.ground && !this.noted.length)) { if (cam && this.boughs.length) this.trunks(cam); if (cam) { const e = this.eyeOf(cam); const down = this.pours ?? this.saidFalls; if (down && !this.sky) { this.sky = fallingOf(down); this.comesDown(e, reachOf(this.about())); } this.lies(e); } return; } const mark = [...cam.position.toArray(), ...cam.quaternion.toArray(), cam.fov].map(v => v.toFixed(3)).join(); if (this.grown === mark) return; this.grown = mark; this.raise(); { const of = this.about(); this.tone = of.length ? lightOf(of) : null; this.dim = this.tone === null ? 1 : lerp(1, 0.5, smooth(0.22, 0.46, this.tone)); }
     // Without land of its own a wood stands on level ground, which the program laid itself.
     if (!this.ground) { this.ground = new Ground({ relief: { kind: 'level', height: 0 } }, this.seed); this.ground.lumps = { high: 0, wide: 1 }; }
     const g = this.ground; let eye = this.eyeOf(cam); const subject = this.before(reachOf(this.about())); this.things = new Things(); this.taken = new Taken(); this.canopy = []; for (const o of this.others()) this.things.add(o);
