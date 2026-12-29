@@ -742,9 +742,25 @@ Physics is baked once and played back, never run live:
     target. motor: hinge: { to?, anchor: [x, y, z], axis: [x, y, z], angle: t => degrees }; it lags about
     8 deg at 90 deg/s and settles within 0.5 s. Everything else is a static obstacle at its pose when you bake,
     including bodies of an earlier bake (at their start pose).
+    Weights, friction, rebounds, gravity, ropes and springs: arm_docs topic physics.
   await mover(object, { path: [[x, z], ...], speed, face })   walks the path by collision queries as an upright
     capsule as wide as the object's shorter horizontal side, standing on the ground; speed up to 14 m/s. An
     obstacle in the way is an error that says where.`,
+  physics: `What bake.physics takes besides bodies, duration and fps. Nothing said: Earth, friction 0.8, rebound 0.1.
+  gravity: 9.81, or a number in m/s², 'moon' (1.62), 'mars' (3.72), 0.
+  A body as { object, of, weight, friction, bounce, velocity }:
+    of: rubber, ice, steel, wood, glass, stone, plastic, cloth, ... sets weight, friction and bounce by what it is made of
+    weight: kg. friction: under 0.8 it holds on any floor (0.03 is ice). bounce: the share of its speed it keeps, 0 to 1:
+    a ball dropped from h comes up to bounce² · h. velocity: [x, y, z] m/s at the start.
+  ground: 'ice' (any material): what the floor and all that stays put is of.
+  ropes: [{ from: [0, 3, 0], to: ball, length: 1.2 }]   springs: [{ from: [0, 3, 0], to: box, length: 0.8, stiffness: 100, damping: 2 }]
+    An end is a body (its middle), { body, at: [x, y, z] } (a place on it, in world metres as it starts), another object,
+    or a point. length left out: as far apart as they start (a rope may not be shorter). A spring hangs m·g/k longer
+    than its length; stiffness N/m, damping N s/m. Both are drawn (bake name + -rope-1, -spring-1); a slack rope shows straight.
+  A pendulum of 1 m, 10 degrees to one side, swings in 2 s:
+    const bob = part('bob', shapes.sphere(0.08), mat.preset('brass'), { at: [0.17, 1.02, 0] });
+    await bake.physics({ bodies: [{ object: bob, of: 'brass' }], ropes: [{ from: [0, 2, 0], to: bob }], duration: 8 });
+  Baked once and played back, the same every time. Not there: fluids, cloth, breaking.`,
   claims: `Claims say what the result must show and do; each is measured, and a failing claim blocks completion.
   claim.present(id)   claim.count(prefix, n)   claim.state(path, { equals | min | max })
   claim.visible(id, { camera, minFrame = 0.01 })   unoccluded share of that camera's frame

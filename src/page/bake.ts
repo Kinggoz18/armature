@@ -8,8 +8,9 @@
 import * as THREE from 'three';
 import type { Arm } from './arm.ts';
 import type { MotionSystem } from './motion.ts';
+import { matterOf, pullOf, MATTERS, EARTH, type Matter } from './matter.ts';
 import { bodies, type Body } from './sense.ts';
-import { rapier, hullsOf, staticWorld, type Rapier } from './support.ts';
+import { rapier, hullsOf, staticWorld, thinBox, type Rapier } from './support.ts';
 
 const fail = (msg: string): never => { throw new Error(msg); };
 /** Two decimals, without a minus sign on zero. */
@@ -22,7 +23,26 @@ export interface BodySpec {
   target?: (t: number) => { position: Vec3; yaw?: number };
   /** motor: a hinge to another baked body or to the world. */
   hinge?: { to?: THREE.Object3D; anchor: Vec3; axis: Vec3; angle: (t: number) => number; stiffness?: number; damping?: number };
+  /** What it is made of: its weight, friction and bounce start from that. */
+  of?: string;
+  /** kg, for all of it. */
+  weight?: number;
+  friction?: number;
+  /** Share of its speed it keeps when it rebounds, 0 to 1. */
+  bounce?: number;
+  /** How fast it goes at the start, m/s. */
+  velocity?: Vec3;
 }
+/** One end of a rope or a spring: a body (at its middle), a place on a body, any other object, or a point that stays where it is. */
+export type End = THREE.Object3D | Vec3 | { body: THREE.Object3D; at: Vec3 };
+export interface LinkSpec { from: End; to: End; length?: number; stiffness?: number; damping?: number }
+export interface PhysicsSpec { name?: string; bodies: (THREE.Object3D | BodySpec)[]; duration?: number; fps?: number; gravity?: number | 'earth' | 'moon' | 'mars'; /** What the floor and all that stays put is made of. */ ground?: string; ropes?: LinkSpec[]; springs?: LinkSpec[] }
+/** Friction and bounce of what nobody said anything of, and of the floor. */
+const ROUGH = 0.8, DEAD = 0.1;
+/** As heavy as wood: what a rope or a spring holds when nothing says what it weighs. */
+const HELD_DENSITY = 600;
+/** Steps to one recorded frame where something rebounds or hangs: at one, a ball lost a third of its rebound. */
+const FINE = 4;
 
 /** FNV-1a over the recorded numbers, as hex: the bake's snapshot hash. */
 function hashFrames(frames: { p: Float64Array; q: Float64Array }[]): string {
@@ -34,6 +54,13 @@ function hashFrames(frames: { p: Float64Array; q: Float64Array }[]): string {
 
 const meshesOf = (o: THREE.Object3D) => { const out: THREE.Mesh[] = []; o.traverse(c => { if ((c as THREE.Mesh).isMesh) out.push(c as THREE.Mesh); }); return out; };
 
+/** A true ball for a mesh all of whose points are as far from its middle. */
+function ballDesc(R: Rapier, b: Body) {
+  const p = b.geometry.attributes.position, c = b.box.getCenter(new THREE.Vector3()), v = new THREE.Vector3(); let lo = Infinity, hi = 0;
+  for (let i = 0; i < p.count; i++) { const d = v.fromBufferAttribute(p, i).applyMatrix4(b.matrix).distanceTo(c); lo = Math.min(lo, d); hi = Math.max(hi, d); }
+  return p.count > 40 && hi - lo < 0.01 * hi ? R.ColliderDesc.ball(hi).setTranslation(c.x, c.y, c.z) : null;
+}
+
 /** Every mesh in the scene that is not part of the given objects, as statics. */
 function staticsExcept(arm: Arm, moving: THREE.Object3D[]): Body[] {
   const skip = new Set<THREE.Object3D>(); for (const o of moving) o.traverse(c => skip.add(c));
@@ -42,7 +69,7 @@ function staticsExcept(arm: Arm, moving: THREE.Object3D[]): Body[] {
   return bodies(list).filter(b => b.finite && !b.backdrop);
 }
 
-export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: { name?: string; bodies: (THREE.Object3D | BodySpec)[]; duration?: number; fps?: number }) {
+export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: PhysicsSpec) {
   const name = spec.name ?? 'physics', duration = spec.duration ?? 3, fps = spec.fps ?? 60;
   if (!Array.isArray(spec.bodies) || !spec.bodies.length) fail('bake.physics: bodies must list at least one object');
   if (!(duration > 0 && duration <= 30)) fail('bake.physics: duration must be over 0 and at most 30 s');
@@ -55,6 +82,15 @@ export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: { name?:
     if ((mode === 'keyed' || mode === 'pulled') && typeof b.target !== 'function') fail(`bake.physics: ${b.object.name}: mode ${mode} needs target: t => ({ position: [x, y, z], yaw })`);
     if (mode === 'motor' && (!b.hinge || typeof b.hinge.angle !== 'function')) fail(`bake.physics: ${b.object.name}: mode motor needs hinge: { anchor, axis, angle: t => degrees }`);
   }
+  const g = spec.gravity === undefined ? EARTH : pullOf(spec.gravity) ?? fail(`bake.physics: gravity is a number in m/s² (0 or more), 'earth', 'moon' or 'mars', not ${JSON.stringify(spec.gravity)}`);
+  if (g > 100) fail('bake.physics: gravity must be at most 100 m/s²');
+  const known = (of: string | undefined, who: string): Matter | null => (of === undefined ? null : matterOf(of) ?? fail(`bake.physics: ${who}: unknown material "${of}"; use ${MATTERS.join(', ')}`));
+  const matter = specs.map(b => known(b.of, b.object.name)), ground = known(spec.ground, 'ground');
+  specs.forEach(b => {
+    if (b.weight !== undefined && !(b.weight > 0 && Number.isFinite(b.weight))) fail(`bake.physics: ${b.object.name}: weight is in kg, over 0`);
+    for (const k of ['friction', 'bounce'] as const) if (b[k] !== undefined && !(b[k]! >= 0 && b[k]! <= (k === 'bounce' ? 1 : 2))) fail(`bake.physics: ${b.object.name}: ${k} must be between 0 and ${k === 'bounce' ? 1 : 2}`);
+    if (b.velocity !== undefined && !(Array.isArray(b.velocity) && b.velocity.length === 3 && b.velocity.every(Number.isFinite))) fail(`bake.physics: ${b.object.name}: velocity is [x, y, z] in m/s`);
+  });
   const R = await rapier();
   const objects = specs.map(b => b.object);
   // The starting transforms are captured now, so a second bake (the motion gate's replay) starts
@@ -63,11 +99,19 @@ export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: { name?:
   const start = objects.map(o => ({ m: o.matrixWorld.clone() }));
   // Every input is captured once, so the motion gate's second bake replays exactly these inputs
   // (rebuilding them from the scene at a later sampled time gave a different snapshot).
+  const links = linksOf(arm, spec, objects);
   const statics = staticsExcept(arm, objects);
   const hulls = specs.map(b => hullsOf(bodies(meshesOf(b.object))));
+  // Where friction, rebounds and swings are to be right, what is round is a true ball and what is a box a true box: with hulls a ball
+  // lost a fifth of its rebound, and a flat puck of rubber on ice stopped at two thirds of its way.
+  const meshes = specs.map(b => bodies(meshesOf(b.object)));
+  const exact = links.length > 0 || !!ground || specs.some((b, i) => !!matter[i] || b.friction !== undefined || b.bounce !== undefined || b.velocity !== undefined);
   const startCentre = specs.map(b => new THREE.Box3().setFromObject(b.object).getCenter(new THREE.Vector3()));
   const run = (): { p: Float64Array; q: Float64Array }[] => {
-    const world = staticWorld(R, arm, statics, { sliding: true }); world.timestep = 1 / fps;
+    const sub = exact ? FINE : 1;
+    const world = staticWorld(R, arm, statics, { sliding: true }); world.timestep = 1 / fps / sub; world.gravity = { x: 0, y: -g, z: 0 };
+    // The slipperier of two surfaces decides (ice slides on a rough floor), and the livelier one the rebound.
+    if (ground) world.forEachCollider(c => { c.setFriction(ground.friction); c.setFrictionCombineRule(ground.friction < ROUGH ? R.CoefficientCombineRule.Min : R.CoefficientCombineRule.Average); c.setRestitution(ground.bounce); });
     const rbs = specs.map((b, i) => {
       const mode = b.mode ?? 'free';
       // No damping: the settle test's damping made a 5 m fall land 0.4 s late.
@@ -78,7 +122,23 @@ export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: { name?:
       // Hulls in world coordinates at the start pose, attached to a body at the origin.
       // Pulled bodies slide: with friction, the pull at the centre rolled a box along the floor.
       const pulled = mode === 'pulled';
-      for (const h of hulls[i]) { const d = R.ColliderDesc.convexHull(h); if (d) world.createCollider(pulled ? d.setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0).setRestitutionCombineRule(R.CoefficientCombineRule.Min) : d.setFriction(0.8).setRestitution(0.1), rb); }
+      const own = matter[i], friction = b.friction ?? own?.friction, bounce = b.bounce ?? own?.bounce, colliders = [];
+      for (const [k, h] of hulls[i].entries()) {
+        const d = (exact && !pulled ? ballDesc(R, meshes[i][k]) ?? thinBox(R, meshes[i][k], true) : null) ?? R.ColliderDesc.convexHull(h); if (!d) continue;
+        if (pulled) d.setFriction(0).setFrictionCombineRule(R.CoefficientCombineRule.Min).setRestitution(0).setRestitutionCombineRule(R.CoefficientCombineRule.Min);
+        else {
+          d.setFriction(friction ?? ROUGH).setRestitution(bounce ?? DEAD);
+          if (friction !== undefined && friction < ROUGH) d.setFrictionCombineRule(R.CoefficientCombineRule.Min);
+          if (bounce !== undefined) d.setRestitutionCombineRule(R.CoefficientCombineRule.Max);
+        }
+        colliders.push(world.createCollider(d, rb));
+      }
+      // Weight: as said, or from what it is made of; else one for all, which falls and rests the same.
+      const density = own?.density ?? (links.some(l => l.a.body === i || l.b.body === i) ? HELD_DENSITY : 1);
+      for (const c of colliders) c.setDensity(density);
+      rb.recomputeMassPropertiesFromColliders();
+      if (b.weight !== undefined && rb.mass() > 0) { const k = b.weight / rb.mass(); for (const c of colliders) c.setDensity(density * k); rb.recomputeMassPropertiesFromColliders(); }
+      if (b.velocity) rb.setLinvel({ x: b.velocity[0], y: b.velocity[1], z: b.velocity[2] }, true);
       return rb;
     });
     // Motors: a revolute joint at a world anchor, to another baked body or a fixed point.
@@ -90,6 +150,12 @@ export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: { name?:
       const j = world.createImpulseJoint(R.JointData.revolute(a, a, { x: axis.x, y: axis.y, z: axis.z }), other, rbs[i], true) as unknown as { configureMotorPosition(target: number, stiffness: number, damping: number): void };
       return { j, h };
     });
+    // Ropes and springs. A body's own frame is the world as it was at the start, so a place on it is given in world metres.
+    for (const l of links) {
+      const xyz = (p: THREE.Vector3) => ({ x: p.x, y: p.y, z: p.z }), end = (e: Tie) => (e.body === null ? fixedRb : rbs[e.body]);
+      const data = l.spring ? R.JointData.spring(l.length, l.stiffness, l.damping, xyz(l.a.at), xyz(l.b.at)) : R.JointData.rope(l.length, xyz(l.a.at), xyz(l.b.at));
+      world.createImpulseJoint(data, end(l.a), end(l.b), true);
+    }
     const frames: { p: Float64Array; q: Float64Array }[] = [];
     const record = () => {
       const p = new Float64Array(3 * rbs.length), q = new Float64Array(4 * rbs.length);
@@ -126,13 +192,13 @@ export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: { name?:
             // The body frame sits at the world origin, so the centre is T + R c, not T: steering T
             // made a tilted box climb.
             const c = centreOf(k), want = new THREE.Vector3(...g.position).sub(c).divideScalar(0.1), lv = rbs[k].linvel();
-            const dv = new THREE.Vector2(want.x - lv.x, want.z - lv.z), cap = PULL_G * 9.81 * dt; if (dv.length() > cap) dv.setLength(cap);
+            const dv = new THREE.Vector2(want.x - lv.x, want.z - lv.z), cap = PULL_G * EARTH * dt; if (dv.length() > cap) dv.setLength(cap);
             rbs[k].setLinvel({ x: lv.x + dv.x, y: g.position[1] - c.y > 0.005 ? want.y : lv.y, z: lv.z + dv.y }, true);
           }
         }
       });
       for (const j of joints) if (j) j.j.configureMotorPosition(THREE.MathUtils.degToRad(j.h.angle(t)), j.h.stiffness ?? 400, j.h.damping ?? 40);
-      world.step();
+      for (let k = 0; k < sub; k++) world.step();
       record();
     }
     // A pulled body that ends far from its target was not following it.
@@ -147,8 +213,62 @@ export async function bakePhysics(arm: Arm, motion: MotionSystem, spec: { name?:
   const frames = run();
   const m = motion.baked(name, objects, 1 / fps, frames, hashFrames(frames), async () => hashFrames(run()), true);
   m.driven = specs.filter(b => (b.mode ?? 'free') !== 'keyed').map(b => b.object);
-  m.settling = specs.filter(b => (b.mode ?? 'free') === 'free' || b.mode === 'pulled').map(b => b.object);
+  // What hangs is not to be found standing on anything at the end.
+  const held = new Set(links.flatMap(l => [l.a.body, l.b.body]).filter(k => k !== null));
+  m.settling = specs.filter((b, i) => !held.has(i) && ((b.mode ?? 'free') === 'free' || b.mode === 'pulled')).map(b => b.object);
+  if (links.length) drawLinks(arm, motion, m.name, links, objects, duration);
   return m;
+}
+
+/** One end as it is at the start: which body (null: it stays put), where in the world, and the object, if it is one. */
+interface Tie { body: number | null; at: THREE.Vector3; of: THREE.Object3D | null }
+interface Link { spring: boolean; a: Tie; b: Tie; length: number; stiffness: number; damping: number }
+function linksOf(arm: Arm, spec: PhysicsSpec, objects: THREE.Object3D[]): Link[] {
+  const tie = (e: End, who: string): Tie => {
+    const q = e as { body?: unknown; at?: unknown };
+    const of = e instanceof THREE.Object3D ? e : q && q.body instanceof THREE.Object3D ? q.body : null;
+    const point = Array.isArray(e) ? e : of && !(e instanceof THREE.Object3D) ? q.at : undefined;
+    if (point !== undefined && !(Array.isArray(point) && point.length === 3 && point.every(Number.isFinite))) fail(`bake.physics: ${who}: a point is [x, y, z]`);
+    if (!of && !point) fail(`bake.physics: ${who}: an end is a body, { body, at: [x, y, z] } or a point [x, y, z]`);
+    const k = of ? objects.indexOf(of) : -1;
+    return { body: k < 0 ? null : k, of, at: point ? new THREE.Vector3(...(point as Vec3)) : new THREE.Box3().setFromObject(of!).getCenter(new THREE.Vector3()) };
+  };
+  const read = (l: LinkSpec, spring: boolean, i: number): Link => {
+    const who = `${spring ? 'springs' : 'ropes'}[${i}]`, a = tie(l?.from, who), b = tie(l?.to, who);
+    if (a.body === b.body) fail(`bake.physics: ${who}: from and to must be two bodies, or a body and something that stays put`);
+    const apart = a.at.distanceTo(b.at), length = l.length ?? apart, stiffness = l.stiffness ?? 100;
+    if (!(length >= 0 && Number.isFinite(length))) fail(`bake.physics: ${who}: length is in metres`);
+    if (!spring && length < apart - 0.005) fail(`bake.physics: ${who}: it is ${length} m long and its ends are ${f2(apart)} m apart; place the body nearer or make it longer`);
+    if (spring && !(stiffness > 0)) fail(`bake.physics: ${who}: stiffness is in N/m, over 0`);
+    if (l.damping !== undefined && !(l.damping >= 0)) fail(`bake.physics: ${who}: damping is in N s/m, 0 or more`);
+    return { spring, a, b, length, stiffness, damping: l.damping ?? 1 };
+  };
+  const list = (v: unknown, what: string): LinkSpec[] => (v === undefined ? [] : Array.isArray(v) ? v as LinkSpec[] : fail(`bake.physics: ${what} must be a list of { from, to }`));
+  return [...list(spec.ropes, 'ropes').map((l, i) => read(l, false, i)), ...list(spec.springs, 'springs').map((l, i) => read(l, true, i))];
+}
+
+/** The ropes and springs, so they are seen: each a line of one length, laid between its ends at any time and drawn out to fit. A slack rope is shown straight. */
+function drawLinks(arm: Arm, motion: MotionSystem, name: string, links: Link[], objects: THREE.Object3D[], duration: number): void {
+  arm.scene.updateMatrixWorld(true);
+  const lines = links.map((l, i) => {
+    // Turned from the way it lay at the start: from straight up, one that hangs was half a turn off, and span about itself.
+    const lies = new THREE.Vector3(0, l.b.at.y < l.a.at.y ? -1 : 1, 0);
+    // Where each end is on its body, in the body's own frame.
+    const ends = [l.a, l.b].map(e => (e.body === null ? () => e.at.clone() : (() => { const o = objects[e.body!], local = o.worldToLocal(e.at.clone()); return () => { o.updateWorldMatrix(true, false); return o.localToWorld(local.clone()); }; })()));
+    const r = 0.008, coil = 0.035, geometry = l.spring
+      ? new THREE.TubeGeometry(new THREE.CatmullRomCurve3(Array.from({ length: 145 }, (_, k) => { const u = k / 144, a = u * 2 * Math.PI * 9, w = k < 8 || k > 136 ? 0 : coil; return new THREE.Vector3(w * Math.cos(a), u - 0.5, w * Math.sin(a)); })), 288, r * 0.7, 6)
+      : new THREE.CylinderGeometry(r, r, 1, 8);
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial(l.spring ? { color: '#9aa0a6', metalness: 0.9, roughness: 0.35 } : { color: '#8a6a43', roughness: 0.9 }));
+    let n = i + 1; while (arm.scene.getObjectByName(`${name}-${l.spring ? 'spring' : 'rope'}-${n}`)) n++;
+    mesh.name = `${name}-${l.spring ? 'spring' : 'rope'}-${n}`; mesh.castShadow = true; mesh.userData.armatureLink = true;
+    arm.scene.add(mesh);
+    arm.allow.floating(mesh, 'it is tied at its ends');
+    for (const e of [l.a, l.b]) if (e.of) { arm.allow.overlap(mesh, e.of, 'it is tied to it'); if (e.body !== null) arm.allow.floating(e.of, `it hangs on a ${l.spring ? 'spring' : 'rope'}`); }
+    return () => { const a = ends[0](), b = ends[1](), d = b.clone().sub(a), L = Math.max(1e-4, d.length()); mesh.position.copy(a).addScaledVector(d, 0.5); mesh.quaternion.setFromUnitVectors(lies, d.divideScalar(L)); mesh.scale.set(1, L, 1); mesh.updateMatrixWorld(true); };
+  });
+  const lay = () => { for (const f of lines) f(); };
+  lay();
+  motion.animate(`${name}-lines`, lay, { duration, loop: 'once', objects: arm.scene.children.filter(o => o.userData.armatureLink && o.name.startsWith(`${name}-`)) });
 }
 
 /** Most acceleration a pull gives a body, in g. */

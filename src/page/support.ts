@@ -239,7 +239,7 @@ export function hullsOf(members: Body[]): Float32Array[] {
  * the geometry's own bounding box, and only if every vertex is one of its corners: a rug whose
  * geometry was translated or rotated to move its pivot put a cuboid built from the parameters in
  * the wrong place. */
-function thinBox(R: Rapier, b: Body, anyThickness = false) {
+export function thinBox(R: Rapier, b: Body, anyThickness = false) {
   // Measured now, not read from the geometry's own cached box: a program can move the vertices after the box was taken.
   const g = b.geometry, pos = g.attributes.position, bb = new THREE.Box3().setFromBufferAttribute(pos as THREE.BufferAttribute), v = new THREE.Vector3(), eps = 1e-6;
   // A geo.box is a box by construction, bevelled inwards: its collider is its box, as a plain box's is

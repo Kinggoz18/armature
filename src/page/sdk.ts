@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { Arm, OrbitRange } from './arm.ts';
 import { solveLayout, type Relation, type SolveReport } from './solve.ts';
 import { MotionSystem, type Ease, type Loop, type PoseValues } from './motion.ts';
-import { bakePhysics, bakeMover, type BodySpec } from './bake.ts';
+import { bakePhysics, bakeMover, type PhysicsSpec } from './bake.ts';
 import { Ledger } from './claims.ts';
 import { meshesUnder } from './meter.ts';
 import { FRAMINGS, defaultPose, subjectOf, type Framing, type ShotSpec, type Axis } from './shot.ts';
@@ -242,7 +242,7 @@ export class Kit {
   animate: (name: string, fn: (t: number) => void, opts?: { duration?: number; loop?: Loop; objects?: THREE.Object3D[] }) => void;
   clip: (object: THREE.Object3D, clip: THREE.AnimationClip, opts?: { loop?: Loop }) => void;
   duration: (seconds: number) => void;
-  bake: { physics: (spec: { name?: string; bodies: (THREE.Object3D | BodySpec)[]; duration?: number; fps?: number }) => Promise<unknown> };
+  bake: { physics: (spec: PhysicsSpec) => Promise<unknown> };
   mover: (object: THREE.Object3D, spec: { path: [number, number][]; speed?: number; name?: string; face?: boolean }) => Promise<unknown>;
   claim: Ledger['claim'];
   onClick: Ledger['onClick'];
