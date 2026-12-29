@@ -207,6 +207,18 @@ export function workplace(said: string): { who: string; room: string } | null {
   for (const [re, room] of TRADES) { const q = re.exec(said); if (q) return { who: q[0], room }; } return null;
 }
 
+const FALLS: [string, string][] = [['falls', 'falls?|falling|drops?|dropping'], ['topples', 'topples?|toppling|tips? over|tipping over|knocked over'], ['rolls', 'rolls?|rolling'], ['bounces', 'bounces?|bouncing'], ['slides', 'slides?|sliding']];
+/** Whether the request says that this very thing falls, topples, rolls, bounces or slides. It is this thing only when its noun comes before the verb with little between: "a ball rolls off a table" says nothing of the table. */
+export function tumbleSaid(text: string, id: string): string | null {
+  const noun = id.toLowerCase().split(/[^a-z]+/).filter(Boolean).at(-1); if (!noun) return null;
+  // A determiner or a preposition between begins another noun, and a determiner after makes the verb something done to another.
+  const between = '(?:(?!(?:a|an|the|its|his|her|their|some|of|on|in|at|to|with|for|from|by|onto|into|over|under|beside|behind|near|around|off|not|never|no)\\b)[\\w-]+\\s+){0,3}?';
+  for (const clause of text.toLowerCase().split(/[.,;:!?]|\b(?:and|while|as|but|where|when)\b/)) {
+    if (/\b(?:lies|lying|lay|fallen|stands|standing|rests|resting|at rest)\b/.test(clause)) continue;
+    for (const [move, verb] of FALLS) if (new RegExp(`(?<![\\w-])${noun}(?:e?s)?\\s+${between}(?:${verb})(?![\\w-])(?!\\s+(?:(?:a|an|the|his|her|its|their|some)\\b(?!\\s+(?:little|bit|short|long|few|length))|asleep|silent|in love))`).test(clause)) return move;
+  }
+  return null;
+}
 /** Which parts of a thing go when the request says that it swings, turns, ticks or opens, and how: a swing on its ropes, a pendulum, a wheel, sails, a lid. By what the parts are called; null where none is. */
 export function goingParts(text: string, name: string, parts: unknown): Record<string, unknown> | null {
   if (!Array.isArray(parts)) return null; const l = parts.filter((p): p is Record<string, unknown> => !!p && typeof p === 'object').map(p => ({ id: String(p.id ?? p.part ?? ''), of: `${String(p.id ?? '')} ${String(p.part ?? '')} ${String(p.material ?? '')}`.toLowerCase() })).filter(p => p.id), find = (r: RegExp) => l.filter(p => r.test(p.of)), out: Record<string, unknown> = {}, says = (r: RegExp): boolean => r.test(text), own = `${name.toLowerCase()} ${text}`;

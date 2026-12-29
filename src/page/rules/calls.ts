@@ -24,7 +24,8 @@ import { onSprings } from '../things/level.ts';
 import { sizeBird, birdSaid, fishSaid, insectSaid, holdOn, aimHead, buildBird, footing, groundUnder, liftOver, buildFish, buildSchool, padsOf, coralsOf, coralSkin, littleFish, sizeInsect, manySaid, swarmOf, type Bit, type InsectSpec, type BirdSpec, type FishSpec, BIRD_MOVES, FISH_MOVES, INSECT_MOVES, INSECT_MOVE_LIKE, borne, FISH_MOVE_LIKE, BIRD_MOVE_LIKE, builtIn, inAir, kindOf, type Mover } from '../wings/index.ts';
 import { jointedAs, asJointed } from '../wings/names.ts';
 import { isBackdropMesh } from '../sense.ts';
-import { goingParts, restsOn, single, WATER as IN_WATER } from '../meant.ts';
+import { goingParts, restsOn, single, tumbleSaid, WATER as IN_WATER } from '../meant.ts';
+import { partNames } from '../things/by-hand.ts';
 import { COUNTRY, KIN, HORIZON, WATER, SCATTER, LIVES, GROWN, SOFT, WHOLE, STREWN, LAID, wholeOf } from '../marks.ts';
 import { removeOutdoor, type OutdoorOptions } from '../outdoor.ts';
 import { deg, mat, normalId, heightOn } from '../sdk.ts';
@@ -59,7 +60,10 @@ export class Calling extends Landed {
     if (n === 'vehicle') return !rests && /\b(?:driv|speed|rac(?:e|es|ing)\b|cross|roll|rush|pull|pass|climb|round|rattl|chug|thunder|travel|rid(?:e|es|ing)\b|go(?:es|ing)\b|deliver|chas|arriv|leav)/.test(text) ? go({ move: 'drive' }) : a;
     if (n === 'boat') return !rests && /\b(?:sail|cross|row|steam|plough|plow|glid|motor|pull|rac(?:e|es|ing)\b|leav|com(?:es|ing) in|paddl|cruis)/.test(text) ? go({ move: { kind: 'sail', along: ahead(45) } }) : go({ move: 'rock' });
     if (n === 'aircraft') return /\b(?:fl(?:y|ies|ying)|land|tak(?:es|ing) off|swoop|circl|hover|soar|loop|div)/.test(text) ? go({ move: 'fly' }) : a;
-    if (n === 'thing') { const move = goingParts(text, String(a[0]), s.parts); return move ? go({ move }) : a; }
+    if (n === 'thing') {
+      // Said of the whole of it first; else of its parts, which for what is built by hand are what its build calls them.
+      const id = String(a[0]), move = tumbleSaid(text, id) ?? goingParts(text, id, typeof s.build === 'function' ? partNames(s.build).map(p => ({ id: p })) : s.parts); if (!move) return a; mended(`thing "${id.slice(0, 30)}": the request says it goes; ${typeof move === 'string' ? `it ${move}` : `${Object.keys(move).join(', ')} set going`}`); return go({ move });
+    }
     return ['building', 'street', 'room', 'lamp', 'hanging', 'smoke'].includes(n) ? go({ moves: true }) : a;
   }
   /** Names of things in what is held and worked with, taken for the things. */
