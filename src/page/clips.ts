@@ -9,7 +9,7 @@ export interface Clip { name: string; seconds: number; loop: boolean; at(t: numb
 export interface Bound { bones: THREE.Bone[]; skeleton: THREE.Skeleton; clips: Clip[] }
 /** A piece of a figure as the skeleton takes it: its name without the figure's, and its shape in the figure's own frame. */
 export interface Part { name: string; geometry: THREE.BufferGeometry }
-export interface Figure { id: string; /** From the figure's own frame to the group's. */ turn: THREE.Matrix4; /** Its movement in the scene, which these clips stand for. */ own: Motion | null; /** With no parts: the skeleton it already hangs on. With parts: they are given one, and each its bones and weights. */ bind(parts: Part[] | null): Bound }
+export interface Figure { id: string; /** From the figure's own frame to the group's. */ turn: THREE.Matrix4; /** Its movement in the scene, which these clips stand for. */ own: Motion | null; /** With no parts: the skeleton it already hangs on. With parts: they are given one, and each its bones and weights. */ bind(parts: Part[] | null): Bound; /** For who was made in the middle of a movement: the same made once more standing, with its skeleton, and each piece with its bones and weights. */ rest?(): { pieces: Part[]; bound: Bound } }
 
 export const FIGURES = new WeakMap<THREE.Object3D, Figure>();
 
@@ -38,6 +38,25 @@ function skinned(group: THREE.Object3D, f: Figure, meshes: THREE.Mesh[], back: (
   return b;
 }
 
+/** Who moves already hangs on bones: those are gathered under one node, which is what an editor calls the skeleton. One made once more standing takes the
+ * scene's place for as long as the file is written: its bones are put as the scene's are and known as them, so that "motion" moves them as before. */
+function rigged(group: THREE.Object3D, f: Figure, meshes: THREE.SkinnedMesh[], back: (() => void)[]): Bound {
+  const children = [...group.children], old = meshes[0].skeleton.bones, holder = new THREE.Group(); holder.name = `${group.name}-skeleton`;
+  back.push(() => { group.children.length = 0; group.children.push(...children); for (const c of children) c.parent = group; });
+  const again = f.rest?.(), b = again?.bound ?? f.bind(null); group.add(holder);
+  if (again) {
+    for (const o of b.bones) { const was = old.find(q => q.name === o.name); if (was) { o.uuid = was.uuid; o.position.copy(was.position); o.quaternion.copy(was.quaternion); o.scale.copy(was.scale); } }
+    for (const o of old) o.removeFromParent();
+    for (const m of meshes) {
+      const piece = again.pieces.find(p => p.name === m.name.slice(group.name.length + 1)), s = new THREE.SkinnedMesh(piece?.geometry ?? m.geometry, m.material);
+      s.name = m.name; s.uuid = m.uuid; s.userData = m.userData; s.castShadow = m.castShadow; s.receiveShadow = m.receiveShadow; s.visible = m.visible; s.bind(b.skeleton, new THREE.Matrix4());
+      group.children[group.children.indexOf(m)] = s; s.parent = group;
+    }
+  }
+  for (const o of b.bones) holder.add(o);
+  return b;
+}
+
 /** What is in a hand or in the mouth goes with the bone it is nearest to. */
 function held(arm: Arm, group: THREE.Object3D, bones: THREE.Bone[]): { o: THREE.Object3D; bone: THREE.Bone; rel: THREE.Matrix4 }[] {
   const hands = bones.filter(b => /^(hand-(right|left)|head|chest)$/.test(b.name)), at = new THREE.Vector3(), p = new THREE.Vector3();
@@ -52,7 +71,7 @@ export function clipsOf(arm: Arm, motion: MotionSystem | null, fps: number, maxS
   for (const group of groups) {
     const f = FIGURES.get(group)!, meshes = group.children.filter((c): c is THREE.Mesh => !!(c as THREE.Mesh).isMesh && c.name.startsWith(`${group.name}-`)), bones = meshes.filter(m => (m as THREE.SkinnedMesh).isSkinnedMesh).length;
     if (!meshes.length || (bones && bones !== meshes.length)) continue;
-    const b = bones ? f.bind(null) : skinned(group, f, meshes, back); if (f.own) covered.add(f.own); arm.scene.updateMatrixWorld(true);
+    const b = bones ? rigged(group, f, meshes as THREE.SkinnedMesh[], back) : skinned(group, f, meshes, back); if (f.own) covered.add(f.own); arm.scene.updateMatrixWorld(true);
     const carried = held(arm, group, b.bones), objects = [...b.bones, ...carried.map(h => h.o)], was = keep(objects), size = new THREE.Vector3(), m = new THREE.Matrix4();
     for (const c of b.clips) {
       const seconds = Math.min(c.seconds, maxSeconds);

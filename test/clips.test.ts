@@ -20,6 +20,9 @@ const SCENE = `export default async function (arm) {
   body('dog', { height: 0.6, at: [-1.6, 0, 0], facing: 40 });
   human('ann', { at: [0, 0, 0], facing: 0 });
   human('ben', { at: [1.2, 0, 0], move: 'wave' });
+  human('cy', { at: [-3.2, 0, 0], move: 'clap' });
+  part('bench', shapes.box(0.6, 0.45, 0.45), mat.preset('oak'), { at: [4.2, 0.225, -0.1], fixed: true });
+  human('dee', { at: [4.2, 0, 0], pose: 'sit', move: 'wave' });
   thing('robot', { at: [2.8, 0, 0], parts: [
     { part: 'box', id: 'body', size: [0.4, 0.5, 0.25], at: [0, 0.65, 0], material: 'steel' },
     { part: 'box', id: 'head', size: [0.25, 0.2, 0.2], at: [0, 1.02, 0], material: 'steel' },
@@ -46,8 +49,11 @@ test('an animal, a person and a robot of parts have each movement as a clip that
   if (process.env.KEEP_GLB) copyFileSync(file, process.env.KEEP_GLB);
   const gltf = await new GLTFLoader().parseAsync(bare(readFileSync(file)), ''), clips = new Map(gltf.animations.map(a => [a.name, a]));
   const names = [...clips.keys()];
-  for (const name of ['motion', 'dog:idle', 'dog:walk', 'dog:trot', 'dog:gallop', 'ann:idle', 'ann:walk', 'ann:run', 'ben:idle', 'ben:walk', 'ben:run', 'ben:wave', 'robot:head+wheel']) assert.ok(clips.has(name), `no clip ${name}: ${names.join(', ')}`);
+  for (const name of ['motion', 'dog:idle', 'dog:walk', 'dog:trot', 'dog:gallop', 'ann:idle', 'ann:walk', 'ann:run', 'ben:idle', 'ben:walk', 'ben:run', 'ben:wave', 'cy:walk', 'cy:clap', 'dee:idle', 'dee:wave', 'robot:head+wheel']) assert.ok(clips.has(name), `no clip ${name}: ${names.join(', ')}`);
   gltf.scene.updateMatrixWorld(true);
+  // Who is sitting has no gait, and every skeleton goes by its figure's name.
+  assert.ok(!clips.has('dee:walk'), 'who sits walks');
+  for (const id of ['dog', 'ann', 'ben', 'cy', 'dee']) assert.ok(gltf.scene.getObjectByName(`${id}-skeleton`), `no ${id}-skeleton`);
   // A coat goes with the whole of the body, and not all of it with one bone.
   const coat = gltf.scene.getObjectByName('dog-body-coat') as THREE.SkinnedMesh, J = coat.geometry.getAttribute('skinIndex'), used = new Set<number>(); for (let i = 0; i < J.count; i++) used.add(J.getX(i));
   assert.ok(used.size > 8, `the coat hangs on ${used.size} bones`);
