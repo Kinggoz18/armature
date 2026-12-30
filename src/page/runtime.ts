@@ -289,8 +289,8 @@ const api = {
   async hueOf(q: PartQuery, reference: string, box: [number, number, number, number]) { const s = need(), pic = await createImageBitmap(new Blob([Uint8Array.from(atob(reference), ch => ch.charCodeAt(0))], { type: 'image/png' })); try { return hueOf(s.arm, s.passes, s.idOf, q, pic, box); } finally { pic.close(); } },
   /** Put right what the harness can by itself (assist.ts): what was done, in words, and what a later change has to keep. */
   assist(o: AssistOptions): { lines: string[]; taken: Taken } {
-    const s = need(), physics = s.frozen.physics; s.arm.batch = true; const r = assist(s.arm, s.passes, s.idOf, s.byId, o); s.last = undefined;
-    s.arm.usedKit()?.motion.freeze(); s.frozen = { ...freezeState(s.arm, physics), moved: r.moved, grade: r.grade, unshadowed: r.unshadowed, thinned: r.thinned, creases: r.creases, ...(r.background ? { background: r.background } : {}), ...(r.refit ? { refit: r.refit } : {}), batch: true }; return { lines: r.lines, taken: r.taken };
+    const s = need(), physics = s.frozen.physics, mended = s.arm.usedKit()?.motion.mending(); s.arm.batch = true; const r = assist(s.arm, s.passes, s.idOf, s.byId, o); s.last = undefined;
+    if (mended) mended(); else s.arm.usedKit()?.motion.freeze(); s.frozen = { ...freezeState(s.arm, physics), moved: r.moved, grade: r.grade, unshadowed: r.unshadowed, thinned: r.thinned, creases: r.creases, ...(r.background ? { background: r.background } : {}), ...(r.refit ? { refit: r.refit } : {}), batch: true }; return { lines: r.lines, taken: r.taken };
   },
   /** What the light and colour of a picture (PNG, base64) are like, a plain background left out. Needs no scene. */
   async tone(reference: string, plain: string | null): Promise<Tone | null> {

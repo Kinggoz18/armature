@@ -173,6 +173,17 @@ test('a body stands on what is under it whichever was made first, is one thing t
   }
 });
 
+test('what falls in a described scene falls from where it was said and lands where it was put', async () => {
+  // The repairs record where everything starts. They must record it without its movement, or the first moment of it is added twice.
+  const h = await host.harness(), s = h.session('fall'); s.assist = true;
+  const r = await s.run("export default async function (arm) {\n const { part, geo, mat, thing, look, photo, solve } = arm.sdk;\n look.studio();\n part('floor', geo.box(4, 0.1, 4), mat.surface('planks'), { at: [0, -0.05, 0], fixed: true });\n thing('crate', { parts: [{ part: 'case', id: 'box', size: [0.3, 0.3, 0.3] }], at: [0, 0, 0], move: { kind: 'falls', from: 1.2, after: 0 } });\n photo({ of: 'crate' });\n await solve();\n}");
+  assert.ok(r.facts, JSON.stringify(r.errors));
+  const p = await s.ensurePage(), high = async (t: number): Promise<number> => { await p.call('renderAt', t); const f = await p.call('facts', ['hero']); return f.objects.find((o: { id: string }) => o.id.startsWith('crate'))!.centre[1]; };
+  const first = await high(0), last = await high(10);
+  assert.ok(Math.abs(first - 1.35) < 0.02, `it starts ${first.toFixed(2)} m up, asked 1.35`);
+  assert.ok(Math.abs(last - 0.15) < 0.02, `it ends ${last.toFixed(2)} m up, asked 0.15`);
+});
+
 test('what walks further than it is long is gone along with, at every moment the same way round', async () => {
   const h = await host.harness(), s = h.session('walk'); s.assist = true;
   const r = await s.run("export default async function (arm) {\n const { body, look, photo, solve } = arm.sdk;\n look.outdoor({ ground: { kind: 'grass' } });\n const dog = body('dog', { height: 0.5, coat: 'hair', move: { kind: 'trot', along: [[-4, 0], [4, 0]] } });\n photo({ of: dog });\n await solve();\n}");

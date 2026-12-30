@@ -26,6 +26,10 @@ Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still p
 
 - A GLB file holds each movement as its own clip, on a skeleton: idle, walk, run and the rest.
 
+**Fixes**
+
+- In scenes that small models build, things that fall, bounce or swing move from where they were said. They moved from twice as far, so a falling thing never landed; version 0.2.0 has this fault.
+
 **Checks**
 
 - A move is given in the space the thing is placed in, too, where a group is turned or scaled.

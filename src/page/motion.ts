@@ -109,12 +109,35 @@ export class MotionSystem {
   }
   baseOf(o: THREE.Object3D): Base | undefined { return this.base.get(o); }
 
+  /** Every object and camera back at its starting state, with no movement posing it. A moment, t = 0 too, is a pose
+   * on top of this: recorded as the start, its movement would count twice. */
+  rest(): void {
+    for (const [o, b] of this.base) { o.position.copy(b.p); o.quaternion.copy(b.q); o.scale.copy(b.s); o.visible = b.visible; }
+    for (const [c, b] of this.camBase) { const pc = c as THREE.PerspectiveCamera; c.position.copy(b.p); c.quaternion.copy(b.q); if (b.fov !== undefined) pc.fov = b.fov; if (b.zoom !== undefined) pc.zoom = b.zoom; pc.updateProjectionMatrix?.(); c.updateMatrixWorld(true); }
+  }
+
+  /** For what puts a scene right while it stands posed at its first moment: called before, it returns what to call after.
+   * That records the starting state that was there, moved by what was put right, and poses the scene at t = 0 again. */
+  mending(): () => void {
+    const posed = new Map([...this.base.keys()].map(o => [o, { p: o.position.clone(), q: o.quaternion.clone(), s: o.scale.clone(), visible: o.visible }]));
+    return () => {
+      for (const [o, b] of this.base) {
+        const was = posed.get(o)!;
+        // What was not touched goes back exactly; what was moved is moved from where it started.
+        if (o.position.equals(was.p)) o.position.copy(b.p); else o.position.sub(was.p).add(b.p);
+        if (o.quaternion.equals(was.q)) o.quaternion.copy(b.q); else o.quaternion.multiply(was.q.clone().invert()).multiply(b.q);
+        if (o.scale.equals(was.s)) o.scale.copy(b.s);
+        if (o.visible === was.visible) o.visible = b.visible;
+      }
+      this.freeze(); for (const f of this.along.values()) f.from = null; this.renderAt(0);
+    };
+  }
+
   /** The scene at time t, whatever was sampled before; with `only`, as that one movement alone has it. */
   renderAt(t: number, only?: Motion): void {
     if (!Number.isFinite(t)) fail(`renderAt: t must be a finite number of seconds, got ${t}`);
     if (t !== 0 && [...this.along.values()].some(f => !f.from)) this.renderAt(0);
-    for (const [o, b] of this.base) { o.position.copy(b.p); o.quaternion.copy(b.q); o.scale.copy(b.s); o.visible = b.visible; }
-    for (const [c, b] of this.camBase) { const pc = c as THREE.PerspectiveCamera; c.position.copy(b.p); c.quaternion.copy(b.q); if (b.fov !== undefined) pc.fov = b.fov; if (b.zoom !== undefined) pc.zoom = b.zoom; pc.updateProjectionMatrix?.(); c.updateMatrixWorld(true); }
+    this.rest();
     if ([...this.loads.values()].some(l => !l.from)) { this.scene.updateMatrixWorld(true); for (const [o, l] of this.loads) if (!l.from) this.mounted(l, o); }
     (window as unknown as { __armatureSetClock?: (ms: number) => void }).__armatureSetClock?.(t * 1000);
     for (const m of only ? [only] : this.motions) m.apply(t);

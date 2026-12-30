@@ -94,7 +94,7 @@ export async function mount(program: (arm: Arm) => unknown, frozen: Frozen, cont
   const useCamera = (name: string) => {
     const e = arm.cameras.get(name); if (!e) throw new Error(`no camera named ${name}; cameras: ${names.join(', ')}`);
     // Back to the start before anything is taken as the start: a camera changed in the middle of a movement took where things were just then for where they begin.
-    if (controls && gone) { arm.cameras.get(active)!.camera.position.sub(gone); } gone = null; if (begunOnce) kit.motion.renderAt(0); begunOnce = true;
+    if (controls && gone) { arm.cameras.get(active)!.camera.position.sub(gone); } gone = null; if (begunOnce) kit.motion.rest(); begunOnce = true;
     active = name; controls?.dispose(); controls = null;
     // A camera with a declared orbit range can be turned within it; others stay where they were solved,
     // unless the viewer is exploring, when any camera turns about the middle of what the scene holds.
