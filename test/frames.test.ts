@@ -88,7 +88,7 @@ test('the lowest of what is to move is said first', () => {
   assert.deepEqual(lowestFirst<{ n: string; y?: number }>([{ n: 'high', y: 2 }, { n: 'other' }, { n: 'low', y: 0 }]).map(i => i.n), ['low', 'other', 'high']);
 });
 
-test('the advised moves, made to the program\'s own numbers, leave the checks passing', { skip: process.env.ARMATURE_BROWSER_TESTS !== '1' }, async t => {
+test('the advised moves, made to the program\'s own numbers, leave the checks passing', async t => {
   const { Harness } = await import('../src/host/harness.ts');
   const work = mkdtempSync(path.join(os.tmpdir(), 'armature-frames-')), h = await Harness.start({ workDir: work });
   t.after(async () => { await h.stop(); rmSync(work, { recursive: true, force: true }); });
