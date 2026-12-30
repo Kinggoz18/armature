@@ -7,7 +7,7 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 - [ ] **Small models: the main thing first.** With Armature, Haiku 4.5 and Sonnet 4.6 get 3.4 and 3.5 out of 10, which is still far from good. What costs them most is the shape of the main thing: machines and furniture often come out as plain boxes. Parts that lie wrong or are buried are now put right; on five new sentences, judged blind, still pictures came out no better overall.
 - [ ] **Small models: movement from the sentence alone.** Strong models animate what a sentence asks for. With small ones it often stood still; much more of what a sentence names now moves. On five new sentences, judged blind, movement came out no better: what moves is often badly made or placed, so the movement hardly reads.
 - [ ] **Tests with other models.** Any model can be connected, but only Claude models have been tested. GPT, Gemini and models on your own computer are missing.
-- [ ] **People as judges.** So far one AI judge has given all the marks of a test. There is now a sheet to mark blind (`node scripts/blind.ts`), and nobody has marked one yet.
+- [ ] **People as judges.** One person has marked one test blind (`node scripts/blind.ts`): they ordered four pairs in five as the AI judge did, and saw less gain than it did. More people are needed.
 
 ## Later, in no fixed order
 
