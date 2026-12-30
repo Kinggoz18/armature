@@ -323,7 +323,8 @@ export default async function (arm) {
   const box = new THREE.Box3().setFromObject(man), names = []; man.traverse(o => { if (o.isMesh && o.name) names.push(o.name); });
   arm.notes.push('PERSON ' + JSON.stringify({ low: +box.min.y.toFixed(3), high: +box.max.y.toFixed(2), names: names.sort(), hand: man.joints['hand-r'].map(v => +v.toFixed(2)), left: man.joints['hand-l'].map(v => +v.toFixed(2)), skinned: names.some(n => man.getObjectByName(n).isSkinnedMesh), map: !!man.getObjectByName('man-body').material.map, assets: arm.assets.size }));
 }`;
-  const h = await Harness.start({ workDir: mkdtempSync(path.join(os.tmpdir(), 'armature-person-')), characters: path.dirname(PACK) }); t.after(() => h.stop());
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'armature-person-'));
+  const h = await Harness.start({ workDir: dir, characters: path.dirname(PACK) }); t.after(async () => { await h.stop(); rmSync(dir, { recursive: true, force: true }); });
   const s = h.session('person'), r = await s.run(program("{ height: 1.8, pose: 'raise-right', head: { turn: 20 }, hair: { style: 'buzzed' }, beard: true, top: { kind: 'jacket' } }"));
   assert.deepEqual(failing(r), []);
   const p = JSON.parse(r.notes.find(n => n.startsWith('PERSON '))!.slice(7));
