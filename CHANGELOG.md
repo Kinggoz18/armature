@@ -29,6 +29,7 @@ Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still p
 **Fixes**
 
 - In scenes that small models build, things that fall, bounce or swing move from where they were said. They moved from twice as far, so a falling thing never landed; version 0.2.0 has this fault.
+- Somebody sent along a way that runs through a house is walked past it, not over its roof.
 
 **Checks**
 

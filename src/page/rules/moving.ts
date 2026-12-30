@@ -232,6 +232,42 @@ export class Moving extends Naming {
       return best;
     };
   }
+  /** The ground under a walker: what a closed house has higher than their knees, a sill, a porch hood, the eaves,
+   * is over them and not under them. The open ground is no mesh, so it would not be found instead. */
+  protected besideHouses(under: (x: number, z: number, near?: number) => number | null, base: number): (x: number, z: number) => number | null {
+    const houses = (this.placed?.footprints() ?? []).map(h => h.g), ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0), from = new THREE.Vector3();
+    return (x, z) => {
+      const h = under(x, z, base); if (h === null || h < base + 0.6 || !houses.length) return h;
+      ray.set(from.set(x, h + 0.05, z), down); ray.far = 0.15; return ray.intersectObjects(houses, true).length ? base : h;
+    };
+  }
+  /** A walker's way that runs through a house is taken past it where a short move does that: toward the viewer, or
+   * round to one side. Inside its walls there is nothing to stand on, and whoever was sent through them came out on
+   * its roof. Where only a long move would clear it, they are left to go through. How far all of the way is moved;
+   * `half` is half of the walker's breadth. */
+  protected pastHouses(way: { x: number; z: number }[], half: number): { x: number; z: number; house: string } {
+    const aside = { x: 0, z: 0, house: '' }, houses = this.placed?.footprints() ?? [];
+    for (let pass = 0; pass < 2; pass++) for (const h of houses) {
+      const c = Math.cos(h.yaw), s = Math.sin(h.yaw), front = Math.abs(c) >= Math.abs(s), sign = front ? (c < 0 ? -1 : 1) : s > 0 ? -1 : 1, deep = (front ? h.d : h.w) / 2, broad = (front ? h.w : h.d) / 2;
+      // In the house's own measure: `beside` along the side that faces the viewer, `to` out towards them.
+      const at = way.map(p => { const dx = p.x + aside.x - h.x, dz = p.z + aside.z - h.z, across = dx * c - dz * s, out = dx * s + dz * c; return { beside: front ? across : out, to: sign * (front ? out : across) }; });
+      if (!at.some(q => Math.abs(q.beside) < broad && Math.abs(q.to) < deep)) continue;
+      const near = at.filter(q => Math.abs(q.beside) < broad + half), level = at.filter(q => Math.abs(q.to) < deep + half);
+      // Passing, they keep clear of what reaches out past the walls: eaves, a porch hood, what grows up them.
+      const clear = half + 0.8, moves = [{ beside: 0, to: deep + clear - Math.min(...near.map(q => q.to)), more: 0 }, { beside: -(broad + clear + Math.max(...level.map(q => q.beside))), to: 0, more: 1 }, { beside: broad + clear - Math.min(...level.map(q => q.beside)), to: 0, more: 1 }];
+      const cost = (m: { beside: number; to: number; more: number }): number => Math.abs(m.beside) + Math.abs(m.to) + m.more, best = moves.reduce((a, b) => (cost(b) < cost(a) ? b : a));
+      if (cost(best) > 2 * Math.max(deep, broad) + 2 * clear + 1) continue;
+      aside.x += best.beside * (front ? c : s) + best.to * sign * (front ? s : c); aside.z += best.beside * (front ? -s : c) + best.to * sign * (front ? c : -s); aside.house = h.name;
+    }
+    return aside;
+  }
+  /** Moves a walker's way aside, with every place that was told of it, and says so. */
+  protected takeAside(aside: { x: number; z: number }, next: { x: number; z: number; house: string }, group: THREE.Object3D, said: string): void {
+    const dx = next.x - aside.x, dz = next.z - aside.z; if (Math.hypot(dx, dz) < 1e-6) return;
+    for (const way of new Set([group.userData.armatureWay, group.userData.armatureTurns] as (THREE.Vector3[] | undefined)[])) for (const p of way ?? []) { p.x += dx; p.z += dz; }
+    aside.x = next.x; aside.z = next.z;
+    mended(`${said}: its way runs through ${next.house || 'a house'}; all of it is taken ${brief(Math.hypot(next.x, next.z))} m out to where it is seen`);
+  }
   /** What was put down before the thing it stands on was made: tried again when everything is there. */
   protected readonly putDown: { group: THREE.Object3D; again(): void }[] = [];
   /** The land is drawn for the camera when everything stands, and lies a few millimetres off the one it was laid out on: nothing to a cow, and a tenth of its height to a mouse. What stands or lies on it comes down on it then. */

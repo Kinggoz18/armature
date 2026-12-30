@@ -927,6 +927,11 @@ export function makePlaces(kit: Host) {
     small: (id: string, words: string, given: Say = {}): Placed | null => { const kind = certain(words); if (!kind) return null; const b = new Bench(seedOf(`thing "${id}"`, given, id)), c = given.color ?? given.colour; alone(b, kind, typeof c === 'string' && /^#|^[a-z]+$/i.test(c) ? [rgb(c)] : null); return stand(id, b, [0, 0, 0], 0, {}, 'it is held in a hand'); },
     /** A camera that was brought nearer to somebody in the room goes on until it sees nothing beside the room. */ keepIn: (cam: THREE.PerspectiveCamera): void => { if (!lit || !plan.room) return; const way = cam.getWorldDirection(new THREE.Vector3()); for (let k = 0; k < 160 && !lit.inside(cam); k++) { cam.position.addScaledVector(way, 0.05); cam.updateMatrixWorld(true); } },
     /** Whether a name is that of a street. */ isStreet: (name: string): boolean => !!town.streets.length && !kit.scene.getObjectByName(name) && !!town.meant(name),
+    /** The closed houses that stand on the ground, with the ground each takes: a walker passes them and is not on them. */
+    footprints: (): { g: THREE.Object3D; name: string; x: number; z: number; w: number; d: number; yaw: number }[] => built.filter(q => {
+      const walls = q.given?.walls, made = String((walls && typeof walls === 'object' ? (walls as { made?: unknown }).made : walls) ?? '').toLowerCase();
+      return !!q.g.parent && !q.open && !q.given?.legs && !/open|none|post|column|pillar|glass/.test(made) && !/glass ?house|green ?house|conservatory|gazebo|pergola|bandstand|canopy|shelter|pavilion|arcade|portico|stall|tent|carport|awning|bridge|\barch\b|market|stage|veranda|porch/i.test(q.g.name);
+    }).map(q => ({ g: q.g, name: q.g.name, x: q.x, z: q.z, w: q.w, d: q.d, yaw: q.yaw })),
     /** Every house there is, those of a street with them. */ roofed: (): THREE.Object3D[] => [...new Set([...built.map(q => q.g as THREE.Object3D), ...town.streets.flatMap(q => (q.houses ?? []).map(n => kit.scene.getObjectByName(n)).filter((o): o is THREE.Object3D => !!o))])],
     asRoom, /** What the picture of the room was asked to be of. */ about: (of: THREE.Object3D[]): void => { asked = of; },
     /** The rails of the street a tram is put into, laid if there are none yet. */

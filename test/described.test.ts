@@ -184,6 +184,20 @@ test('what falls in a described scene falls from where it was said and lands whe
   assert.ok(Math.abs(last - 0.15) < 0.02, `it ends ${last.toFixed(2)} m up, asked 0.15`);
 });
 
+test('a way through a house is walked past its front, on the ground and not over the roof', async () => {
+  const h = await host.harness(), s = h.session('through'); s.assist = true;
+  const r = await s.run("export default async function (arm) {\n const { building, human, body, look, photo, solve } = arm.sdk;\n look.outdoor({ ground: { kind: 'grass' } });\n building('cottage', { at: [0, 0, -3], width: 6, depth: 5, storeys: 1, roof: { kind: 'gable' } });\n const walker = human('walker', { at: [0, 0, -2], move: { kind: 'walk', along: [[-1.5, -2], [1.5, -2], [-1.5, -2]] } });\n body('dog', { height: 0.5, at: [2, 0, -3], coat: 'hair', move: { kind: 'walk', along: [[2, -3.5], [-2, -3.5], [2, -3.5]] } });\n body('goat', { height: 0.6, at: [0, 0, -12], move: { kind: 'walk', along: [[0, -12], [0, 4]] } });\n photo({ of: walker });\n await solve();\n}");
+  assert.ok(r.facts, JSON.stringify(r.errors));
+  const p = await s.ensurePage(), where = async (t: number, who: string): Promise<[number, number, number]> => { await p.call('renderAt', t); const f = await p.call('facts', ['hero']); return f.objects.find((o: { id: string }) => o.id === who)!.centre; };
+  for (const t of [0, 1, 2.5]) for (const [who, up] of [['walker-trousers', 1.2], ['dog-body', 0.5]] as const) {
+    const [, y, z] = await where(t, who);
+    // The house's front is at z = -0.5: who was sent through it passes before it, as low as the ground.
+    assert.ok(z > -0.5 && y < up, `${who} at t = ${t}: ${y.toFixed(2)} m up at z = ${z.toFixed(2)}`);
+  }
+  // A way from far behind goes round the side of the house, and is not all pushed past whoever looks.
+  for (const t of [0, 3, 8]) { const [x, , z] = await where(t, 'goat-body'); assert.ok(Math.abs(x) > 3 && z < 5, `goat at t = ${t}: x ${x.toFixed(2)}, z ${z.toFixed(2)}`); }
+});
+
 test('what walks further than it is long is gone along with, at every moment the same way round', async () => {
   const h = await host.harness(), s = h.session('walk'); s.assist = true;
   const r = await s.run("export default async function (arm) {\n const { body, look, photo, solve } = arm.sdk;\n look.outdoor({ ground: { kind: 'grass' } });\n const dog = body('dog', { height: 0.5, coat: 'hair', move: { kind: 'trot', along: [[-4, 0], [4, 0]] } });\n photo({ of: dog });\n await solve();\n}");
