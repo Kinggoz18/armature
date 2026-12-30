@@ -34,7 +34,6 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 - Water doesn't spill or flow, and nothing breaks, unless the model programs it.
 - An animal that walks or trots along a short path goes on stepping on the spot when it gets to the end.
 - A moving scene is saved as a web page or a GLB file, not as a video.
-- The camera is set for one moment of a moving scene: something that bounces high can leave the picture.
 
 **Measuring**
 

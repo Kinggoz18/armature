@@ -184,6 +184,17 @@ test('what falls in a described scene falls from where it was said and lands whe
   assert.ok(Math.abs(last - 0.15) < 0.02, `it ends ${last.toFixed(2)} m up, asked 0.15`);
 });
 
+test('what bounces in a room is in its picture at every moment', async () => {
+  const h = await host.harness(), s = h.session('bounce'); s.assist = true;
+  const r = await s.run("export default async function (arm) {\n const { room, thing, photo, solve } = arm.sdk;\n room('gym', { width: 8, depth: 8 });\n const ball = thing('ball', { parts: [{ part: 'case', id: 'box', size: [0.25, 0.25, 0.25] }], at: [0, 0, 1], move: { kind: 'bounces', from: 1.1 } });\n photo({ of: ball, fill: 0.6 });\n await solve();\n}");
+  assert.ok(r.facts, JSON.stringify(r.errors));
+  const p = await s.ensurePage();
+  for (const t of [0, 0.2, 0.47, 0.8]) {
+    await p.call('renderAt', t); const f = await p.call('facts', ['hero']), seen = f.views[0].objects.find((o: { id: string }) => o.id.startsWith('ball'));
+    assert.ok(seen && seen.inFrame > 0.95, `at t = ${t} only ${Math.round((seen?.inFrame ?? 0) * 100)}% of it is in the picture`);
+  }
+});
+
 test('a way through a house is walked past its front, on the ground and not over the roof', async () => {
   const h = await host.harness(), s = h.session('through'); s.assist = true;
   const r = await s.run("export default async function (arm) {\n const { building, human, body, look, photo, solve } = arm.sdk;\n look.outdoor({ ground: { kind: 'grass' } });\n building('cottage', { at: [0, 0, -3], width: 6, depth: 5, storeys: 1, roof: { kind: 'gable' } });\n const walker = human('walker', { at: [0, 0, -2], move: { kind: 'walk', along: [[-1.5, -2], [1.5, -2], [-1.5, -2]] } });\n body('dog', { height: 0.5, at: [2, 0, -3], coat: 'hair', move: { kind: 'walk', along: [[2, -3.5], [-2, -3.5], [2, -3.5]] } });\n body('goat', { height: 0.6, at: [0, 0, -12], move: { kind: 'walk', along: [[0, -12], [0, 4]] } });\n photo({ of: walker });\n await solve();\n}");

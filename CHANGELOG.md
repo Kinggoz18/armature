@@ -30,6 +30,7 @@ Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still p
 
 - In scenes that small models build, things that fall, bounce or swing move from where they were said. They moved from twice as far, so a falling thing never landed; version 0.2.0 has this fault.
 - Somebody sent along a way that runs through a house is walked past it, not over its roof.
+- In a room, a picture of something that moves takes in all of where it goes: a bouncing ball stays in it.
 
 **Checks**
 
