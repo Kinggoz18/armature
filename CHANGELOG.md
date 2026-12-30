@@ -2,6 +2,39 @@
 
 What each version brought. What is missing and what comes next is in the [to-do list](ROADMAP.md).
 
+## Not released yet
+
+None of this has been judged blind with the models yet.
+
+**Small models**
+
+- Parts of a hand-built thing that lie wrong or are buried inside it are turned, layered or brought out.
+- More of what a sentence names moves: parts of hand-built things, falling and rolling things, rain, snow and leaves, rising steam, swinging doors, flags and washing in the wind, a glass being filled.
+- Somebody who runs past the end of their way follows the ground, and is not called floating between two steps.
+
+**Physics**
+
+- Baked physics takes weight, friction, bounce and gravity, from what a thing is made of if you like, plus ropes and springs. Cloth can be baked in the wind.
+- Things can hang on a rope and swing. On the Moon they fall slower.
+
+**Closer up**
+
+- Wool lies in close curls, long hair in fine strands, and more animals have whiskers.
+- Eyes have lids, lashes and a wet rim. Animals have nostrils and a mouth line.
+
+**For games**
+
+- A GLB file holds each movement as its own clip, on a skeleton: idle, walk, run and the rest.
+
+**Checks**
+
+- A move is given in the space the thing is placed in, too, where a group is turned or scaled.
+- What stands on something that has to move is told what follows, so two corrections don't undo each other.
+
+**Testing**
+
+- People can mark pictures blind, and their marks are scored beside the AI judge's.
+
 ## 0.2.0, 26 December 2026
 
 In a blind test all four models we tried got better marks with Armature than without it. With version 0.1 the two strongest got worse ones. [How it was measured](docs/evaluation.md).

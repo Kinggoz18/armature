@@ -4,19 +4,19 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 
 ## Next
 
-- [ ] **Small models: the main thing first.** With Armature, Haiku 4.5 and Sonnet 4.6 get 3.4 and 3.5 out of 10, which is still far from good. What costs them most is the shape of the main thing: machines and furniture often come out as plain boxes.
-- [ ] **Small models: movement from the sentence alone.** Strong models animate what a sentence asks for. With small ones it often stands still. It has to get better for every kind of movement, so it will be judged on many kinds: people, animals, machines, water, things that fall.
+- [ ] **Small models: the main thing first.** With Armature, Haiku 4.5 and Sonnet 4.6 get 3.4 and 3.5 out of 10, which is still far from good. What costs them most is the shape of the main thing: machines and furniture often come out as plain boxes. Parts that lie wrong or are buried are now put right; the gain has not been judged blind.
+- [ ] **Small models: movement from the sentence alone.** Strong models animate what a sentence asks for. With small ones it often stood still; much more of what a sentence names now moves. Still to do: judge it blind on many kinds of movement, such as people, animals, machines, water and things that fall.
 - [ ] **Tests with other models.** Any model can be connected, but only Claude models have been tested. GPT, Gemini and models on your own computer are missing.
-- [ ] **People as judges.** So far one AI judge has given all the marks of a test.
+- [ ] **People as judges.** So far one AI judge has given all the marks of a test. There is now a sheet to mark blind (`node scripts/blind.ts`), and nobody has marked one yet.
 
 ## Later, in no fixed order
 
 - [ ] Read more from a film: fingers and faces, birds and fish, two bodies at once, and an animal that does something only once, such as a jump.
 - [ ] Correct by hand what was read from a film.
-- [ ] Water that pours, fills and spills, things that break, and things that knock each other over.
+- [ ] Water that spills and flows, things that break, and things that knock each other over. A glass being poured already fills.
 - [ ] Save a moving scene as a video file.
 - [ ] Save parts as STEP. That needs exact surfaces, and Armature works with triangles.
-- [ ] Clothes that fold and bunch as cloth does.
+- [ ] Clothes on people that fold and bunch as cloth does. Flags, washing and sheets already move.
 
 ## What it can't do yet
 
@@ -31,14 +31,14 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 **Movement without a film**
 
 - Small models often leave something standing that should move.
-- Water doesn't pour or spill, and nothing breaks, unless the model programs it.
+- Water doesn't spill or flow, and nothing breaks, unless the model programs it.
 - An animal that walks or trots along a short path goes on stepping on the spot when it gets to the end.
 - A moving scene is saved as a web page or a GLB file, not as a video.
 
 **Measuring**
 
 - A scene with a very large number of parts can still take too long to measure. The app shows it all the same and says "Runs, not measured".
-- Two notes can be wrong. A runner between two steps is called floating, and a scene that draws a sky of its own is said to have nothing behind it.
+- One note can be wrong: a scene that draws a sky of its own is said to have nothing behind it.
 
 **Parts for making**
 
@@ -56,6 +56,12 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 - There is no installer. You clone the repository and build it.
 
 ## Done
+
+Since version 0.2, not released yet:
+
+- [x] Each movement in a GLB file as its own clip.
+- [x] Weight, friction, bounce, gravity, ropes, springs and cloth in baked physics.
+- [x] Corrections that name the frame they are in and don't undo each other.
 
 In version 0.2:
 
