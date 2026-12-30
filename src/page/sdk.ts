@@ -13,7 +13,7 @@ import * as THREE from 'three';
 import type { Arm, OrbitRange } from './arm.ts';
 import { solveLayout, type Relation, type SolveReport } from './solve.ts';
 import { MotionSystem, type Ease, type Loop, type PoseValues } from './motion.ts';
-import { bakePhysics, bakeMover, type PhysicsSpec } from './bake.ts';
+import { bakePhysics, bakeMover, bakeCloth, type PhysicsSpec, type ClothSpec } from './bake.ts';
 import { Ledger } from './claims.ts';
 import { meshesUnder } from './meter.ts';
 import { FRAMINGS, defaultPose, subjectOf, type Framing, type ShotSpec, type Axis } from './shot.ts';
@@ -242,7 +242,7 @@ export class Kit {
   animate: (name: string, fn: (t: number) => void, opts?: { duration?: number; loop?: Loop; objects?: THREE.Object3D[] }) => void;
   clip: (object: THREE.Object3D, clip: THREE.AnimationClip, opts?: { loop?: Loop }) => void;
   duration: (seconds: number) => void;
-  bake: { physics: (spec: PhysicsSpec) => Promise<unknown> };
+  bake: { physics: (spec: PhysicsSpec) => Promise<unknown>; cloth: (spec: ClothSpec) => Promise<unknown> };
   mover: (object: THREE.Object3D, spec: { path: [number, number][]; speed?: number; name?: string; face?: boolean }) => Promise<unknown>;
   claim: Ledger['claim'];
   onClick: Ledger['onClick'];
@@ -259,7 +259,7 @@ export class Kit {
     this.animate = (name, fn, opts) => motion.animate(name, fn, opts);
     this.clip = (object, clip, opts) => motion.clip(object, clip, opts);
     this.duration = seconds => { motion.declared = pos(seconds, 'duration'); };
-    this.bake = { physics: spec => bakePhysics(arm, motion, spec) };
+    this.bake = { physics: spec => bakePhysics(arm, motion, spec), cloth: async spec => bakeCloth(arm, motion, spec) };
     this.mover = (object, spec) => bakeMover(arm, motion, object, spec);
     this.claim = ledger.claim; this.onClick = ledger.onClick; this.feature = ledger.feature;
     this.state = { define: initial => { if (!initial || typeof initial !== 'object') fail('state.define(object): pass the initial state object'); ledger.state = initial; return initial; } };

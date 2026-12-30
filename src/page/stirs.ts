@@ -13,7 +13,7 @@ export interface Stirs { /** The share of the picture that is ever another than 
 /** Places of a thing that show how it moves: its bones, and the corners of what it is made of. */
 function placesOf(m: THREE.Mesh, out: (() => THREE.Vector3)[]): void {
   const bones = (m as THREE.SkinnedMesh).isSkinnedMesh ? (m as THREE.SkinnedMesh).skeleton?.bones : undefined; if (bones?.length) { for (const b of bones) out.push(() => new THREE.Vector3().setFromMatrixPosition(b.matrixWorld)); return; }
-  const g = m.geometry; if (!g?.getAttribute('position')) return; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox!; if (b.isEmpty()) return; for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) out.push(() => new THREE.Vector3(x, y, z).applyMatrix4(m.matrixWorld));
+  const g = m.geometry; if (!g?.getAttribute('position')) return; if (!g.boundingBox) g.computeBoundingBox(); const b = g.boundingBox!; if (b.isEmpty()) return; /* read when asked: what waves or fills reshapes its box as it goes */ for (let i = 0; i < 8; i++) out.push(() => new THREE.Vector3((i & 4 ? b.max : b.min).x, (i & 2 ? b.max : b.min).y, (i & 1 ? b.max : b.min).z).applyMatrix4(m.matrixWorld));
 }
 export function stirs(arm: Arm, passes: Passes, motion: MotionSystem | null, subject: THREE.Object3D[], shape: number, n = 9): Stirs {
   const entry = arm.cameras.values().next().value, c = entry?.camera as THREE.PerspectiveCamera | undefined, long = motion ? Math.min(motion.duration(), 9) : 0; if (!c?.isPerspectiveCamera || !motion || !motion.motions.length || !(long > 0)) return { share: 0, moves: [], still: subject.map(o => o.name).filter(Boolean) };

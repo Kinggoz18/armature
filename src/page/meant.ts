@@ -219,6 +219,30 @@ export function tumbleSaid(text: string, id: string): string | null {
   }
   return null;
 }
+/** A thing whose cloth the request has the wind move, or whose glass it has filled: `sways` how much, `pours` 'pour' or 'fill' (things/waves.ts). What the program said itself is kept. */
+export function astirSaid(text: string, id: string, spec: Record<string, unknown>): Record<string, unknown> {
+  const more: Record<string, unknown> = {}, sways = swaySaid(text), pours = pourSaid(text, id, spec.parts);
+  if (sways && spec.sways === undefined) more.sways = sways; if (pours && spec.pours === undefined) more.pours = pours;
+  return Object.keys(more).length ? { ...spec, ...more } : spec;
+}
+const CLOTH = '(?:flags?|banners?|pennants?|bunting|curtains?|drapes?|washing|laundry|linen|sheets?|shirts?|clothes|cloths?|towels?|dress(?:es)?|sails?|streamers?|capes?)';
+/** How much the request has cloth move in the air: 0 where it says nothing of wind or of cloth that moves. */
+export function swaySaid(text: string): number {
+  // Wind that is said moves any cloth; a word for how something moves counts only where the cloth is what the clause speaks of (a bag has a flap, smoke billows).
+  const t = text.toLowerCase(), windy = /\b(?:breez\w*|gust\w*|windy|gale|in (?:a|the) (?:[a-z]+ )?wind)\b/.test(t), clause = t.split(/[.;:!?]/).some(c => !/\b(?:limp|motionless|hangs? still)\b/.test(c) && new RegExp(`\\b${CLOTH}\\b`).test(c) && /\b(?:flutter\w*|flaps|flapping|(?<!\b(?:a|an|the|its|one|leather|front|top) )flap|billow\w*|rippl\w*|wav(?:es?|ing)|sway\w*|swing\w*|stream(?:s|ing)|mov(?:es?|ing)|flies|flying|blow\w*)\b/.test(c));
+  return !windy && !clause ? 0 : /\b(?:gale|storm\w*|strong|hard|wild\w*)\b/.test(t) ? 1.5 : /\b(?:gentl\w*|soft\w*|light|slow\w*|slightly)\b/.test(t) ? 0.6 : 1;
+}
+/** What is poured to be drunk or used. Light, rain, smoke and people pour too, and fill nothing. */
+const DRINK = '(?:water|juice|tea|coffee|milk|wine|beer|cider|lemonade|cocoa|chocolate|soup|oil|honey|sake|whisky|whiskey|rum|champagne|smoothie|syrup|broth|punch|cocktail|liquid|drink)';
+const POURED = new RegExp(`\\bpour(?:s|ed|ing)?\\s+(?:(?:out|some|the|a|an|her|his|their|its|more|fresh|hot|cold|another)\\s+){0,3}(?:(?:cup|glass|mug|bowl|jug|pot)\\s+of\\s+)?(?:(?!(?:over|on|onto|down|through|from|across|into|off|in|with)\\b)[a-z-]+\\s+)?${DRINK}\\b|\\b${DRINK}\\s+(?:(?:is|are|gets|being)\\s+){0,2}pour(?:s|ed|ing)\\b(?!\\s+(?:off|down|over|through|across|onto))|\\b(?:fills?|filling)(?:\\s+up)?\\s+with\\s+(?:[a-z-]+\\s+)?${DRINK}\\b`);
+/** Whether the request has this very thing poured into or filling. The vessel it names after "into", or before "fills", is the one; with neither, a drink that is poured goes into whatever holds one, and not into what pours. */
+export function pourSaid(text: string, id: string, parts: unknown): 'pour' | 'fill' | null {
+  const t = text.toLowerCase(), pour = /\bpour(?:s|ed|ing)?\b/.test(t), fill = /\b(?:fills?|filling)\b(?!\s+(?:the )?(?:air|room|sky))/.test(t); if (!pour && !fill) return null;
+  const words = (x: string): string[] => x.toLowerCase().split(/[^a-z]+/).filter(w => w.length > 2).map(w => w.replace(/(?<=[^s])s$|(?<=ss)es$/, '')), names = new Set([id, ...(Array.isArray(parts) ? parts : []).flatMap(p => (p && typeof p === 'object' && (p as { fill?: unknown }).fill !== undefined ? [String((p as { id?: unknown }).id ?? ''), String((p as { part?: unknown }).part ?? '')] : []))].flatMap(words));
+  const into = /\b(?:into|in to)\s+(?:(?:a|an|the|its|his|her|their)\s+)?((?:[a-z-]+\s+){0,2}[a-z-]+)/.exec(t)?.[1] ?? /\b(?:fills?|filling)(?:\s+up)?\s+(?:a|an|the|its|his|her|their)\s+((?:[a-z-]+\s+){0,2}[a-z-]+)/.exec(t)?.[1] ?? /\b(?:a|an|the|its|his|her|their)\s+((?:[a-z-]+\s+){0,2}[a-z-]+?)\s+(?:slowly\s+)?(?:fills|is filling|filling)\b/.exec(t)?.[1];
+  const meant = into ? words(into).some(w => names.has(w)) : POURED.test(t) && !/\b(?:teapot|jug|bottle|kettle|pitcher|carafe|decanter)\b/.test(words(id).join(' '));
+  return meant ? (pour ? 'pour' : 'fill') : null;
+}
 /** What the request says comes down through the air: 'leaves', 'petals', 'snow' or 'rain'; null where nothing does, or it has come down already. */
 export function fallsSaid(text: string): 'leaves' | 'petals' | 'snow' | 'rain' | null {
   const t = text.toLowerCase(), how = '(?:(?:is|are|gently|slowly|softly|still|keeps?)\\s+){0,2}';

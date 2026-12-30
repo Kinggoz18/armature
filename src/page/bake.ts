@@ -11,6 +11,7 @@ import type { MotionSystem } from './motion.ts';
 import { matterOf, pullOf, MATTERS, EARTH, type Matter } from './matter.ts';
 import { bodies, type Body } from './sense.ts';
 import { rapier, hullsOf, staticWorld, thinBox, type Rapier } from './support.ts';
+import { SOFT } from './marks.ts';
 
 const fail = (msg: string): never => { throw new Error(msg); };
 /** Two decimals, without a minus sign on zero. */
@@ -323,4 +324,121 @@ export async function bakeMover(arm: Arm, motion: MotionSystem, object: THREE.Ob
   };
   const frames = run();
   return motion.baked(spec.name ?? `mover-${object.name}`, [object], 1 / fps, frames, hashFrames(frames), async () => hashFrames(run()));
+}
+
+export interface ClothSpec {
+  /** A mesh, or a group of them, with enough corners to fold: new THREE.PlaneGeometry(1.2, 0.8, 30, 20). */
+  object: THREE.Object3D;
+  /** What is held where it is: an edge by its side ('left' is the least x), the two upper corners, places (each holds the corner nearest to it), or a test of a corner. Nothing: [] drops it. */
+  pins?: 'top' | 'bottom' | 'left' | 'right' | 'corners' | Vec3[] | ((x: number, y: number, z: number) => boolean);
+  /** m/s: a number blows towards +x. With wind the film goes round without a seam; without, it falls into place once. */
+  wind?: number | Vec3;
+  /** What it lies over and does not go through: balls, cylinders, and anything else as the box round it. */
+  colliders?: THREE.Object3D[];
+  duration?: number; name?: string;
+}
+/** Steps to one frame of a 60th of a second, and rounds over the threads in each. */
+const CLOTH_STEPS = 12, CLOTH_ROUNDS = 4, SKIN = 0.008;
+
+/** How one solid pushes a corner out of itself, in world metres. */
+function pushOut(o: THREE.Object3D): ((p: Float64Array, i: number) => boolean)[] {
+  return meshesOf(o).map(m => {
+    const g = m.geometry; g.computeBoundingBox();
+    const b = g.boundingBox!, mid = b.getCenter(new THREE.Vector3()), a = g.getAttribute('position'), v = new THREE.Vector3(), M = m.matrixWorld, inv = M.clone().invert(), s = new THREE.Vector3().setFromMatrixScale(M);
+    let lo = Infinity, hi = 0; for (let k = 0; k < a.count; k++) { const d = v.fromBufferAttribute(a, k).sub(mid).length(); lo = Math.min(lo, d); hi = Math.max(hi, d); }
+    const ball = a.count > 40 && hi - lo < 0.02 * hi, round = /Cylinder|Capsule/.test(g.type), h = b.getSize(new THREE.Vector3()).multiplyScalar(0.5), pad = [SKIN / s.x, SKIN / s.y, SKIN / s.z];
+    return (p: Float64Array, i: number): boolean => {
+      v.fromArray(p, i).applyMatrix4(inv).sub(mid);
+      if (ball) { const r = hi + pad[0], d = v.length(); if (d >= r) return false; v.multiplyScalar(r / (d || 1e-9)); }
+      else {
+        const out = Math.max(h.x + pad[0], 0), over = h.y + pad[1] - Math.abs(v.y);
+        if (over <= 0) return false;
+        if (round) { const d = Math.hypot(v.x, v.z), r = out; if (d >= r) return false; if (over < r - d) v.y = Math.sign(v.y || 1) * (h.y + pad[1]); else { v.x *= r / (d || 1e-9); v.z *= r / (d || 1e-9); } }
+        else { const x = h.x + pad[0] - Math.abs(v.x), z = h.z + pad[2] - Math.abs(v.z); if (x <= 0 || z <= 0) return false; if (over <= x && over <= z) v.y = Math.sign(v.y || 1) * (h.y + pad[1]); else if (x <= z) v.x = Math.sign(v.x || 1) * (h.x + pad[0]); else v.z = Math.sign(v.z || 1) * (h.z + pad[2]); }
+      }
+      v.add(mid).applyMatrix4(M).toArray(p, i); return true;
+    };
+  });
+}
+
+/** Cloth, worked out once: corners with threads between them (position-based), gravity, a gusting wind on every face, pins that hold, solids it lies over. It does not collide with itself. */
+export function bakeCloth(arm: Arm, motion: MotionSystem, spec: ClothSpec) {
+  const object = spec?.object; if (!(object instanceof THREE.Object3D) || !object.name) fail('bake.cloth: object must be a named part or group');
+  const duration = spec.duration ?? 6; if (!(duration >= 0.5 && duration <= 20)) fail('bake.cloth: duration must be between 0.5 and 20 s');
+  const W = new THREE.Vector3(...(typeof spec.wind === 'number' ? [spec.wind, 0, 0] as Vec3 : spec.wind ?? [0, 0, 0])), blows = W.length();
+  if (!Number.isFinite(blows) || blows > 30) fail('bake.cloth: wind is a speed in m/s or [x, y, z], at most 30 m/s');
+  arm.scene.updateMatrixWorld(true);
+  // Corners at one place are one corner.
+  const ids = new Map<string, number>(), rest: number[] = [], tris: number[] = [], v = new THREE.Vector3();
+  const sheets = meshesOf(object).map(m => {
+    const g = m.geometry.clone(), a = g.getAttribute('position'), of = new Int32Array(a.count); m.geometry = g; m.frustumCulled = false;
+    for (let i = 0; i < a.count; i++) { v.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld); const k = `${Math.round(v.x * 2e4)},${Math.round(v.y * 2e4)},${Math.round(v.z * 2e4)}`; let n = ids.get(k); if (n === undefined) { ids.set(k, n = rest.length / 3); rest.push(v.x, v.y, v.z); } of[i] = n; }
+    const I = g.getIndex(); for (let i = 0, n = I ? I.count : a.count; i + 2 < n; i += 3) { const t = [0, 1, 2].map(k => of[I ? I.getX(i + k) : i + k]); if (t[0] !== t[1] && t[1] !== t[2] && t[2] !== t[0]) tris.push(...t); }
+    const sided = (q: THREE.Material): THREE.Material => { const c = q.clone(); c.side = THREE.DoubleSide; c.userData = q.userData; return c; }; m.material = Array.isArray(m.material) ? m.material.map(sided) : sided(m.material);
+    return { m, g, of, back: m.matrixWorld.clone().invert() };
+  });
+  const n = rest.length / 3; if (n < 9 || !tris.length) fail(`bake.cloth: ${object.name} has too few corners to fold (${n}); give it segments, new THREE.PlaneGeometry(w, h, 30, 20)`);
+  if (n > 4000) fail(`bake.cloth: ${object.name} has ${n} corners, at most 4000`);
+  const x0 = Float64Array.from(rest), box = new THREE.Box3(); for (let i = 0; i < n; i++) box.expandByPoint(v.fromArray(x0, 3 * i));
+  const size = box.getSize(new THREE.Vector3()), eps = 0.01 * Math.max(size.x, size.y, size.z), pinned = new Uint8Array(n), pins = spec.pins ?? 'top';
+  const nearest = (p: THREE.Vector3): number => { let best = 0, d = Infinity; for (let i = 0; i < n; i++) { const q = v.fromArray(x0, 3 * i).distanceToSquared(p); if (q < d) { d = q; best = i; } } return best; };
+  if (pins === 'corners') for (const x of [box.min.x, box.max.x]) pinned[nearest(new THREE.Vector3(x, box.max.y, (box.min.z + box.max.z) / 2))] = 1;
+  else if (Array.isArray(pins)) for (const p of pins) { if (!(Array.isArray(p) && p.length === 3 && p.every(Number.isFinite))) fail('bake.cloth: a pin is [x, y, z]'); pinned[nearest(new THREE.Vector3(...p))] = 1; }
+  else {
+    const test = typeof pins === 'function' ? pins : ({ top: (_x: number, y: number) => y > box.max.y - eps, bottom: (_x: number, y: number) => y < box.min.y + eps, left: (x: number) => x < box.min.x + eps, right: (x: number) => x > box.max.x - eps } as Record<string, (x: number, y: number, z: number) => boolean>)[pins] ?? fail(`bake.cloth: pins is 'top', 'bottom', 'left', 'right', 'corners', a list of [x, y, z] or (x, y, z) => true, not "${String(pins)}"`);
+    for (let i = 0; i < n; i++) if (test(x0[3 * i], x0[3 * i + 1], x0[3 * i + 2])) pinned[i] = 1;
+  }
+  // Threads along every edge, and weaker ones across each pair of faces, so it does not fold to nothing.
+  const threads: [number, number, number, number][] = [], seen = new Map<number, number>(), far = (a: number, b: number): number => Math.hypot(x0[3 * a] - x0[3 * b], x0[3 * a + 1] - x0[3 * b + 1], x0[3 * a + 2] - x0[3 * b + 2]);
+  for (let t = 0; t < tris.length; t += 3) for (let k = 0; k < 3; k++) { const a = tris[t + k], b = tris[t + ((k + 1) % 3)], c = tris[t + ((k + 2) % 3)], key = Math.min(a, b) * n + Math.max(a, b), other = seen.get(key); if (other === undefined) { seen.set(key, c); threads.push([a, b, far(a, b), 1]); } else if (other !== c) threads.push([c, other, far(c, other), 0.03]); }
+  // Nothing is further from a pin than the cloth between them is long: that keeps a heavy sheet from stretching.
+  const held = [...pinned.keys()].filter(i => pinned[i]), leash = Array.from({ length: n }, (_, i) => { let best = -1, d = Infinity; for (const p of held) { const q = far(i, p); if (q < d) { d = q; best = p; } } return [best, d] as const; });
+  const solids = (spec.colliders ?? []).flatMap(o => (o instanceof THREE.Object3D ? pushOut(o) : fail('bake.cloth: colliders is a list of parts'))), floor = box.min.y > -0.001 ? SKIN / 2 : -Infinity;
+  const fps = 60, dt = 1 / fps / CLOTH_STEPS, frames: Float32Array[] = [], frameCount = Math.round(duration * fps), blend = blows ? Math.round(Math.min(1.5, duration / 3) * fps) : 0, lead = blows ? 3 * fps : 0;
+  const x = Float64Array.from(x0), was = Float64Array.from(x0), push = new Float64Array(3 * n), dir = blows ? W.clone().divideScalar(blows) : new THREE.Vector3(1, 0, 0), side = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 1, 0)).normalize(); if (!side.lengthSq()) side.set(0, 0, 1);
+  const damp = Math.exp(-1.2 * dt), TAU = 2 * Math.PI;
+  for (let f = -lead; f <= frameCount + blend; f++) {
+    if (f >= 0) frames.push(Float32Array.from(x));
+    for (let s = 0; s < CLOTH_STEPS; s++) {
+      const t = (f + s / CLOTH_STEPS) / fps;
+      push.fill(0);
+      // Each face takes the wind square on it; the gusts come round with the film, and run along the cloth.
+      if (blows) for (let k = 0; k < tris.length; k += 3) {
+        const a = 3 * tris[k], b = 3 * tris[k + 1], c = 3 * tris[k + 2];
+        const ux = x[b] - x[a], uy = x[b + 1] - x[a + 1], uz = x[b + 2] - x[a + 2], wx = x[c] - x[a], wy = x[c + 1] - x[a + 1], wz = x[c + 2] - x[a + 2];
+        let nx = uy * wz - uz * wy, ny = uz * wx - ux * wz, nz = ux * wy - uy * wx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+        const along = x[a] * dir.x + x[a + 1] * dir.y + x[a + 2] * dir.z, phase = along * 7 + x[a + 1] * 3, g = 1 + 0.3 * Math.sin((TAU * 3 * t) / duration - phase * 0.3), q = blows * (0.3 * Math.sin((TAU * Math.round(1.3 * duration) * t) / duration - phase) + 0.15 * Math.sin((TAU * Math.round(2.3 * duration) * t) / duration - phase * 1.7));
+        const rx = W.x * g + side.x * q - (x[a] - was[a]) / dt, ry = W.y * g + side.y * q - (x[a + 1] - was[a + 1]) / dt, rz = W.z * g + side.z * q - (x[a + 2] - was[a + 2]) / dt, into = 2.2 * (rx * nx + ry * ny + rz * nz);
+        for (const i of [a, b, c]) { push[i] += (into * nx + 0.15 * rx) / 2; push[i + 1] += (into * ny + 0.15 * ry) / 2; push[i + 2] += (into * nz + 0.15 * rz) / 2; }
+      }
+      for (let i = 0; i < n; i++) { if (pinned[i]) continue; for (let k = 0; k < 3; k++) { const j = 3 * i + k, p = x[j]; x[j] += (p - was[j]) * damp + (push[j] - (k === 1 ? EARTH : 0)) * dt * dt; was[j] = p; } }
+      for (let r = 0; r < CLOTH_ROUNDS; r++) for (const [a, b, len, stiff] of threads) {
+        const i = 3 * a, j = 3 * b, dx = x[j] - x[i], dy = x[j + 1] - x[i + 1], dz = x[j + 2] - x[i + 2], d = Math.hypot(dx, dy, dz), wa = pinned[a] ? 0 : 1, wb = pinned[b] ? 0 : 1;
+        if (d < 1e-9 || !(wa + wb)) continue; const k = (stiff * (d - len)) / d / (wa + wb);
+        x[i] += wa * k * dx; x[i + 1] += wa * k * dy; x[i + 2] += wa * k * dz; x[j] -= wb * k * dx; x[j + 1] -= wb * k * dy; x[j + 2] -= wb * k * dz;
+      }
+      for (let i = 0; i < n; i++) {
+        if (pinned[i]) continue; const j = 3 * i, [p, most] = leash[i];
+        if (p >= 0) { const dx = x[j] - x[3 * p], dy = x[j + 1] - x[3 * p + 1], dz = x[j + 2] - x[3 * p + 2], d = Math.hypot(dx, dy, dz); if (d > most * 1.01) { const k = (most * 1.01) / d; x[j] = x[3 * p] + dx * k; x[j + 1] = x[3 * p + 1] + dy * k; x[j + 2] = x[3 * p + 2] + dz * k; } }
+        let lies = false; for (const solid of solids) lies = solid(x, j) || lies; if (x[j + 1] < floor) { x[j + 1] = floor; lies = true; }
+        // What lies on something is held a little by it.
+        if (lies) for (let k = 0; k < 3; k++) was[j + k] += 0.2 * (x[j + k] - was[j + k]);
+      }
+    }
+  }
+  // Its end runs into its beginning: the first stretch is what would have come after the last, going over into what did come.
+  const out = frames.slice(0, frameCount);
+  for (let i = 0; i < blend; i++) { const k = i / blend, s = k * k * (3 - 2 * k), a = frames[frameCount + i], b = frames[i]; out[i] = a.map((q, j) => q + (b[j] - q) * s); }
+  if (!blows) out.push(frames[frameCount]); else out.push(out[0]);
+  const p = new THREE.Vector3(), lay = (t: number): void => {
+    const u = Math.max(0, Math.min(t * fps, out.length - 1)), i = Math.min(out.length - 2, Math.floor(u)), k = u - i, a = out[i], b = out[i + 1];
+    for (const q of sheets) { const at = q.g.getAttribute('position') as THREE.BufferAttribute; for (let c = 0; c < at.count; c++) { const j = 3 * q.of[c]; p.set(a[j] + (b[j] - a[j]) * k, a[j + 1] + (b[j + 1] - a[j + 1]) * k, a[j + 2] + (b[j + 2] - a[j + 2]) * k).applyMatrix4(q.back); at.setXYZ(c, p.x, p.y, p.z); } at.needsUpdate = true; q.g.computeVertexNormals(); q.g.computeBoundingBox(); q.g.computeBoundingSphere(); }
+  };
+  lay(0);
+  for (const q of sheets) SOFT.add(q.m);
+  arm.allow.floating(object, 'cloth hangs from its pins or lies over what is under it');
+  for (const o of spec.colliders ?? []) arm.allow.overlap(object, o, 'the cloth lies on it');
+  let name = spec.name ?? `cloth-${object.name}`; while (motion.motions.some(m => m.name === name)) name += '-2';
+  motion.animate(name, lay, { duration, loop: blows ? 'repeat' : 'once', objects: [object] });
+  return { name, duration, corners: n, pinned: held.length };
 }

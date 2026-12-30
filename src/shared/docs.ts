@@ -760,7 +760,20 @@ Physics is baked once and played back, never run live:
   A pendulum of 1 m, 10 degrees to one side, swings in 2 s:
     const bob = part('bob', shapes.sphere(0.08), mat.preset('brass'), { at: [0.17, 1.02, 0] });
     await bake.physics({ bodies: [{ object: bob, of: 'brass' }], ropes: [{ from: [0, 2, 0], to: bob }], duration: 8 });
-  Baked once and played back, the same every time. Not there: fluids, cloth, breaking.`,
+  Baked once and played back, the same every time. Not there: fluids, breaking.
+Cloth of your own, simulated once: await bake.cloth({ object, pins, wind, colliders, duration }).
+  object: a mesh with enough corners to fold, new THREE.PlaneGeometry(1.2, 0.8, 30, 20) (at most 4000).
+  pins: 'top' (default), 'bottom', 'left' (least x), 'right', 'corners' (the upper two), [[x, y, z], ...] or (x, y, z) => true; [] drops it.
+  wind: m/s, a number (towards +x) or [x, y, z]; with it the film loops, without it the cloth falls into place once.
+  colliders: parts it lies over (balls, cylinders, else their box). It does not collide with itself.
+  A flag on its pole and a cloth dropped over a ball:
+    const red = mat.pbr({ color: '#b02a20', roughness: 0.8 }), white = mat.pbr({ color: '#e8e4da', roughness: 0.9 });
+    part('pole', new THREE.CylinderGeometry(0.03, 0.03, 2.4, 12), mat.preset('steel'), { at: [-0.63, 1.2, 0], fixed: true });
+    const flag = part('flag', new THREE.PlaneGeometry(1.2, 0.8, 30, 20), red, { at: [0, 1.95, 0], fixed: true, finish: false });
+    await bake.cloth({ object: flag, pins: 'left', wind: 6, duration: 6 });
+    const ball = part('ball', new THREE.SphereGeometry(0.35, 32, 24), mat.preset('pine'), { at: [1.5, 0.35, 0], fixed: true });
+    const sheet = part('sheet', new THREE.PlaneGeometry(1.2, 1.2, 30, 30).rotateX(-Math.PI / 2), white, { at: [1.5, 0.85, 0], fixed: true, finish: false });
+    await bake.cloth({ object: sheet, pins: [], colliders: [ball], duration: 3 });`,
   claims: `Claims say what the result must show and do; each is measured, and a failing claim blocks completion.
   claim.present(id)   claim.count(prefix, n)   claim.state(path, { equals | min | max })
   claim.visible(id, { camera, minFrame = 0.01 })   unoccluded share of that camera's frame

@@ -15,6 +15,7 @@ export const named = <T extends string>(where: string, x: unknown, all: readonly
 export const pair = (x: unknown, d: V2): V2 => (Array.isArray(x) && x.length >= 2 && x.every(k => typeof k === 'number' && Number.isFinite(k)) ? [x[0], x[1]] : typeof x === 'number' && Number.isFinite(x) ? [x, x] : d);
 
 export interface Tray { stuff: Stuff; P: number[]; N: number[]; U: number[]; S: number[]; C: number[]; I: number[] }
+import type { Anim } from './waves.ts';
 export interface Made { name: string; group: string; geometry: THREE.BufferGeometry; material: THREE.Material }
 export const FACES = ['front', 'back', 'left', 'right', 'top', 'bottom', 'inside', 'end', 'start'] as const;
 export type Face = (typeof FACES)[number];
@@ -40,10 +41,14 @@ export class Maker {
   glow(c: string, k: number): Stuff { const m = glow(colour(this.where, c, '#ffd9a0'), k); return { key: m.name, material: m, color: new THREE.Color(1, 1, 1), turned: false, glass: false, name: 'light' }; }
   own(name: string, material: THREE.Material): Stuff { return { key: `own|${name}|${material.uuid}`, material, color: new THREE.Color(1, 1, 1), turned: false, glass: false, name }; }
   /** What is laid down while this runs turns about `pivot` by itself (a wheel, a hand, a crank). */
+  inFrame(m: THREE.Matrix4): THREE.Matrix4 { return this.base ? this.base.clone().multiply(m) : m.clone(); }
+  /** What is laid down while this runs is a mesh of its own, that `anim` says the motion of; where it moves already, it is left as it is. */
+  alone(anim: Omit<Anim, 'group'>, f: () => void): void { if (this.group) { f(); return; } const group = `${anim.kind}-${this.anims.length + 1}`; this.anims.push({ ...anim, group }); this.group = group; try { f(); } finally { this.group = ''; } }
   apart<T>(name: string, pivot: V3, f: () => T, q?: THREE.Quaternion, /** About what it turns, as a way in the thing's own frame: out of the face it is on where nothing else is said. */ axis?: V3): T { if (this.led) return f(); const was = this.group; this.group = name; this.pivots.set(name, this.base ? v(pivot).applyMatrix4(this.base) : v(pivot)); this.axes.set(name, (axis ? v(axis) : this.outward?.clone() ?? new THREE.Vector3(0, 0, 1)).normalize()); this.opened.push(name); if (q) this.axles.set(name, q.clone()); try { return f(); } finally { this.group = was; } }
   /** What is laid down while this runs goes with something that moves already, and does nothing by itself. */
   goesWith<T>(name: string, f: () => T): T { const was = [this.group, this.led] as const; this.group = name; this.led = true; try { return f(); } finally { [this.group, this.led] = was; } }
-  private led = false; /** About what each part that is kept apart turns. */ readonly axes = new Map<string, THREE.Vector3>(); /** With which of them a body goes, for what is set on it later. */ readonly goes = new Map<string, string>(); /** Their names, in the order they came. */ readonly opened: string[] = []; /** The way out of the face that is being worked on. */ outward: THREE.Vector3 | null = null; /** What goes round with a wheel, on its crank. */ readonly cranks = new Map<string, Crank>();
+  private led = false; /** Set where the request says its cloth moves (how much) or it is filled, and what then moves (waves.ts). */ sways = 0; filled: 'pour' | 'fill' | null = null; readonly anims: Anim[] = [];
+   /** About what each part that is kept apart turns. */ readonly axes = new Map<string, THREE.Vector3>(); /** With which of them a body goes, for what is set on it later. */ readonly goes = new Map<string, string>(); /** Their names, in the order they came. */ readonly opened: string[] = []; /** The way out of the face that is being worked on. */ outward: THREE.Vector3 | null = null; /** What goes round with a wheel, on its crank. */ readonly cranks = new Map<string, Crank>();
   /** What is laid down while this runs is described in a frame of its own: a cab beside the arm of a digger, turned with it. */
   within<T>(frame: THREE.Matrix4, f: () => T): T { const was = this.base; this.base = was ? was.clone().multiply(frame) : frame; try { return f(); } finally { this.base = was; } }
   private base: THREE.Matrix4 | null = null; /** How many points have been laid. */ private points = 0;
@@ -53,6 +58,7 @@ export class Maker {
   /** All of it made larger or smaller at once, the grain of its stuffs staying as it is in life. */
   scale(k: number): void {
     for (const t of this.trays.values()) { for (let i = 0; i < t.P.length; i++) t.P[i] *= k; for (let i = 0; i < t.S.length; i++) if (i % 4 < 3) t.S[i] *= k; } for (const p of this.pivots.values()) p.multiplyScalar(k); for (const g of this.glows) { g.at = g.at.map(x => x * k) as V3; g.size *= k; } for (const g of this.beams) { g.at = g.at.map(x => x * k) as V3; g.size *= k; } for (const p of Object.values(this.places)) for (const i of [0, 1, 2]) p[i] *= k;
+    for (const a of this.anims) { const e = a.frame.elements; for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14]) e[i] *= k; }
     for (const b of this.bodies.values()) { for (let i = 0; i < b.P.length; i++) b.P[i] *= k; const e = b.frame.elements; for (const i of [12, 13, 14]) e[i] *= k; for (const i of [0, 1, 2, 4, 5, 6, 8, 9, 10]) e[i] *= k; b.bvh = undefined; } this.size *= k;
   }
   /** The lowest point of all that has been laid so far. */
