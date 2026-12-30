@@ -4,8 +4,8 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 
 ## Next
 
-- [ ] **Small models: the main thing first.** With Armature, Haiku 4.5 and Sonnet 4.6 get 3.4 and 3.5 out of 10, which is still far from good. What costs them most is the shape of the main thing: machines and furniture often come out as plain boxes. Parts that lie wrong or are buried are now put right; the gain has not been judged blind.
-- [ ] **Small models: movement from the sentence alone.** Strong models animate what a sentence asks for. With small ones it often stood still; much more of what a sentence names now moves. Still to do: judge it blind on many kinds of movement, such as people, animals, machines, water and things that fall.
+- [ ] **Small models: the main thing first.** With Armature, Haiku 4.5 and Sonnet 4.6 get 3.4 and 3.5 out of 10, which is still far from good. What costs them most is the shape of the main thing: machines and furniture often come out as plain boxes. Parts that lie wrong or are buried are now put right; on five new sentences, judged blind, still pictures came out no better overall.
+- [ ] **Small models: movement from the sentence alone.** Strong models animate what a sentence asks for. With small ones it often stood still; much more of what a sentence names now moves. On five new sentences, judged blind, movement came out no better: what moves is often badly made or placed, so the movement hardly reads.
 - [ ] **Tests with other models.** Any model can be connected, but only Claude models have been tested. GPT, Gemini and models on your own computer are missing.
 - [ ] **People as judges.** So far one AI judge has given all the marks of a test. There is now a sheet to mark blind (`node scripts/blind.ts`), and nobody has marked one yet.
 
@@ -34,6 +34,7 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 - Water doesn't spill or flow, and nothing breaks, unless the model programs it.
 - An animal that walks or trots along a short path goes on stepping on the spot when it gets to the end.
 - A moving scene is saved as a web page or a GLB file, not as a video.
+- The camera is set for one moment of a moving scene: something that bounces high can leave the picture.
 
 **Measuring**
 
@@ -48,7 +49,7 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 
 - Every scene was built once, nine sentences are few, and the judge is an AI.
 - Only Claude models have been tested. The connections to other services have been tried with stand-in answers, not with the real ones.
-- Changes in words, such as "make it winter", have never been judged blind.
+- Changes asked for in words are often only partly made. Of ten, judged blind with small models, one was made in full, seven in part and two not at all.
 
 **Where it runs**
 

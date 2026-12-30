@@ -4,7 +4,7 @@ What each version brought. What is missing and what comes next is in the [to-do 
 
 ## Not released yet
 
-None of this has been judged blind with the models yet.
+Judged blind by an AI, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still pictures, movement and physics, one build for each sentence and model before and after. The same programs made better physics pictures with the new code: better for seven, worse for none. Still pictures and movement showed no clear change. Ten changes asked for in words were mostly only partly made. No person has marked the pictures yet.
 
 **Small models**
 
