@@ -20,6 +20,7 @@ import { exportRevision, type ExportFormat } from './export.ts';
 import { setQuestions, packet, submit, runCritic, criticLine, acceptance, VIEWS, type Kind, type Mode } from './critic.ts';
 import { makeClient, parseModel, type ModelClient } from './models.ts';
 import { bridge, type Asked } from './bridge.ts';
+import { ASSET_GUIDE, assetLine } from '../shared/asset.ts';
 import type { DriveResult } from './driver.ts';
 import { MOST_PNG, wholePng } from './png.ts';
 import { COST, tooSmall } from '../shared/deep.ts';
@@ -123,7 +124,7 @@ const step = async (b: Led, id: string, s: Session): Promise<ToolResult> => {
 interface Reading { line: ReturnType<typeof bridge>; reader: ((m: Asked | ReadResult | Error) => void) | null; box: Asked | ReadResult | Error | null; stop: boolean; over: boolean; asking: boolean; last?: ToolResult; idle?: NodeJS.Timeout }
 const readers = new WeakMap<Host, Map<string, Reading>>();
 
-/** The twelve tools, bound to a host. */
+/** The thirteen tools, bound to a host. */
 /** The one place in a program that reads the same as a text but for its spaces; null when there is none, or more than one. */
 export function sameButSpaces(program: string, find: string): string | null {
   const words = find.trim().split(/\s+/); if (words.join('').length < 12) return null;
@@ -293,6 +294,18 @@ export function createTools(host: Host): Tool[] {
         }
         if (!had || had.over) { const kept = Object.values(s.movements()); return a.text !== undefined || a.stop ? failure('no clip is being read: start with clip') : text(kept.length ? `Movements for session ${a.session}:\n${kept.map(m => `- ${toldOf(m)}`).join('\n')}\nUse one with move: { like: '<name>' } on body() or human(), or arm.sdk.movement('<name>').drive({ ... })` : 'No movement was read for this session yet: start with { session, clip }'); }
         if (a.stop) { had.stop = true; if (had.line.waiting()) had.line.answer({ text: '' }); return next(had); } if (a.text === undefined) return had.last ?? text('The last answer is still being worked on: ask again in a moment, with the session alone.'); if (!had.line.waiting()) return failure('the last answer is still being worked on: call it again with the session alone'); had.line.answer({ text: a.text }); return next(had);
+      }),
+
+    tool('arm_asset', 'Bring in a model or a picture',
+      'Use a 3D model somebody else made (glb, gltf, fbx, obj, stl, ply; with its bones and clips) or a picture (png, jpg) in this scene: place it, paint it, change its shape, cut it, give it bones and move it. bring: the path of the file; you get its size, its parts, its bones and its clips, and the model seen from the front and from its left over a grid with numbers, from which joints can be read. Then take it into a program with await arm.sdk.asset(id, { file, height, at }). The session alone: what is there. Only files the user gave or may use; say their licence.',
+      z.object({ session: sessionArg, bring: z.string().min(1).max(2000).optional().describe('The path of the file on this machine'), name: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/).optional().describe('What it is to be called; else by its file'), licence: z.string().max(120).optional(), author: z.string().max(120).optional(), source: z.string().max(300).optional().describe('Where it is from') }),
+      async (a): Promise<ToolResult> => {
+        const s = await session(a.session);
+        if (a.bring !== undefined) {
+          if (!host.files) return failure('a file is named by its path on this machine, which only an agent that runs here may do');
+          try { const { info, views } = await s.bringIn(a.bring, a); return { content: [{ type: 'text', text: `${assetLine(info)}${info.notes.length ? `\n  ${info.notes.join('. ')}` : ''}${info.licence ? '' : '\n  No licence was given: ask the user what it may be used for.'}\n\n${ASSET_GUIDE}${info.kind === 'model' ? '\n\nBelow: from the front (x, y), from its left (z, y), and half from above. The grid counts in the units of the file; with height or longest everything is scaled by the same number, and its lowest point comes to y = 0, its middle to x = 0, z = 0.' : ''}` }, ...views.map(png)] }; } catch (e) { return failure(String((e as Error).message ?? e)); }
+        }
+        const l = Object.values(s.assets()); return text(l.length ? `${l.map(x => assetLine(x)).join('\n')}\n\n${ASSET_GUIDE}` : 'Nothing was brought in yet: { session, bring: path }');
       }),
 
     tool('arm_run', 'Run a program',

@@ -378,3 +378,7 @@ table.sizes { width: 100%; border-collapse: collapse; font-variant-numeric: tabu
 .sizes .ok svg { color: var(--ok); } .sizes .bad svg, .sizes .bad td:last-child { color: var(--bad); }
 @media (prefers-reduced-motion: reduce) { .steps li.on .mark::before { animation: none; } .progress i { transition: none; } }
 @media (max-width: 620px) { .moves .dropzone { grid-template-columns: minmax(0, 1fr); } .moves .dropzone > svg.i { justify-self: start; } .moves .reading .form { grid-template-columns: minmax(0, 1fr); } .falls .names span { font-size: 11px; } }
+.models { display: grid; gap: 6px; padding: 0 6px 8px 0; }
+.model { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.model b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.model .faint { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

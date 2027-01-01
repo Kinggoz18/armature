@@ -20,7 +20,7 @@ const FORMAT = 'armature-scene', VERSION = 1, MB = 2 ** 20;
 /** The most that is taken in: far more than any scene so far (the largest, 51 revisions of a town, holds 450 MB). */
 const MOST = { sent: 2048 * MB, all: 6144 * MB, one: 96 * MB, files: 20_000, items: 600, told: 64 * MB, small: 2 * MB, checks: 200 };
 /** What a scene is made of and keeps. Exports and sheets of views are made again when asked for, and never taken from outside. */
-const KEPT = /^(?:brief\.json|plan\.json|pack\.json|acceptance\.json|environment\.json|references\/[1-9]\d{0,3}\.png|movements\/[a-z0-9-]{1,40}\.(?:json|png)|revisions\/(?!0000)\d{4}\/(?:program\.js|run\.json|gates\.json|facts\.json|digest\.txt|quality\.json|reference\.json|reference-view\.png))$/;
+const KEPT = /^(?:brief\.json|plan\.json|pack\.json|acceptance\.json|environment\.json|references\/[1-9]\d{0,3}\.png|movements\/[a-z0-9-]{1,40}\.(?:json|png)|assets\/[a-z0-9-]{1,40}\.(?:json|png|jpg|glb)|revisions\/(?!0000)\d{4}\/(?:program\.js|run\.json|gates\.json|facts\.json|digest\.txt|quality\.json|reference\.json|reference-view\.png))$/;
 /** What says how it was made: read, and written anew as the app keeps it. */
 const TOLD = /^(?:armature\.json|app\.json|runs\/[a-z0-9-]{1,60}\/transcript\.jsonl)$/;
 
@@ -70,7 +70,7 @@ export function* folderEntries(dir: string): Generator<Entry> {
   const walk = function* (at: string): Generator<Entry> {
     for (const n of readdirSync(path.join(dir, at)).sort()) {
       const name = at ? `${at}/${n}` : n, full = path.join(dir, name), s = lstatSync(full);
-      if (s.isDirectory()) { if (/^(?:references|movements|revisions|runs)(?:\/[a-z0-9-]+)?$/.test(name)) yield* walk(name); }
+      if (s.isDirectory()) { if (/^(?:references|movements|assets|revisions|runs)(?:\/[a-z0-9-]+)?$/.test(name)) yield* walk(name); }
       else if (s.isFile() && placeOf(name)?.top === '') { if (s.size > MOST.one) throw bad(`${name} is larger than ${MOST.one / MB} MB`); yield { name, size: s.size, mtime: s.mtime, from: full }; }
     }
   };
@@ -200,7 +200,7 @@ export async function importScene(o: { workDir: string; entries: AsyncIterable<E
 const homeless = (text: string): string => { const home = homedir(); return home.length < 3 ? text : text.replaceAll(home, '~').replaceAll(JSON.stringify(home).slice(1, -1), '~'); };
 /** A record as it goes out, or null for one that cannot be read: its revision is then left out when the file comes in, and counted. */
 const freed = (name: string, body: Buffer): Buffer | null => {
-  if (/\.(?:png|js)$/.test(name)) return body;
+  if (/\.(?:png|jpg|glb|js)$/.test(name)) return body;
   if (/(?:^|\/)(?:run|environment)\.json$/.test(name)) {
     let j: Record<string, unknown>; try { j = JSON.parse(body.toString('utf8')) as Record<string, unknown>; } catch { return null; }
     for (const k of ['dir', 'session', 'browserPath']) delete j[k]; if (j.environment && typeof j.environment === 'object') delete (j.environment as Record<string, unknown>).browserPath; return Buffer.from(homeless(JSON.stringify(j)));

@@ -16,6 +16,8 @@ import { Eyes } from './eye.ts';
 import type { LoadResult, LoadOptions } from '../page/runtime.ts';
 import type { Facts } from '../page/sense.ts';
 import type { Outline } from '../page/parts.ts';
+import { copyAsset, fileOf, readAssets, takeIn, type Brought } from './assets.ts';
+import type { AssetInfo } from '../shared/asset.ts';
 import type { AssistOptions, Taken, Tone } from '../page/assist.ts';
 import type { Limb } from '../shared/limbs.ts';
 import { runHostGates } from './gates.ts';
@@ -75,6 +77,9 @@ interface Opened { page: RunPage | null; load: LoadResult; timedOut: boolean; as
 export function readMovements(dir: string): Record<string, Movement> { const out: Record<string, Movement> = {}; if (existsSync(dir)) for (const f of readdirSync(dir).filter(n => /^[a-z0-9-]{1,40}\.json$/.test(n)).sort().slice(0, 200)) try { const m = JSON.parse(readFileSync(path.join(dir, f), 'utf8')) as unknown; if (isMovement(m)) out[m.name] = m; } catch { /* no movement */ } return out; }
 export function keepMovement(dir: string, m: Movement, strip?: string): string { mkdirSync(dir, { recursive: true }); const f = path.join(dir, `${m.name}.json`); writeFileSync(f, `${JSON.stringify(m)}\n`); if (strip) writeFileSync(path.join(dir, `${m.name}.png`), Buffer.from(strip, 'base64')); return f; }
 
+/** A program that uses a model or a picture somebody brought in. */
+const USES_ASSETS = /\basset(?:Picture)?\b/;
+
 export class Session {
   readonly id: string; readonly dir: string;
   private harness: Harness;
@@ -123,6 +128,12 @@ export class Session {
   ownMovements(): Record<string, Movement> { return readMovements(path.join(this.dir, 'movements')); }
   /** Keeps a movement with the scene, and the strip that shows how it was read. */
   saveMovement(m: Movement, strip?: string): void { keepMovement(path.join(this.dir, 'movements'), m, strip); }
+  /** Models and pictures that were brought in, by name: those kept for every scene, and this one's own. */
+  assets(): Record<string, AssetInfo> { return { ...readAssets(this.harness.assetsDir()), ...this.ownAssets() }; }
+  assetsDir(): string { return path.join(this.dir, 'assets'); }
+  ownAssets(): Record<string, AssetInfo> { return readAssets(this.assetsDir()); }
+  /** What is brought in for this scene. */
+  bringIn(file: string, o: Brought = {}): Promise<{ info: AssetInfo; views: string[] }> { return takeIn(this.harness, file, this.assetsDir(), o); }
   /** The newest reference's size in pixels, read from its header; null without one. */
   referenceSize(): { width: number; height: number } | null {
     const f = this.references().at(-1); if (!f) return null;
@@ -291,6 +302,9 @@ export class Session {
     if (opts.reference === undefined) opts = { ...opts, reference: this.referenceSize() ?? null };   // kept with the revision, also when there was none
     // A program that puts a movement on something is given those there are, and they stay with the revision: one kept for every scene comes to belong to this one.
     if (opts.movements === undefined && /\blike\b|\bmovement\b/.test(code)) { const all = this.movements(), used = Object.entries(all).filter(([n]) => code.includes(n)), take = used.length ? used : Object.entries(all).slice(0, 8); if (take.length) { opts = { ...opts, movements: Object.fromEntries(take) };  for (const [, m] of used) if (!existsSync(path.join(this.dir, 'movements', `${m.name}.json`))) this.saveMovement(m); } }
+    // What the program takes of what was brought in comes to belong to the scene, and its page is told where each lies.
+    // What it uses of what was brought in is put with the scene, which is whole by itself then. Where the files lie is worked out each time it is opened, never kept: a scene moves, and a record that came from elsewhere may say anything.
+    if (opts.assets) { const { assets: _a, ...rest } = opts; void _a; opts = rest; } if (USES_ASSETS.test(code)) { const own = this.ownAssets(); for (const a of Object.values(this.assets())) if (!own[a.name] && code.includes(a.name)) copyAsset(this.harness.assetsDir(), this.assetsDir(), a); }
     // One that came with the request and that the program does not name goes to the first body it fits.
     if (this.mover && !code.includes(this.mover)) { const m = this.movements()[this.mover]; if (m) opts = { ...opts, mover: m.name, movements: { ...opts.movements, [m.name]: m } }; }
     // The revision this one was made from: the one the session stood at (an earlier one, after going back), else the newest.
@@ -423,7 +437,7 @@ export class Session {
     const url = `/p/${randomBytes(16).toString('hex')}/program.js`;
     this.harness.server.put(url, code);
     // The brief's target profile is the default budget; the program can still set its own.
-    const { assist, ...plain } = opts; let done: string[] | undefined, taken: Taken | undefined, ran = false;
+    const { assist, assets: _stored, ...plain } = opts; void _stored; const lent = USES_ASSETS.test(code) ? Object.values(this.assets()).map(a => ({ ...a, url: `/assets/${this.id}/${fileOf(a)}` })) : null; if (lent) { this.harness.server.mount(`/assets/${this.id}/`, this.assetsDir()); (plain as LoadOptions).assets = lent; } let done: string[] | undefined, taken: Taken | undefined, ran = false;
     try {
       await page.watch();
       const load = await page.timed(limit, 'load', url, seed, this.brief()?.target.profile ?? null, { ...plain, ...this.tierOptions(), ...(this.harness.calibration ? { calibration: true } : {}), ...(shape ? { reference: shape } : {}) });
@@ -534,6 +548,8 @@ export class Harness {
   characters: string | null = null;
   /** Movements read from clips that every scene may use. */
   movementsDir(): string { return path.join(this.workDir, 'movements'); }
+  /** Models and pictures that were brought in for every scene. */
+  assetsDir(): string { return path.join(this.workDir, 'assets'); }
   /** The browser of the moment, for pages that are no scene: a clip that is looked at. */
   async plainBrowser(): Promise<import('playwright').Browser> { if (!this.launched.browser.isConnected()) await this.restartBrowser(); return this.launched.browser; }
   /** How well each model sees where things are, as it was measured (eye.ts). */

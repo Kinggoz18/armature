@@ -11,6 +11,7 @@ import { freezeState, type Frozen } from './sdk.ts';
 import { rapierUsed } from './support.ts';
 import { exportGlb } from './glb.ts';
 import { saved } from './making/saved.ts';
+import type { AssetAt } from '../shared/asset.ts';
 import { stirs, toldOf } from './stirs.ts';
 import { Passes } from './passes.ts';
 import { copyOf, measure, groundBodies, isBackdropMesh, offLevel, pinLods, stepOf, type Facts } from './sense.ts';
@@ -135,6 +136,8 @@ export interface LoadOptions { hands?: boolean; after?: string;
   goes?: string | null;
   /** Movements that were read from clips, by name. */
   movements?: Record<string, Movement>;
+  /** Models and pictures that were brought in, and where each lies. */
+  assets?: AssetAt[];
   /** The one that came with the request, where the program does not name it. */
   mover?: string | null;
   /** A guided build: what the harness puts right itself after the program has run (assist.ts). Kept with the revision. */
@@ -151,6 +154,7 @@ async function load(url: string, seed: number, profile: string | null = null, op
   arm.described = !!opts.described; arm.free = !!opts.free;
   for (const [n, m] of Object.entries(opts.movements ?? {})) if (isMovement(m)) arm.movements.set(n, m);
   if (opts.mover && arm.movements.has(opts.mover)) arm.mover = opts.mover;
+  for (const a of opts.assets ?? []) arm.brought.set(a.name, a);
   if (opts.hands === false) Object.defineProperty(arm, 'hands', { value: false, writable: false, configurable: false });
   // The brief's target profile sets the default budget; arm.stage({ budget }) overrides it.
   if (profile && PROFILES[profile]) { arm.stageOptions = { ...arm.stageOptions, budget: { ...PROFILES[profile] } }; arm.profile = profile; arm.budgetFrom = 'profile'; }
@@ -505,6 +509,8 @@ const api = {
     const mid = [0, 1, 2].map(k => at.map(i => d[i + k]).sort((a, b) => a - b)[at.length >> 1]), off = at.filter(i => [0, 1, 2].some(k => Math.abs(d[i + k] - mid[k]) > 24)).length / at.length;
     return off > 0.3 ? null : `#${mid.map(v => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
   },
+  /** Reads a file somebody brought in, in a page that holds no scene (intake.ts). */
+  async takeAsset(url: string, kind: string) { return (await import('./intake.ts')).takeAsset(url, kind); },
   /** What is where in the delivered picture, in words (pictured.ts). */
   pictured(shape: number) { const s = need(), kit = s.arm.usedKit(), seen = pictured(s.arm, s.passes, s.idOf, kit?.photographed() ?? [], shape); return { ...seen, lines: [...(kit?.unmet() ?? []), ...seen.lines], sizes: sizes(kit?.photographed() ?? []), stands: standing(s.arm, seen.things) }; },
   /** Pixel count and pixel centroid per object from one camera; instances keyed name#i. */

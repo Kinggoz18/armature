@@ -3,6 +3,7 @@
 // needed. Its behaviour follows the model's tier: T0 emits a scene description as
 // JSON and never calls a tool; T1 writes code with the text sense; T2 adds views and self-asked
 // binary questions; T3 sends those questions to a critic in a fresh context.
+import { ASSET_GUIDE, assetLine, type AssetInfo } from '../shared/asset.ts';
 import type { Movement } from '../shared/clip/movement.ts';
 import { asking } from '../shared/clip/told.ts';
 import { mkdirSync, appendFileSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
@@ -37,6 +38,11 @@ export const STUCK_AFTER = 4;
 /** The reference topics a code run is given with its instructions (about 1,200 tokens). The rest is looked up when a run fails. */
 export const UP_FRONT = ['method', 'sdk', 'form', 'shapes', 'materials'];
 /** A request about somebody or some animal is given the page of joints and proportions with its instructions. */
+/** What is told of the models and pictures that came with the request, and of those kept for every scene that it speaks of. */
+export function lent(s: { assets(): Record<string, AssetInfo>; ownAssets(): Record<string, AssetInfo> }, brief: string, change = ''): string {
+  const own = s.ownAssets(), said = `${brief} ${change}`.toLowerCase(), l = Object.values({ ...s.assets(), ...own }).filter(a => own[a.name] || said.includes(a.name) || a.name.split('-').some(w => w.length > 3 && new RegExp(`\\b${w}\\b`).test(said))).slice(0, 8);
+  return l.length ? `\n\nBROUGHT IN for this scene by whoever asks, to be used in it and not built again:\n${l.map(a => assetLine(a)).join('\n')}\n\n${ASSET_GUIDE}` : '';
+}
 /** What a brief is about, for the reference page that goes with it: sizes, and one thing of the kind built whole. */
 export const BUILT = /\b(house|home|cottage|cabin|villa|building|village|town|city|street|castle|tower|temple|church|shrine|palace|barn|farmhouse|shop|cafe|gate|bridge|room|corner|interior|kitchen|bedroom|bathroom|office|library|studio|hall|apartment|living room|scene of|place)s?\b/i;
 export const VEHICLE = /\b(car|van|truck|lorry|bus|taxi|jeep|tractor|vehicle|roadster|saloon|sedan|coupe|hatchback|convertible|pickup|ambulance|motorbike|motorcycle|scooter|limousine|racing car|sports car)s?\b/i;
@@ -326,7 +332,7 @@ const SEES_NO_CRITIC = 'You can see. Every run returns the picture: look at it e
 
 /** The tools a tier gets, with `session` removed from what the model sees (the driver supplies it). */
 function toolsFor(tools: Tool[], tier: Tier, without: string[], research = false): { defs: ToolDef[]; allowed: Set<string> } {
-  const drop = new Set(['arm_build', ...without, ...(tier === 'T1' ? ['arm_look', 'arm_judge'] : []), ...(research ? [] : ['arm_research'])]);
+  const drop = new Set(['arm_build', 'arm_asset' /* it cannot name a file; what came with the request is told with it */, ...without, ...(tier === 'T1' ? ['arm_look', 'arm_judge'] : []), ...(research ? [] : ['arm_research'])]);
   const defs: ToolDef[] = [];
   for (const t of tools) {
     if (drop.has(t.name)) continue;
@@ -480,7 +486,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
       const words = `${o.brief}${o.change && !cur0 && !carryOn ? `\nThey have added since: ${o.change}` : ''}${told ? `\n${told}` : ''}`;
       s.assist = !isFree;
       try {
-        r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: !!o.movement || isToMove(s.brief(), o.brief, o.change, MOVING.test(`${o.brief} ${o.change ?? ''}`)), ...(o.movement ? { movement: asking(o.movement, isFree) } : {}), sees: canSee,
+        r = await (isPart ? parted : isFree ? freely : described)({ client: o.client, session: s, brief: words, budget, drafts: stands ? 1 : effort(!!o.deep, keen, canSee).drafts, looks: isFree ? (deep ? 3 : 1) : cur0 && !carryOn ? (deep ? 3 : 1) : effort(!!o.deep, keen, canSee).looks, keen, moving: !!o.movement || isToMove(s.brief(), o.brief, o.change, MOVING.test(`${o.brief} ${o.change ?? ''}`)), ...(o.movement || lent(s, o.brief, o.change) ? { movement: `${o.movement ? asking(o.movement, isFree) : ''}${lent(s, o.brief, o.change)}` } : {}), sees: canSee,
           pictures: (o.images ?? []).slice(-4), ...(stands ? { stands: true } : {}), ...(o.change && cur0 && !carryOn ? { change: o.change } : {}), around: o.around, log, shouldStop: () => !!o.shouldStop?.(), retryWaits: o.retryWaits, maxOutput: o.maxOutput, seed: o.seed, passed: () => { turnNow++; notePass(); } });
       } finally { s.assist = false; s.described = false; s.free = false; s.goes = null; s.checkMs = 90_000; }
       kept = true; if (r.stop === 'gave-up' && o.stepDown && !s.revisions().some(x => s.facts(x))) { stepDown = true; why = 'no program of it ran'; }

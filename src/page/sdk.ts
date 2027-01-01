@@ -27,12 +27,13 @@ import { restamp, options, oneOf } from './geo/check.ts';
 import { mended, brief, nearest, asPoint } from './mend.ts';
 import { makeFigure, POSES, type FigureOptions } from './figure.ts';
 import type { Develop } from './darkroom.ts';
+import { bring, picture as pictureOf, type AssetOptions, type Made, type Scene as AssetScene } from './asset.ts';
 import { loadPerson, type PersonOptions } from './person.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { isBackdropMesh } from './sense.ts';
 import { mirrorWater } from './water.ts';
 import { surface, isSurface, metricUV, SURFACES, type SurfaceOptions } from './surface.ts';
-import { COUNTRY, HORIZON, WATER, SCATTER, LIVES, GROWN, STREWN, LAID } from './marks.ts';
+import { COUNTRY, HORIZON, WATER, SCATTER, LIVES, GROWN, STREWN, LAID, WHOLE } from './marks.ts';
 import { used } from './used.ts';
 import { makeStudio, fitStudio, removeStudio, type Studio, type StudioOptions } from './studio.ts';
 import { castShadows, sceneBox, TIMES_OF_DAY, type Outdoor } from './outdoor.ts';
@@ -164,6 +165,8 @@ const world = (o: THREE.Object3D, p: THREE.Vector3) => { o.updateMatrixWorld(tru
 export interface Frozen {
   /** Movements read from clips that something in the scene goes by. */
   movements?: Record<string, Movement>; mover?: string | null;
+  /** What was brought in and is used, for an export to find and to name. */
+  brought?: import('../shared/asset.ts').AssetAt[];
   /** Addresses of the files the program loaded from the harness (a base body): an export carries them. */
   assets?: string[];
   seed: number;
@@ -505,6 +508,14 @@ export class Kit {
     for (const b of p.meshes) if (b.surface || b.name === 'hair' || b.name === 'beard') this.arm.allow.detached(`${id}-${b.name}`, 'worn on the body');
     return Object.assign(this.assembly(id, parts), { joints: p.joints });
   };
+  private forBrought(): AssetScene {
+    return { part: (id, g, m) => this.part(id, g, m, { fixed: true, finish: false }), group: (id, parts) => { const g = this.assembly(id, parts); for (const p of parts) this.arm.allow.detached(p.name, 'as it was brought in'); WHOLE.add(g); g.userData.armatureKind = 'asset'; g.userData.armatureDescribed = 'subject'; this.fixed.add(g); return g; },
+      swap: (a, b) => { a.parent?.add(b); a.removeFromParent(); this.fixed.delete(a); this.fixed.add(b); }, gone: o => { this.ids.delete(o.name); this.fixed.delete(o); }, animate: (n, f, o) => this.animate(n, f, o), note: t => { this.arm.notes.push(t); }, moving: g => { this.arm.allow.floating(g, 'it moves by its bones'); }, used: this.arm.assets, carried: () => (globalThis as unknown as { __armatureAssets?: Record<string, string> }).__armatureAssets, find: n => this.arm.brought.get(n), known: () => [...this.arm.brought.keys()], fail };
+  }
+  /** A model somebody brought in (asset.ts): in metres, standing where it is put, to be painted, warped, cut, given bones and moved. */
+  asset = (id: string, opts: AssetOptions = {}): Promise<Made> => bring(this.forBrought(), normalId(id), opts ?? {});
+  /** A picture somebody brought in, for a material's map. */
+  assetPicture = (name: string): Promise<THREE.Texture> => pictureOf(this.forBrought(), name);
   private scattered: { x: number; z: number; r: number }[] = [];
   scatter = (id: string, layers: { shape: THREE.BufferGeometry; material?: THREE.Material; lift?: number }[] | THREE.BufferGeometry, optsOrMaterial?: unknown, maybeOpts?: unknown): THREE.Object3D => {
     const where = `scatter "${String(id).slice(0, 40)}"`;
@@ -928,7 +939,7 @@ export function freezeState(arm: Arm, physics: boolean): Frozen {
     const l = o as THREE.DirectionalLight & THREE.HemisphereLight; if (!l.isLight) return;
     lights.push({ intensity: l.intensity, color: l.color.getHex(), position: v(l.position), target: l.target ? v(l.target.position) : undefined, ground: l.groundColor ? l.groundColor.getHex() : undefined });
   });
-  return { assets: [...arm.assets], ...(arm.likened.size ? { movements: Object.fromEntries([...arm.movements].filter(([n]) => arm.likened.has(n))), ...(arm.mover ? { mover: arm.mover } : {}) } : {}), reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, calls: used(), ...(arm.described ? { described: true } : {}), ...(arm.goes ? { goes: arm.goes } : {}), shape: arm.shape, ...(kit?.graded ? { grade: kit.graded } : {}) };
+  const brought = [...arm.brought.values()].filter(a => arm.assets.has(a.url)); return { assets: [...arm.assets], ...(brought.length ? { brought } : {}), ...(arm.likened.size ? { movements: Object.fromEntries([...arm.movements].filter(([n]) => arm.likened.has(n))), ...(arm.mover ? { mover: arm.mover } : {}) } : {}), reference: arm.reference, seed: arm.seed, params: Object.fromEntries((kit?.params ?? []).map(p => [p.name, p.value])), cameras, lights, renderer: { toneMapping: arm.renderer.toneMapping, exposure: arm.renderer.toneMappingExposure }, physics, solids: manifoldUsed(), geo: !!kit?.geoUsed, calls: used(), ...(arm.described ? { described: true } : {}), ...(arm.goes ? { goes: arm.goes } : {}), shape: arm.shape, ...(kit?.graded ? { grade: kit.graded } : {}) };
 }
 
 /** Surface area: a shape of separate blades that was thinned has lost blades, not detail. */

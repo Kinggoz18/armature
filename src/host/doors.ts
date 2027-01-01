@@ -38,3 +38,7 @@ export async function along(calls: string[], program: string): Promise<{ familie
   const families = new Set(Object.entries(FAMILIES).filter(([f, l]) => calls.some(c => c.startsWith(`${f}/`)) || l.some(n => met.has(n))).map(([f]) => f));
   return { families, rules: families.size > 0 || taken || calls.some(c => c.startsWith('rules/')) || own.some(n => met.has(n)) };
 }
+
+/** What handles models and pictures somebody brought in. An export carries those its scene used and no others, so without any it has no use for this. */
+export const ASSET_DOOR = /[\\/]src[\\/]page[\\/]asset\.ts$/;
+export const shutAssets = (door: string): string => `const no = () => { throw new Error('this export was made without anything brought in'); };\n${namesOf(door).map(n => `export const ${n} = no;`).join('\n')}`;

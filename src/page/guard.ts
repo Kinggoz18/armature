@@ -14,6 +14,8 @@ export const USAGE: Record<string, string> = {
   assembly: "assembly(id, [part, part, ...]), e.g. assembly('table', [top, ...legs])",
   attach: "attach(child, childAnchor).to(parent, parentAnchor, { inset }?), e.g. attach(leg, 'top').to(top, 'bottom-corner:-x-z')",
   socket: "socket(part, name, [x, y, z])",
+  asset: "await asset(id, { file: 'name', height: 1.8, at: [0, 0, 0], facing: 0 }), a model that was brought in",
+  assetPicture: "await assetPicture('name'), a picture that was brought in, for a material's map",
   solve: 'await solve()',
   shot: "shot(name, { subject, framing: 'three-quarter', fill: 0.6, lens: 35 }), e.g. shot('hero', { subject: table })",
   param: 'param(name, { min, max, init }, value => { ... })',

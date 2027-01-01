@@ -8,9 +8,10 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileS
 import path from 'node:path';
 import { ROOT } from './server.ts';
 import { bvhPatch } from './bundle.ts';
-import { DOOR, PLAIN, RULES_DOOR, along, familyOf, shut } from './doors.ts';
+import { ASSET_DOOR, DOOR, PLAIN, RULES_DOOR, along, familyOf, shut, shutAssets } from './doors.ts';
 import type { Session } from './harness.ts';
 
+import { credits } from './assets.ts';
 import { validateGlb } from './validate.ts';
 export type ExportFormat = 'html' | 'module' | 'glb' | 'stl' | '3mf';
 export const FORMATS: ExportFormat[] = ['html', 'module', 'glb', 'stl', '3mf'];
@@ -64,16 +65,18 @@ async function exportNow(session: Session, opts: ExportOptions): Promise<ExportR
     const folder = session.charactersDir();
     // The list comes from the page, so nothing in it is trusted: only strings under /characters/, only real files whose
     // true path (links followed) is inside the folder, at most 64 of them and 48 MB in all.
-    const real = folder && existsSync(folder) ? realpathSync(folder) : null; let bytes = 0;
-    const asked = [...new Set((Array.isArray(frozen.assets) ? frozen.assets : []).filter((a): a is string => typeof a === 'string' && a.startsWith('/characters/') && a.length < 600))];
+    const ours = `/assets/${session.id}/`, lent = session.assetsDir(), real1 = (d: string | null): string | null => (d && existsSync(d) ? realpathSync(d) : null); let bytes = 0;
+    const asked = [...new Set((Array.isArray(frozen.assets) ? frozen.assets : []).filter((a): a is string => typeof a === 'string' && (a.startsWith('/characters/') || a.startsWith(ours)) && a.length < 600))];
     for (const at of asked.slice(0, 64)) {
       let file = '';
-      try { const f = path.resolve(real ?? '/nowhere', decodeURIComponent(at.slice('/characters/'.length))); if (real && existsSync(f) && statSync(f).isFile()) { const r = realpathSync(f); if (r.startsWith(real + path.sep)) file = r; } } catch { /* a malformed address: left out below */ }
-      if (!file) { notes.push(`a file the scene loaded is not in the characters folder and was left out: ${at.slice(0, 120)}`); continue; }
+      const mine = at.startsWith(ours), real = real1(mine ? lent : folder);
+      try { const f = path.resolve(real ?? '/nowhere', decodeURIComponent(at.slice(mine ? ours.length : '/characters/'.length))); if (real && existsSync(f) && statSync(f).isFile()) { const r = realpathSync(f); if (r.startsWith(real + path.sep)) file = r; } } catch { /* a malformed address: left out below */ }
+      if (!file) { notes.push(`a file the scene loaded is not where it was and was left out: ${at.slice(0, 120)}`); continue; }
       const size = statSync(file).size;
+      if (mine && bytes + size > 48 * 1024 * 1024) throw new Error(`what was brought into this scene passes 48 MB, and it would not run without it: make ${path.basename(file)} smaller, or use less`);
       if (bytes + size > 48 * 1024 * 1024) { notes.push(`the files the scene loaded pass 48 MB, so one was left out: ${at.slice(0, 120)}`); continue; }
       bytes += size;
-      const type = /\.png$/i.test(file) ? 'image/png' : /\.jpe?g$/i.test(file) ? 'image/jpeg' : /\.gltf$/i.test(file) ? 'model/gltf+json' : 'application/octet-stream';
+      const type = /\.png$/i.test(file) ? 'image/png' : /\.jpe?g$/i.test(file) ? 'image/jpeg' : /\.gltf$/i.test(file) ? 'model/gltf+json' : /\.glb$/i.test(file) ? 'model/gltf-binary' : 'application/octet-stream';
       carried[at] = `data:${type};base64,${readFileSync(file).toString('base64')}`;
     }
     const assets = Object.keys(carried).length ? `globalThis.__armatureAssets = ${JSON.stringify(carried)};\n` : '';
@@ -109,6 +112,7 @@ export function mount(container, options) { return play(program, frozen, contain
       if (!frozen.geo) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]geo[\\/]index\.ts$/ }, () => ({ contents: NO_GEO, loader: 'js' }));
       // What is described rather than modelled (animals, people, places) goes in by families, with the rules for such scenes, and neither into a page that has no use for them (doors.ts).
       b.onLoad({ filter: DOOR }, a => described.families.has(familyOf(a.path)) ? undefined : { contents: shut(a.path), loader: 'js' });
+      if (!frozen.brought?.length) b.onLoad({ filter: ASSET_DOOR }, a => ({ contents: shutAssets(a.path), loader: 'js' }));
       if (!described.rules) b.onLoad({ filter: RULES_DOOR }, a => ({ contents: PLAIN, loader: 'js', resolveDir: path.dirname(a.path) }));
       // What is far off is drawn coarser in a described scene, and only there: elsewhere the simplifier that does it (42 KB) has nothing to do.
       if (!described.rules && !frozen.thinned?.length) b.onLoad({ filter: /[\\/]src[\\/]page[\\/]thin\.ts$/ }, () => ({ contents: NO_THINNING, loader: 'js' }));
@@ -166,6 +170,7 @@ export function mount(container, options) { return play(program, frozen, contain
     if (formats.includes('3mf')) { put('scene.3mf', threeMf(plate, title)); notes.push(`scene.3mf: the same in millimetres, with ${bodies.length === 1 ? 'its name and colour' : `its ${bodies.length} parts by name, each in its colour`}`); }
     notes.push(...s.parts.map(p => `${p.id}: ${p.line}`), ...s.parts.flatMap(p => p.warn.map(w => `${p.id}: ${w}`)), ...s.notes);
   }
+  const lentOnes = frozen.brought ?? []; if (lentOnes.length) { const own = session.ownAssets(); put('ATTRIBUTION.txt', credits(lentOnes.map(a => own[a.name] ?? a))); notes.push(`ATTRIBUTION.txt: whose the ${lentOnes.length} thing${lentOnes.length > 1 ? 's' : ''} are that were brought in; it goes along with the scene`); }
   writeFileSync(path.join(dir, 'export.json'), JSON.stringify({ ...info, files, notes }, null, 2));
   return { revision, dir, files, notes, failing };
 }

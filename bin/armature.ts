@@ -6,6 +6,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { ROOT } from '../src/host/server.ts';
 
+import { assetLine } from '../src/shared/asset.ts';
 import { deepCost, tooSmall } from '../src/shared/deep.ts';
 import { wholePng } from '../src/host/png.ts';
 
@@ -22,6 +23,7 @@ const HELP = `armature <command>
       the scene in the kit's calls. By itself strong models go the free way and all others the guided one
       [--clip <film>]  something in the scene is to move as the body in this clip does; [--reader <model>] reads it, where the model
       that builds cannot point at joints closely enough; [--from s] [--to s] [--who <words>] as below
+      [--asset <file>]  a model or a picture that is to be used in the scene; several with commas between them
       [--seed N] [--export] [--session id]
   run --model <model> --session <id> --change <text or @file>     change a scene that stands: only what you say, the rest is kept
   movement <film> --model <model>      read how the body in a clip moves, and keep it for every scene: move: { like: '<name>' }
@@ -30,6 +32,10 @@ const HELP = `armature <command>
       [--from s] [--to s]  the part that is meant  [--who <words>] which body  [--name <name>]  [--moments N] (24)
       [--session <id>]  keep it with this scene only
   movement                             the movements that are kept
+  asset <file> [--name <name>]         bring in a 3D model (glb, gltf, fbx, obj, stl, ply) or a picture (png, jpg) for every scene, or for
+      one with --session <id>; a model is told of those that came with its scene and those its request names, and can place, paint, cut,
+      reshape, rig and move them  [--licence <words>] [--author <name>] [--source <address>]
+  asset                                what was brought in
   export --session <id> [--allow-failing]          write scene.html, scene.mjs and scene.glb for a session
       [--format html,module,glb,stl,3mf]  only these; stl and 3mf are files to print or mill it from, in millimetres
       [--of <part>] [--longest <mm>]  which part of the scene, and how long its longest side is to be where the scene does not say
@@ -51,7 +57,7 @@ const { values: v, positionals } = parseArgs({ args: rest, allowPositionals: tru
   port: { type: 'string' }, shape: { type: 'string' }, format: { type: 'string' }, of: { type: 'string' }, longest: { type: 'string' }, model: { type: 'string' }, brief: { type: 'string' }, change: { type: 'string' }, tier: { type: 'string' }, critic: { type: 'string' },
   'key-env': { type: 'string' }, 'critic-key-env': { type: 'string' }, 'allow-hosted': { type: 'boolean' }, deep: { type: 'boolean' }, way: { type: 'string' }, reference: { type: 'string' }, 'max-turns': { type: 'string' }, 'max-minutes': { type: 'string' }, 'max-tokens': { type: 'string' },
   seed: { type: 'string' }, export: { type: 'boolean' }, session: { type: 'string' }, 'allow-failing': { type: 'boolean' }, out: { type: 'string' }, 'context-tokens': { type: 'string' },
-  clip: { type: 'string' }, reader: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, who: { type: 'string' }, name: { type: 'string' }, moments: { type: 'string' }, fps: { type: 'string' },
+  asset: { type: 'string' }, licence: { type: 'string' }, author: { type: 'string' }, source: { type: 'string' }, clip: { type: 'string' }, reader: { type: 'string' }, from: { type: 'string' }, to: { type: 'string' }, who: { type: 'string' }, name: { type: 'string' }, moments: { type: 'string' }, fps: { type: 'string' },
   whole: { type: 'string' }, title: { type: 'string' }, config: { type: 'string' }, 'no-window': { type: 'boolean' }, limit: { type: 'string' }, briefs: { type: 'string' }, roles: { type: 'string' }, conditions: { type: 'string' },
 } });
 const seconds = (name: string): number | undefined => { const x = (v as Record<string, unknown>)[name]; if (x === undefined) return undefined; const n = Number(x); return Number.isFinite(n) && n >= 0 ? n : fail(`--${name} is a time in seconds`); };
@@ -106,6 +112,7 @@ try {
       const s = (await host.harness()).session(session); mkdirSync(s.referencesDir(), { recursive: true }); writeFileSync(path.join(s.referencesDir(), `${s.references().length + 1}.png`), png); images.push(png.toString('base64'));
     }
     const clipped = v.clip ? await reading(host, path.resolve(v.clip), v.reader ?? v.model!).catch(async e => { await host.stop(); throw e; }) : null; if (clipped) (await host.harness()).session(session).saveMovement(clipped.movement, clipped.strip);
+    for (const f of (v.asset ?? '').split(',').map(x => x.trim()).filter(Boolean)) { const { info } = await (await host.harness()).session(session).bringIn(path.resolve(f), { licence: v.licence, author: v.author, source: v.source }).catch(async e => { await host.stop(); throw e; }); console.log(`brought in ${assetLine(info, false)}`); }
     if (v.deep) { const low = tooSmall(number('max-tokens') ?? 2_000_000, number('max-turns') ?? 100); console.log(`deep build: ${deepCost()} of an ordinary one${low ? `\n${low} --max-tokens and --max-turns set the limits.` : ''}`); }
     console.log(`${modelLabel(spec)} at tier ${tier}${v.tier ? '' : ' (from its doctor profile)'} · evidence: ${out}`);
     // A local model's context is small: keep the conversation inside what the doctor measured.
@@ -124,6 +131,10 @@ try {
       if (positionals.length !== 1) fail('name one film, or the folder of its pictures'); const { createHost } = await import('../src/host/tools.ts'), host = createHost();
       try { const r = await reading(host, path.resolve(positionals[0]), v.model ?? fail('--model is required')), f = keepMovement(dir, r.movement, r.strip); console.log(`\n${toldOf(r.movement)}\nkept as ${f}\nhow it was read: ${f.replace(/json$/, 'png')}\nuse it in any program: move: { like: '${r.movement.name}' }`); } finally { await host.stop(); }
     }
+  } else if (command === 'asset') {
+    const { readAssets, takeIn } = await import('../src/host/assets.ts'), work = path.resolve(process.env.ARMATURE_WORKDIR ?? path.join(ROOT, '.armature')); if (v.session && !/^[a-z0-9-]{1,40}$/.test(v.session)) fail('--session is a scene\'s id'); const dir = v.session ? path.join(work, 'sessions', v.session, 'assets') : path.join(work, 'assets');
+    if (!positionals.length) { const l = Object.values(readAssets(dir)); console.log(l.length ? l.map(a => assetLine(a)).join('\n') : 'nothing was brought in yet: armature asset <file>'); }
+    else { const { createHost } = await import('../src/host/tools.ts'), host = createHost({ workDir: work }); try { for (const f of positionals) { const { info } = await takeIn(await host.harness(), path.resolve(f), dir, { name: positionals.length === 1 ? v.name : undefined, licence: v.licence, author: v.author, source: v.source }); console.log(`${assetLine(info)}${info.notes.length ? `\n  note: ${info.notes.join('. ')}` : ''}${info.licence ? '' : '\n  no licence was given (--licence): it is said so in every export'}\n  kept in ${dir}`); } } finally { await host.stop(); } }
   } else if (command === 'import') {
     const { entriesAt, importScene } = await import('../src/app/pack.ts'), { titleOf } = await import('../src/app/studio.ts');
     if (positionals.length !== 1) fail('name one Armature file, or the folder of one scene'); const at = path.resolve(positionals[0]); if (!existsSync(at)) fail(`there is no ${at}`);

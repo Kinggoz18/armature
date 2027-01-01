@@ -42,7 +42,7 @@ test('the server says which version of Armature it is, the one in package.json',
 test('lists its tools on the 2026-07-28 revision, and arm_docs answers by topic', async () => {
   assert.equal(client.getProtocolEra(), 'modern');
   const tools = (await client.listTools()).tools.map(t => t.name).sort();
-  assert.deepEqual(tools, ['arm_brief', 'arm_build', 'arm_check', 'arm_docs', 'arm_judge', 'arm_look', 'arm_movement', 'arm_research', 'arm_run', 'arm_sense', 'arm_solve', 'arm_state']);
+  assert.deepEqual(tools, ['arm_asset', 'arm_brief', 'arm_build', 'arm_check', 'arm_docs', 'arm_judge', 'arm_look', 'arm_movement', 'arm_research', 'arm_run', 'arm_sense', 'arm_solve', 'arm_state']);
   assert.match(textOf(await call('arm_docs', { topic: 'describe-book' })), /telescope[\s\S]*music stand|music stand[\s\S]*telescope/); assert.match(textOf(await call('arm_docs', { topic: 'describe-book', query: 'a telescope and a music stand' })), /^\/\/ telescope: .*\nthing\('telescope'[^\n]*\n\/\/ music stand: /);
   assert.match(textOf(await call('arm_docs', { topic: 'relations' })), /leftOf \/ rightOf \/ inFrontOf \/ behind\(a, b, \{ frame, gap \}\)/);
 });
@@ -108,7 +108,7 @@ test('a legacy-era client can use the same server', async () => {
   await legacy.connect(new LegacyTransport(params()));
   try {
     const tools = (await legacy.listTools()).tools.map(t => t.name);
-    assert.equal(tools.length, 12);
+    assert.equal(tools.length, 13);
     const r = await legacy.callTool({ name: 'arm_state', arguments: { action: 'open', session: 'legacy' } }) as { content: Block[] };
     assert.match(textOf(r), /session: legacy/);
   } finally { await legacy.close(); }

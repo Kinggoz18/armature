@@ -21,7 +21,7 @@ const INDEX = `<!doctype html><html><head><meta charset="utf-8"><title>Armature<
 <script type="module">import('/runtime/runtime.js').catch(e => { window.__armatureError = String(e && e.stack || e); });</script>
 </body></html>`;
 
-export interface Server { origin: string; mount(prefix: string, dir: string): void; put(urlPath: string, body: string, type?: string): void; drop(urlPath: string): void; close(): Promise<void> }
+export interface Server { origin: string; mount(prefix: string, dir: string): void; unmount(prefix: string): void; put(urlPath: string, body: string, type?: string): void; drop(urlPath: string): void; close(): Promise<void> }
 
 export async function startServer(): Promise<Server> {
   const mounts = new Map<string, string>([
@@ -59,6 +59,7 @@ export async function startServer(): Promise<Server> {
   return {
     origin: `http://127.0.0.1:${port}`,
     mount: (prefix, dir) => { mounts.set(prefix, path.resolve(dir)); },
+    unmount: prefix => { mounts.delete(prefix); },
     put: (urlPath, body, type = MIME['.js']) => { files.set(urlPath, { body, type }); },
     drop: urlPath => { files.delete(urlPath); },
     close: () => new Promise<void>(r => server.close(() => r())),

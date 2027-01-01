@@ -248,8 +248,8 @@ function composer(placeholder, send, opts) {
   let deep = false; const deepBtn = h('button', { class: 'switch', role: 'switch', 'aria-checked': 'false', onclick: () => { deep = !deep; sync(); } }, h('span', { class: 'knob', 'aria-hidden': 'true' }), h('span', {}, 'Deep', h('span', { class: 'more', text: ' build' }))), deepNote = h('p', { class: 'small deep', hidden: true });
   // Reference pictures: attach them, paste them, or drop them on the box. Each becomes a PNG no larger than the model needs.
   const pics = [], MAX_PICS = 4, tray = h('div', { class: 'pics', hidden: true }), blind = h('p', { class: 'small warn', hidden: true, text: 'This mode cannot see pictures. Choose "Code, with pictures" beside the model to use them.' });
-  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/*,.mov,.mkv', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: '-1', onchange: e => { addPics(e.target.files); e.target.value = ''; } });
-  const clip = h('button', { class: 'btn quiet icon', 'aria-label': 'Attach pictures or a film', title: 'Attach reference pictures, or a film whose movement something in the scene is to have. You can also drop them here.', onclick: () => file.click() }, icon('clip'));
+  const file = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif,video/*,.mov,.mkv,.glb,.fbx,.obj,.stl,.ply', multiple: true, hidden: true, 'aria-hidden': 'true', tabindex: '-1', onchange: e => { addPics(e.target.files); e.target.value = ''; } });
+  const clip = h('button', { class: 'btn quiet icon', 'aria-label': 'Attach pictures, a film or a 3D model', title: 'Attach reference pictures, a film whose movement something in the scene is to have, or a 3D model to be used in it (GLB, FBX, OBJ, STL, PLY). You can also drop them here.', onclick: () => file.click() }, icon('clip'));
   // Something in the scene is to move as somebody in a film does, or like a movement that was read before. The film goes to Armature on this computer; only the moments that are read go to the model.
   let film = null, moved = null; const like = h('button', { class: 'btn quiet icon', 'aria-label': 'Take over a movement', title: 'Something in the scene moves like somebody in a film', 'aria-haspopup': 'menu', onclick: () => moveMenu(HELP, like, { chosen: moved && moved.name, pick: m => take(m), film: () => onlyFilm.click() }) }, icon('goes')), onlyFilm = h('input', { type: 'file', accept: 'video/*,.mov,.mkv,image/gif', hidden: true, 'aria-hidden': 'true', tabindex: '-1', onchange: e => { addPics(e.target.files); e.target.value = ''; } });
   function take(m) { if (film) { film.trim.drop(); film = null; } moved = m; drawFilm(); ta.focus(); }
@@ -268,6 +268,10 @@ function composer(placeholder, send, opts) {
     if (!film.id) { say('Taking the film in'); const r = await fetch('/api/clip', { method: 'POST', headers: { 'x-armature-secret': K, 'x-armature-name': encodeURIComponent(film.file.name) }, body: film.file }), got = await r.json().catch(() => ({})); if (!r.ok) throw new Error(got.error || 'the clip could not be taken in'); film.id = got.clip; say(''); }
     return { clip: film.id, name: film.file.name, ...part, who: film.who };
   }
+  // 3D models that are to be used in the scene: each is read at once, so that whatever is wrong with one is said before the message goes.
+  const models = [], modelBox = h('div', { class: 'models', hidden: true }), isModel = f => /\.(glb|gltf|fbx|obj|stl|ply|blend)$/i.test(f.name || '');
+  function drawModels() { modelBox.hidden = !models.length; put(modelBox, models.map((m, i) => h('div', { class: 'model small' }, icon('cube'), h('b', { text: m.name }), h('span', { class: 'faint', text: m.what || 'Reading it' }), h('button', { class: 'btn quiet icon small', 'aria-label': 'Leave ' + m.name + ' out', title: 'Leave it out', onclick: () => { models.splice(i, 1); drawModels(); ta.focus(); } }, icon('x'))))); sync(); }
+  async function addModel(f) { const m = { name: f.name, what: '' }; models.push(m); drawModels(); try { const r = await fetch('/api/asset', { method: 'POST', headers: { 'x-armature-secret': K, 'x-armature-name': encodeURIComponent(f.name) }, body: f }), got = await r.json().catch(() => ({})); if (!r.ok) throw new Error(got.error || 'the model could not be read'); m.name = got.name; m.what = got.what; m.ready = true; } catch (e) { const i = models.indexOf(m); if (i >= 0) models.splice(i, 1); say(String(e.message || e), true); } drawModels(); }
   async function toPng(f) {
     const bmp = await createImageBitmap(f);
     for (let side = 1568; side >= 256; side = Math.round(side * 0.7)) {
@@ -278,7 +282,7 @@ function composer(placeholder, send, opts) {
     throw new Error('too large');
   }
   async function addPics(files) {
-    const all = [...(files || [])], moving = all.find(isFilm); if (moving) { if (film) film.trim.drop(); moved = null; film = { file: moving, trim: trimmer({ file: moving, h, put, icon }) }; drawFilm(); }
+    const given = [...(files || [])], shapes = given.filter(isModel), all = given.filter(f => !isModel(f)); if (shapes.length) { say(''); for (const f of shapes) addModel(f); if (!all.length) return; } const moving = all.find(isFilm); if (moving) { if (film) film.trim.drop(); moved = null; film = { file: moving, trim: trimmer({ file: moving, h, put, icon }) }; drawFilm(); }
     const list = all.filter(f => !isFilm(f) && /^image\/(png|jpeg|webp)$/.test(f.type)); if (!list.length) { say(moving ? '' : 'Pictures (PNG, JPEG, WebP) and films (MP4, MOV, WebM, GIF) can be attached.', !moving); return; }
     say('');
     for (const f of list) {
@@ -299,20 +303,20 @@ function composer(placeholder, send, opts) {
   function sync() { ensurePick(); const m = modelOf(S.pick.model); label.textContent = m ? m.id : 'Choose a model'; pick.title = m ? m.id + ', ' + (m.local ? 'on this Mac' : 'through ' + m.connection) : 'Choose the model'; modeBtn.hidden = !m; mode.textContent = m ? (S.pick.tier === 'auto' ? 'Automatic: ' + TIERS[modeOf(m)][0].toLowerCase() : TIERS[S.pick.tier][0]) + (S.pick.way === 'auto' || modeOf(m) === 'T0' ? '' : S.pick.way === 'free' ? ', its own forms' : ', from the kit') : ''; blind.hidden = !pics.length || !m || seesPictures(m);
     const can = !!m && seesPictures(m), d = (S.app && S.app.deep) || { cost: '', low: '' }; if (!can) deep = false; deepBtn.hidden = !m; deepBtn.disabled = !can; deepBtn.setAttribute('aria-checked', String(deep));
     deepBtn.title = can ? 'Five first versions in place of three with the best one built on, and more than twice the rounds of bettering it: ' + d.cost + ' of an ordinary build' : 'A deep build needs a model that can see pictures';
-    deepNote.hidden = !deep; put(deepNote, 'A deep build takes ' + d.cost + ' of an ordinary one. ', d.low ? h('span', { class: 'warn', text: d.low + ' The limit is in Settings.' }) : null); btn.disabled = !ta.value.trim() || busy; }
+    deepNote.hidden = !deep; put(deepNote, 'A deep build takes ' + d.cost + ' of an ordinary one. ', d.low ? h('span', { class: 'warn', text: d.low + ' The limit is in Settings.' }) : null); btn.disabled = !ta.value.trim() || busy || models.some(m => !m.ready); }
   async function submit() {
-    const text = ta.value.trim(); if (!text || busy) return;
+    const text = ta.value.trim(); if (!text || busy || models.some(m => !m.ready)) return;
     if (!S.pick.model) { say('Connect a model first: open Models, then add a key or start a local runtime.', true); return; }
     busy = true; sync(); say('');
-    try { await send({ text, images: pics.map(p => p.url), deep, clip: await sendFilm(), movement: moved ? moved.name : undefined, way: S.pick.way, model: S.pick.model, tier: S.pick.tier }); deep = false; ta.value = ''; pics.length = 0; dropFilm(); drawPics(); grow(); } catch (e) { say(String(e.message || e), true); }
+    try { await send({ text, images: pics.map(p => p.url), deep, clip: await sendFilm(), movement: moved ? moved.name : undefined, assets: models.map(m => m.name), way: S.pick.way, model: S.pick.model, tier: S.pick.tier }); deep = false; ta.value = ''; pics.length = 0; models.length = 0; dropFilm(); drawPics(); drawModels(); grow(); } catch (e) { say(String(e.message || e), true); }
     busy = false; sync();
   }
   const say = (t, bad) => { note.textContent = t; note.className = 'note' + (bad ? ' err' : ''); };
   ta.addEventListener('input', () => { grow(); sync(); });
   ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); } });
   // Paste (Cmd+V) takes pictures from the clipboard; text pastes as usual.
-  ta.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => f.type.startsWith('image/') || isFilm(f)); if (fs.length) { e.preventDefault(); addPics(fs); } });
-  const box = h('div', { class: 'box' }, tray, filmBox, ta, h('div', { class: 'row' }, clip, like, pick, modeBtn, deepBtn, h('span', { class: 'grow' }), stop, btn), file, onlyFilm);
+  ta.addEventListener('paste', e => { const fs = [...((e.clipboardData && e.clipboardData.files) || [])].filter(f => f.type.startsWith('image/') || isFilm(f) || isModel(f)); if (fs.length) { e.preventDefault(); addPics(fs); } });
+  const box = h('div', { class: 'box' }, tray, filmBox, modelBox, ta, h('div', { class: 'row' }, clip, like, pick, modeBtn, deepBtn, h('span', { class: 'grow' }), stop, btn), file, onlyFilm);
   const hasFiles = e => e.dataTransfer && [...e.dataTransfer.types].includes('Files');
   box.addEventListener('dragover', e => { if (hasFiles(e)) { e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; box.classList.add('drop'); } });
   box.addEventListener('dragleave', e => { if (!box.contains(e.relatedTarget)) box.classList.remove('drop'); });
@@ -412,7 +416,7 @@ function written(text) {
 function drawItem(it) {
   if (it.kind === 'user') {
     const id = S.id, shots = (it.images || []).map((name, i) => shot({ load: () => blobUrl('/api/scenes/' + id + '/reference?name=' + encodeURIComponent(name)), alt: 'Reference picture ' + (i + 1), small: true }));
-    return h('div', { class: 'msg user' }, h('div', {}, shots.length ? h('span', { class: 'shots' }, shots) : null, it.clip ? h('span', { class: 'withclip' }, icon('film'), it.clip) : null, it.moves ? h('span', { class: 'withclip' }, icon('goes'), 'Moves like ' + it.moves) : null, h('span', { text: it.text })));
+    return h('div', { class: 'msg user' }, h('div', {}, shots.length ? h('span', { class: 'shots' }, shots) : null, it.clip ? h('span', { class: 'withclip' }, icon('film'), it.clip) : null, it.moves ? h('span', { class: 'withclip' }, icon('goes'), 'Moves like ' + it.moves) : null, (it.assets || []).map(n => h('span', { class: 'withclip' }, icon('cube'), n)), h('span', { text: it.text })));
   }
   if (it.kind === 'movement') {
     const id = S.id; return h('div', { class: 'card movement' }, h('div', { class: 'head' }, h('b', { text: 'The movement in your clip' }), h('span', { class: 'chip ok', text: it.moments + ' moments read' })), h('p', { class: 'small', text: it.what[0].toUpperCase() + it.what.slice(1) + '.' }),

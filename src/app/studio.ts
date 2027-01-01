@@ -3,7 +3,8 @@
 // from the command line or an MCP client show up too: both front ends work on the same folders.
 import { deepCost, tooSmall } from '../shared/deep.ts';
 import { randomBytes } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { drive, type Budget, type Tier } from '../host/driver.ts';
 import { exportRevision, type ExportFormat } from '../host/export.ts';
@@ -14,6 +15,8 @@ import type { ReadResult } from '../host/movement.ts';
 import type { Movement } from '../shared/clip/movement.ts';
 import { createLibrary, type Film } from './library.ts';
 import { sizesOf } from './sizes.ts';
+import { MODELS, MOST_BYTES, PICTURES, copyAsset, readAssets, takeIn } from '../host/assets.ts';
+import { plainName, type AssetInfo } from '../shared/asset.ts';
 import { toldOf } from '../shared/clip/told.ts';
 import type { Host } from '../host/tools.ts';
 import { costOf } from '../eval/matrix.ts';
@@ -21,7 +24,7 @@ import type { Connections } from './connections.ts';
 import { cut, importScene, judgedOf, noteOf, packScene, standOf, sweep, untar, type TakenIn } from './pack.ts';
 
 export type Item = { n: number; at: string } & (
-  | { kind: 'user'; text: string; images?: string[]; /** The name of the film that came with it. */ clip?: string; /** A movement that was kept, which something in the scene is to have. */ moves?: string }
+  | { kind: 'user'; text: string; images?: string[]; /** The name of the film that came with it. */ clip?: string; /** A movement that was kept, which something in the scene is to have. */ moves?: string; /** Models and pictures that were brought in with it. */ assets?: string[] }
   | { kind: 'movement'; name: string; what: string; told: string[]; by: string; moments: number; off: number }
   | { kind: 'model'; text: string }
   | { kind: 'run'; revision: number; pass: number; fail: number; failing: { gate: string; message: string }[]; ran?: boolean; measured?: boolean }
@@ -43,7 +46,7 @@ const DEFAULTS: Settings = { budget: { maxTurns: 100, maxMinutes: 60, maxTokens:
 /** Who does the modelling: as the model is measured; the model itself, with the tools; or the kit, out of the model's description. */
 export type Way = 'auto' | 'free' | 'kit';
 /** What may come with a message: pictures, a deep build, a film to read a movement from, a movement that was read before, and who does the modelling. */
-export interface With { images?: unknown; deep?: boolean; clip?: unknown; movement?: unknown; way?: unknown }
+export interface With { images?: unknown; deep?: boolean; clip?: unknown; movement?: unknown; way?: unknown; /** Names of models and pictures that were brought in and are to be used. */ assets?: unknown }
 const ID = /^[a-z0-9-]{1,40}$/, MAX_ITEMS = 600, MAX_REFS = 4, MAX_SCENE_REFS = 40;
 
 /** A short title from a brief: its first clause, without the verb that asks for it. */
@@ -134,10 +137,19 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     }
     const stop = 'Stop here', on = await ask([{ id: 'without', fills: 'without', text: `The movement in your clip could not be read: ${why}. Build the scene without it?`, options: [stop, no], default: stop, why: 'After stopping you can send another clip, or a part of this one', impact: 1 }]); if (a.stop || on.without !== no) throw new Halted(); return null;
   }
+  const assetsDir = path.join(opts.workDir, 'assets');
+  /** Takes in a model or a picture that is sent, for every scene, under a name that is free. */
+  async function takeAsset(source: AsyncIterable<Uint8Array>, name: string): Promise<{ name: string; what: string; licence: null }> {
+    const ext = path.extname(name).toLowerCase(); if (![...MODELS, ...PICTURES].includes(ext.slice(1)) || ext === '.gltf') throw new Error(ext === '.gltf' ? 'a .gltf has its parts in other files beside it: send the .glb, or use armature asset <file>' : `a model is ${MODELS.filter(x => x !== 'gltf').join(', ')}`);
+    const room = mkdtempSync(path.join(os.tmpdir(), 'armature-sent-')), file = path.join(room, `sent${ext}`), parts: Uint8Array[] = []; let size = 0; try {
+      for await (const c of source) { size += c.length; if (size > MOST_BYTES) throw new Error(`it is larger than ${MOST_BYTES / 2 ** 20} MB`); parts.push(c); } writeFileSync(file, Buffer.concat(parts)); const { info } = await takeIn(await host.harness(), file, assetsDir, { wish: plainName(path.basename(name, path.extname(name)), 'asset') }); return { name: info.name, what: info.kind === 'picture' ? 'a picture' : `${info.parts.length} part${info.parts.length === 1 ? '' : 's'}, ${info.triangles} triangles, ${info.bones.length ? `${info.bones.length} bones` : 'no bones'}${info.clips.length ? `, ${info.clips.length} movement${info.clips.length === 1 ? '' : 's'}` : ''}`, licence: null };
+    } finally { rmSync(room, { recursive: true, force: true }); }
+  }
   /** What came with a message, looked at before anything is begun: a message that cannot be done is refused whole. */
-  function withIt(w: With): { pics: Buffer[]; deep: boolean; film: Film | null; moves: Movement | null; way: Way } {
+  function withIt(w: With): { pics: Buffer[]; deep: boolean; film: Film | null; moves: Movement | null; way: Way; assets: AssetInfo[] } {
     const film = library.checkClip(w.clip), moves = w.movement === undefined || w.movement === null ? null : library.get(w.movement); if (film && moves) throw new Error('a message takes one movement along: a film, or one that was read before');
-    return { pics: checkRefs(w.images), deep: w.deep === true, film, moves, way: w.way === 'free' || w.way === 'kit' ? w.way : 'auto' };
+    const kept = readAssets(assetsDir), assets = (Array.isArray(w.assets) ? w.assets : []).slice(0, 12).map(n => kept[String(n)] ?? (() => { throw new Error(`"${String(n).slice(0, 40)}" is no longer there: attach it again`); })());
+    return { assets, pics: checkRefs(w.images), deep: w.deep === true, film, moves, way: w.way === 'free' || w.way === 'kit' ? w.way : 'auto' };
   }
   /** The pictures a run is shown: those attached to this message, or else the scene's newest from earlier ones. */
   const refsFor = (id: string, attached: string[]): string[] => (attached.length ? attached : refNames(id).slice(-MAX_REFS)).map(n => readFileSync(path.join(refsDir(id), n)).toString('base64'));
@@ -152,7 +164,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
    * 200,000 characters); 32,000 where the provider does not say; 8,000 for a model on this machine, whose whole context
    * is often smaller than that. A run once failed at a fixed 8,000 (2026-12-20). */
   const outputRoom = (info: { local: boolean; maxOutput?: number }): number => (info.local ? 8000 : Math.min(64_000, info.maxOutput ?? 32_000));
-  async function startRun(id: string, text: string, change: boolean, spec: string, tierChoice: string, pics: Buffer[], more: { deep: boolean; film: Film | null; moves: Movement | null; way: Way }): Promise<void> {
+  async function startRun(id: string, text: string, change: boolean, spec: string, tierChoice: string, pics: Buffer[], more: { deep: boolean; film: Film | null; moves: Movement | null; way: Way; assets: AssetInfo[] }): Promise<void> {
     const { deep, film, moves } = more;
     if (active.has(id)) throw new Error('this scene is already being worked on; stop it or wait');
     const session = (await host.harness()).session(id);
@@ -166,8 +178,8 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
     const ends = m.items.filter(i => i.kind === 'end') as { stop: string; passes: boolean; error: string | null }[], lastEnd = ends.at(-1);
     const resume = lastEnd && !lastEnd.passes && lastEnd.stop !== 'complete' ? { stop: lastEnd.stop, error: lastEnd.error } : undefined;
     if (ends.length) change = true;
-    const attached = saveRefs(id, pics);
-    push(id, { kind: 'user', text, ...(attached.length ? { images: attached } : {}), ...(film ? { clip: film.name } : {}), ...(moves ? { moves: moves.name } : {}) });
+    const attached = saveRefs(id, pics); const lent = more.assets.map(x => copyAsset(assetsDir, session.assetsDir(), x));
+    push(id, { kind: 'user', text, ...(attached.length ? { images: attached } : {}), ...(film ? { clip: film.name } : {}), ...(moves ? { moves: moves.name } : {}), ...(more.assets.length ? { assets: lent } : {}) });
     if (deep) push(id, { kind: 'note', text: `Deep build: ${deepCost()} of an ordinary one.${tier === 'T2' ? ` ${tooSmall(settings().budget.maxTokens, settings().budget.maxTurns)}` : ' This mode cannot see pictures, so it is an ordinary build.'}`.trim() });
     const a: Active = { session, stop: false, startedAt: Date.now(), turn: 0, input: 0, output: 0, cacheRead: 0, cacheWrite: 0, doing: 'starting', pending: null, done: Promise.resolve() };
     active.set(id, a);
@@ -222,7 +234,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
   }
 
   return {
-    settings, saveSettings, library,
+    settings, saveSettings, library, takeAsset,
     /** The picture of how a movement was read, kept with the scene. */
     movementFile(id: string, name: string): string | null { if (!/^[a-z0-9-]{1,40}$/.test(name)) return null; const f = path.join(dirOf(id), 'movements', `${name}.png`); return existsSync(f) ? f : null; },
     list() {

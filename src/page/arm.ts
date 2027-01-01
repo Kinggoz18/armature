@@ -48,6 +48,8 @@ export class Arm {
   mover: string | null = null;
   /** Files the program loaded from the harness's own folders (a base body's mesh and pictures): an export carries them. */
   readonly assets = new Set<string>();
+  /** Models and pictures somebody brought in, by name (asset.ts). */
+  readonly brought = new Map<string, import('../shared/asset.ts').AssetAt>();
   /** The size of the user's reference picture, if any (picture() takes its shape from it). */
   reference: { width: number; height: number } | null = null;
   stageOptions: StageOptions = { ground: true };

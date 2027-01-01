@@ -1,4 +1,5 @@
 // The SDK reference served by arm_docs. Kept short and in one place; each topic stands alone.
+import { ASSET_GUIDE } from './asset.ts';
 import { HOW, SHELF } from './book.ts';
 import { COOKBOOK } from './cookbook.ts';
 import { DESCRIPTION_GUIDE } from './description.ts';
@@ -1034,6 +1035,7 @@ DOCS.describe = `${FRAME.replace('CALLS', [...Object.values(PAGES).flatMap(p => 
 for (const [n, p] of Object.entries(PAGES)) DOCS[`describe-${n}`] = p.text;
 DOCS['describe-moves'] = MOVES_TOO;
 DOCS['describe-book'] = `THE REFERENCE BOOK: what people most often ask for, each worked out once in the calls of these pages, run and looked at. arm_docs { topic: 'describe-book', query: 'highland cow, park bench' } gives the lines of those you name, exactly as they stand here: what is nearest to your subject, and to what stands round it. ${HOW}\n\n${SHELF}`;
+DOCS.assets = `Models and pictures somebody brought in (arm_asset; armature asset <file>):\n${ASSET_GUIDE}`;
 export const DOC_TOPICS = Object.keys(DOCS);
 
 /** Keyword search over the docs: the paragraphs (lines grouped under a topic) that share the most
