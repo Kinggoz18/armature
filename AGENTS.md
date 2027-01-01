@@ -24,6 +24,7 @@ Read [README.md](README.md) for what Armature does, and [docs/architecture.md](d
 | Reference book | `node scripts/cookbook.ts` (writes `src/shared/cookbook.ts` from `book/`; `--check` verifies it) |
 | Ported scenes | `node scripts/port-primitive.ts` (writes `test/acceptance/fidelity/ported/` from `primitive/`; `--check` verifies it) |
 | Round table | `node scripts/calibrate-round.ts` (measures `src/page/geo/round-table.json`; `--check` verifies it; run it again after changing the edge-radius measure) |
+| How faces differ | `node scripts/fit-faces.ts <folder>` (writes `src/page/people/faces.json` from the body that comes with Anny, which is not kept here) |
 | The app | `node bin/armature.ts app` (its own window; `--no-window` prints the address) |
 | Command line | `node bin/armature.ts help` |
 

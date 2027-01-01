@@ -78,6 +78,7 @@ WHO:
     at: [0, 0, 0], facing: 20,   // 0 looks at the viewer, 90 to the right
     sex: 'female', age: 34, height: 1.68, weight: 61,   // build: 'athletic' (slim stocky frail pregnant)
     skin: 'light',   // pale fair light medium olive tan brown dark deep, or a colour
+    heritage: 'asian',   // or african, european, a people ('Korean'), or shares { asian: 0.5, european: 0.5 }; every name has a face of its own
     hair: { length: 'shoulder', color: 'dark brown', parting: 'left', wave: 0.3 },   // bald cropped short bob long, or cm; curl: 0.9 is tight; tied: bun ponytail plaits; fringe: true; grey: 0 to 1
     beard: 'full',   // stubble goatee moustache, { length: 'very long' }
     wear: [

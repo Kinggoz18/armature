@@ -11,6 +11,12 @@ Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still p
 - Bring in a 3D model (GLB, glTF, FBX, OBJ, STL, PLY) or a picture, from the app, the command line or an MCP client. A model can place it, paint it, reshape it, cut it, pose it and play its clips.
 - One without bones can be given some. For a person who stands upright the joints are found.
 
+**People**
+
+- Everybody has a face of their own: the shape of the head, nose, mouth, chin, cheeks, ears and brows differ from one name to the next, as they do between people. Before, all were near kin.
+- `heritage` says where somebody's forebears lived (`'asian'`, `'Korean'`, or shares of them). What you ask of a face is kept as you asked it.
+- How faces differ is measured on MakeHuman's body, as it comes with [Anny](https://github.com/naver/anny) (CC0).
+
 **What you asked for stays**
 
 - A correction that leaves out something you asked for, makes it far larger or smaller than it was said, or stops what was to move is told to the model as a fault.
