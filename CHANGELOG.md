@@ -6,6 +6,17 @@ What each version brought. What is missing and what comes next is in the [to-do 
 
 Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still pictures, movement and physics, one build for each sentence and model before and after. A person marking the pictures saw no clear change in any of the three. An AI judge saw physics pictures from the same programs get better with the new code (seven better, none worse), which the person was not shown. Ten changes asked for in words were mostly only partly made, by the AI's reading.
 
+**Models of your own**
+
+- Bring in a 3D model (GLB, glTF, FBX, OBJ, STL, PLY) or a picture, from the app, the command line or an MCP client. A model can place it, paint it, reshape it, cut it, pose it and play its clips.
+- One without bones can be given some. For a person who stands upright the joints are found.
+
+**What you asked for stays**
+
+- A correction that leaves out something you asked for, makes it far larger or smaller than it was said, or stops what was to move is told to the model as a fault.
+- A correction that fails halfway leaves nothing behind in the scene.
+- A teapot pours from the end of its spout into the cup. A flag or a sheet in the wind is not pressed flat. An animal puts its head down to what it eats from the ground. An animal with a mane has hooves and a soft muzzle when nobody says what feet it has, and not a dog's nose.
+
 **Small models**
 
 - Parts of a hand-built thing that lie wrong or are buried inside it are turned, layered or brought out.
@@ -28,6 +39,7 @@ Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still p
 
 **Fixes**
 
+- The app no longer stops at the start when the Keychain answers very quickly.
 - In scenes that small models build, things that fall, bounce or swing move from where they were said. They moved from twice as far, so a falling thing never landed; version 0.2.0 has this fault.
 - Somebody sent along a way that runs through a house is walked past it, not over its roof.
 - In a room, a picture of something that moves takes in all of where it goes: a bouncing ball stays in it.

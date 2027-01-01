@@ -123,6 +123,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Movement from a film | Give it a film of a person, or of an animal on four legs seen from the side. A model that sees well marks the joints once, for about $0.08 to $0.26, and Armature works out one clean movement. From then on any model can put it on what it builds: a person, an animal, or a robot of its own parts. The app's Movements page keeps them, shows how each was read and tries it on a body; `armature movement` and `arm_movement` do the same from the command line and an MCP client. |
 | Things that fall | A bottle topples over its edge and lies there, a ball bounces, a crate falls and settles, a wheel rolls away: one word each (`move: 'topples'`). How long it takes follows from size and shape. Liquids that pour or spill are not simulated. |
 | Movement that is checked | Every motion is tried at many moments: nothing jumps or passes through anything, and a loop ends where it began. A model with eyes is shown six moments of it in their order. |
+| Models of your own | Bring in a 3D model (GLB, glTF, FBX, OBJ, STL or PLY) or a picture, and say what is to be done with it. The model is told its size, parts, bones and clips and sees three views of it. It can place it, paint it, reshape it, take parts off, thin it, pose it and play its clips. One without bones can be given some: a person who stands upright gets theirs found, anything else by naming where they are. Author and licence, if you give them, go along in every export. |
 | Changes in words | "Make it winter", "show it from the side", "add her calf". The model is told what is where in the picture, changes a few lines, and everything else stays as it was. |
 | Every version kept | Go back to any of them and go on from there. |
 
@@ -163,6 +164,7 @@ To use it from an MCP client such as Claude Code, have the client start `node /p
 | Change a scene that stands, in words | `node bin/armature.ts run --model <model> --session <id> --change "make it winter"` |
 | Read a movement from a clip, for every scene from then on | `node bin/armature.ts movement clip.mp4 --model <model>` (`--from`, `--to` and `--who` say which part and which body) |
 | Build a scene in which something moves as in a clip | `node bin/armature.ts run --model <model> --clip clip.mp4 --reader <model that sees well> --brief "a robot walks along a quay"`; in the app, attach the clip like a picture |
+| Bring in a model or a picture to build with | `node bin/armature.ts asset <file> --licence CC0 --author <who> --source <address>` for every scene, or `run ... --asset <file>` for one; over MCP `arm_asset`; in the app, attach it or drop it on the message |
 | Export a session | `node bin/armature.ts export --session <id>` |
 | Keep or send a whole scene, with its versions, as one Armature file | `node bin/armature.ts export --session <id> --whole <file.armature>`; in the app, Export |
 | Bring in an Armature file, or a scene's folder | `node bin/armature.ts import <file or folder>`; in the app, Import beside the scenes, or drop it on the window |

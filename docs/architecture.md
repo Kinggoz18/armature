@@ -5,7 +5,7 @@ A model writes a program. Armature runs it in a closed browser page, measures th
 ```
 app        command line        MCP client        HTTP client
   \              |                  |               /
-   +-------------+--- twelve tools -+--------------+        src/host/tools.ts
+   +-------------+--- thirteen tools +--------------+       src/host/tools.ts
                           |
               session: every version kept                    src/host/harness.ts
                           |
@@ -67,7 +67,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Part | Files | What it does |
 |---|---|---|
 | Sessions | `src/host/harness.ts` | One browser, one local server, any number of sessions |
-| Tools | `src/host/tools.ts`, `mcp.ts`, `http.ts` | Twelve tools behind one registry |
+| Tools | `src/host/tools.ts`, `mcp.ts`, `http.ts` | Thirteen tools behind one registry |
 | Driver | `src/host/driver.ts`, `described.ts`, `forms.ts`, `changes.ts`, `names.ts` | Runs a build with a model, as described above |
 | Free way of building | `src/host/free.ts` | For models that model better by themselves than from ready-made calls: they write their own three.js and get its picture, what was measured in it, and a blind vote between two versions. The driver picks it by the model's name; `flow` sets it by hand |
 | Parts to be made | `src/host/part.ts`, `src/page/making/`, `src/host/making.ts` | A request with sizes in millimetres, or for a printer: one page to read, one reply, then measuring. Solids come from Manifold; STL and 3MF are written from the same triangles that were measured |
@@ -76,6 +76,7 @@ If a scene is to move, the model also sees six moments of it in their order.
 | Research | `src/host/research.ts`, `fetch.ts`, `extractor.ts`, `factcheck.ts` | Reads sources with no tools in reach, and turns agreed facts into checks |
 | Critic | `src/host/critic.ts` | Yes-or-no questions about what can't be measured, answered in a fresh conversation |
 | Exports | `src/host/export.ts`, `doors.ts`, `src/page/used.ts`, `player.ts`, `glb.ts`, `clips.ts` | HTML file, module, GLB, STL, 3MF. The page notes which families of the describing kit a scene called on, and an export takes along those and no others. One of a scene in which nothing was described goes without the rules for such scenes and the search as well |
+| Models and pictures brought in | `src/host/assets.ts`, `src/shared/asset.ts`, `src/page/intake.ts`, `asset.ts`, `rigging.ts` | A file from outside is read once, in a closed page, and written anew as a clean GLB: plain names, no lights, cameras or extra data. Programs only ever load that copy. Bones are put in by rule: a point of the skin goes with the nearest bone it can be reached from inside the flesh, and the weights are then evened along the skin |
 | Armature files | `src/app/pack.ts` | A scene with its whole history, out and in |
 | Kit | `src/page/sdk.ts`, `geo/`, `surface.ts`, `outdoor.ts`, `water.ts` | Parts, shapes, materials, relations, skies |
 | Rules for described scenes | `src/page/rules/` | What a name means, what stands on what, who touches what, how people and animals are finished, the light and the place a picture tells of. Each file is a class that adds to the one before it, from the plain kit in `sdk.ts` and the search in `search.ts` to the whole kit in `rules/kit.ts` |

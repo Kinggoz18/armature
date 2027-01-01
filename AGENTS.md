@@ -56,7 +56,7 @@ The browser is chosen in this order: `ARMATURE_BROWSER` (a path), Playwright's o
 
 ### How scenes are built
 
-- **Teach, never hand over.** Better scenes come from the model modelling better. No function returns a finished subject, no ready-made models are added, no check is loosened, and no advice is written to quiet one symptom. A change that helps one brief and no other is not an improvement.
+- **Teach, never hand over.** Better scenes come from the model modelling better. No function returns a finished subject, Armature ships no ready-made models, no check is loosened, and no advice is written to quiet one symptom. A change that helps one brief and no other is not an improvement. What the person brings in themselves, a model or a picture of their own (`src/host/assets.ts`), is theirs to use: no model is offered one that nobody brought.
 - **Show it.** Judge a change to modelling by looking at pictures of several briefs before and after, side by side, with their tokens. A passed check or a match score is not proof that a picture is good.
 - **Never tune against the held-out briefs** (`eval/modelling/heldout.json` and `heldout-2.json`).
 - **A line in the reference book is an example, not a model.** It is a call in the kit's own words, and every number in it can be changed. A line goes in after somebody has run it and looked at it, and no line shows a subject of the benchmark (`test/book.test.ts` holds this).
