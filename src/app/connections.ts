@@ -55,7 +55,8 @@ export function keychain(tool = '/usr/bin/security'): Vault {
   const service = 'Armature', run = (args: string[], input?: string) => new Promise<{ code: number; out: string }>(resolve => {
     const p = spawn(tool, args, { stdio: ['pipe', 'pipe', 'ignore'] }); let out = '';
     p.stdout.on('data', d => { out += String(d); }); p.on('error', () => resolve({ code: 1, out: '' })); p.on('close', code => resolve({ code: code ?? 1, out }));
-    p.stdin.end(input ?? '');
+    // The tool may have answered and gone before this is written; that is no fault, and must not stop the app.
+    p.stdin.on('error', () => {}); p.stdin.end(input ?? '');
   });
   return {
     available: process.platform === 'darwin' && existsSync(tool),
