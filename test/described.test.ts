@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { applyEdits, byItself, marksOf, programIn, trouble, seenFrom, soundly } from '../src/host/described.ts';
+import { applyEdits, byItself, marksOf, namedIn, programIn, shrunk, trouble, seenFrom, soundly, stoodStill } from '../src/host/described.ts';
 import { modelsFreely } from '../src/host/free.ts';
 import { toBeMade } from '../src/host/part.ts';
 import { askedFor, lacking, remedies, speaksOf, stem } from '../src/shared/remedy.ts';
@@ -284,4 +284,12 @@ test('slips that cost a small model a whole reply: a name it never uses, a secon
   assert.deepEqual(r.gates.filter(g => !g.ok).map(g => `${g.gate}: ${g.message}`), []); assert.ok(r.notes.some(n => /land\(\) was called again: there is one land, and rock, path of the second call are added to it/.test(n)), r.notes.join('\n'));
   const p = await s.ensurePage(), q = await p.call('pictured', 1.5), box = q.things.find((x: { name: string }) => x.name === 'post-box')!; assert.ok(box.subject && box.high > 0.4 && box.high < 0.75, JSON.stringify(q.things));
   const bad = await s.run("export default async function (arm) {\n const { water, land } = arm.sdk;\n land({}); water({ level: 1 });\n}"); assert.match(bad.digest, /water does not exist\./);
+});
+
+test('what a request names is known by the last word of its name, and what was made far smaller is said', () => {
+  assert.ok(namedIn('glass-teapot', 'hot tea poured from a teapot')); assert.ok(!namedIn('garden-bench', 'rain on a garden pond')); assert.ok(namedIn('ball-2', 'a red ball bounces'));
+  const said = shrunk(['put right: thing "teapot": the whole of it is made 4.01 times smaller', 'put right: thing "lamp": it is made 6 times larger', 'put right: thing "teapot-2": it is made 1.2 times smaller'], 'tea from a teapot'); assert.equal(said.length, 1); assert.match(said[0], /teapot was made 4\.01 times smaller/);
+});
+test('what the request has going and stands still is named, and nothing else', () => {
+  assert.equal(stoodStill('A red rubber ball bounces down a flight of stairs.', ['stairs', 'rubber-ball']), 'rubber-ball'); assert.equal(stoodStill('An open clock movement, its brass gears turning.', ['frame', 'gears']), 'gears'); assert.equal(stoodStill('A duck waddles past a bench under a turning mill.', ['bench']), null); assert.equal(stoodStill('A tray is tipped up.', ['tray']), 'tray');
 });
