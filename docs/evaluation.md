@@ -61,6 +61,23 @@ Of the 36 pairs Armature's was the better picture in 26 and the worse in 5; 5 we
 
 Two builds of the strong models lost a round to a fault of Armature's own, which has been put right since.
 
+## Version 0.3 beside 0.2
+
+Two blind tests, both with helpers standing in for Haiku 4.5 and Sonnet 4.6. Each build had one first version and no look at its picture, less than the app gives, so these marks can't be compared with those above.
+
+**30 December 2026**, before people's faces and models of your own were added: fifteen sentences. A person who marked the pictures saw no clear change (about 4.8 before, 4.7 after). An AI judge saw the physics scenes get better.
+
+**2 January 2027**, five new sentences written by a helper that knew nothing of Armature, each built once by each model with each version. Two AI judges, Opus 5.6 and Sonnet 5.6, marked the ten pairs, one of them with every pair the other way round.
+
+| Mean of both judges, of 10 | 0.2 | 0.3 |
+|---|---|---|
+| Haiku 4.5 | 3.5 | 3.9 |
+| Sonnet 4.6 | 4.2 | 3.9 |
+
+Both judges preferred 0.3 in five pairs and 0.2 in four, and were split on one. We had said beforehand that fewer than eight of ten was no clear result.
+
+Then the same twenty programs were drawn with both versions. Fifteen gave the same picture. Four of the other five were the one scene with a person in it. So most of the differences came from what the models happened to write, and little of what is new in 0.3 shows in a scene made from one ordinary sentence. One picture in this test was empty; the fault behind it is as old as 0.2, and was mended after the marks were in.
+
 ## The first benchmark of this kind, 24 December 2026, version 0.1
 
 Twelve sentences, written by a separate helper and not read by anybody working on Armature until the first scenes were built. Each was built twice by a model:

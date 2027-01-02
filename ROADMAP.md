@@ -4,7 +4,7 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 
 ## Next
 
-- [ ] **Small models: the main thing first.** With Armature, Haiku 4.5 and Sonnet 4.6 get 3.4 and 3.5 out of 10, which is still far from good. What costs them most is the shape of the main thing: machines and furniture often come out as plain boxes. Parts that lie wrong or are buried are now put right; on five new sentences, judged blind, still pictures came out no better overall.
+- [ ] **Small models: the main thing first.** With Armature, Haiku 4.5 and Sonnet 4.6 get 3.4 and 3.5 out of 10, which is still far from good. What costs them most is the shape of the main thing: machines and furniture often come out as plain boxes. Parts that lie wrong or are buried are now put right, but in two blind tests the pictures came out no better overall.
 - [ ] **Small models: movement from the sentence alone.** Strong models animate what a sentence asks for. With small ones it often stood still; much more of what a sentence names now moves. On five new sentences, judged blind, movement came out no better: what moves is often badly made or placed, so the movement hardly reads.
 - [ ] **Tests with other models.** Any model can be connected, but only Claude models have been tested. GPT, Gemini and models on your own computer are missing.
 - [ ] **People as judges.** One person has marked one test blind (`node scripts/blind.ts`): they ordered four pairs in five as the AI judge did, and saw less gain than it did. More people are needed.
@@ -30,7 +30,7 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 
 **Movement without a film**
 
-- Small models often leave something standing that should move.
+- Small models often leave something standing that should move. A sea turtle glides with its flippers still.
 - Water doesn't spill or flow, and nothing breaks, unless the model programs it.
 - An animal that walks or trots along a short path goes on stepping on the spot when it gets to the end.
 - A moving scene is saved as a web page or a GLB file, not as a video.
@@ -57,8 +57,12 @@ What comes next, what Armature can't do yet, and what is done. The [changelog](C
 
 ## Done
 
-Since version 0.2, not released yet:
+In version 0.3:
 
+- [x] Models and pictures of your own can be placed, edited, given bones and moved.
+- [x] Everybody has a face of their own.
+- [x] A correction that loses something you asked for is told to the model as a fault.
+- [x] An empty picture is mended, and said to be empty if it stays so.
 - [x] Each movement in a GLB file as its own clip.
 - [x] Weight, friction, bounce, gravity, ropes, springs and cloth in baked physics.
 - [x] Corrections that name the frame they are in and don't undo each other.

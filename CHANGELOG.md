@@ -2,9 +2,11 @@
 
 What each version brought. What is missing and what comes next is in the [to-do list](ROADMAP.md).
 
-## Not released yet
+## 0.3.0, 2 January 2027
 
-Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still pictures, movement and physics, one build for each sentence and model before and after. A person marking the pictures saw no clear change in any of the three. An AI judge saw physics pictures from the same programs get better with the new code (seven better, none worse), which the person was not shown. Ten changes asked for in words were mostly only partly made, by the AI's reading.
+You can bring in models and pictures of your own, people no longer look alike, and many things that went wrong without a word are mended.
+
+**Scenes that small models make from a sentence are not better overall than with 0.2.** We tested it blind twice, with Haiku 4.5 and Sonnet 4.6, and saw no clear gain either time. Strong models were not tested again. [How it was measured](docs/evaluation.md#version-03-beside-02).
 
 **Models of your own**
 
@@ -45,6 +47,8 @@ Judged blind, with Haiku 4.5 and Sonnet 4.6, five new sentences each for still p
 
 **Fixes**
 
+- A thing put on something with no flat place on it, such as a cake on a sloping plate, could be moved a thousand metres down, and the picture was empty. Version 0.2.0 has this fault.
+- An empty picture is mended up to three times and not once. If it stays empty, the app and the command line say so.
 - The app no longer stops at the start when the Keychain answers very quickly.
 - In scenes that small models build, things that fall, bounce or swing move from where they were said. They moved from twice as far, so a falling thing never landed; version 0.2.0 has this fault.
 - Somebody sent along a way that runs through a house is walked past it, not over its roof.
