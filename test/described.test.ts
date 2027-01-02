@@ -165,6 +165,15 @@ test('a model that cannot see mends what the checks say and is shown no picture'
   assert.ok(r.passes, r.failing.join(' ')); assert.equal(m.judged.length, 0); assert.ok(m.asked.every(t => !/<image/.test(t))); assert.match(m.asked[1], /FAIL supported: cube/);
 });
 
+test('an empty picture is mended longer than another fault, and one that stays empty is said to be', async () => {
+  // The camera looks at the sky: nothing that was asked for is in the picture.
+  const away = (colour: string) => scene(colour).replace('photo({ of: cube, fill: 0.5 });', "const cam = new THREE.PerspectiveCamera(40, 1.5, 0.1, 100); cam.position.set(0, 2, 5); cam.lookAt(0, 9, 20); arm.camera('hero', cam);"), to = (from: string, next: string) => edit(`{ color: '${from}' }`, `{ color: '${next}' }`), turned = edit('cam.lookAt(0, 9, 20)', 'cam.lookAt(0, 0.3, 0)');
+  const idle = [to('#aa3333', '#aa3334'), to('#aa3333', '#aa3335'), to('#aa3333', '#aa3336'), to('#aa3333', '#aa3337')];
+  const m = scripted([js(away('#aa3333')), ...idle, turned], () => 1), r = await drive({ host, client: m.client, ...order, tier: 'T1', session: 'sky' });
+  assert.ok(!r.empty && r.passes, `it is mended at last: ${r.failing.join(' ')}, ${m.asked.length} asked`); assert.match(m.asked.at(-1)!, /THE PICTURE IS EMPTY/); assert.match(m.asked.at(-1)!, /It was so before the last change/);
+  const n = scripted([js(away('#aa3333')), ...idle, ...idle], () => 1), q = await drive({ host, client: n.client, ...order, tier: 'T1', session: 'sky-still' }); assert.equal(q.empty, true); assert.equal(q.passes, false); assert.equal(n.asked.length, m.asked.length, 'and it is not tried for ever');
+});
+
 test('a body stands on what is under it whichever was made first, is one thing to the checks, and has its places', async () => {
   const h = await host.harness(), s = h.session('body'); s.assist = true; const dog = "const dog = body('dog', { height: 0.5, at: [0, 0, 0], facing: 50, coat: 'hair' });", crate = "part('crate', geo.box(1.2, 0.4, 1.2, { radius: 0.02 }), mat.surface('planks'), { at: [0, 0.2, 0] });";
   for (const [first, then] of [[dog, crate], [crate, dog]]) {

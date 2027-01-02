@@ -33,7 +33,7 @@ export type Item = { n: number; at: string } & (
   | { kind: 'seen'; marks: Record<string, number>; faults: string[] }
   | { kind: 'tool'; name: string; note: string; isError: boolean }
   | { kind: 'question'; id: string; questions: { id: string; text: string; options: string[]; default: string; why: string }[]; answers: Record<string, string> | null }
-  | { kind: 'end'; stop: string; passes: boolean; measured?: boolean; error: string | null; turns: number; tokens: number; dollars: number | null; minutes: number }
+  | { kind: 'end'; stop: string; passes: boolean; measured?: boolean; empty?: boolean; error: string | null; turns: number; tokens: number; dollars: number | null; minutes: number }
 );
 export interface Meta { title: string; brief: string; model: string | null; tier: string | null; created: string; updated: string; items: Item[]; seq: number;
   /** Put away: listed apart, and never deleted by it. */
@@ -226,7 +226,7 @@ export function createStudio(opts: { host: Host; connections: Connections; workD
           if (got) { const m2 = got.read.movement; session.saveMovement(m2, got.read.strip); push(id, { kind: 'movement', name: m2.name, what: toldOf(m2).replace(/^'[^']*': /, ''), told: got.read.told, by: m2.read.by ?? '', moments: m2.read.moments, off: m2.read.off }); } a.doing = 'starting';
         }
         const mover = got?.read.movement ?? moves, r = await drive({ host, client, ...(mover ? { movement: mover } : {}), ...(more.way === 'auto' ? {} : { flow: more.way === 'free' ? 'free' as const : 'described' as const }), brief: m.brief, change: change ? text : undefined, images: refsFor(id, attached), imagesEarlier: !attached.length, stepDown: true, seedRequest: true, finishLook: true, deep, resume, maxOutput: outputRoom(info), tier, session: id, budget: settings().budget, contextTokens, onLog, ask, shouldStop: () => a.stop, around: work => lock(id, work), artifacts: path.join(dirOf(id), 'runs', (opts.stamp ?? (() => Date.now().toString(36)))()) });
-        const left = currentOf(id); push(id, { kind: 'end', stop: r.stop, passes: r.passes, ...(left && stand(id, left).ran && !stand(id, left).measured ? { measured: false } : {}), error: r.error ? r.error.slice(0, 400) : null, turns: r.usage.turns, tokens: r.usage.input + r.usage.output + (got ? got.read.usage.input + got.read.usage.output : 0), dollars: ((d: number | null) => (d === null ? null : d + (got?.dollars ?? 0)))(costOf(r.usage, price)), minutes: r.usage.minutes });
+        const left = currentOf(id); push(id, { kind: 'end', stop: r.stop, passes: r.passes, ...(left && stand(id, left).ran && !stand(id, left).measured ? { measured: false } : {}), ...(r.empty ? { empty: true } : {}), error: r.error ? r.error.slice(0, 400) : null, turns: r.usage.turns, tokens: r.usage.input + r.usage.output + (got ? got.read.usage.input + got.read.usage.output : 0), dollars: ((d: number | null) => (d === null ? null : d + (got?.dollars ?? 0)))(costOf(r.usage, price)), minutes: r.usage.minutes });
       } catch (e) {
         const halted = e instanceof Halted; push(id, { kind: 'end', stop: halted ? 'stopped' : 'error', passes: false, error: halted ? null : String((e as Error).message ?? e).slice(0, 400), turns: a.turn, tokens: a.input + a.output, dollars: null, minutes: (Date.now() - a.startedAt) / 60000 });
       } finally { a.pending?.resolve({}); const stands = session.current?.revision; active.delete(id); keepCurrent(id, stands); }

@@ -18,3 +18,8 @@ test('what stands well stays where it is: on planks, half over the edge of a tab
   const shelf = new THREE.Group(); shelf.add(box(1, 0.03, 0.3, 0, 0.5, 0), box(1, 0.03, 0.3, 0, 1, 0)); shelf.updateMatrixWorld(true); assert.equal(flatPlace(box(0.1, 0.2, 0.1, 0, 0.615, 0), shelf, 0.515), null);
   assert.equal(flatPlace(box(0.1, 0.2, 0.1, 0, 1.9, 0), table, 0.74), null, 'what hangs above it does not stand on it');
 });
+test('beside what it was put on there is nothing to stand on: nothing at all is no level place, however even', () => {
+  // A plate whose whole floor slopes: nowhere on it is flat enough for the cake, and round it there is only air.
+  const plate = new THREE.Mesh(new THREE.LatheGeometry([new THREE.Vector2(0, 0), new THREE.Vector2(0.05, 0.012), new THREE.Vector2(0.13, 0.1)], 32)); (plate.material as THREE.MeshBasicMaterial).side = THREE.DoubleSide; plate.updateMatrixWorld(true);
+  const cake = box(0.18, 0.09, 0.18, -0.03, 0.055, -0.03), by = flatPlace(cake, plate, 0.01); assert.ok(!by || by.y > -0.2, `it is moved ${by?.y} m up`);
+});

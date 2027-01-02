@@ -17,7 +17,7 @@ import { criticLine } from './critic.ts';
 import { DOCS, DOC_TOPICS, searchDocs } from '../shared/docs.ts';
 import { withSection } from '../shared/plan.ts';
 import { guided, kindsAbout, MOVING } from './guided.ts';
-import { described, effort } from './described.ts';
+import { described, effort, showsNothing } from './described.ts';
 import { freely, modelsFreely } from './free.ts';
 import { parted, toBeMade } from './part.ts';
 import { callTool, createTools, PROGRAM_GUIDE, type Host, type Tool, type ToolResult } from './tools.ts';
@@ -289,7 +289,7 @@ export interface DriveOptions {
 }
 export interface DriveResult {
   session: string; tier: Tier; model: string; stop: Stop; error?: string;
-  revision: number | null; passes: boolean; failing: string[]; revisions: number; firstPassingTurn: number | null;
+  revision: number | null; passes: boolean; /** Nothing but ground and sky is in the picture of what it left. */ empty?: boolean; failing: string[]; revisions: number; firstPassingTurn: number | null;
   usage: Usage; exportDir?: string; transcript?: string;
   /** Set when a code run was moved to the description mode because its programs kept failing to run. */
   steppedDownFrom?: Tier;
@@ -648,7 +648,7 @@ export async function drive(o: DriveOptions): Promise<DriveResult> {
     const m = /exported revision \d+ to (.+)/.exec(r.content.find(c => c.type === 'text')?.text ?? ''); exportDir = m?.[1];
     log({ event: 'export', dir: exportDir, isError: !!r.isError });
   }
-  const result: DriveResult = { session: s.id, tier: steppedDown ? 'T0' : o.tier, ...(steppedDown ? { steppedDownFrom: o.tier } : {}), model: modelLabel(o.client.spec), stop, error, revision: st.cur, passes: st.passes, failing: st.failing.map(g => g.gate), revisions: st.revs.length, firstPassingTurn, usage, exportDir, transcript };
+  const result: DriveResult = { session: s.id, tier: steppedDown ? 'T0' : o.tier, ...(steppedDown ? { steppedDownFrom: o.tier } : {}), model: modelLabel(o.client.spec), stop, error, revision: st.cur, passes: st.passes, ...(showsNothing(st.failing) ? { empty: true } : {}), failing: st.failing.map(g => g.gate), revisions: st.revs.length, firstPassingTurn, usage, exportDir, transcript };
   log({ event: 'end', ...result });
   if (o.artifacts) writeFileSync(path.join(o.artifacts, 'result.json'), JSON.stringify(result, null, 2));
   return result;
